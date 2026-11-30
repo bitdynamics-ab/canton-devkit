@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
 #
-# Report commits in a range that are not GitHub-verified.
-# GitHub's Commits API is authoritative; local git verify-commit is not.
-# When run on a pull_request workflow with GITHUB_TOKEN + GITHUB_PR_NUMBER,
-# posts (or refreshes) an advisory PR comment. Never fails the job for
-# unverified commits (exit 0). Usage / setup errors still exit 2.
-#
 # Usage: check-commit-verification.sh <base-ref> [head-ref]
 #        check-commit-verification.sh <revision-range>
 
@@ -199,33 +193,20 @@ delete_sticky_comment() {
 
 if [ "$violations" -gt 0 ]; then
 	echo
-	echo "${violations} commit(s) are not GitHub-verified in range ${range}."
-	echo "This check is advisory and does not fail CI. Sign each commit with a"
-	echo "GPG or SSH key registered to the commit author on GitHub (Settings →"
-	echo "SSH and GPG keys → Signing keys), then force-push. A Cursor/Cloud-Agent"
-	echo "SSH signature on a human-authored commit yields reason=unknown_key"
-	echo "(Unverified) — re-sign as the author."
+	echo "${violations} commit(s) are not GitHub-verified in range ${range} (advisory)."
 
 	body="$(
 		cat <<EOF
 ${COMMENT_MARKER}
 ## Commit verification (advisory)
 
-${violations} commit(s) in this PR are not GitHub-**Verified**:
+${violations} commit(s) are not GitHub-**Verified**:
 
 $(printf '%s\n' "${report_lines[@]}")
 
-Sign each commit with a GPG or SSH key registered to the commit author
-(Settings → SSH and GPG keys → **Signing keys**), then force-push. Cursor /
-Cloud Agent SSH signatures on human-authored commits often show as
-\`unknown_key\` (Unverified) — re-sign as the author:
+Re-sign as the commit author (GitHub → Settings → SSH and GPG keys → **Signing keys**), then force-push.
 
-\`\`\`sh
-git rebase --exec 'git commit --amend --no-edit -S' origin/main
-git push --force-with-lease
-\`\`\`
-
-_This check is non-blocking; it only posts this comment._
+_Non-blocking._
 EOF
 	)"
 	post_or_update_comment "$body"
