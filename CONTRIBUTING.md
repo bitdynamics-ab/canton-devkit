@@ -135,6 +135,7 @@ Rules:
   go test -covermode=atomic -coverprofile=coverage.out ./...
   go tool cover -func=coverage.out
   ```
+
   Coverage is not yet enforced in CI, but is a goal to work toward. All lines of code touched by changes should be covered by tests.
 
 ### Linting & Formatting
@@ -182,7 +183,7 @@ Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/211075
 
 ## CI Pipeline
 
-- Build CI jobs (`test`, `mockup-syntax`, `lint`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks (`Check commits`: authorship + GitHub Verified) run on `ubuntu-latest` on every PR.
+- Build CI jobs (`test`, `mockup-syntax`, `lint`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
 - macOS / Windows CI was removed in commit `9a0dae1` — cross-platform validation now lives in `.github/workflows/release.yml`.
 - All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)
 
@@ -193,17 +194,10 @@ Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/211075
 
 ## Commit signatures
 
-Every commit on a pull request must show as **Verified** on GitHub. CI runs
-`scripts/ci/check-commit-verification.sh` as part of workflow **Check commits**.
-
 - Sign with a GPG or SSH key registered to the commit author under
   GitHub → Settings → SSH and GPG keys (**Signing keys**, not only Authentication).
 - Enable signing locally (`git config commit.gpgsign true`, and for SSH:
   `gpg.format ssh` + `user.signingkey` pointing at your public key).
-- **Unverified** means the commit is signed, but GitHub does not trust the key
-  for that author (common reason: `unknown_key`). Cursor / Cloud Agent SSH
-  signatures on human-authored commits produce this badge — re-sign as the
-  author before review:
 
 ```sh
 # After your signing key is registered on GitHub:
