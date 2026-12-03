@@ -597,7 +597,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
-		if prior.Status == registry.StatusRunning {
+		if prior.Status == registry.StatusRunning && runningEntryIsLive(r.Context(), prior) {
 			jobs.Unregister(name)
 			cancelJob()
 			writeErrorWithCode(w, http.StatusConflict,
@@ -630,6 +630,11 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			EventsURL:     "/api/instances/" + name + "/events",
 		})
 	}
+}
+
+func runningEntryIsLive(ctx context.Context, s *registry.State) bool {
+	live, err := localnet.LiveContainersExist(ctx, s.ComposeProject, listContainers)
+	return err != nil || live
 }
 
 func profilesFromComposeFiles(files []string) []string {

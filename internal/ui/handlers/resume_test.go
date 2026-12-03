@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -100,6 +102,7 @@ func TestResume_AlreadyRunning409(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 44440}, registry.StatusRunning)
+	stubResumeContainers(t, []containers.Info{{Service: "canton", State: "running"}}, nil)
 	srv, _ := resumeMux(t)
 
 	resp, err := http.Post(srv.URL+"/api/instances/demo/up",
@@ -128,5 +131,64 @@ func TestResume_InvalidName400(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	}
+}
+
+func stubResumeContainers(t *testing.T, infos []containers.Info, err error) {
+	t.Helper()
+	orig := listContainers
+	t.Cleanup(func() { listContainers = orig })
+	listContainers = func(context.Context, string) ([]containers.Info, error) {
+		return infos, err
+	}
+}
+
+func TestResume_RunningEntryRefusedWhenDockerUnreachable(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstance(t, "demo", "0.6.4",
+		map[string]int{"app_user_ui": 44440}, registry.StatusRunning)
+	stubResumeContainers(t, nil, errors.New("Cannot connect to the Docker daemon"))
+	srv, _ := resumeMux(t)
+
+	resp, err := http.Post(srv.URL+"/api/instances/demo/up", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", resp.StatusCode)
+	}
+}
+
+func TestResume_StaleRunningEntryWithoutContainers202(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstance(t, "stale", "0.6.4",
+		map[string]int{"app_user_ui": 44440}, registry.StatusRunning)
+	stubResumeContainers(t, []containers.Info{{Service: "canton", State: "exited"}}, nil)
+
+	upOpts := make(chan *localnet.UpOptions, 1)
+	origUp := runUp
+	t.Cleanup(func() { runUp = origUp })
+	runUp = func(_ context.Context, _ localnet.Progress, opts *localnet.UpOptions) int {
+		upOpts <- opts
+		return localnet.ExitSuccess
+	}
+
+	srv, _ := resumeMux(t)
+	resp, err := http.Post(srv.URL+"/api/instances/stale/up", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", resp.StatusCode)
+	}
+	select {
+	case opts := <-upOpts:
+		if opts.Name != "stale" {
+			t.Errorf("bring-up name = %q, want stale", opts.Name)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stale running entry never reached bring-up")
 	}
 }

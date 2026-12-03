@@ -3,6 +3,7 @@ package localnet
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
@@ -126,24 +128,7 @@ func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
 func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
-	// Build a fake project dir containing the env/ files
-	// LoadCredentialInputs expects. Three roles, each with VALIDATOR_USER
-	// and AUDIENCE set; everything else can be omitted.
-	projectDir := t.TempDir()
-	envDir := filepath.Join(projectDir, "env")
-	if err := os.MkdirAll(envDir, 0o755); err != nil {
-		t.Fatalf("mkdir env: %v", err)
-	}
-	envFiles := map[string]string{
-		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=sv-user\nAUTH_SV_AUDIENCE=sv-aud\n",
-		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=ap-user\nAUTH_APP_PROVIDER_AUDIENCE=ap-aud\n",
-		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=au-user\nAUTH_APP_USER_AUDIENCE=au-aud\n",
-	}
-	for name, body := range envFiles {
-		if err := os.WriteFile(filepath.Join(envDir, name), []byte(body), 0o644); err != nil {
-			t.Fatalf("write %s: %v", name, err)
-		}
-	}
+	projectDir := fakeSpliceProject(t)
 
 	stub := &composeRunnerStub{}
 	opts := &UpOptions{
@@ -210,10 +195,12 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	const name = "already-up"
 	seeded := registry.NewState(name, "0.6.4")
 	seeded.Status = registry.StatusRunning
+	seeded.ComposeProject = "canton-" + name
 	seeded.Ports = map[string]int{"app_user_ui": 12345}
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed running instance: %v", err)
 	}
+	stubProjectContainers(t, "canton", "splice")
 
 	stub := &composeRunnerStub{}
 	var out, errBuf bytes.Buffer
@@ -246,6 +233,156 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	}
 	if s.Ports["app_user_ui"] != 12345 {
 		t.Errorf("Ports[app_user_ui] = %d, want 12345 (live state was clobbered)", s.Ports["app_user_ui"])
+	}
+}
+
+func fakeSpliceProject(t *testing.T) string {
+	t.Helper()
+	projectDir := t.TempDir()
+	envDir := filepath.Join(projectDir, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env: %v", err)
+	}
+	envFiles := map[string]string{
+		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=sv-user\nAUTH_SV_AUDIENCE=sv-aud\n",
+		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=ap-user\nAUTH_APP_PROVIDER_AUDIENCE=ap-aud\n",
+		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=au-user\nAUTH_APP_USER_AUDIENCE=au-aud\n",
+	}
+	for name, body := range envFiles {
+		if err := os.WriteFile(filepath.Join(envDir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	return projectDir
+}
+
+func seedStaleRunning(t *testing.T, name string, live []containers.Info, probeErr error) {
+	t.Helper()
+	seeded := registry.NewState(name, splice.LatestAlias)
+	seeded.Status = registry.StatusRunning
+	seeded.ComposeProject = "canton-" + name
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed running instance: %v", err)
+	}
+	prev := listProjectContainers
+	t.Cleanup(func() { listProjectContainers = prev })
+	listProjectContainers = func(_ context.Context, project string) ([]containers.Info, error) {
+		if project != seeded.ComposeProject {
+			t.Errorf("listed containers of project %q, want %q", project, seeded.ComposeProject)
+		}
+		return live, probeErr
+	}
+}
+
+func runUpWithStub(t *testing.T, name string, stub *composeRunnerStub) (int, string) {
+	t.Helper()
+	projectDir := fakeSpliceProject(t)
+	var out, errBuf bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
+		Name:          name,
+		Version:       splice.LatestAlias,
+		SkipPreflight: true,
+		FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+			return projectDir, nil
+		},
+		NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+			return stub
+		},
+	})
+	return code, out.String() + errBuf.String()
+}
+
+func TestRunUp_StaleRunningEntryIsReconciledAgainstDocker(t *testing.T) {
+	cases := []struct {
+		name string
+		live []containers.Info
+	}{
+		{"no-containers", nil},
+		{"only-exited", []containers.Info{
+			{Service: "canton", State: "exited"},
+			{Service: "splice", State: "dead"},
+			{Service: "postgres", State: "created"},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			name := "stale-" + c.name
+			seedStaleRunning(t, name, c.live, nil)
+
+			stub := &composeRunnerStub{}
+			code, output := runUpWithStub(t, name, stub)
+			if code != ExitSuccess {
+				t.Fatalf("RunUp over a stale running entry = %d, want ExitSuccess\n%s", code, output)
+			}
+			if stub.upCalls != 1 {
+				t.Errorf("compose Up called %d times, want 1", stub.upCalls)
+			}
+			if !strings.Contains(output, "treating it as stopped") {
+				t.Errorf("output does not warn about the stale entry:\n%s", output)
+			}
+			s, err := registry.Read(name)
+			if err != nil {
+				t.Fatalf("registry.Read: %v", err)
+			}
+			if s.Status != registry.StatusRunning {
+				t.Errorf("Status = %q, want %q", s.Status, registry.StatusRunning)
+			}
+		})
+	}
+}
+
+func TestRunUp_RunningEntryStillRefusedWhenDockerCannotTell(t *testing.T) {
+	cases := []struct {
+		name     string
+		live     []containers.Info
+		probeErr error
+	}{
+		{"paused", []containers.Info{{Service: "canton", State: "paused"}, {Service: "splice", State: "exited"}}, nil},
+		{"restarting", []containers.Info{{Service: "splice", State: "restarting"}}, nil},
+		{"probe-error", nil, errors.New("Cannot connect to the Docker daemon")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			name := "live-" + c.name
+			seedStaleRunning(t, name, c.live, c.probeErr)
+
+			stub := &composeRunnerStub{}
+			code, output := runUpWithStub(t, name, stub)
+			if code != ExitUserError {
+				t.Fatalf("RunUp = %d, want ExitUserError\n%s", code, output)
+			}
+			if stub.upCalls != 0 {
+				t.Errorf("compose Up called %d times, want 0", stub.upCalls)
+			}
+			if !strings.Contains(output, "already running") {
+				t.Errorf("output does not explain the refusal:\n%s", output)
+			}
+		})
+	}
+}
+
+func TestRunUp_RunningEntryWithoutComposeProjectIsRefused(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "no-project"
+	seeded := registry.NewState(name, splice.LatestAlias)
+	seeded.Status = registry.StatusRunning
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed running instance: %v", err)
+	}
+	prev := listProjectContainers
+	t.Cleanup(func() { listProjectContainers = prev })
+	listProjectContainers = func(context.Context, string) ([]containers.Info, error) {
+		t.Error("listed containers for an entry with no compose project")
+		return nil, nil
+	}
+
+	stub := &composeRunnerStub{}
+	if code, output := runUpWithStub(t, name, stub); code != ExitUserError {
+		t.Fatalf("RunUp = %d, want ExitUserError\n%s", code, output)
 	}
 }
 
