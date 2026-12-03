@@ -54,6 +54,62 @@ func TestAllCallSitesAreAllowListed(t *testing.T) {
 	}
 }
 
+func TestAllowlist_M1Additions(t *testing.T) {
+	good := [][2]string{
+		{"dpm/command", "check"},
+		{"dpm/command", "diagnose"},
+		{"dpm/command", "participants"},
+		{"dpm/command", "network"},
+		{"dpm/command_exit", "check/fail"},
+		{"dpm/command_exit", "participants/ok"},
+		{"dpm/ui_feature", "participants"},
+		{"dpm/ui_feature", "health"},
+		{"dpm/ui_feature", "diagnostics"},
+		{"dpm/ui_feature", "networks"},
+		{"dpm/ui_feature", "pqs"},
+		{"dpm/ui_feature", "topology"},
+		{"dpm/invoker", "cli"},
+		{"dpm/invoker", "dpm"},
+		{"dpm/invoker", "ui"},
+		{"dpm/invoker", "github_action"},
+		{"dpm/ci_provider", "github_actions"},
+		{"dpm/ci_provider", "gitlab"},
+		{"dpm/ci_provider", "other"},
+		{"dpm/ci_provider", "none"},
+		{"dpm/profile", "default"},
+		{"dpm/profile", "multi-sync"},
+		{"dpm/profile", "yaml"},
+		{"dpm/profile", "pqs"},
+		{"dpm/network_kind", "devnet"},
+		{"dpm/network_kind", "testnet"},
+		{"dpm/network_kind", "mainnet"},
+		{"dpm/network_kind", "other"},
+		{"dpm/check_fail", "dar.vetted"},
+	}
+	for _, c := range good {
+		if !allowed(c[0], c[1]) {
+			t.Errorf("allowed(%q,%q) = false, want true", c[0], c[1])
+		}
+	}
+	bad := [][2]string{
+		{"dpm/invoker", "jenkins"},
+		{"dpm/invoker", ""},
+		{"dpm/ci_provider", "circleci"},
+		{"dpm/profile", "observability"},
+		{"dpm/network_kind", "localnet"},
+		{"dpm/network_kind", "https://scan.example.com"},
+		{"dpm/check_fail", ""},
+		{"dpm/command", "topology"},
+		{"dpm/command_exit", "diagnose/maybe"},
+		{"dpm/ui_feature", "settings"},
+	}
+	for _, c := range bad {
+		if allowed(c[0], c[1]) {
+			t.Errorf("allowed(%q,%q) = true, want false", c[0], c[1])
+		}
+	}
+}
+
 func isIncCall(call *ast.CallExpr) bool {
 	switch fn := call.Fun.(type) {
 	case *ast.SelectorExpr: // telemetry.Inc(...)

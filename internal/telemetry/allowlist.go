@@ -26,6 +26,11 @@ var allowedCounters = map[string]map[string]struct{}{
 	"dpm/ui_feature":             set(uiFeatures...),
 	"dpm/install":                set("linux", "darwin", "windows"), // once per machine (first non-CI run) — device-count proxy
 	"dpm/install_surface":        set("apt"),                        // once per package-manager install source
+	"dpm/invoker":                set("cli", "dpm", "ui", "github_action"),
+	"dpm/ci_provider":            set("github_actions", "gitlab", "other", "none"),
+	"dpm/profile":                set("default", "multi-sync", "yaml", "pqs"),
+	"dpm/network_kind":           set("devnet", "testnet", "mainnet", "other"),
+	"dpm/check_fail":             nil,
 }
 
 // commandVerbs is the bucket space for dpm/command — the localnet
@@ -35,7 +40,7 @@ var commandVerbs = []string{
 	"up", "down", "restart", "status", "list", "doctor", "logs", "env",
 	"creds", "remove", "clean", "snapshot", "restore", "versions", "ui", "container",
 	"refresh", "metrics", "contracts", "tx", "dar", "skills", "telemetry",
-	"pause", "resume", "token",
+	"pause", "resume", "token", "check", "diagnose", "participants", "network",
 }
 
 // tokenActions is the bucket space for dpm/token_action — the direct
@@ -54,6 +59,7 @@ var tokenActions = []string{
 // Mirrors the feature routes in internal/ui/router.go.
 var uiFeatures = []string{
 	"instances", "dar", "explorer", "metrics", "tokens", "skills", "backup",
+	"participants", "health", "diagnostics", "networks", "pqs", "topology",
 }
 
 func set(items ...string) map[string]struct{} {
@@ -76,7 +82,7 @@ func allowed(chart, bucket string) bool {
 		switch chart {
 		case "dpm/command_exit":
 			return validCommandExit(bucket)
-		case "dpm/doctor_fail":
+		case "dpm/doctor_fail", "dpm/check_fail":
 			return bucket != ""
 		}
 		return false
