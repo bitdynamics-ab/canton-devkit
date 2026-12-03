@@ -349,11 +349,12 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 
 	envFiles := append(adapter.EnvFiles(), overlayEnvPath)
 
+	state.OneShotServices = OneShotServicesFor(state)
 	var runner composeOps
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, composeFiles, envFiles, nil, projectDir, prog.Out())
 	} else {
-		runner = &docker.ComposeRunner{
+		cr := &docker.ComposeRunner{
 			ProjectName:  state.ComposeProject,
 			ComposeFiles: composeFiles,
 			EnvFiles:     envFiles,
@@ -370,6 +371,9 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 			// restart/pause/status replay the identical set.
 			Profiles: enabledProfiles,
 		}
+		state.OneShotServices = detectOneShotServices(ctx, cr, state, prog)
+		cr.OneShotServices = state.OneShotServices
+		runner = cr
 	}
 
 	prog.StartStep(StepStartServices, "")

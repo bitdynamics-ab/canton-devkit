@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -117,6 +118,7 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 	if err != nil {
 		return nil, err
 	}
+	oneShot := oneShotSet(s)
 	var svcs []types.ServiceStatus
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
@@ -128,15 +130,23 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 		if len(parts) < 4 {
 			continue
 		}
+		exitCode, _ := strconv.Atoi(stringAt(parts, 6))
 		svcs = append(svcs, types.ServiceStatus{
 			Name:  trimContainerPrefix(parts[0], s.ContainerPrefix),
-			State: collapseState(parts[1], parts[2]),
+			State: serviceState(parts[1], parts[2], exitCode, oneShot[stringAt(parts, 5)]),
 			Image: parts[3],
 			Ports: stringAt(parts, 4),
 		})
 	}
 	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
 	return svcs, nil
+}
+
+func serviceState(state, health string, exitCode int, oneShot bool) string {
+	if docker.ClassifyContainer(state, health, exitCode, oneShot) == docker.VerdictCompleted {
+		return stateCompleted
+	}
+	return collapseState(state, health)
 }
 
 func collapseState(state, health string) string {
@@ -388,6 +398,8 @@ func stateGlyph(state string) string {
 		return term.Warnc("◐ syncing")
 	case "unhealthy":
 		return term.Errorc("◯ unhealthy")
+	case stateCompleted:
+		return term.Successc("✓ completed")
 	case "paused":
 		return term.Warnc("◐ paused")
 	case "exited", string(registry.StatusFailed):

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
@@ -106,6 +107,7 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	if probeErr != nil {
 		return state.Status, state.Status, false
 	}
+	annotateOneShots(probed, state)
 
 	coreServices := coreServicesFor(state.SpliceVersion)
 	newStatus := evalStatus(state.Status, probed, coreServices)
@@ -236,6 +238,9 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 	allHealthy := true
 	anyBad := false
 	for _, c := range containers {
+		if docker.ClassifyContainer(c.State, c.Health, c.ExitCode, c.OneShot) == docker.VerdictCompleted {
+			continue
+		}
 		switch c.State {
 		case "restarting", "dead", "exited", "paused":
 			anyBad = true

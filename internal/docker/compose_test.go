@@ -429,7 +429,7 @@ func TestClassifyHealth(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ready, fatal := classifyHealth([]byte(tt.raw))
+			ready, fatal := classifyHealth([]byte(tt.raw), nil)
 			if tt.wantFatal != "" {
 				if fatal == nil {
 					t.Fatalf("expected fatal error containing %q, got nil; ready=%v", tt.wantFatal, ready)
@@ -635,7 +635,7 @@ func TestPsUsesComposeRunnerCommandSeam(t *testing.T) {
 	}
 	wantArgv := []string{
 		"docker", "compose", "-p", "canton-demo", "ps", "--all",
-		"--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}",
+		"--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}\t{{.Service}}\t{{.ExitCode}}",
 	}
 	if !reflect.DeepEqual(rec.argvs[0], wantArgv) {
 		t.Errorf("argv mismatch:\n  got:  %v\n  want: %v", rec.argvs[0], wantArgv)

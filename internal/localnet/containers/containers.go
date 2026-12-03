@@ -32,12 +32,13 @@ import (
 // the JSON decoder. The HTTP handler wraps each Info into its API
 // type; CLI consumers use Info directly.
 type Info struct {
-	Name    string `json:"name"`
-	Service string `json:"service"`
-	State   string `json:"state"`            // running / restarting / exited / dead / paused / created
-	Health  string `json:"health,omitempty"` // healthy / unhealthy / starting / "" (no healthcheck)
-	Status  string `json:"status"`           // raw human string ("Up 4 minutes (health: starting)")
-	Image   string `json:"image,omitempty"`
+	Name     string `json:"name"`
+	Service  string `json:"service"`
+	State    string `json:"state"`            // running / restarting / exited / dead / paused / created
+	Health   string `json:"health,omitempty"` // healthy / unhealthy / starting / "" (no healthcheck)
+	Status   string `json:"status"`           // raw human string ("Up 4 minutes (health: starting)")
+	Image    string `json:"image,omitempty"`
+	ExitCode int    `json:"exit_code"`
 }
 
 // List runs `docker compose -p <project> ps --all --format json`
@@ -220,10 +221,11 @@ func firstLine(s string) string {
 // --format json` emits. Unexported because callers should consume
 // Info instead.
 type dockerComposePsEntry struct {
-	Name    string `json:"Name"`
-	Service string `json:"Service"`
-	State   string `json:"State"`
-	Health  string `json:"Health"`
-	Status  string `json:"Status"`
-	Image   string `json:"Image"`
+	Name     string `json:"Name"`
+	Service  string `json:"Service"`
+	State    string `json:"State"`
+	Health   string `json:"Health"`
+	Status   string `json:"Status"`
+	Image    string `json:"Image"`
+	ExitCode int    `json:"ExitCode"`
 }

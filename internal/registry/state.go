@@ -121,6 +121,8 @@ type State struct {
 	// older state.json files decode cleanly with ImageDigests == nil.
 	ImageDigests map[string]string `json:"image_digests,omitempty"`
 
+	OneShotServices []string `json:"one_shot_services,omitempty"`
+
 	// Current lifecycle status.
 	Status            Status `json:"status"`
 	LastHealthCheckAt string `json:"last_health_check_at,omitempty"`

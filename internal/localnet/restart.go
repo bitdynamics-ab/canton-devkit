@@ -141,7 +141,8 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			LogWriter:    out,
 			// Every Splice service is profile-gated; replay the enabled
 			// set or `restart` targets zero services. See composeProfiles.
-			Profiles: composeProfiles(state),
+			Profiles:        composeProfiles(state),
+			OneShotServices: OneShotServicesFor(state),
 		}
 	}
 

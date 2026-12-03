@@ -933,7 +933,7 @@ function MonitoringOffStrip({
   // CPU/Memory (from `docker stats`), container count + healthy, and uptime.
   // Only the ledger metrics (throughput, latency) need Prometheus.
   const total = containers?.containers.length ?? 0;
-  const healthy = containers?.healthy_count ?? 0;
+  const healthy = settledCount(containers);
   const cpu = containers?.cpu_percent;
   const memUsed = containers?.mem_used_bytes;
   const memLimit = containers?.mem_limit_bytes;
@@ -1128,7 +1128,7 @@ function ContainersPanel({
     [data],
   );
   const total = data?.containers.length ?? 0;
-  const healthy = data?.healthy_count ?? 0;
+  const healthy = settledCount(data);
 
   // Restart one container (docker restart) — the CLI has `container restart`,
   // so the Web UI must keep a path to it. Confirms first (in-flight requests
@@ -1232,7 +1232,7 @@ function ContainersPanel({
                   </span>
                 </span>
                 <span style={{ color }}>
-                  {c.state}
+                  {c.verdict === "completed" ? "completed" : c.state}
                   {c.health && <span style={{ color: W.dim }}> · {c.health}</span>}
                 </span>
                 <span style={{ color: W.dim }}>{deriveUp(c)}</span>
@@ -1879,6 +1879,12 @@ const cellRowStyle: CSSProperties = {
 const ENDPOINT_COLS = "1.2fr 1.3fr 0.8fr";
 const CONTAINER_COLS = "1.4fr 0.85fr 0.85fr 30px";
 
+type ContainerSignal = Pick<ContainerHealth, "state" | "health" | "verdict">;
+
+function settledCount(data: ContainersResponse | null): number {
+  return (data?.healthy_count ?? 0) + (data?.completed_count ?? 0);
+}
+
 function gridRowStyle(cols: string): CSSProperties {
   return {
     display: "grid",
@@ -1892,7 +1898,8 @@ const actTh: CSSProperties = { ...tableCaps, padding: "6px 10px 6px 0", fontSize
 const actTd: CSSProperties = { padding: "8px 10px 8px 0", verticalAlign: "middle" };
 
 // Lower sorts earlier, so failure-mode containers surface first.
-function severity(c: { state: string; health?: string }): number {
+function severity(c: ContainerSignal): number {
+  if (c.verdict === "completed") return 6;
   if (c.state === "restarting") return 0;
   if (c.state === "dead" || c.state === "exited") return 1;
   if (c.health === "unhealthy") return 2;
@@ -1901,7 +1908,8 @@ function severity(c: { state: string; health?: string }): number {
   return 5;
 }
 
-function signalFor(c: { state: string; health?: string }): string {
+function signalFor(c: ContainerSignal): string {
+  if (c.verdict === "completed") return W.ok;
   if (c.state === "restarting") return W.warn;
   if (c.state === "dead" || c.state === "exited") return W.err;
   if (c.state === "paused") return W.dim;

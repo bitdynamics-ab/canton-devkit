@@ -249,9 +249,10 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 		runner = opts.NewRunner(state.ComposeProject, state.ProjectDir, out)
 	} else {
 		runner = &docker.ComposeRunner{
-			ProjectName: state.ComposeProject,
-			WorkDir:     state.ProjectDir,
-			LogWriter:   out,
+			ProjectName:     state.ComposeProject,
+			WorkDir:         state.ProjectDir,
+			LogWriter:       out,
+			OneShotServices: OneShotServicesFor(state),
 		}
 	}
 
