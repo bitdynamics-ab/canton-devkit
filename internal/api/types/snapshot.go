@@ -40,6 +40,8 @@ type SnapshotDatabase struct {
 	// version even when the dump is restored into a fresh volume.
 	PostgresImage string `json:"postgres_image"`
 
+	PgDataMount string `json:"pg_data_mount,omitempty"`
+
 	// User is the Postgres superuser the dump was taken as and must be
 	// loaded as (Splice LocalNet uses a single "cnadmin").
 	User string `json:"user"`

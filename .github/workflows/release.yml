@@ -161,6 +161,7 @@ jobs:
             mkdir -p "${stage}"
             cp "${bindir}/${binary_name}" "${stage}/${binary_name}"
             cp LICENSE "${stage}/LICENSE"
+            cp NOTICE "${stage}/NOTICE"
             cp README.md "${stage}/README.md"
 
             archive_base="canton-devkit_${VERSION}_${os}_${arch}"
@@ -279,6 +280,7 @@ jobs:
             dir="dist/component_${os}_${arch}"
             mkdir -p "${dir}/bin"
             cp LICENSE "${dir}/LICENSE"
+            cp NOTICE "${dir}/NOTICE"
 
             binary_name="canton-devkit"
             [ "$os" = "windows" ] && binary_name="canton-devkit.exe"

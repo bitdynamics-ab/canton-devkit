@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime/debug"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli"
 	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
 )
@@ -20,6 +21,7 @@ var (
 
 func main() {
 	telemetry.SetChannel(channel)
+	buildinfo.SetVersion(version)
 	app := cli.New(os.Stdout, os.Stderr, version, resolveCommit()).WithTelemetry()
 	os.Exit(app.Run(os.Args[1:]))
 }

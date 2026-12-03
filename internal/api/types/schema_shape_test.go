@@ -483,6 +483,7 @@ types.Snapshot {
 types.SnapshotDatabase {
   engine string
   postgres_image string
+  pg_data_mount string
   user string
   volume_suffix string
   database_count int
