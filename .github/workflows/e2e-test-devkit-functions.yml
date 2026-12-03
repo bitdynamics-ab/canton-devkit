@@ -40,6 +40,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-e2e')) && 'e2e-runner' || format('e2e-functions-skip-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   setup:
     name: setup
@@ -81,12 +85,9 @@ jobs:
 
       - name: Clean stale state from prior runs
         run: |
-          for name in e2e-test-default e2e-named-test e2e-version-test e2e-bad-version; do
-            docker compose -p "canton-${name}" down --volumes 2>/dev/null || true
-            docker volume ls -q --filter "name=^canton-${name}_" \
-              | xargs -r docker volume rm -f 2>/dev/null || true
-            rm -f "$HOME/.canton-devkit/localnet/${name}/.lock"
-          done
+          source scripts/e2e/lib.sh
+          e2e_force_cleanup_instances
+          docker volume prune -f
 
   m1-inst-003:
     name: M1-INST-003
@@ -276,14 +277,21 @@ jobs:
     runs-on: [self-hosted, Linux, X64, proxmox, e2e]
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+
+      - name: Download built binary
+        continue-on-error: true
+        uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e
+        with:
+          name: canton-devkit-binary
+          path: bin
+
       - name: Force cleanup
         run: |
-          for name in e2e-test-default e2e-named-test e2e-version-test e2e-bad-version; do
-            docker compose -p "canton-${name}" down --volumes 2>/dev/null || true
-            docker volume ls -q --filter "name=^canton-${name}_" \
-              | xargs -r docker volume rm -f 2>/dev/null || true
-          done
-          rm -f /tmp/e2e-m1-snapshot.tgz
+          chmod +x bin/canton-devkit 2>/dev/null || true
+          source scripts/e2e/lib.sh
+          e2e_force_cleanup_instances
+          docker volume prune -f
 
   e2e-observability:
     name: e2e-observability
