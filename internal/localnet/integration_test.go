@@ -1,32 +1,5 @@
 //go:build integration
 
-// Package localnet contains integration tests gated behind the `integration`
-// build tag. Run with:
-//
-//	go test -tags=integration -timeout=30m ./internal/localnet/...
-//
-// Requires:
-//   - Docker daemon running on the host
-//   - Network access to github.com to fetch the Splice tarball
-//   - ~3-5 minutes per `up` (Splice onboarding is slow)
-//   - At least 10 GB free disk + 4 GB Docker daemon memory
-//
-// Skipped automatically by `go test ./...` (no tag). Run nightly or on
-// release tags via .github/workflows/integration.yml.
-//
-// What this catches that unit tests don't:
-//   - Real `docker compose up` against Splice: exercises the WorkDir+
-//     Env wiring on a fresh subprocess, every adapter env var,
-//     classifyHealth against actual `docker compose ps` output, the
-//     full container-rename overlay.
-//   - Whether `status`, `creds`, `logs`, `down` actually function after
-//     `up` returns (the family of "fresh shell" bugs that prompted
-//     composeenv.go).
-//
-// What it does NOT catch:
-//   - Cross-platform issues (only ubuntu-latest in CI).
-//   - UI behaviour (no headless browser).
-
 package localnet
 
 import (
@@ -34,20 +7,50 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
-// instanceName is unique per CI run (use the runner attempt number) so
-// failed previous runs don't collide. Locally, fall back to a stable
-// name so `go test -tags=integration` repeatedly against the same dev
-// box reuses the cache.
+const runIDSuffixLen = 6
+
 func instanceName() string {
-	if v := os.Getenv("GITHUB_RUN_ATTEMPT"); v != "" {
-		return "ci-" + v
+	return ciInstanceName(os.Getenv("GITHUB_RUN_ID"), os.Getenv("GITHUB_RUN_ATTEMPT"))
+}
+
+func ciInstanceName(runID, attempt string) string {
+	if runID == "" {
+		return "ci-local"
 	}
-	return "ci-local"
+	if len(runID) > runIDSuffixLen {
+		runID = runID[len(runID)-runIDSuffixLen:]
+	}
+	if attempt == "" {
+		attempt = "1"
+	}
+	return "ci-" + runID + "-" + attempt
+}
+
+func TestCIInstanceNameIsUniquePerRun(t *testing.T) {
+	cases := []struct{ runID, attempt, want string }{
+		{"", "", "ci-local"},
+		{"", "3", "ci-local"},
+		{"46258412643", "1", "ci-412643-1"},
+		{"46258412643", "2", "ci-412643-2"},
+		{"46146434693", "1", "ci-434693-1"},
+		{"1234", "", "ci-1234-1"},
+	}
+	for _, c := range cases {
+		got := ciInstanceName(c.runID, c.attempt)
+		if got != c.want {
+			t.Errorf("ciInstanceName(%q, %q) = %q, want %q", c.runID, c.attempt, got, c.want)
+		}
+		if err := registry.ValidateName(got); err != nil {
+			t.Errorf("ciInstanceName(%q, %q) = %q is not a valid instance name: %v", c.runID, c.attempt, got, err)
+		}
+	}
 }
 
 func TestIntegrationUpStatusCredsDown(t *testing.T) {
@@ -56,12 +59,8 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	}
 
 	name := instanceName()
-
-	// Best-effort pre-clean: ignore errors so a fresh runner with no
-	// prior state still proceeds.
 	_ = runDown(t, name)
 
-	// up
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	t.Logf("Bringing up instance %q (this can take 3-5 min)...", name)
@@ -69,47 +68,52 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		t.Fatalf("up: exit %d", code)
 	}
 	defer func() {
-		// Always tear down, even on later assertion failure.
 		t.Logf("Tearing down instance %q...", name)
 		_ = runDown(t, name)
 	}()
 
-	// status JSON shape is { "state": { "status": "running", ... },
-	// "services": [...] }; the lifecycle status sits inside `state`.
 	var statusOut bytes.Buffer
 	if code := RunStatus(context.Background(), &statusOut, os.Stderr, &StatusOptions{Name: name, Format: "json"}); code != ExitSuccess {
 		t.Fatalf("status: exit %d; stdout=%q", code, statusOut.String())
 	}
-	var status map[string]any
-	if err := json.Unmarshal(statusOut.Bytes(), &status); err != nil {
-		t.Fatalf("status output not JSON: %v\nbody=%q", err, statusOut.String())
+	var inst types.Instance
+	if err := json.Unmarshal(statusOut.Bytes(), &inst); err != nil {
+		t.Fatalf("status output is not a types.Instance: %v\nbody=%q", err, statusOut.String())
 	}
-	state, _ := status["state"].(map[string]any)
-	if state == nil {
-		t.Fatalf("status JSON missing `state` key: %v", status)
+	if inst.Name != name {
+		t.Errorf("status name = %q, want %q", inst.Name, name)
 	}
-	if got, _ := state["status"].(string); got != "running" {
-		t.Errorf("expected state.status=running, got %v\nfull state: %v", got, state)
+	if inst.Status != string(registry.StatusRunning) {
+		t.Errorf("status = %q, want %q\nfull instance: %s", inst.Status, registry.StatusRunning, statusOut.String())
+	}
+	if inst.LiveProbeFailed {
+		t.Errorf("status could not probe docker compose: %s", statusOut.String())
+	}
+	if len(inst.Services) == 0 {
+		t.Errorf("status lists no services: %s", statusOut.String())
+	}
+	for _, svc := range inst.Services {
+		if !serviceReady(svc.State) {
+			t.Errorf("service %s state = %q, want healthy", svc.Name, svc.State)
+		}
+	}
+	if len(inst.Endpoints) == 0 {
+		t.Errorf("status lists no endpoints: %s", statusOut.String())
 	}
 
-	// creds JSON shape is []Credential (an array). printCredsJSON
-	// does enc.Encode(creds) on the slice, not a wrapper object.
 	var credsOut bytes.Buffer
 	if code := RunCreds(&credsOut, os.Stderr, &CredsOptions{Name: name, Format: "json"}); code != ExitSuccess {
 		t.Fatalf("creds: exit %d; stdout=%q", code, credsOut.String())
 	}
-	var creds []map[string]any
+	var creds []types.Credential
 	if err := json.Unmarshal(credsOut.Bytes(), &creds); err != nil {
 		t.Fatalf("creds output not JSON: %v\nbody=%q", err, credsOut.String())
 	}
-	// Expect exactly three role entries; check all three roles appear.
 	gotRoles := make(map[string]bool, len(creds))
 	for _, c := range creds {
-		if r, ok := c["role"].(string); ok {
-			gotRoles[r] = true
-		}
-		if _, ok := c["jwt"].(string); !ok {
-			t.Errorf("creds entry missing jwt field: %v", c)
+		gotRoles[c.Role] = true
+		if c.JWT == "" {
+			t.Errorf("creds entry for %q has no jwt", c.Role)
 		}
 	}
 	for _, role := range []string{"sv", "app-provider", "app-user"} {
@@ -118,16 +122,16 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		}
 	}
 
-	// state.json was written
-	stateFile := filepath.Join(os.Getenv("HOME"), ".canton-devkit", "localnet", name, "state.json")
+	stateFile := registry.PathFor(name)
 	if _, err := os.Stat(stateFile); err != nil {
 		t.Errorf("state.json missing at %s: %v", stateFile, err)
 	}
 }
 
-// runDown invokes RunDown with a generous timeout. Returns the exit code
-// from RunDown so callers can tell "instance didn't exist" (success or
-// user-error, both acceptable) from a real failure.
+func serviceReady(state string) bool {
+	return state == "healthy"
+}
+
 func runDown(t *testing.T, name string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
