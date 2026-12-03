@@ -70,8 +70,8 @@ const (
 	// start).
 	ErrCodeDockerNotInstalled = "DOCKER_NOT_INSTALLED"
 
-	// ErrCodeComposeMissing: docker compose v2 not installed or
-	// is v1. Remediation: install compose v2 plugin.
+	// ErrCodeComposeMissing: docker compose v2 not installed, is v1,
+	// or is older than v2.24.4. Remediation: install or upgrade it.
 	ErrCodeComposeMissing = "COMPOSE_V1_OR_MISSING"
 
 	// ErrCodeMemoryLow: docker daemon's allocated memory is below

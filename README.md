@@ -17,7 +17,7 @@ Web UI.
 **HackCanton Season 3 starter:**
 [install → one working example → common breaks](https://bitdynamics-ab.github.io/canton-devkit/hackcanton-s3/).
 
-Requires Docker and Compose v2, about 8 GB of free RAM for Docker, and
+Requires Docker and Compose v2.24.4 or later, about 8 GB of free RAM for Docker, and
 about 20 GB of free disk. See the
 [installation guide](https://bitdynamics-ab.github.io/canton-devkit/getting-started/)
 for details.

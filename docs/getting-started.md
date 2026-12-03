@@ -27,7 +27,7 @@ tree**. Throughout the docs, `dpm localnet <cmd>` and
 | Requirement               | Why                                | Check                                 |
 | ------------------------- | ---------------------------------- | ------------------------------------- |
 | Docker Engine / Desktop   | DevKit runs LocalNet as containers | `docker version`                      |
-| Docker Compose **v2**     | LocalNet is a compose project      | `docker compose version`              |
+| Docker Compose **v2.24.4+** | LocalNet is a compose project; its overlays use `!override` | `docker compose version` |
 | ~8 GB free RAM for Docker | Splice stack is memory-hungry      | Docker Desktop → Settings → Resources |
 | ~20 GB free disk          | Splice images + volumes            | `df -h`                               |
 
@@ -272,7 +272,7 @@ at your own risk via `up --version <tag> --allow-uncurated`.
 | Symptom                                                            | Cause                              | Fix                                                                        |
 | ------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------- |
 | `doctor` says **Docker daemon** ✗                                  | Docker not running                 | Start Docker Desktop / `sudo systemctl start docker`                       |
-| `doctor` says **Compose v2** ✗                                     | Only Compose v1 present            | Upgrade to Docker Compose v2 (`docker compose`, not `docker-compose`)      |
+| `doctor` says **Compose v2** ✗                                     | Only Compose v1 present, or Compose older than v2.24.4 | Upgrade to Docker Compose v2.24.4 or later (`docker compose`, not `docker-compose`) |
 | `up` fails **PORTS_IN_USE**                                        | Another process holds a port       | Stop the conflicting process, or use a different `--name`                  |
 | `up` hangs at "waiting for healthy"                                | Insufficient Docker memory         | Raise Docker memory to ≥ 8 GB; see [Known limitations](limitations.md)     |
 | Linux: `permission denied` on the Docker socket                    | User not in `docker` group         | `sudo usermod -aG docker $USER` then re-login                              |

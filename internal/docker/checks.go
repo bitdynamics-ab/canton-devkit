@@ -69,28 +69,70 @@ func checkComposeV2(ctx context.Context) (CheckResult, string) {
 		}, ""
 	}
 	version := strings.TrimSpace(string(out))
-	major, err := parseMajor(version)
-	if err != nil || major < 2 {
+	return composeVersionResult(version), version
+}
+
+var minComposeVersion = composeVersion{2, 24, 4}
+
+type composeVersion struct{ major, minor, patch int }
+
+func (v composeVersion) less(o composeVersion) bool {
+	if v.major != o.major {
+		return v.major < o.major
+	}
+	if v.minor != o.minor {
+		return v.minor < o.minor
+	}
+	return v.patch < o.patch
+}
+
+func (v composeVersion) String() string {
+	return fmt.Sprintf("v%d.%d.%d", v.major, v.minor, v.patch)
+}
+
+func composeVersionResult(version string) CheckResult {
+	v, err := parseComposeVersion(version)
+	if err != nil || v.major < 2 {
 		return CheckResult{
 			Name:        "Docker Compose v2",
 			Status:      StatusFail,
 			Detail:      "found version " + version,
 			Remediation: remediationComposeMissing(),
-		}, version
+		}
+	}
+	if v.less(minComposeVersion) {
+		return CheckResult{
+			Name:        "Docker Compose v2",
+			Status:      StatusFail,
+			Detail:      fmt.Sprintf("found %s; %s or later is required for the !override tag in DevKit's overlays", v, minComposeVersion),
+			Remediation: remediationComposeOutdated(minComposeVersion.String()),
+		}
 	}
 	return CheckResult{
 		Name:   "Docker Compose v2",
 		Status: StatusOK,
 		Detail: "v" + strings.TrimPrefix(version, "v"),
-	}, version
+	}
 }
 
-func parseMajor(version string) (int, error) {
+func parseComposeVersion(version string) (composeVersion, error) {
 	v := strings.TrimPrefix(strings.TrimSpace(version), "v")
-	if i := strings.IndexByte(v, '.'); i >= 0 {
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
 	}
-	return strconv.Atoi(v)
+	parts := strings.Split(v, ".")
+	if len(parts) > 3 {
+		return composeVersion{}, fmt.Errorf("unrecognised compose version %q", version)
+	}
+	var nums [3]int
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return composeVersion{}, fmt.Errorf("unrecognised compose version %q", version)
+		}
+		nums[i] = n
+	}
+	return composeVersion{nums[0], nums[1], nums[2]}, nil
 }
 
 // memoryTolerance is the margin we allow below the stated minimum

@@ -44,10 +44,10 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
       };
     case "COMPOSE_V1_OR_MISSING":
       return {
-        title: "Docker Compose v2 plugin missing or v1 detected",
+        title: "Docker Compose v2.24.4 or later not found",
         steps: [
-          "Install the Compose v2 plugin: https://docs.docker.com/compose/install/.",
-          "Verify with `docker compose version` — should report v2.x.",
+          "Install or update the Compose v2 plugin: https://docs.docker.com/compose/install/.",
+          "Verify with `docker compose version`: it should report v2.24.4 or later (v5.x is fine).",
         ],
       };
     case "DOCKER_MEMORY_LOW":
