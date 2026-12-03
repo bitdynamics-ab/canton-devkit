@@ -1,0 +1,21 @@
+{{- range .}}
+canton.participants.{{.Name}} = ${_participant} {
+  storage.config.properties.databaseName = {{.ParticipantDB}}
+  monitoring {
+    http-health-server.port = {{.Port 0}}
+    grpc-health-server.port = {{.Port 61}}
+  }
+  http-ledger-api.port = {{.Port 75}}
+  admin-api.port = {{.Port 2}}
+  ledger-api.port = {{.Port 1}}
+}
+
+canton.participants.{{.Name}}.ledger-api {
+  auth-services = [{
+    type = unsafe-jwt-hmac-256
+    target-audience = "{{.Audience}}"
+    secret = "unsafe"
+  }]
+  user-management-service.additional-admin-user-id = "{{.LedgerUser}}"
+}
+{{- end}}

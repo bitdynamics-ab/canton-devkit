@@ -1,0 +1,31 @@
+services:
+  canton:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: 'include required(file("/app/devkit/topology.conf"))'
+    volumes:
+      - {{.Dir}}/canton.conf:/app/devkit/topology.conf:ro
+    ports:
+{{- range .Validators}}
+      - "127.0.0.1::{{.Port 1}}"
+      - "127.0.0.1::{{.Port 2}}"
+      - "127.0.0.1::{{.Port 75}}"
+{{- end}}
+  splice:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: 'include required(file("/app/devkit/topology.conf"))'
+{{- range .Validators}}
+      {{.SecretEnv}}: {{.Name}}-validator-onboarding-secret
+      {{.PartyHintEnv}}: {{.PartyHintPrefix}}_${PARTY_HINT}
+{{- end}}
+    volumes:
+      - {{.Dir}}/splice.conf:/app/devkit/topology.conf:ro
+    ports:
+{{- range .Validators}}
+      - "127.0.0.1::{{.Port 3}}"
+{{- end}}
+  postgres:
+    environment:
+{{- range .Validators}}
+      CREATE_DATABASE_{{.DBKey}}_participant: {{.ParticipantDB}}
+      CREATE_DATABASE_{{.DBKey}}_validator: {{.ValidatorDB}}
+{{- end}}

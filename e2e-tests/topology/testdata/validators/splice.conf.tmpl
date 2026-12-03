@@ -1,0 +1,46 @@
+{{- range .}}
+canton.validator-apps.{{.Name}}-validator_backend = ${_validator_backend} {
+  onboarding.secret = ${?{{.SecretEnv}}}
+  storage.config.properties.databaseName = {{.ValidatorDB}}
+  admin-api.port = {{.Port 3}}
+  participant-client {
+    {{.AdminKey}} = {{.Port 2}}
+    ledger-api.client-config.port = {{.Port 1}}
+  }
+  validator-party-hint = ${?{{.PartyHintEnv}}}
+  domains.global.buy-extra-traffic {
+    min-topup-interval = ${MIN_TRAFFIC_TOPUP_INTERVAL}
+    target-throughput = ${TARGET_TRAFFIC_THROUGHPUT}
+  }
+}
+
+canton.validator-apps.{{.Name}}-validator_backend {
+  participant-client = {
+    ledger-api.auth-config = {
+      type = "self-signed"
+      user = "{{.LedgerUser}}"
+      audience = "{{.Audience}}"
+      secret = "unsafe"
+    }
+{{- if .AdminAuthNone}}
+    admin-api.auth-config.type = "none"
+{{- end}}
+  }
+  auth = {
+    algorithm = "hs-256-unsafe"
+    audience = "{{.Audience}}"
+    secret = "unsafe"
+  }
+  ledger-api-user = "{{.LedgerUser}}"
+  validator-wallet-users.0 = "{{.Name}}"
+}
+{{- end}}
+
+canton.sv-apps.sv.expected-validator-onboardings = [
+  { secret = ${APP_PROVIDER_VALIDATOR_ONBOARDING_SECRET} },
+  { secret = ${APP_USER_VALIDATOR_ONBOARDING_SECRET} },
+{{- range .}}
+  { secret = ${ {{- .SecretEnv -}} } },
+{{- end}}
+]
+
