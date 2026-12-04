@@ -635,7 +635,7 @@ func TestPsUsesComposeRunnerCommandSeam(t *testing.T) {
 	}
 	wantArgv := []string{
 		"docker", "compose", "-p", "canton-demo", "ps", "--all",
-		"--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}\t{{.Service}}\t{{.ExitCode}}",
+		"--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{json .Publishers}}\t{{.Service}}\t{{.ExitCode}}",
 	}
 	if !reflect.DeepEqual(rec.argvs[0], wantArgv) {
 		t.Errorf("argv mismatch:\n  got:  %v\n  want: %v", rec.argvs[0], wantArgv)

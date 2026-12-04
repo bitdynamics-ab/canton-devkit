@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -135,11 +136,32 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 			Name:  trimContainerPrefix(parts[0], s.ContainerPrefix),
 			State: serviceState(parts[1], parts[2], exitCode, oneShot[stringAt(parts, 5)]),
 			Image: parts[3],
-			Ports: stringAt(parts, 4),
+			Ports: formatPublishedPorts(stringAt(parts, 4)),
 		})
 	}
 	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
 	return svcs, nil
+}
+
+func formatPublishedPorts(publishersJSON string) string {
+	var publishers []struct {
+		PublishedPort int `json:"PublishedPort"`
+	}
+	if err := json.Unmarshal([]byte(publishersJSON), &publishers); err != nil {
+		return ""
+	}
+	var ports []int
+	for _, p := range publishers {
+		if p.PublishedPort > 0 && !slices.Contains(ports, p.PublishedPort) {
+			ports = append(ports, p.PublishedPort)
+		}
+	}
+	slices.Sort(ports)
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = strconv.Itoa(p)
+	}
+	return strings.Join(out, ", ")
 }
 
 func serviceState(state, health string, exitCode int, oneShot bool) string {

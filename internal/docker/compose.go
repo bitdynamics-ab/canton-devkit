@@ -329,7 +329,7 @@ func (c *ComposeRunner) Endpoints(ctx context.Context) map[string]string {
 }
 
 func (c *ComposeRunner) Ps(ctx context.Context) ([]byte, error) {
-	args := append(c.composeBase(), "ps", "--all", "--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}\t{{.Service}}\t{{.ExitCode}}")
+	args := append(c.composeBase(), "ps", "--all", "--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{json .Publishers}}\t{{.Service}}\t{{.ExitCode}}")
 	out, err := c.command(ctx, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("docker compose ps: %w", err)
