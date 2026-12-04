@@ -1,0 +1,94 @@
+package registry
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var baseProfiles = []string{"sv", "app-provider", "app-user", "swagger-ui"}
+
+func TestBuiltinTopology_DefaultProfile(t *testing.T) {
+	ports := map[string]int{"participant_ledger_app-user": 61123, "participant_admin_app-user": 61124}
+	creds := map[string]Credential{"app-user": {User: "ledger-api-user", Audience: "aud", JWT: "eyJ.au.sig"}}
+	top := BuiltinTopology("0.10.2", baseProfiles, ports, creds)
+
+	if top.Profile != TopologyProfileDefault || top.DefaultParticipant != "app-provider" {
+		t.Errorf("profile/default = %q/%q", top.Profile, top.DefaultParticipant)
+	}
+	if !reflect.DeepEqual(top.Synchronizers, []Synchronizer{{Alias: "global", Kind: SynchronizerKindGlobal}}) {
+		t.Errorf("synchronizers = %+v", top.Synchronizers)
+	}
+	wantInternal := map[string]map[string]int{
+		"app-provider": {"ledger": 3901, "admin": 3902, "json": 3975, "validator_admin": 3903},
+		"app-user":     {"ledger": 2901, "admin": 2902, "json": 2975, "validator_admin": 2903},
+		"sv":           {"ledger": 4901, "admin": 4902, "json": 4975, "validator_admin": 4903},
+	}
+	for _, p := range top.Participants {
+		if !reflect.DeepEqual(p.InternalPorts, wantInternal[p.Name]) {
+			t.Errorf("%s internal ports = %v", p.Name, p.InternalPorts)
+		}
+		if !p.Builtin || p.Auth.Mode != AuthModeLocalNetHS256 {
+			t.Errorf("%s builtin/auth = %v/%+v", p.Name, p.Builtin, p.Auth)
+		}
+	}
+	au := top.Participants[1]
+	if !reflect.DeepEqual(au.Ports, map[string]int{"ledger": 61123, "admin": 61124}) || au.Auth.JWT != "eyJ.au.sig" {
+		t.Errorf("app-user = %+v", au)
+	}
+	if top.Participants[2].Kind != ParticipantKindSV || top.Participants[0].Kind != ParticipantKindValidator {
+		t.Error("sv must be kind sv and the app roles kind validator")
+	}
+	if !strings.HasPrefix(top.Fingerprint, "sha256:") || len(top.Fingerprint) != len("sha256:")+64 {
+		t.Errorf("fingerprint = %q", top.Fingerprint)
+	}
+}
+
+func TestBuiltinTopology_MultiSyncProfileAddsAppSynchronizer(t *testing.T) {
+	top := BuiltinTopology("0.10.2", append(baseProfiles, "multi-sync"), nil, nil)
+	if top.Profile != TopologyProfileMultiSync {
+		t.Errorf("profile = %q", top.Profile)
+	}
+	want := []Synchronizer{
+		{Alias: "global", Kind: SynchronizerKindGlobal},
+		{Alias: "app-synchronizer", Kind: SynchronizerKindDedicated},
+	}
+	if !reflect.DeepEqual(top.Synchronizers, want) {
+		t.Errorf("synchronizers = %+v", top.Synchronizers)
+	}
+}
+
+func TestTopologyFingerprint_IgnoresRuntimeValuesAndSidecars(t *testing.T) {
+	base := BuiltinTopology("0.10.2", baseProfiles, nil, nil).Fingerprint
+	withRuntime := BuiltinTopology("0.10.2", baseProfiles,
+		map[string]int{"participant_ledger_sv": 1234},
+		map[string]Credential{"sv": {JWT: "eyJ.x.sig"}}).Fingerprint
+	reordered := BuiltinTopology("0.10.2", []string{"swagger-ui", "app-user", "sv", "app-provider", "sv"}, nil, nil).Fingerprint
+	withSidecars := BuiltinTopology("0.10.2", append(baseProfiles, "prometheus", "grafana", "observability"), nil, nil).Fingerprint
+	for name, fp := range map[string]string{"runtime": withRuntime, "reordered": reordered, "sidecars": withSidecars} {
+		if fp != base {
+			t.Errorf("%s changed the fingerprint", name)
+		}
+	}
+	if BuiltinTopology("0.10.3", baseProfiles, nil, nil).Fingerprint == base {
+		t.Error("a different Splice version must change the fingerprint")
+	}
+	if BuiltinTopology("0.10.2", append(baseProfiles, "tokens-v2"), nil, nil).Fingerprint == base {
+		t.Error("a protocol-changing profile must change the fingerprint")
+	}
+}
+
+func TestSyncBuiltinParticipants_LeavesGeneratedParticipantsAlone(t *testing.T) {
+	top := BuiltinTopology("0.10.2", baseProfiles, nil, nil)
+	top.Participants = append(top.Participants, Participant{
+		Name:  "provider",
+		Kind:  ParticipantKindValidator,
+		Ports: map[string]int{"ledger": 5901},
+		Auth:  ParticipantAuth{Mode: AuthModeLocalNetHS256, User: "provider-ledger-api-user"},
+	})
+	top.SyncBuiltinParticipants(map[string]int{"participant_ledger_provider": 9999}, nil)
+	gen := top.Participants[3]
+	if gen.Ports["ledger"] != 5901 || gen.Auth.User != "provider-ledger-api-user" {
+		t.Errorf("generated participant was overwritten: %+v", gen)
+	}
+}

@@ -85,6 +85,11 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 		DataDir:         s.DataDir,
 		Endpoints:       endpointsFromPorts(s.Name, s.Ports),
 		Credentials:     credentialsFor(s.Credentials),
+		Topology:        topologyFor(s.Topology),
+		DevKitVersion:   s.DevKitVersion,
+	}
+	if s.HostBinding != nil {
+		inst.HostBinding = &types.HostBinding{Mode: s.HostBinding.Mode, IP: s.HostBinding.IP}
 	}
 
 	if live {
@@ -439,4 +444,20 @@ func writeStatusJSON(w io.Writer, inst types.Instance) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(inst)
+}
+
+func topologyFor(t *registry.Topology) *types.Topology {
+	if t == nil {
+		return nil
+	}
+	out := &types.Topology{
+		Profile:            t.Profile,
+		Participants:       t.ParticipantNames(),
+		DefaultParticipant: t.DefaultParticipant,
+		Fingerprint:        t.Fingerprint,
+	}
+	for _, s := range t.Synchronizers {
+		out.Synchronizers = append(out.Synchronizers, types.SynchronizerRef{Alias: s.Alias, ID: s.ID, Kind: s.Kind})
+	}
+	return out
 }

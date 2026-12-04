@@ -10,7 +10,7 @@ import (
 
 func TestWriteContainerRenameOverlay(t *testing.T) {
 	tmp := t.TempDir()
-	path, err := WriteContainerRenameOverlay(tmp, "alice-")
+	path, err := WriteContainerRenameOverlay(tmp, "alice-", nil)
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}
@@ -40,15 +40,15 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 
 func TestWriteContainerRenameOverlay_RejectsEmptyPrefix(t *testing.T) {
 	tmp := t.TempDir()
-	_, err := WriteContainerRenameOverlay(tmp, "")
+	_, err := WriteContainerRenameOverlay(tmp, "", nil)
 	if err == nil {
 		t.Error("expected error for empty prefix")
 	}
 }
 
 func TestWriteContainerRenameOverlay_DeterministicOrder(t *testing.T) {
-	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-")
-	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-")
+	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
+	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
 
 	ba, _ := os.ReadFile(a)
 	bb, _ := os.ReadFile(b)
@@ -193,7 +193,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 // --------------- container-rename overlay tests (continued) ---------------
 
 func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
-	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-")
+	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}

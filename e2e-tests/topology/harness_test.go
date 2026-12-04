@@ -113,7 +113,7 @@ func newStack(t *testing.T, spec stackSpec) *stack {
 
 	project := "topo-" + spec.Name + "-" + strings.ReplaceAll(spec.Tag, ".", "")
 	dir := t.TempDir()
-	rename, err := localnet.WriteContainerRenameOverlay(dir, project+"-")
+	rename, err := localnet.WriteContainerRenameOverlay(dir, project+"-", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

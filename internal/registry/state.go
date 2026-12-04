@@ -33,7 +33,7 @@ import (
 
 // SchemaVersion is the on-disk schema version. Increment when the State
 // struct gains/changes fields in a way that requires migration.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Status enumerates the lifecycle states of an instance.
 type Status string
@@ -122,6 +122,14 @@ type State struct {
 	ImageDigests map[string]string `json:"image_digests,omitempty"`
 
 	OneShotServices []string `json:"one_shot_services,omitempty"`
+
+	Topology        *Topology       `json:"topology,omitempty"`
+	ProtocolVersion int             `json:"protocol_version,omitempty"`
+	HostBinding     *HostBinding    `json:"host_binding,omitempty"`
+	Host            *Host           `json:"host,omitempty"`
+	GeneratedFiles  []GeneratedFile `json:"generated_files,omitempty"`
+	DevKitVersion   string          `json:"devkit_version,omitempty"`
+	LastUpTimings   []StepTiming    `json:"last_up_timings,omitempty"`
 
 	// Current lifecycle status.
 	Status            Status `json:"status"`
@@ -330,6 +338,9 @@ func Read(name string) (*State, error) {
 		return nil, fmt.Errorf("%s: schema_version %d newer than this DevKit's %d — please upgrade canton-devkit",
 			path, s.SchemaVersion, SchemaVersion)
 	}
+	if s.SchemaVersion < SchemaVersion {
+		return migrateV1(&s), nil
+	}
 	return &s, nil
 }
 
@@ -339,9 +350,11 @@ func Write(s *State) error {
 	if err := ValidateName(s.Name); err != nil {
 		return err
 	}
-	if s.SchemaVersion == 0 {
-		s.SchemaVersion = SchemaVersion
+	if s.SchemaVersion > SchemaVersion {
+		return fmt.Errorf("state for %q has schema_version %d, newer than this DevKit's %d", s.Name, s.SchemaVersion, SchemaVersion)
 	}
+	s.SchemaVersion = SchemaVersion
+	ensureV2(s)
 	dir := DataDirFor(s.Name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create instance dir %s: %w", dir, err)
@@ -353,6 +366,9 @@ func Write(s *State) error {
 	}
 
 	path := filepath.Join(dir, "state.json")
+	if err := backupV1(dir, path); err != nil {
+		return err
+	}
 	if err := atomicWrite(path, data, 0o600); err != nil {
 		return err
 	}

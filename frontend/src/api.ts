@@ -91,6 +91,28 @@ export interface Instance {
   data_dir: string;
   live_probe_failed?: boolean;
   endpoints?: Endpoint[];
+  topology?: Topology;
+  host_binding?: HostBinding;
+  devkit_version?: string;
+}
+
+export interface SynchronizerRef {
+  alias: string;
+  id?: string;
+  kind: "global" | "dedicated";
+}
+
+export interface Topology {
+  profile: string;
+  participants: string[];
+  default_participant: string;
+  synchronizers: SynchronizerRef[];
+  fingerprint: string;
+}
+
+export interface HostBinding {
+  mode: string;
+  ip?: string;
 }
 
 export const fetchVersion = () => apiFetch<VersionResponse>("/api/version");

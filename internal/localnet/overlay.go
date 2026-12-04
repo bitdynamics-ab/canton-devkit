@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
 var splice610Containers = []string{
@@ -29,7 +31,21 @@ var splice610Containers = []string{
 	"wallet-web-ui-sv",
 }
 
-func WriteContainerRenameOverlay(dataDir, prefix string) (string, error) {
+const (
+	LabelInstance    = "io.canton-devkit.instance"
+	LabelSchema      = "io.canton-devkit.schema"
+	LabelFingerprint = "io.canton-devkit.fingerprint"
+)
+
+func ComposeLabels(instance, fingerprint string) map[string]string {
+	return map[string]string{
+		LabelInstance:    instance,
+		LabelSchema:      strconv.Itoa(registry.SchemaVersion),
+		LabelFingerprint: fingerprint,
+	}
+}
+
+func WriteContainerRenameOverlay(dataDir, prefix string, labels map[string]string) (string, error) {
 	if prefix == "" {
 		return "", fmt.Errorf("container prefix must be non-empty")
 	}
@@ -47,10 +63,22 @@ func WriteContainerRenameOverlay(dataDir, prefix string) (string, error) {
 	b.WriteString("#      Real readiness is polled by WaitForHealthy.\n")
 	b.WriteString("services:\n")
 
+	labelKeys := make([]string, 0, len(labels))
+	for k := range labels {
+		labelKeys = append(labelKeys, k)
+	}
+	sort.Strings(labelKeys)
+
 	names := append([]string(nil), splice610Containers...)
 	sort.Strings(names)
 	for _, svc := range names {
 		fmt.Fprintf(&b, "  %s:\n    container_name: %s%s\n", svc, prefix, svc)
+		if len(labelKeys) > 0 {
+			b.WriteString("    labels:\n")
+			for _, k := range labelKeys {
+				fmt.Fprintf(&b, "      %s: %s\n", k, strconv.Quote(labels[k]))
+			}
+		}
 		if svc == "nginx" {
 			// Per-key merge: compose merges depends_on by service name,
 			// so this override applies ONLY to the splice entry — the

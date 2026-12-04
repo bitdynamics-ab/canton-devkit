@@ -1,0 +1,20 @@
+package types
+
+type Topology struct {
+	Profile            string            `json:"profile"`
+	Participants       []string          `json:"participants"`
+	DefaultParticipant string            `json:"default_participant"`
+	Synchronizers      []SynchronizerRef `json:"synchronizers"`
+	Fingerprint        string            `json:"fingerprint"`
+}
+
+type SynchronizerRef struct {
+	Alias string `json:"alias"`
+	ID    string `json:"id,omitempty"`
+	Kind  string `json:"kind"`
+}
+
+type HostBinding struct {
+	Mode string `json:"mode"`
+	IP   string `json:"ip,omitempty"`
+}

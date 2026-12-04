@@ -374,6 +374,11 @@ types.EnvExport {
   vars map[string]string
 }
 
+types.HostBinding {
+  mode string
+  ip string
+}
+
 types.Instance {
   schema_version int
   name string
@@ -391,6 +396,9 @@ types.Instance {
   endpoints []types.Endpoint
   parties []types.Party
   credentials map[string]types.Credential
+  topology *types.Topology
+  host_binding *types.HostBinding
+  devkit_version string
 }
 
 types.InstanceSummary {
@@ -551,6 +559,12 @@ types.SpliceVersionsResponse {
   upstream_warning string
 }
 
+types.SynchronizerRef {
+  alias string
+  id string
+  kind string
+}
+
 types.TokenActivityEvent {
   source string
   update_id string
@@ -604,6 +618,14 @@ types.TokenTransferLeg {
   otherside string
   amount string
   instrument_id string
+}
+
+types.Topology {
+  profile string
+  participants []string
+  default_participant string
+  synchronizers []types.SynchronizerRef
+  fingerprint string
 }
 
 types.TransactionEvent {
