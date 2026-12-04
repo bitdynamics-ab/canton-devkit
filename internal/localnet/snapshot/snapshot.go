@@ -209,37 +209,40 @@ func (f *FakeArchiver) VolumeStorageAvailableBytes(context.Context) (uint64, err
 // write header → state.json → dump into the real archive in strict
 // order.
 func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest string) int {
+	return RunSnapshotWithProgress(ctx, localnet.NewOperationTextProgress(out, errw), name, dest)
+}
+
+func RunSnapshotWithProgress(ctx context.Context, prog localnet.Progress, name, dest string) int {
+	out := prog.Out()
+	steps := localnet.NewOperationSteps(prog)
+	steps.Start(localnet.StepPreflight, name)
 	// Per-instance exclusive lock — the SAME one `up`/`down` hold, so a
 	// snapshot taken while the instance is being torn down refuses.
 	release, lockErr := registry.Lock(name)
 	if lockErr != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", lockErr)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, lockErr)
 	}
 	defer release()
 
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			_, _ = fmt.Fprintf(errw, "no LocalNet instance named %q\n", name)
-			return localnet.ExitUserError
+			return steps.Exit(localnet.ExitUserError, fmt.Errorf("no LocalNet instance named %q", name))
 		}
-		_, _ = fmt.Fprintf(errw, "read registry: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("read registry: %w", err))
 	}
 
 	// pg_dumpall reads from a live Postgres, so the instance must be up.
 	if state.Status != registry.StatusRunning {
-		_, _ = fmt.Fprintf(errw,
+		return steps.Exitf(localnet.ExitUserError,
 			"instance %q is not running — a database snapshot reads from a live Postgres. "+
-				"Run `localnet up %s` first.\n", name, name)
-		return localnet.ExitUserError
+				"Run `localnet up %s` first.", name, name)
 	}
 
+	steps.Start(localnet.StepQuiesce, state.ComposeProject)
 	pg, err := archiverFn.ResolvePostgres(ctx, state.ComposeProject)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "locate Postgres for %q: %s\n", state.ComposeProject, err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("locate Postgres for %q: %w", state.ComposeProject, err))
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
@@ -256,18 +259,17 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 	// a ledger fork) and the capture is application-consistent.
 	resume, qErr := archiverFn.Quiesce(ctx, state.ComposeProject, pg.Container)
 	if qErr != nil {
-		_, _ = fmt.Fprintf(errw, "quiesce writers: %s\n", qErr)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("quiesce writers: %w", qErr))
 	}
 	defer resume() // idempotent safety net; also called right after the dump
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Paused writers", "consistent capture", ""))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Dumping Postgres", pg.Container, ""))
+	steps.Start(localnet.StepDumpDatabase, pg.Container)
 
 	tmp := dest + ".tmp"
 	f, err := os.Create(tmp)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "create %s: %s\n", tmp, err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("create %s: %w", tmp, err))
 	}
 	renamed := false
 	defer func() {
@@ -281,8 +283,7 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 	dumpPath, written, sum, err := streamDumpToTemp(ctx, pg, filepath.Dir(tmp))
 	if err != nil {
 		_ = f.Close()
-		_, _ = fmt.Fprintf(errw, "dump database: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("dump database: %w", err))
 	}
 	resume() // dump captured: resume writers now (the deferred resume becomes a no-op)
 	defer func() { _ = os.Remove(dumpPath) }()
@@ -306,45 +307,39 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 	}
 
 	// Pass 2: header → state.json → dump, in strict order.
+	steps.Start(localnet.StepWriteArchive, dest)
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
 
 	headerBytes, _ := json.MarshalIndent(header, "", "  ")
 	if err := writeTarEntry(tw, archiveHeaderName, headerBytes); err != nil {
-		_, _ = fmt.Fprintf(errw, "write header: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("write header: %w", err))
 	}
 	stateBytes, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "marshal state: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("marshal state: %w", err))
 	}
 	if err := writeTarEntry(tw, archiveStateName, stateBytes); err != nil {
-		_, _ = fmt.Fprintf(errw, "write state.json: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("write state.json: %w", err))
 	}
 	if err := streamTarEntry(tw, archiveDumpName, dumpPath, written); err != nil {
-		_, _ = fmt.Fprintf(errw, "write dump: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("write dump: %w", err))
 	}
 
 	if err := tw.Close(); err != nil {
-		_, _ = fmt.Fprintf(errw, "close tar: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("close tar: %w", err))
 	}
 	if err := gz.Close(); err != nil {
-		_, _ = fmt.Fprintf(errw, "close gzip: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("close gzip: %w", err))
 	}
 	if err := f.Close(); err != nil {
-		_, _ = fmt.Fprintf(errw, "close file: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("close file: %w", err))
 	}
 	if err := os.Rename(tmp, dest); err != nil {
-		_, _ = fmt.Fprintf(errw, "rename %s → %s: %s\n", tmp, dest, err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("rename %s → %s: %w", tmp, dest, err))
 	}
 	renamed = true
+	steps.Finish(dest)
 
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck,
 		fmt.Sprintf("Captured %d database(s)", header.Database.DatabaseCount),
@@ -358,6 +353,10 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 			term.Dimc(fmt.Sprintf("%s · run %s to restore.",
 				header.CreatedAt,
 				term.Textc(fmt.Sprintf("localnet restore %s --from %s", name, dest)))))))
+	if reporter, ok := prog.(localnet.ResultReporter); ok {
+		reporter.Result(header)
+	}
+	steps.Done(fmt.Sprintf("Snapshot of %q saved to %s", name, dest))
 	return localnet.ExitSuccess
 }
 
@@ -399,60 +398,60 @@ func streamDumpToTemp(ctx context.Context, pg pgInfo, dir string) (string, int64
 // restore runs a throwaway Postgres against the data volume — no nodes,
 // so no connections — then leaves the instance stopped for `up`.
 func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src string, force bool) int {
+	return RunRestoreWithProgress(ctx, localnet.NewOperationTextProgress(out, errw), name, src, force)
+}
+
+func RunRestoreWithProgress(ctx context.Context, prog localnet.Progress, name, src string, force bool) int {
+	out, errw := prog.Out(), prog.Err()
+	steps := localnet.NewOperationSteps(prog)
+	steps.Start(localnet.StepPreflight, name)
 	release, lockErr := registry.Lock(name)
 	if lockErr != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", lockErr)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, lockErr)
 	}
 	defer release()
 
+	steps.Start(localnet.StepValidateArchive, src)
+
 	f, err := os.Open(src)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "open %s: %s\n", src, err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf("open %s: %w", src, err))
 	}
 	defer func() { _ = f.Close() }()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "gzip %s: %s\n", src, err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf("gzip %s: %w", src, err))
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 
 	meta, err := readSnapshotHeader(tr)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, err)
 	}
 	if meta.SchemaVersion > snapshotSchemaVersion {
-		_, _ = fmt.Fprintf(errw,
-			"snapshot schema_version %d is newer than this DevKit's %d — upgrade\n",
-			meta.SchemaVersion, snapshotSchemaVersion)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf(
+			"snapshot schema_version %d is newer than this DevKit's %d — upgrade",
+			meta.SchemaVersion, snapshotSchemaVersion))
 	}
 	if meta.Database == nil {
-		_, _ = fmt.Fprintf(errw,
+		return steps.Exitf(localnet.ExitUserError,
 			"unsupported snapshot: this archive predates the database-dump format. "+
-				"Re-capture with this DevKit version.\n")
-		return localnet.ExitUserError
+				"Re-capture with this DevKit version.")
 	}
 	dataMount, err := restoreDataMount(meta.Database)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, err)
 	}
 
 	embedded, err := readEmbeddedState(tr)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, err)
 	}
 	if meta.SpliceVersion != embedded.SpliceVersion {
-		_, _ = fmt.Fprintf(errw,
-			"corrupt archive: snapshot.json reports Splice %s but embedded state.json reports %s\n",
-			meta.SpliceVersion, embedded.SpliceVersion)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf(
+			"corrupt archive: snapshot.json reports Splice %s but embedded state.json reports %s",
+			meta.SpliceVersion, embedded.SpliceVersion))
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
@@ -476,26 +475,22 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 	// failure can't be mistaken for "not registered".
 	existing, rerr := registry.Read(name)
 	if rerr != nil && !errors.Is(rerr, registry.ErrNotFound) {
-		_, _ = fmt.Fprintf(errw, "read existing registry state for %q: %s\n", name, rerr)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("read existing registry state for %q: %w", name, rerr))
 	}
 	if existing == nil {
-		_, _ = fmt.Fprintf(errw,
+		return steps.Exitf(localnet.ExitUserError,
 			"instance %q not found — restore loads into an existing instance's "+
-				"data volume. Run `localnet up %s` first, then restore.\n", name, name)
-		return localnet.ExitUserError
+				"data volume. Run `localnet up %s` first, then restore.", name, name)
 	}
 	if existing.Status == registry.StatusRunning {
-		_, _ = fmt.Fprintf(errw,
-			"instance %q is running — run `localnet down %s` first\n", name, name)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf(
+			"instance %q is running — run `localnet down %s` first", name, name))
 	}
 	if existing.SpliceVersion != meta.SpliceVersion && !force {
-		_, _ = fmt.Fprintf(errw,
+		return steps.Exitf(localnet.ExitUserError,
 			"Splice version mismatch: existing instance is %s, snapshot is %s. "+
-				"Pass --force to override.\n",
+				"Pass --force to override.",
 			existing.SpliceVersion, meta.SpliceVersion)
-		return localnet.ExitUserError
 	}
 
 	// Build the registry record we'll commit only after a successful
@@ -517,10 +512,9 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 	// Hard guard: never start a second writer. If any container of the
 	// target project is still up (a stale/half-down instance), refuse.
 	if running, _ := archiverFn.AnyContainerRunning(ctx, toWrite.ComposeProject); running {
-		_, _ = fmt.Fprintf(errw,
-			"instance %q still has running containers — run `localnet down %s` first\n",
-			name, name)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf(
+			"instance %q still has running containers — run `localnet down %s` first",
+			name, name))
 	}
 
 	// Disk preflight against Docker's volume store (where the restored
@@ -534,11 +528,10 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		// for indexes/WAL the load rebuilds.
 		need := meta.Database.SizeBytes + meta.Database.SizeBytes/2
 		if need > 0 && volAvail < uint64(need) {
-			_, _ = fmt.Fprintf(errw,
+			return steps.Exitf(localnet.ExitUserError,
 				"insufficient disk space to restore: dump is ~%d MiB (needs ~%d MiB with margin) "+
-					"but only %d MiB available on Docker's volume storage.\n",
+					"but only %d MiB available on Docker's volume storage.",
 				meta.Database.SizeBytes/1024/1024, need/1024/1024, volAvail/1024/1024)
-			return localnet.ExitUserError
 		}
 	}
 
@@ -546,44 +539,40 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 	// re-hashing to verify ContentSHA.
 	hdr, err := tr.Next()
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "read dump entry: %s\n", err)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf("read dump entry: %w", err))
 	}
 	if !validArchiveDumpPath(hdr.Name) {
-		_, _ = fmt.Fprintf(errw,
-			"archive third entry must be %s (got %q)\n", archiveDumpName, hdr.Name)
-		return localnet.ExitUserError
+		return steps.Exit(localnet.ExitUserError, fmt.Errorf(
+			"archive third entry must be %s (got %q)", archiveDumpName, hdr.Name))
 	}
 	if hdr.Size > maxDump {
-		_, _ = fmt.Fprintf(errw, "dump size %d exceeds %d-byte ceiling\n", hdr.Size, maxDump)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("dump size %d exceeds %d-byte ceiling", hdr.Size, maxDump))
 	}
 
 	volume := toWrite.ComposeProject + "_" + meta.Database.VolumeSuffix
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Restoring database", volume, ""))
+	steps.Start(localnet.StepRestoreDatabase, volume)
 
 	hasher := sha256.New()
 	tee := io.TeeReader(io.LimitReader(tr, hdr.Size), hasher)
 	if err := archiverFn.RestoreInto(ctx, meta.Database.PostgresImage, volume, dataMount, meta.Database.User, tee); err != nil {
-		_, _ = fmt.Fprintf(errw, "restore database: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("restore database: %w", err))
 	}
 	// Drain any trailing bytes so the hash covers the whole entry.
 	_, _ = io.Copy(io.Discard, tee)
 	got := "sha256:" + hex.EncodeToString(hasher.Sum(nil))
 	if meta.Database.ContentSHA != "" && got != meta.Database.ContentSHA {
-		_, _ = fmt.Fprintf(errw,
-			"dump SHA mismatch: archive reports %s, computed %s — restore may be incomplete\n",
-			meta.Database.ContentSHA, got)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf(
+			"dump SHA mismatch: archive reports %s, computed %s — restore may be incomplete",
+			meta.Database.ContentSHA, got))
 	}
 
 	// Commit the registry only after a successful load.
 	if err := registry.Write(&toWrite); err != nil {
-		_, _ = fmt.Fprintf(errw, "register restored instance: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("register restored instance: %w", err))
 	}
 
+	steps.Finish(volume)
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Restored database", volume, ""))
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, term.Box(term.BoxBrand,
@@ -594,6 +583,7 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 			meta.Database.DatabaseCount,
 			term.Dimc(fmt.Sprintf("Run %s to bring it up.",
 				term.Textc(fmt.Sprintf("localnet up %s", name)))))))
+	steps.Done(fmt.Sprintf("Restored %q from %s", name, src))
 	return localnet.ExitSuccess
 }
 

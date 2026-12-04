@@ -38,7 +38,7 @@ func MountInstances(mux *http.ServeMux, hub *stream.Hub) {
 		mux.HandleFunc("GET /api/instances/{name}/events", handleInstanceEvents(hub))
 		mux.HandleFunc("DELETE /api/instances/{name}/up", handleCancelUp(hub))
 		mux.HandleFunc("DELETE /api/instances/{name}", handleRemoveInstance(hub))
-		mux.HandleFunc("POST /api/instances/{name}/down", handleDownInstance())
+		mux.HandleFunc("POST /api/instances/{name}/down", handleDownInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/up", handleResumeInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/recreate", handleRecreateInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/observability", handleObservabilityToggle())
@@ -725,7 +725,7 @@ func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string
 		name, downExit, exitCode)
 }
 
-func handleDownInstance() http.HandlerFunc {
+func handleDownInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
@@ -758,10 +758,12 @@ func handleDownInstance() http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
 		defer cancel()
 
-		var outBuf, errBuf bytes.Buffer
-		exit := localnet.RunDown(ctx, &outBuf, &errBuf, &localnet.DownOptions{
+		var errBuf bytes.Buffer
+		prog, finish := startOperationProgress(hub, name, types.OperationDown, &errBuf)
+		exit := localnet.RunDownWithProgress(ctx, prog, &localnet.DownOptions{
 			Name: name,
 		})
+		finish()
 
 		if exit == localnet.ExitSuccess {
 			log.Printf("down instance %q: ok", name)

@@ -51,6 +51,23 @@ const (
 	StepCaptureJWTs Step = "capture_jwts"
 )
 
+const (
+	StepStopServices    Step = "stop_services"
+	StepQuiesce         Step = "quiesce"
+	StepDumpDatabase    Step = "dump_database"
+	StepWriteArchive    Step = "write_archive"
+	StepValidateArchive Step = "validate_archive"
+	StepRestoreDatabase Step = "restore_database"
+)
+
+func DownSteps() []Step { return []Step{StepPreflight, StepStopServices} }
+
+func SnapshotSteps() []Step {
+	return []Step{StepPreflight, StepQuiesce, StepDumpDatabase, StepWriteArchive}
+}
+
+func RestoreSteps() []Step { return []Step{StepPreflight, StepValidateArchive, StepRestoreDatabase} }
+
 func UpSteps() []Step {
 	return []Step{
 		StepResolveVersion,
@@ -147,6 +164,13 @@ var stepLabel = map[Step]string{
 	StepStartServices:  "Starting services",
 	StepWaitHealthy:    "Waiting for services to become healthy",
 	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
+
+	StepStopServices:    "Stopping services",
+	StepQuiesce:         "Pausing writers",
+	StepDumpDatabase:    "Dumping Postgres",
+	StepWriteArchive:    "Writing archive",
+	StepValidateArchive: "Validating archive",
+	StepRestoreDatabase: "Restoring database",
 }
 
 // textVisibleSteps is the allowlist of steps TextProgress renders a
@@ -250,6 +274,8 @@ func (t *TextProgress) Err() io.Writer { return t.ErrW }
 // back to the raw token so a new step added without updating the
 // map still prints something usable (the test catches the
 // omission).
+func StepLabel(step Step) string { return labelFor(step) }
+
 func labelFor(step Step) string {
 	if l, ok := stepLabel[step]; ok {
 		return l

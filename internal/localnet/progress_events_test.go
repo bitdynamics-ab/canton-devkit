@@ -101,3 +101,11 @@ func TestEventProgress_ResultCarriesPayload(t *testing.T) {
 		t.Errorf("result = %#v", (*got)[0].Result)
 	}
 }
+
+func TestEventProgress_OutputStripsANSI(t *testing.T) {
+	p, got, _ := recordEvents(types.OperationUp, "demo")
+	_, _ = p.Out().Write([]byte("\x1b[1;32m✓\x1b[0m Stopping services\n"))
+	if (*got)[0].Text != "✓ Stopping services" {
+		t.Errorf("text = %q", (*got)[0].Text)
+	}
+}

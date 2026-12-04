@@ -128,3 +128,46 @@ func TestFrontend_StepNamesMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestFrontend_OperationStepsMatch(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
+	if err != nil {
+		t.Skipf("frontend/src/api.ts not readable: %v", err)
+	}
+	var want []string
+	seen := map[localnet.Step]bool{}
+	for _, steps := range [][]localnet.Step{localnet.DownSteps(), localnet.SnapshotSteps(), localnet.RestoreSteps()} {
+		for _, s := range steps {
+			if !seen[s] {
+				seen[s] = true
+				want = append(want, string(s))
+			}
+		}
+	}
+
+	union := regexp.MustCompile(`(?s)export type OperationStepName =(.*?);`).FindStringSubmatch(string(src))
+	if union == nil {
+		t.Fatal("frontend/src/api.ts: OperationStepName union not found")
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`"([a-z_]+)"`).FindAllStringSubmatch(union[1], -1) {
+		got = append(got, m[1])
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("frontend OperationStepName = %v, want %v", got, want)
+	}
+
+	labels := regexp.MustCompile(`(?s)export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = \{(.*?)\};`).FindStringSubmatch(string(src))
+	if labels == nil {
+		t.Fatal("frontend/src/api.ts: OPERATION_STEP_LABELS not found")
+	}
+	gotLabels := map[string]string{}
+	for _, m := range regexp.MustCompile(`([a-z_]+): "([^"]+)"`).FindAllStringSubmatch(labels[1], -1) {
+		gotLabels[m[1]] = m[2]
+	}
+	for _, step := range want {
+		if wantLabel := localnet.StepLabel(localnet.Step(step)); gotLabels[step] != wantLabel {
+			t.Errorf("OPERATION_STEP_LABELS[%s] = %q, want %q", step, gotLabels[step], wantLabel)
+		}
+	}
+}

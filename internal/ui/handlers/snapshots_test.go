@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 // The snapshot handler is exercised with snapshot.FakeArchiver — the
@@ -23,11 +24,19 @@ import (
 // surface.
 func snapshotMux(t *testing.T) *httptest.Server {
 	t.Helper()
+	srv, _ := snapshotMuxWithHub(t)
+	return srv
+}
+
+func snapshotMuxWithHub(t *testing.T) (*httptest.Server, *stream.Hub) {
+	t.Helper()
+	hub := stream.New()
+	t.Cleanup(hub.Close)
 	mux := http.NewServeMux()
-	MountSnapshots(mux)
+	MountSnapshots(mux, hub)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, hub
 }
 
 // TestSnapshot_RejectsInvalidName pins the name-validation gate at

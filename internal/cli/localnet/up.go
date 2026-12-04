@@ -11,7 +11,10 @@ import (
 )
 
 func buildUp() *cobra.Command {
-	var req types.CreateInstanceRequest
+	var (
+		req          types.CreateInstanceRequest
+		progressMode string
+	)
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",
@@ -46,11 +49,11 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
 			}
-			// TextProgress renders RunUp's typed step events as
-			// terminal lines (the Web UI handler passes an
-			// SSEProgress instead). NewTextProgress auto-detects
-			// TTY vs plain output (pipes, CI).
-			prog := localnet.NewTextProgress(
+			if err := localnet.ValidateProgressMode(progressMode); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return localnet.AsExitError(localnet.ExitUserError)
+			}
+			prog := localnet.NewProgress(progressMode, types.OperationUp, opts.Name,
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return localnet.AsExitError(
 				localnet.RunUp(cmd.Context(), prog, opts))
@@ -82,5 +85,6 @@ Supported Splice versions: %s
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
 			"multi-instance or CI layouts; every derived port must be free or `up` fails "+
 			"fast (no silent fallback). 0 (default) = auto-allocate with stable reuse.")
+	addProgressFlag(cmd, &progressMode)
 	return cmd
 }

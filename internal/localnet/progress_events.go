@@ -3,6 +3,7 @@ package localnet
 import (
 	"bytes"
 	"io"
+	"regexp"
 	"sync"
 	"time"
 
@@ -101,8 +102,10 @@ type eventOutput struct {
 	stream string
 }
 
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
 func (w *eventOutput) Write(b []byte) (int, error) {
-	text := bytes.TrimRight(b, "\n")
+	text := bytes.TrimRight(ansiEscape.ReplaceAll(b, nil), "\n")
 	if len(text) == 0 {
 		return len(b), nil
 	}

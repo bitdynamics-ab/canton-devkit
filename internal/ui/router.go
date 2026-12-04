@@ -46,7 +46,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
 	handlers.MountMetrics(mux)
-	handlers.MountSnapshots(mux)
+	handlers.MountSnapshots(mux, hub)
 	handlers.MountDAR(mux, hub)
 	handlers.MountContracts(mux)
 	handlers.MountTransactions(mux)

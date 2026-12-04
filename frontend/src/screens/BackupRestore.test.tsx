@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BackupRestore } from "./BackupRestore";
 
@@ -95,6 +95,92 @@ describe("BackupRestore card", () => {
       const alert = screen.getByRole("alert");
       expect(alert.textContent).toMatch(/download failed/i);
     });
+  });
+
+  it("shows the server's live snapshot step and keeps the button busy until done", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
+    const sources: { onmessage: ((ev: MessageEvent) => void) | null; close: () => void }[] = [];
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        onmessage: ((ev: MessageEvent) => void) | null = null;
+        onerror: ((ev: Event) => void) | null = null;
+        constructor() {
+          sources.push(this);
+        }
+        close() {}
+      } as unknown as typeof EventSource,
+    );
+    const emit = (payload: object) =>
+      act(() => {
+        sources[sources.length - 1].onmessage?.({ data: JSON.stringify(payload) } as MessageEvent);
+      });
+    try {
+      render(<BackupRestore instanceName="pebble" />);
+      await userEvent.click(screen.getByRole("button", { name: /download snapshot/i }));
+      emit({ operation: "snapshot", kind: "step.started", step: "dump_database" });
+      expect(screen.getByRole("button", { name: /dumping postgres…/i })).toBeTruthy();
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByRole("button", { name: /dumping postgres…/i })).toBeTruthy();
+
+      emit({ operation: "snapshot", kind: "done" });
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: /download snapshot/i })).toBeTruthy();
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows the server's failure cause instead of the generic restore error", async () => {
+    const sources: { onmessage: ((ev: MessageEvent) => void) | null }[] = [];
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        onmessage: ((ev: MessageEvent) => void) | null = null;
+        onerror: ((ev: Event) => void) | null = null;
+        constructor() {
+          sources.push(this);
+        }
+        close() {}
+      } as unknown as typeof EventSource,
+    );
+    let xhr: XMLHttpRequest | null = null;
+    vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+      xhr = this;
+    });
+    try {
+      render(<BackupRestore instanceName="pebble" />);
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(input, new File([new Uint8Array([0])], "snap.tgz"));
+      act(() => {
+        sources[sources.length - 1].onmessage?.({
+          data: JSON.stringify({
+            operation: "restore",
+            kind: "step.failed",
+            step: "validate_archive",
+            cause: 'instance "pebble" is running — run `localnet down pebble` first',
+          }),
+        } as MessageEvent);
+      });
+      act(() => {
+        Object.defineProperty(xhr!, "status", { value: 400 });
+        Object.defineProperty(xhr!, "responseText", {
+          value: JSON.stringify({ code: "INVALID_REQUEST", error: "restore failed" }),
+        });
+        xhr!.dispatchEvent(new ProgressEvent("load"));
+      });
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toMatch(/is running — run `localnet down pebble` first/);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("posts multipart with file + name fields when restoring (no --force by default)", async () => {

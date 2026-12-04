@@ -46,9 +46,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 // restoreUploadMax is the hard ceiling on the multipart body for a
@@ -72,9 +74,13 @@ const restoreTimeout = 10 * time.Minute
 // The flow is request-scoped (not a long-running job), so there is no
 // SSE topic; a hub parameter is reserved for future background-snapshot
 // progress streaming.
-func MountSnapshots(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/instances/{name}/snapshot", handleSnapshot)
-	mux.HandleFunc("POST /api/instances/restore", handleRestore)
+func MountSnapshots(mux *http.ServeMux, hub *stream.Hub) {
+	mux.HandleFunc("POST /api/instances/{name}/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		handleSnapshot(w, r, hub)
+	})
+	mux.HandleFunc("POST /api/instances/restore", func(w http.ResponseWriter, r *http.Request) {
+		handleRestore(w, r, hub)
+	})
 }
 
 // handleSnapshot streams a freshly-captured snapshot tar to the
@@ -93,7 +99,7 @@ func MountSnapshots(mux *http.ServeMux) {
 // Errors map to the standard errorBody JSON taxonomy. The most
 // common 4xx are NOT_FOUND (instance not in registry) and
 // INVALID_REQUEST (instance name fails validation).
-func handleSnapshot(w http.ResponseWriter, r *http.Request) {
+func handleSnapshot(w http.ResponseWriter, r *http.Request, hub *stream.Hub) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
@@ -138,7 +144,9 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	var errBuf bytes.Buffer
 	ctx, cancel := context.WithTimeout(r.Context(), snapshotTimeout)
 	defer cancel()
-	exit := snapshot.RunSnapshot(ctx, io.Discard, &errBuf, name, tmpPath)
+	prog, finish := startOperationProgress(hub, name, types.OperationSnapshot, &errBuf)
+	exit := snapshot.RunSnapshotWithProgress(ctx, prog, name, tmpPath)
+	finish()
 	if exit != localnet.ExitSuccess {
 		// A user error (e.g. the instance isn't running, which a database
 		// snapshot requires) maps to 400; everything else is a 500.
@@ -197,7 +205,7 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 // loaded into the instance's Postgres volume; the instance is NOT
 // brought up. Caller hits POST /api/instances/{name}/up (existing
 // endpoint) to start it on the restored database.
-func handleRestore(w http.ResponseWriter, r *http.Request) {
+func handleRestore(w http.ResponseWriter, r *http.Request, hub *stream.Hub) {
 	// Cap the body BEFORE ParseMultipartForm so a malicious or
 	// buggy client can't exhaust memory before we get a chance
 	// to reject. ParseMultipartForm spools to disk above
@@ -262,7 +270,9 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	var errBuf bytes.Buffer
 	ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
 	defer cancel()
-	exit := snapshot.RunRestore(ctx, io.Discard, &errBuf, name, tmpPath, force)
+	prog, finish := startOperationProgress(hub, name, types.OperationRestore, &errBuf)
+	exit := snapshot.RunRestoreWithProgress(ctx, prog, name, tmpPath, force)
+	finish()
 	if exit != localnet.ExitSuccess {
 		// User-error exits map to 400. Anything else is a
 		// server-side failure (docker outage, disk full,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/spf13/cobra"
 )
 
@@ -34,4 +35,9 @@ func resolveName(cmd *cobra.Command, args []string) (string, error) {
 	default:
 		return "", fmt.Errorf("instance name required: `localnet %s <name>` or `localnet %s --name <name>`", cmd.Name(), cmd.Name())
 	}
+}
+
+func addProgressFlag(cmd *cobra.Command, mode *string) {
+	cmd.Flags().StringVar(mode, "progress", localnet.ProgressModeText,
+		"Progress output: text, json (one JSON event per line on stdout) or github (GitHub Actions log groups and annotations).")
 }

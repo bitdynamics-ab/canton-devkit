@@ -259,6 +259,12 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepStartServices,
 		StepWaitHealthy,
 		StepCaptureJWTs,
+		StepStopServices,
+		StepQuiesce,
+		StepDumpDatabase,
+		StepWriteArchive,
+		StepValidateArchive,
+		StepRestoreDatabase,
 	}
 	for _, s := range want {
 		if _, ok := stepLabel[s]; !ok {
