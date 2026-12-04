@@ -276,13 +276,18 @@ func seedStaleRunning(t *testing.T, name string, live []containers.Info, probeEr
 
 func runUpWithStub(t *testing.T, name string, stub *composeRunnerStub) (int, string) {
 	t.Helper()
+	return runUpVersionWithStub(t, name, splice.LatestAlias, stub)
+}
+
+func runUpVersionWithStub(t *testing.T, name, version string, stub *composeRunnerStub) (int, string) {
+	t.Helper()
 	projectDir := fakeSpliceProject(t)
 	var out, errBuf bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
 		Name:          name,
-		Version:       splice.LatestAlias,
+		Version:       version,
 		SkipPreflight: true,
 		FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
 			return projectDir, nil

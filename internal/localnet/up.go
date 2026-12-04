@@ -84,7 +84,9 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	startedAt := time.Now()
 
 	prog.StartStep(StepResolveVersion, "")
-	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, opts.Version, opts.AllowUncurated)
+	existing, _ := registry.Read(opts.Name)
+	req := versionRequestFor(opts, existing)
+	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
 		prog.FailStep(StepResolveVersion, err.Error(), nil)
 		return ExitUserError
@@ -104,11 +106,25 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		prog.FailStep(StepResolveVersion, err.Error(), nil)
 		return ExitRuntimeFailure
 	}
-	prog.FinishStep(StepResolveVersion,
-		fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion()))
+	resolvedDetail := fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion())
+	if req.reused {
+		resolvedDetail += " · kept from the previous up"
+	}
+	prog.FinishStep(StepResolveVersion, resolvedDetail)
+	if existing != nil && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
+		prog.Warn(fmt.Sprintf(
+			"%q was created with Splice %s; starting it with Splice %s reuses that instance's database, "+
+				"which may not start under a different Postgres or Canton version. "+
+				"Run `localnet remove %s` first for a fresh instance",
+			opts.Name, existing.SpliceVersion, version.Tag, opts.Name))
+	}
 
-	_, _ = fmt.Fprintf(prog.Out(), "Starting Canton LocalNet %q (Splice %s, adapter %s)...\n",
-		opts.Name, version.Tag, adapter.MajorVersion())
+	keptNote := ""
+	if req.reused {
+		keptNote = ", kept from the previous up"
+	}
+	_, _ = fmt.Fprintf(prog.Out(), "Starting Canton LocalNet %q (Splice %s%s, adapter %s)...\n",
+		opts.Name, version.Tag, keptNote, adapter.MajorVersion())
 
 	prog.StartStep(StepAcquireLock, "")
 	release, err := registry.Lock(opts.Name)
@@ -608,6 +624,27 @@ func shortSHA(s string) string {
 		return s
 	}
 	return s[:7]
+}
+
+type versionRequest struct {
+	tag            string
+	reused         bool
+	allowUncurated bool
+}
+
+func versionRequestFor(opts *UpOptions, existing *registry.State) versionRequest {
+	req := versionRequest{tag: opts.Version, allowUncurated: opts.AllowUncurated}
+	if existing == nil || existing.SpliceVersion == "" {
+		return req
+	}
+	if req.tag == "" {
+		req.tag = existing.SpliceVersion
+		req.reused = true
+	}
+	if req.tag == existing.SpliceVersion {
+		req.allowUncurated = true
+	}
+	return req
 }
 
 type ContainerLister func(ctx context.Context, project string) ([]containers.Info, error)
