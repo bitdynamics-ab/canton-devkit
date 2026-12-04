@@ -15,8 +15,15 @@ cli() { "$CDK" localnet "$@"; }
 # timeout signal only hits the child process, not the parent shell.
 if [[ "$(uname -s)" == "Linux" ]]; then
   timed() { local s="$1"; shift; timeout --foreground "$s" "$@"; }
-else
+elif command -v timeout >/dev/null 2>&1; then
   timed() { local s="$1"; shift; timeout "$s" "$@"; }
+elif command -v gtimeout >/dev/null 2>&1; then
+  timed() { local s="$1"; shift; gtimeout "$s" "$@"; }
+else
+  timed() {
+    local s="$1"; shift
+    perl -e '$s = shift; alarm $s; exec { $ARGV[0] } @ARGV or die "timed: cannot run $ARGV[0]: $!\n"' "$s" "$@"
+  }
 fi
 
 # Aggregate-mode counters (run-all.sh sets E2E_AGGREGATE=1).
