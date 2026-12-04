@@ -248,7 +248,7 @@ func TestUpload_V1UpgradeFile_DeferredReSavePreservesWeeklyTag(t *testing.T) {
 }
 
 func TestComposeBucket(t *testing.T) {
-	cases := map[string]string{"2.19.1": "v2.20-", "v2.20.0": "v2.20-v2.27", "2.27.9": "v2.20-v2.27", "2.28.0": "v2.28+", "2.35.1": "v2.28+", "": "", "garbage": ""}
+	cases := map[string]string{"2.19.1": "v2.20-", "v2.20.0": "v2.20-v2.27", "2.27.9": "v2.20-v2.27", "2.28.0": "v2.28+", "2.35.1": "v2.28+", "5.0.2": "v2.28+", "v5.1.0-desktop.1": "v2.28+", "3.0.0": "v2.28+", "1.29.2": "", "": "", "garbage": ""}
 	for in, want := range cases {
 		if got := ComposeBucket(in); got != want {
 			t.Errorf("ComposeBucket(%q)=%q want %q", in, got, want)
