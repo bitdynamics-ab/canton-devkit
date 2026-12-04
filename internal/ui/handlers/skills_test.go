@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 )
 
 func skillsMux(t *testing.T) *httptest.Server {
@@ -38,8 +40,8 @@ func TestSkillsList_OK(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if body.SchemaVersion != 1 {
-		t.Errorf("schema_version = %d, want 1", body.SchemaVersion)
+	if body.SchemaVersion != types.SchemaVersion {
+		t.Errorf("schema_version = %d, want %d", body.SchemaVersion, types.SchemaVersion)
 	}
 	if len(body.Skills) != 6 {
 		t.Errorf("got %d skills, want 6", len(body.Skills))

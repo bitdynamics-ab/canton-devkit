@@ -130,7 +130,7 @@ function withProviders(ui: React.ReactElement) {
 }
 
 const fakeDAR = {
-  schema_version: 1,
+  schema_version: 2,
   instance: "demo",
   role: "app-provider",
   dars: [
@@ -152,7 +152,7 @@ describe("DARScreen", () => {
           },
         ),
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
     });
@@ -169,9 +169,9 @@ describe("DARScreen", () => {
     // picks up the stub.
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
@@ -192,9 +192,9 @@ describe("DARScreen", () => {
   it("flips the watch badge to Watching after a watch_started SSE event", async () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
@@ -222,9 +222,9 @@ describe("DARScreen", () => {
   it("shows the partial-upload banner when one participant fails", async () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
@@ -235,7 +235,7 @@ describe("DARScreen", () => {
     stubXHR({
       status: 200,
       responseText: JSON.stringify({
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         total_uploaded: 1,
         results: [
@@ -270,9 +270,9 @@ describe("DARScreen", () => {
   it("shows the success banner when every participant succeeds", async () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
@@ -280,7 +280,7 @@ describe("DARScreen", () => {
     stubXHR({
       status: 200,
       responseText: JSON.stringify({
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         total_uploaded: 3,
         results: [
@@ -312,9 +312,9 @@ describe("DARScreen", () => {
   it("rejects an over-cap file client-side before any upload starts", async () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
@@ -347,15 +347,15 @@ describe("DARScreen", () => {
     const mainA = "a".repeat(64);
     const mainB = "b".repeat(64);
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       // The vetting URLs are longer than the list URL, so the
       // longest-prefix matcher routes them here first.
       [`/api/instances/demo/dar/${mainA}/vetting`]: {
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         main: mainA,
         participants: [
@@ -365,7 +365,7 @@ describe("DARScreen", () => {
         ],
       },
       [`/api/instances/demo/dar/${mainB}/vetting`]: {
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         main: mainB,
         participants: [
@@ -404,14 +404,14 @@ describe("DARScreen", () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     const vetURL = `/api/instances/demo/dar/${"a".repeat(64)}/vetting`;
     stubFetch({
-      "/api/version": { name: "canton-devkit", schema_version: 1 },
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
       "/api/instances": {
-        schema_version: 1,
+        schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
       "/api/instances/demo/dar": fakeDAR,
       [vetURL]: {
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         main: "a".repeat(64),
         participants: [
@@ -424,7 +424,7 @@ describe("DARScreen", () => {
       // when a row is selected. Stub it to a minimal payload so
       // the tree renders without throwing.
       [`/api/instances/demo/dar/${"a".repeat(64)}/inspect`]: {
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         role: "app-user",
         main: "a".repeat(64),

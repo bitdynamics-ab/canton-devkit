@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
@@ -28,7 +29,7 @@ func TestRenderVersions_TextShowsChannelAndImageRepo(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := renderVersions(&out, rows, "text"); err != nil {
+	if err := renderVersions(&out, versionsResponse(rows, true, ""), "text"); err != nil {
 		t.Fatalf("renderVersions: %v", err)
 	}
 	text := out.String()
@@ -60,54 +61,57 @@ func TestRenderVersions_JSONIncludesChannelAndImageRepo(t *testing.T) {
 	}}
 
 	var out bytes.Buffer
-	if err := renderVersions(&out, rows, "json"); err != nil {
+	if err := renderVersions(&out, versionsResponse(rows, true, ""), "json"); err != nil {
 		t.Fatalf("renderVersions: %v", err)
 	}
-	var got []struct {
-		Tag              string
-		Status           string
-		CataloguedCommit string
-		Major            string
-		Channel          string
-		ImageRepo        string
+	var got types.SpliceVersionsResponse
+	dec := json.NewDecoder(&out)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&got); err != nil {
+		t.Fatalf("decode json: %v", err)
 	}
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
-		t.Fatalf("decode json: %v\n%s", err, out.String())
+	if got.SchemaVersion != types.SchemaVersion {
+		t.Errorf("schema_version = %d, want %d", got.SchemaVersion, types.SchemaVersion)
 	}
-	if len(got) != 1 {
-		t.Fatalf("decoded %d rows, want 1", len(got))
+	if got.LatestAlias != splice.LatestAlias {
+		t.Errorf("latest_alias = %q, want %q", got.LatestAlias, splice.LatestAlias)
 	}
-	if got[0].Channel != "alpha" {
-		t.Errorf("Channel = %q, want alpha", got[0].Channel)
+	if len(got.Versions) != 1 {
+		t.Fatalf("decoded %d versions, want 1", len(got.Versions))
 	}
-	if got[0].ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
-		t.Errorf("ImageRepo = %q", got[0].ImageRepo)
+	v := got.Versions[0]
+	if v.Channel != "alpha" {
+		t.Errorf("channel = %q, want alpha", v.Channel)
+	}
+	if v.ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
+		t.Errorf("image_repo = %q", v.ImageRepo)
+	}
+	if v.Commit != "de911e38af78ec79b6f0e6a9515e104b1e4c3d62" {
+		t.Errorf("commit = %q", v.Commit)
 	}
 }
 
 func TestRenderCatalogueOnly_PropagatesAlphaMetadata(t *testing.T) {
 	var out bytes.Buffer
-	if err := renderCatalogueOnly(&out, "json"); err != nil {
-		t.Fatalf("renderCatalogueOnly: %v", err)
+	if err := renderVersions(&out, catalogueOnlyResponse(""), "json"); err != nil {
+		t.Fatalf("renderVersions: %v", err)
 	}
-	var rows []struct {
-		Tag       string
-		Channel   string
-		ImageRepo string
-	}
-	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
+	var resp types.SpliceVersionsResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
 		t.Fatalf("decode json: %v\n%s", err, out.String())
 	}
-
-	for _, row := range rows {
+	if resp.UpstreamFetched {
+		t.Error("upstream_fetched = true for a catalogue-only response")
+	}
+	for _, row := range resp.Versions {
 		if row.Tag != "token-standard-v2" {
 			continue
 		}
 		if row.Channel != "alpha" {
-			t.Errorf("Channel = %q, want alpha", row.Channel)
+			t.Errorf("channel = %q, want alpha", row.Channel)
 		}
 		if row.ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
-			t.Errorf("ImageRepo = %q", row.ImageRepo)
+			t.Errorf("image_repo = %q", row.ImageRepo)
 		}
 		return
 	}

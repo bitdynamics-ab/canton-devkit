@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -71,7 +72,7 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 	if h := resp.Header.Get("Content-Type"); h != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", h)
 	}
-	var body upAcceptedResponse
+	var body types.CreateInstanceAccepted
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}

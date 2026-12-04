@@ -34,4 +34,4 @@ package types
 // removed, or retyped. Purely additive changes stay
 // backward-compatible and need only the golden + api.ts mirror
 // update that TestSchemaShape_GoldenPinsFieldLevelShape forces.
-const SchemaVersion = 1
+const SchemaVersion = 2

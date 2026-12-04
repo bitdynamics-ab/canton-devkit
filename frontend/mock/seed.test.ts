@@ -62,9 +62,9 @@ describe("seed-utils", () => {
     expect(out.container_prefix).toBe("demo-");
   });
 
-  it("validateSchema accepts schema_version 1", () => {
-    expect(validateSchema({ schema_version: 1 })).toBe(true);
-    expect(validateSchema({ schema_version: 2 })).toBe(false);
+  it("validateSchema accepts the current SCHEMA_VERSION only", () => {
+    expect(validateSchema({ schema_version: 2 })).toBe(true);
+    expect(validateSchema({ schema_version: 1 })).toBe(false);
     expect(validateSchema(null)).toBe(false);
   });
 });

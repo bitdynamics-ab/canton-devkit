@@ -19,7 +19,7 @@ import (
 // internal/api/types.SchemaVersion; a parity test in
 // schema_pin_test.go asserts the two stay equal. Every top-level
 // response in this package carries this version.
-const SchemaVersion = 1
+const SchemaVersion = apitypes.SchemaVersion
 
 // MountAuth installs the auth/credential routes backing the
 // dashboard's "Developer setup" card:

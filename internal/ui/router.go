@@ -322,7 +322,7 @@ func handleVersion(w http.ResponseWriter, _ *http.Request) {
 // schemaVersion mirrors types.SchemaVersion, inlined rather than
 // imported to keep this package free of an upward import on api/types.
 // TestVersion_MatchesTypesSchema asserts the two stay in sync.
-const schemaVersion = 1
+const schemaVersion = 2
 
 // withCommonHeaders sets two header policies that apply to EVERY
 // response:

@@ -33,17 +33,17 @@ function stubFetch(
           }),
         );
       if (url.startsWith("/api/version")) {
-        return json({ name: "canton-devkit", schema_version: 1 });
+        return json({ name: "canton-devkit", schema_version: 2 });
       }
       if (url.startsWith("/api/instances")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instances: [{ name: "demo", status: "running" }],
         });
       }
       if (url.startsWith("/api/tokens/identity")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           available_roles: ["app-provider", "app-user", "sv"],
           current_role: "app-provider",
@@ -51,7 +51,7 @@ function stubFetch(
       }
       if (url.startsWith("/api/tokens/matrix")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           matrix: {
             parties: ["alice::abc", "bob::def"],
             instruments: [
@@ -77,7 +77,7 @@ function stubFetch(
           );
         }
         return json({
-          schema_version: 1,
+          schema_version: 2,
           plan: {
             instrument: "RTK", from: "bob", amount: "100",
             inputs: [{ contract_id: "00abc123def456", amount: "275.0" }],
@@ -87,7 +87,7 @@ function stubFetch(
       }
       if (url.startsWith("/api/parties")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           parties: [
             { alias: "app-user", party_id: "alice::abc", role: "app-user", is_local: true, created_at: "2026-05-30T10:00:00Z" },
             { alias: "treasury", party_id: "bob::def", role: "app-user", is_local: true, created_at: "2026-05-30T11:00:00Z" },
@@ -111,7 +111,7 @@ function stubFetch(
           senders: i === 0 ? undefined : [{ party: "bob::def", amount: "100" }],
           receivers: [{ party: "alice::abc", amount: "100" }],
         }));
-        return json({ schema_version: 1, events, truncated: false });
+        return json({ schema_version: 2, events, truncated: false });
       }
       if (url.startsWith("/api/tokens/") && url.includes("/summary")) {
         if (opts?.summaryFails) {
@@ -124,7 +124,7 @@ function stubFetch(
           );
         }
         return json({
-          schema_version: 1,
+          schema_version: 2,
           summary: {
             instrument_id: "RTK",
             admin: "alice::abc",
@@ -146,7 +146,7 @@ function stubFetch(
           amount: r.amount,
           source: src,
         }));
-        return json({ schema_version: 1, source: src, holdings: rows });
+        return json({ schema_version: 2, source: src, holdings: rows });
       }
       if (url.includes("/api/tokens/demo")) {
         return json(
@@ -165,7 +165,7 @@ function stubFetch(
       }
       if (url.startsWith("/api/tokens")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           tokens: tokens.map((t) => ({
             name: t.name,
             symbol: t.symbol,

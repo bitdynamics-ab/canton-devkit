@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "instance": "demo",
   "available_roles": ["app-user", "app-provider", "sv"],
   "current_role": "app-user"

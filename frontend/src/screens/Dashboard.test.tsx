@@ -18,7 +18,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               name: "demo",
               splice_version: "0.4.12",
               status: "running",
@@ -37,7 +37,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instance: "demo",
               containers: [],
               healthy_count: 0,
@@ -62,7 +62,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instance: "demo",
               role: "app-provider",
               ledger_end: 1200,
@@ -89,7 +89,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: instances.map((i) => ({
                 name: i.name,
                 status: i.status,
@@ -106,7 +106,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               token: "header.payload.signature",
               party: "alice::abc",
               audience: "https://canton.network.global",

@@ -92,7 +92,7 @@ function renderPalette(initialPath: string) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: [
                 {
                   name: "demo",

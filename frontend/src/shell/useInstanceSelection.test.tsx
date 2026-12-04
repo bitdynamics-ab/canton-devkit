@@ -31,7 +31,7 @@ function mockInstances(instances: Array<{ name: string; status: string }>) {
       Promise.resolve(
         new Response(
           JSON.stringify({
-            schema_version: 1,
+            schema_version: 2,
             instances: instances.map((i) => ({
               name: i.name,
               status: i.status,
@@ -136,7 +136,7 @@ describe("useInstanceSelection auto-pick", () => {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: [
                 {
                   name: "demo",
@@ -185,7 +185,7 @@ describe("useInstanceSelection background refresh resilience", () => {
   function instancesResponse(status: string) {
     return new Response(
       JSON.stringify({
-        schema_version: 1,
+        schema_version: 2,
         instances: [
           {
             name: "demo",

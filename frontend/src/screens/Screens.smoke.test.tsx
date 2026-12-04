@@ -58,7 +58,7 @@ function stubFetch(instance: InstanceShape) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: [
                 {
                   name: instance.name,
@@ -78,7 +78,7 @@ function stubFetch(instance: InstanceShape) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               name: instance.name,
               splice_version: "0.6.4",
               status: instance.status ?? "running",
@@ -99,14 +99,14 @@ function stubFetch(instance: InstanceShape) {
       if (url.includes("/contracts") || url.includes("/transactions")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ schema_version: 1, contracts: [], transactions: [], count: 0 }),
+            JSON.stringify({ schema_version: 2, contracts: [], transactions: [], count: 0 }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         );
       }
       if (url.includes("/dar")) {
         return Promise.resolve(
-          new Response(JSON.stringify({ schema_version: 1, dars: [] }), {
+          new Response(JSON.stringify({ schema_version: 2, dars: [] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           }),
@@ -114,7 +114,7 @@ function stubFetch(instance: InstanceShape) {
       }
       if (url.includes("/metrics/summary")) {
         return Promise.resolve(
-          new Response(JSON.stringify({ schema_version: 1, metrics: {} }), {
+          new Response(JSON.stringify({ schema_version: 2, metrics: {} }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           }),
@@ -134,7 +134,7 @@ function stubFetch(instance: InstanceShape) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               ok: true,
               summary: "All checks passed — host is ready for `localnet up`",
               sections: [
@@ -151,7 +151,7 @@ function stubFetch(instance: InstanceShape) {
       if (url.startsWith("/api/splice/versions")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ schema_version: 1, latest_alias: "0.6.4", versions: [] }),
+            JSON.stringify({ schema_version: 2, latest_alias: "0.6.4", versions: [] }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         );

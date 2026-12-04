@@ -43,7 +43,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 const PASS_REPORT: PreflightReport = {
-  schema_version: 1,
+  schema_version: 2,
   ok: true,
   summary: "All checks passed — host is ready for `localnet up`",
   sections: [
@@ -68,7 +68,7 @@ const PASS_REPORT: PreflightReport = {
 };
 
 const VERSIONS_RESP = {
-  schema_version: 1,
+  schema_version: 2,
   latest_alias: "0.6.4",
   versions: [
     { tag: "0.6.4", status: "latest", major: "0.6", commit: "abc" },
@@ -108,7 +108,7 @@ describe("DoctorScreen", () => {
 
   it("renders remediation steps and the FAIL word for a failing check", async () => {
     const failing: PreflightReport = {
-      schema_version: 1,
+      schema_version: 2,
       ok: false,
       error_code: "DOCKER_MEMORY_LOW",
       summary: "1 issue · 0 warnings — host is NOT ready",

@@ -18,6 +18,15 @@ resolved.
   must be torn down with that older binary and re-created under a
   DNS-label name.
 
+## API schema version 2
+
+DevKit's JSON output and Web UI API are at `schema_version` 2. The change from 1:
+
+- `localnet versions --format=json` prints an object (`schema_version`, `latest_alias`, `versions`, …) with snake_case fields, instead of a bare array with `Tag`, `Status` and `CataloguedCommit` keys. Scripts that read the old array need updating.
+- Progress events for `up` (the Web UI's server-sent events) carry `schema_version`, `seq`, `time`, `operation` and `instance` on every event.
+
+The Web UI compares its own `schema_version` with the server's on load and shows a schema-version mismatch screen if they differ, for example a browser tab still running an older DevKit's UI. Reload the tab after upgrading.
+
 ## Container image pinning
 
 - **Splice container images are pulled by mutable ghcr tags, not

@@ -148,7 +148,7 @@ func TestCreate_AcceptedReturns202WithEventsURL(t *testing.T) {
 		t.Fatalf("status = %d, want 202; body: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp upAcceptedResponse
+	var resp types.CreateInstanceAccepted
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}

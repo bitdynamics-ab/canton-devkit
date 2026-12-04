@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -125,9 +126,9 @@ func TestSSEProgress_OutErrEmitOutputEvents(t *testing.T) {
 	defer cancel()
 	events := drain(t, ch, 2, time.Second)
 
-	var stdout, stderr outputPayload
+	var stdout, stderr types.ProgressEvent
 	for _, ev := range events {
-		var pl outputPayload
+		var pl types.ProgressEvent
 		if err := json.Unmarshal(ev.Data, &pl); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
@@ -138,10 +139,10 @@ func TestSSEProgress_OutErrEmitOutputEvents(t *testing.T) {
 			stderr = pl
 		}
 	}
-	if stdout.Kind != "output" || stdout.Text != "ledger ready" {
+	if stdout.Kind != types.ProgressOutput || stdout.Text != "ledger ready" {
 		t.Errorf("stdout event = %+v, want kind=output text=\"ledger ready\"", stdout)
 	}
-	if stderr.Kind != "output" || stderr.Text != "warning: dev secret" {
+	if stderr.Kind != types.ProgressOutput || stderr.Text != "warning: dev secret" {
 		t.Errorf("stderr event = %+v, want kind=output text=\"warning: dev secret\"", stderr)
 	}
 }
@@ -168,7 +169,7 @@ func TestSSEProgress_OutWriter_EmptyAndWhitespaceWritesSkipped(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("want 1 event, got %d", len(events))
 	}
-	var pl outputPayload
+	var pl types.ProgressEvent
 	if err := json.Unmarshal(events[0].Data, &pl); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -209,6 +210,52 @@ func TestSSEProgress_TopicNamespaced(t *testing.T) {
 
 // TestSSEProgress_SatisfiesProgressInterface is a compile-time
 // proof that SSEProgress is a valid localnet.Progress impl.
+func TestSSEProgress_EventsCarryTheSharedEnvelope(t *testing.T) {
+	hub := stream.New()
+	defer hub.Close()
+	hub.EnableBuffering(TopicFor("demo"), 8)
+
+	p := NewOperation(hub, "demo", types.OperationSnapshot)
+	p.StartStep(localnet.Step("dump_database"), "")
+
+	ch, cancel := hub.SubscribeWithReplay(TopicFor("demo"))
+	defer cancel()
+	events := drain(t, ch, 1, time.Second)
+	var ev types.ProgressEvent
+	if err := json.Unmarshal(events[0].Data, &ev); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if ev.SchemaVersion != types.SchemaVersion || ev.Operation != types.OperationSnapshot ||
+		ev.Instance != "demo" || ev.Seq != 1 || ev.Time == "" {
+		t.Errorf("envelope = %+v", ev)
+	}
+	if events[0].ID != "1" {
+		t.Errorf("SSE id = %q, want the event seq 1", events[0].ID)
+	}
+}
+
+func TestPublishCancelled_UsesTheSharedEvent(t *testing.T) {
+	hub := stream.New()
+	defer hub.Close()
+	hub.EnableBuffering(TopicFor("demo"), 8)
+
+	PublishCancelled(hub, "demo", "user cancelled")
+
+	ch, cancel := hub.SubscribeWithReplay(TopicFor("demo"))
+	defer cancel()
+	events := drain(t, ch, 1, time.Second)
+	var ev types.ProgressEvent
+	if err := json.Unmarshal(events[0].Data, &ev); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if ev.Kind != types.ProgressCancelled || ev.Reason != "user cancelled" || ev.Instance != "demo" {
+		t.Errorf("cancelled event = %+v", ev)
+	}
+	if events[0].ID != "" {
+		t.Errorf("SSE id = %q, want none for the synthetic cancel marker", events[0].ID)
+	}
+}
+
 func TestSSEProgress_SatisfiesProgressInterface(t *testing.T) {
 	var _ localnet.Progress = (*SSEProgress)(nil)
 }

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export class ApiError extends Error {
   status: number;
@@ -234,16 +234,21 @@ export const fetchAppConfigJSON = (name: string) =>
 export interface SpliceVersionEntry {
   tag: string;
   status: "latest" | "supported" | "available" | "drifted" | "catalogued-only";
+  channel?: string;
   major: string;
   commit: string;
-  note?: string;
+  upstream_commit?: string;
+  image_repo?: string;
   v2_capable?: boolean;
+  note?: string;
 }
 
 export interface SpliceVersionsResponse {
   schema_version: number;
   latest_alias: string;
   versions: SpliceVersionEntry[];
+  upstream_fetched: boolean;
+  upstream_warning?: string;
 }
 
 export const fetchSpliceVersions = () =>
@@ -1103,7 +1108,24 @@ export async function cancelInstanceUp(name: string): Promise<void> {
   }
 }
 
-export type CreateProgressEvent =
+export type ProgressOperation =
+  | "up"
+  | "down"
+  | "restart"
+  | "snapshot"
+  | "restore"
+  | "check"
+  | "apply";
+
+interface ProgressEnvelope {
+  schema_version?: number;
+  seq?: number;
+  time?: string;
+  operation?: ProgressOperation;
+  instance?: string;
+}
+
+export type CreateProgressEvent = ProgressEnvelope & (
   | StepStartedEvent
   | StepProgressEvent
   | StepFinishedEvent
@@ -1111,7 +1133,9 @@ export type CreateProgressEvent =
   | WarnEvent
   | DoneEvent
   | OutputEvent
-  | CancelledEvent;
+  | CancelledEvent
+  | ResultEvent
+);
 
 export type StepName =
   | "resolve_version"
@@ -1160,10 +1184,12 @@ interface StepFinishedEvent {
   kind: "step.finished";
   step: StepName;
   detail?: string;
+  elapsed_ms?: number;
 }
 interface StepFailedEvent {
   kind: "step.failed";
   step: StepName;
+  elapsed_ms?: number;
   summary?: string;
   cause?: string;
   error_code?: ErrorCode;
@@ -1184,6 +1210,10 @@ interface OutputEvent {
 interface CancelledEvent {
   kind: "cancelled";
   reason?: string;
+}
+interface ResultEvent {
+  kind: "result";
+  result?: unknown;
 }
 
 export interface Skill {

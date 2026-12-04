@@ -51,6 +51,19 @@ const (
 	StepCaptureJWTs Step = "capture_jwts"
 )
 
+func UpSteps() []Step {
+	return []Step{
+		StepResolveVersion,
+		StepAcquireLock,
+		StepPreflight,
+		StepFetchSplice,
+		StepPersistState,
+		StepStartServices,
+		StepWaitHealthy,
+		StepCaptureJWTs,
+	}
+}
+
 // Status is the lifecycle marker the Progress interface carries
 // with each step event.
 type Status string

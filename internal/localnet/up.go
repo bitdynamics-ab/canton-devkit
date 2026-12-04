@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
@@ -60,6 +61,17 @@ type UpOptions struct {
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeOps
+}
+
+func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
+	return &UpOptions{
+		Name:              req.Name,
+		Version:           req.Version,
+		AllowUncurated:    req.AllowUncurated,
+		Profiles:          req.Profiles,
+		PortBase:          req.PortBase,
+		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
+	}
 }
 
 func ValidateName(name string) error {

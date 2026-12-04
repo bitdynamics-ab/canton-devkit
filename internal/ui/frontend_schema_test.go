@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 )
 
 // TestFrontend_SchemaVersionMatchesTypes is the cross-language parity
@@ -95,5 +96,35 @@ func TestFrontend_TrackedDistIsPlaceholder(t *testing.T) {
 			"hashed /assets/*.js and *.css it references are git-ignored, so a "+
 			"fresh checkout breaks. Restore the placeholder version.\n%s",
 			placeholderSentinel, string(out[:min(200, len(out))]))
+	}
+}
+
+func TestFrontend_StepNamesMatch(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
+	if err != nil {
+		t.Skipf("frontend/src/api.ts not readable: %v", err)
+	}
+	want := make([]string, 0, len(localnet.UpSteps()))
+	for _, s := range localnet.UpSteps() {
+		want = append(want, string(s))
+	}
+
+	union := regexp.MustCompile(`(?s)export type StepName =(.*?);`).FindStringSubmatch(string(src))
+	if union == nil {
+		t.Fatal("frontend/src/api.ts: StepName union not found")
+	}
+	order := regexp.MustCompile(`(?s)export const STEP_ORDER: StepName\[\] = \[(.*?)\];`).FindStringSubmatch(string(src))
+	if order == nil {
+		t.Fatal("frontend/src/api.ts: STEP_ORDER not found")
+	}
+	quoted := regexp.MustCompile(`"([a-z_]+)"`)
+	for label, block := range map[string]string{"StepName": union[1], "STEP_ORDER": order[1]} {
+		var got []string
+		for _, m := range quoted.FindAllStringSubmatch(block, -1) {
+			got = append(got, m[1])
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("frontend %s = %v, want localnet.UpSteps() = %v", label, got, want)
+		}
 	}
 }

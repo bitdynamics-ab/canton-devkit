@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	"github.com/spf13/cobra"
 )
@@ -47,18 +48,16 @@ Format flags: --format=text (default) or --format=json.`,
 			ctx := cmd.Context()
 
 			if offline {
-				return renderCatalogueOnly(out, format)
+				return renderVersions(out, catalogueOnlyResponse(""), format)
 			}
 			rows, err := splice.CrossReferenceUpstream(ctx)
 			if err != nil {
-				// Network failure: degrade gracefully. Print catalogue
-				// and warn the user.
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"warning: upstream lookup failed (%v); showing catalogue only. Use --offline to silence.\n",
 					err)
-				return renderCatalogueOnly(out, format)
+				return renderVersions(out, catalogueOnlyResponse("upstream lookup failed: "+err.Error()), format)
 			}
-			return renderVersions(out, rows, format)
+			return renderVersions(out, versionsResponse(rows, true, ""), format)
 		},
 	}
 	cmd.Flags().BoolVar(&offline, "offline", false, "skip upstream GitHub lookup; show catalogue only")
@@ -66,59 +65,42 @@ Format flags: --format=text (default) or --format=json.`,
 	return cmd
 }
 
-func renderCatalogueOnly(out io.Writer, format string) error {
-	rows := make([]splice.VersionStatus, 0, len(splice.SupportedVersions))
-	for tag, v := range splice.SupportedVersions {
-		rows = append(rows, splice.VersionStatus{
-			Tag:              tag,
-			Status:           splice.StatusSupported, // best we know without network
-			CataloguedCommit: v.Commit,
-			Major:            v.Major,
-			Channel:          v.Channel,
-			ImageRepo:        v.ImageRepo,
-		})
-	}
-	return renderVersions(out, rows, format)
+func catalogueOnlyResponse(warning string) types.SpliceVersionsResponse {
+	return versionsResponse(splice.CatalogueRows(), false, warning)
 }
 
-func renderVersions(out io.Writer, rows []splice.VersionStatus, format string) error {
+func versionsResponse(rows []splice.VersionStatus, fetched bool, warning string) types.SpliceVersionsResponse {
+	return types.SpliceVersionsResponse{
+		SchemaVersion:   types.SchemaVersion,
+		LatestAlias:     splice.LatestAlias,
+		Versions:        splice.VersionEntries(rows, true),
+		UpstreamFetched: fetched,
+		UpstreamWarning: warning,
+	}
+}
+
+func renderVersions(out io.Writer, resp types.SpliceVersionsResponse, format string) error {
 	if format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(rows)
+		return enc.Encode(resp)
 	}
-	// Text format: aligned table. CHANNEL defaults to "stable" for
-	// rendering (empty catalogue Channel) so the column always carries
-	// a meaningful word — the JSON form keeps the raw "" so callers
-	// can distinguish the historical default from an explicit
-	// "stable".
 	_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
 		"TAG", "STATUS", "CHANNEL", "MAJOR", "COMMIT", "NOTE")
-	for _, r := range rows {
-		commit := r.CataloguedCommit
-		note := ""
-		switch r.Status {
-		case splice.StatusDrifted:
-			note = fmt.Sprintf("upstream now %s", short(r.UpstreamCommit))
-		case splice.StatusAvailable:
-			commit = r.UpstreamCommit
-			note = "run scripts/add-splice-version.sh " + r.Tag
-		}
-		// For alpha entries the image_repo override is material to the
-		// user (pulls from a different ghcr registry) so surface it in
-		// the NOTE column when set, after any status-derived note.
-		if r.ImageRepo != "" {
+	for _, v := range resp.Versions {
+		note := v.Note
+		if v.ImageRepo != "" {
 			if note != "" {
 				note += "; "
 			}
-			note += "image_repo=" + r.ImageRepo
+			note += "image_repo=" + v.ImageRepo
 		}
-		channel := r.Channel
+		channel := v.Channel
 		if channel == "" {
 			channel = "stable"
 		}
 		_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
-			r.Tag, r.Status.String(), channel, r.Major, short(commit), note)
+			v.Tag, v.Status, channel, v.Major, short(v.Commit), note)
 	}
 	return nil
 }

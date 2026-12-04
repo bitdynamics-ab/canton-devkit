@@ -80,10 +80,13 @@ dpm localnet versions --offline   # supported only (no network)
 dpm localnet versions --format=json
 ```
 
+`--format=json` prints the same object as the Web UI's `GET /api/splice/versions`: `schema_version`, `latest_alias`, `upstream_fetched`, an optional `upstream_warning`, and a `versions` array, newest first. Each entry has `tag`, `status`, `channel`, `major`, `commit`, `upstream_commit`, `image_repo`, `v2_capable` and `note`. The CLI lists alpha-channel entries; the Web UI version picker leaves them out.
+
 Status flags per row:
 
 | Status | Meaning |
 |---|---|
+| `latest` | Supported, and the catalogue's `latest_alias`. |
 | `supported` | Catalogued; upstream pin matches. Safe to use. |
 | `drifted` | Catalogued; upstream tag has been force-moved to a different commit. **Security signal** — re-review the catalogue entry before trusting. |
 | `available` | Upstream has the tag; not yet in the catalogue. A maintainer can add it via the helper below. |

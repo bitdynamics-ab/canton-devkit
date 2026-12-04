@@ -200,7 +200,7 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles []string
 		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)
 	}()
 
-	writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+	writeJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		EventsURL:     "/api/instances/" + name + "/events",
@@ -397,15 +397,6 @@ func codeForStatus(status int) string {
 	}
 }
 
-type upRequest struct {
-	Name              string   `json:"name"`
-	Version           string   `json:"version,omitempty"`
-	AllowUncurated    bool     `json:"allow_uncurated,omitempty"`
-	Profiles          []string `json:"profiles,omitempty"`
-	PortBase          int      `json:"port_base,omitempty"`
-	ObservabilityMode string   `json:"observability_mode,omitempty"`
-}
-
 var allowedProfiles = func() map[string]bool {
 	m := make(map[string]bool, len(localnet.KnownProfiles()))
 	for _, p := range localnet.KnownProfiles() {
@@ -414,17 +405,11 @@ var allowedProfiles = func() map[string]bool {
 	return m
 }()
 
-type upAcceptedResponse struct {
-	SchemaVersion int    `json:"schema_version"`
-	Instance      string `json:"instance"`
-	EventsURL     string `json:"events_url"`
-}
-
 func handleCreate(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, upBodyMax)
 
-		var req upRequest
+		var req types.CreateInstanceRequest
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil {
@@ -534,14 +519,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			}
 		}
 
-		opts := &localnet.UpOptions{
-			Name:              req.Name,
-			Version:           req.Version,
-			AllowUncurated:    req.AllowUncurated,
-			Profiles:          req.Profiles,
-			PortBase:          req.PortBase,
-			ObservabilityMode: localnet.ObservabilityMode(req.ObservabilityMode),
-		}
+		opts := localnet.UpOptionsFromRequest(req)
 
 		go func() {
 			defer cancelJob()
@@ -553,7 +531,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		writeJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      req.Name,
 			EventsURL:     "/api/instances/" + req.Name + "/events",
@@ -625,7 +603,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		writeJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",
@@ -714,7 +692,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		writeJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",

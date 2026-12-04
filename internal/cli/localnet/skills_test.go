@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 )
 
 // run executes the localnet skills subtree with args and returns
@@ -48,8 +50,8 @@ func TestSkillsList_JSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &body); err != nil {
 		t.Fatalf("parse json: %v\n%s", err, out)
 	}
-	if body.SchemaVersion != 1 || len(body.Skills) != 6 {
-		t.Errorf("schema=%d skills=%d, want 1 and 6", body.SchemaVersion, len(body.Skills))
+	if body.SchemaVersion != apitypes.SchemaVersion || len(body.Skills) != 6 {
+		t.Errorf("schema=%d skills=%d, want %d and 6", body.SchemaVersion, len(body.Skills), apitypes.SchemaVersion)
 	}
 }
 
