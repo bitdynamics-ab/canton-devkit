@@ -94,7 +94,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	}
 	for _, svc := range inst.Services {
 		if !serviceReady(svc.State) {
-			t.Errorf("service %s state = %q, want healthy", svc.Name, svc.State)
+			t.Errorf("service %s state = %q, want healthy or %s", svc.Name, svc.State, stateCompleted)
 		}
 	}
 	if len(inst.Endpoints) == 0 {
@@ -129,7 +129,21 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 }
 
 func serviceReady(state string) bool {
-	return state == "healthy"
+	return state == "healthy" || state == stateCompleted
+}
+
+func TestServiceReadyAcceptsCompletedOneShots(t *testing.T) {
+	for state, want := range map[string]bool{
+		"healthy":      true,
+		stateCompleted: true,
+		"syncing":      false,
+		"unhealthy":    false,
+		"exited":       false,
+	} {
+		if got := serviceReady(state); got != want {
+			t.Errorf("serviceReady(%q) = %v, want %v", state, got, want)
+		}
+	}
 }
 
 func runDown(t *testing.T, name string) int {
