@@ -106,4 +106,6 @@ const (
 	ErrCodeContainerUnhealthy = "CONTAINER_UNHEALTHY"
 
 	ErrCodeSynchronizerBootstrap = "SYNCHRONIZER_BOOTSTRAP_FAILED"
+
+	ErrCodeProvision = "PROVISION_FAILED"
 )

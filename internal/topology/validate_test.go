@@ -191,6 +191,9 @@ func TestValidateUsers(t *testing.T) {
 		{"unknown right", user("id: ops, rights: [Admin]"), []string{
 			"error validators[0].users[0].rights[0]: unknown right \"Admin\" (expected one of: ParticipantAdmin, CanActAs, CanReadAs, CanExecuteAs, CanReadAsAnyParty, CanExecuteAsAnyParty, CanActAsAnyParty, IdentityProviderAdmin)",
 		}},
+		{"party right without a primary party", user("id: ops, rights: [CanReadAsAnyParty, CanReadAs]"), []string{
+			`error validators[0].users[0].rights[1]: CanReadAs applies to the primary party, so set primaryParty or list the party under parties`,
+		}},
 		{"participant right on a party", user("id: ops, parties: [{hint: a, rights: [ParticipantAdmin]}]"), []string{
 			`error validators[0].users[0].parties[0].rights[0]: unknown right "ParticipantAdmin" (expected one of: CanActAs, CanReadAs, CanExecuteAs)`,
 		}},

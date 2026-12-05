@@ -484,3 +484,10 @@ func TestStatusProber_UsesComposeRunnerSeam(t *testing.T) {
 		t.Errorf("error should carry ComposeRunner.Ps's wrap prefix, got: %v", err)
 	}
 }
+
+func TestEndpointsFromPorts_LabelsValidatorAPIs(t *testing.T) {
+	got := endpointsFromPorts("lab", map[string]int{"validator_admin_app-provider": 61903}, builtinParticipants())
+	if len(got) != 1 || got[0].Label != "Validator API · app-provider" || got[0].URL != "http://localhost:61903" {
+		t.Fatalf("got %+v", got)
+	}
+}

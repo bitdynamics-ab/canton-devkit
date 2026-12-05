@@ -64,6 +64,7 @@ type topologyUp struct {
 	composeFiles []string
 	stub         *composeRunnerStub
 	upErr        error
+	prov         *fakeProvisionClients
 }
 
 type failingRunner struct {
@@ -93,7 +94,7 @@ func newTopologyUp(t *testing.T) *topologyUp {
 		}
 		return []byte(fmt.Sprintf("127.0.0.1:%d\n", internal+20000)), nil
 	}
-	return &topologyUp{t: t, projectDir: fakeSpliceProject(t)}
+	return &topologyUp{t: t, projectDir: fakeSpliceProject(t), prov: fakeProvisioning(t)}
 }
 
 func (u *topologyUp) run(prog Progress, opts *UpOptions) int {

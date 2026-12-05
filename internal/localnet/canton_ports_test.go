@@ -178,3 +178,24 @@ func TestCaptureCantonPorts_FollowsTheTopology(t *testing.T) {
 		t.Error("validator admin port is not published on the canton container and must not be queried")
 	}
 }
+
+func TestCaptureValidatorPorts_AsksTheSpliceService(t *testing.T) {
+	orig := composePortCmd
+	t.Cleanup(func() { composePortCmd = orig })
+	var services []string
+	composePortCmd = func(_ context.Context, _ string, service string, internal int) ([]byte, error) {
+		services = append(services, service)
+		if internal == 3903 {
+			return []byte("127.0.0.1:61903\n"), nil
+		}
+		return nil, fmt.Errorf("no published port")
+	}
+	ps := append(builtinParticipants(), registry.Participant{Name: "alpha", InternalPorts: map[string]int{registry.PortLedger: 20101}})
+	got := CaptureValidatorPorts(context.Background(), "p", ps)
+	if !reflect.DeepEqual(got, map[string]int{"validator_admin_app-provider": 61903}) {
+		t.Fatalf("got %v", got)
+	}
+	if len(services) != 3 || slices.ContainsFunc(services, func(s string) bool { return s != "splice" }) {
+		t.Fatalf("asked %v", services)
+	}
+}

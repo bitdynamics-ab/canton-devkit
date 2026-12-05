@@ -354,8 +354,11 @@ func (v *validation) users(path, validator string, users []User) {
 		seen[u.ID] = j
 		v.partyHint(p+".primaryParty", u.PrimaryParty)
 		for k, r := range u.Rights {
-			if !slices.Contains(Rights, r) {
+			switch {
+			case !slices.Contains(Rights, r):
 				v.errorf(itemPath(p+".rights", k), CodeInvalid, "unknown right %q (expected one of: %s)", r, joinStrings(Rights))
+			case u.PrimaryParty == "" && slices.Contains(PartyRights, PartyRight(r)):
+				v.errorf(itemPath(p+".rights", k), CodeInvalid, "%s applies to the primary party, so set primaryParty or list the party under parties", r)
 			}
 		}
 		for k, up := range u.Parties {

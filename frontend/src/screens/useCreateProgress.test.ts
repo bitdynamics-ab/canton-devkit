@@ -191,6 +191,14 @@ describe("visibleSteps", () => {
     expect(steps).toContain("bootstrap_synchronizers");
     expect(steps.indexOf("bootstrap_synchronizers")).toBe(steps.indexOf("wait_healthy") + 1);
   });
+
+  it("shows provisioning after the endpoints only once it starts", () => {
+    expect(visibleSteps(INITIAL_STATE.perStep)).not.toContain("provision");
+    const started = reducer(INITIAL_STATE, { kind: "step.started", step: "provision" });
+    const steps = visibleSteps(started.perStep);
+    expect(steps[steps.length - 1]).toBe("provision");
+    expect(steps.indexOf("provision")).toBe(steps.indexOf("capture_jwts") + 1);
+  });
 });
 
 describe("parseEventId", () => {

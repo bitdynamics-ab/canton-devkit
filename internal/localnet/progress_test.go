@@ -262,6 +262,7 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepCaptureJWTs,
 		StepLoadTopology,
 		StepPlan,
+		StepProvision,
 		StepStopServices,
 		StepQuiesce,
 		StepDumpDatabase,

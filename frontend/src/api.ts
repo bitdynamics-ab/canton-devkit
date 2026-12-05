@@ -287,6 +287,7 @@ export interface CreateInstanceRequest {
   observability_mode?: string;
   topology_yaml?: string;
   topology_base_dir?: string;
+  skip_provision?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -1242,7 +1243,8 @@ export type StepName =
   | "start_services"
   | "wait_healthy"
   | "bootstrap_synchronizers"
-  | "capture_jwts";
+  | "capture_jwts"
+  | "provision";
 
 export const STEP_ORDER: StepName[] = [
   "load_topology",
@@ -1256,9 +1258,10 @@ export const STEP_ORDER: StepName[] = [
   "wait_healthy",
   "bootstrap_synchronizers",
   "capture_jwts",
+  "provision",
 ];
 
-export const OPTIONAL_STEPS: StepName[] = ["load_topology", "plan", "bootstrap_synchronizers"];
+export const OPTIONAL_STEPS: StepName[] = ["load_topology", "plan", "bootstrap_synchronizers", "provision"];
 
 export const STEP_LABELS: Record<StepName, string> = {
   load_topology: "Load the topology",
@@ -1272,6 +1275,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   wait_healthy: "Wait for services to become healthy",
   bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
+  provision: "Provision parties, users and wallets",
 };
 
 export type OperationStepName =

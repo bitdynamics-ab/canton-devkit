@@ -116,9 +116,10 @@ var sidecarProfiles = []string{"observability", "prometheus", "grafana"}
 func SidecarProfiles() []string { return slices.Clone(sidecarProfiles) }
 
 var participantPortKeys = map[string]string{
-	PortLedger: "participant_ledger_",
-	PortAdmin:  "participant_admin_",
-	PortJSON:   "participant_json_",
+	PortLedger:         "participant_ledger_",
+	PortAdmin:          "participant_admin_",
+	PortJSON:           "participant_json_",
+	PortValidatorAdmin: "validator_admin_",
 }
 
 func PublishedParticipantAPIs() []string { return []string{PortLedger, PortAdmin, PortJSON} }

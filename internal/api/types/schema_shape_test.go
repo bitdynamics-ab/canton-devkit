@@ -308,6 +308,7 @@ types.CreateInstanceRequest {
   observability_mode string
   topology_yaml string
   topology_base_dir string
+  skip_provision bool
 }
 
 types.Credential {

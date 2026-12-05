@@ -9,6 +9,7 @@ type CreateInstanceRequest struct {
 	ObservabilityMode string   `json:"observability_mode,omitempty"`
 	TopologyYAML      string   `json:"topology_yaml,omitempty"`
 	TopologyBaseDir   string   `json:"topology_base_dir,omitempty"`
+	SkipProvision     bool     `json:"skip_provision,omitempty"`
 }
 
 type CreateInstanceAccepted struct {

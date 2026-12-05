@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
@@ -64,6 +66,8 @@ type UpOptions struct {
 
 	Topology *TopologyInput
 
+	SkipProvision bool
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -78,6 +82,7 @@ func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
 		Profiles:          req.Profiles,
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
+		SkipProvision:     req.SkipProvision,
 	}
 	if req.TopologyYAML != "" {
 		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML)}
@@ -555,6 +560,11 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
 	}
+	if run != nil {
+		for key, port := range CaptureValidatorPorts(ctx, state.ComposeProject, participants.List(state)) {
+			state.Ports[key] = port
+		}
+	}
 	for key, port := range CaptureMetricsPorts(ctx, state.ComposeProject) {
 		state.Ports[key] = port
 	}
@@ -578,11 +588,12 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 			masker.Mask(c.JWT)
 		}
 	}
-	state.Status = registry.StatusRunning
-	if run != nil {
-		if err := run.saveBaseline(); err != nil {
-			prog.Warn(fmt.Sprintf("could not save the topology plan, so the next up compares with the previous one: %s", err))
-		}
+	provisioning := run != nil && run.provisions(opts)
+	if run != nil && opts.SkipProvision && provision.Declares(run.plan) {
+		prog.Warn("skipped provisioning the topology's parties, users and wallets (--skip-provision)")
+	}
+	if !provisioning {
+		markRunning(state, run, prog)
 	}
 	state.GeneratedFiles = RecordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
@@ -590,6 +601,27 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
 	}
 	prog.FinishStep(StepCaptureJWTs, "")
+
+	if provisioning {
+		prog.StartStep(StepProvision, "")
+		report, err := run.provision(ctx, prog, state)
+		if err != nil {
+			markFailed(state, prog.Err())
+			if ctx.Err() != nil {
+				prog.FailStep(StepProvision, "Interrupted while provisioning the topology", nil)
+				return ExitTimeout
+			}
+			prog.FailStep(StepProvision, "Provisioning the topology failed", WithCode(err, ErrCodeProvision))
+			return ExitRuntimeFailure
+		}
+		markRunning(state, run, prog)
+		state.LastUpTimings = timer.Timings()
+		if err := registry.Write(state); err != nil {
+			prog.Warn(fmt.Sprintf("provisioned but registry write failed: %s", err))
+		}
+		prog.FinishStep(StepProvision, report.Summary())
+		_, _ = fmt.Fprintf(prog.Out(), "Provisioned the topology: %s. Report: %s\n", report.Summary(), filepath.Join(run.output.Dir, TopologyProvisionFile))
+	}
 
 	if hasObservabilityProfile {
 		if _, err := RegisterInstanceAndEnsureStack(ctx, state, prog.Err()); err != nil {
@@ -637,6 +669,16 @@ func captureCredentials(state *registry.State, errw io.Writer) map[string]regist
 		}
 	}
 	return out
+}
+
+func markRunning(state *registry.State, run *topologyRun, prog Progress) {
+	state.Status = registry.StatusRunning
+	if run == nil {
+		return
+	}
+	if err := run.saveBaseline(); err != nil {
+		prog.Warn(fmt.Sprintf("could not save the topology plan, so the next up compares with the previous one: %s", err))
+	}
 }
 
 func markFailed(state *registry.State, errw io.Writer) {

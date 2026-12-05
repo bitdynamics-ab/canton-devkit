@@ -32,6 +32,8 @@ localnet topology init) or from a built-in profile: default or multi-sync.
 A later up without --topology replays the instance's saved topology. On an
 existing instance, up applies a changed topology only when the change needs no
 restart and no new instance; it refuses other changes and lists them.
+After the services are healthy, up provisions the topology's parties, users
+and wallets; --skip-provision leaves them out.
 
 Exit codes:
   0  Success
@@ -111,6 +113,8 @@ Supported Splice versions: %s
 		"Topology file to create the instance from, or a built-in profile: default or multi-sync. "+
 			"The topology sets the validators, synchronizers and basePort, so it cannot be combined "+
 			"with --port-base or --profile multi-sync.")
+	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
+		"Start the topology's nodes without allocating its parties and users or onboarding their wallets.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
 }

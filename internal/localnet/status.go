@@ -219,6 +219,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 		if p.UIPortKey != "" {
 			known[p.UIPortKey] = meta{"Wallet · " + p.Name, "http"}
 		}
+		known[registry.ParticipantPortKey(registry.PortValidatorAdmin, p.Name)] = meta{"Validator API · " + p.Name, "http"}
 	}
 	logicalNames := make([]string, 0, len(ports))
 	for k := range ports {

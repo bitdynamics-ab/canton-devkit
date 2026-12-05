@@ -35,11 +35,24 @@ var composePortCmd = func(ctx context.Context, project, service string, internal
 }
 
 func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Participant) map[string]int {
-	internalPorts := cantonParticipantPorts(ps)
+	return captureServicePorts(ctx, project, "canton", cantonParticipantPorts(ps))
+}
+
+func CaptureValidatorPorts(ctx context.Context, project string, ps []registry.Participant) map[string]int {
+	internal := map[string]int{}
+	for _, p := range ps {
+		if port := p.InternalPorts[registry.PortValidatorAdmin]; port > 0 {
+			internal[registry.ParticipantPortKey(registry.PortValidatorAdmin, p.Name)] = port
+		}
+	}
+	return captureServicePorts(ctx, project, "splice", internal)
+}
+
+func captureServicePorts(ctx context.Context, project, service string, internalPorts map[string]int) map[string]int {
 	out := make(map[string]int, len(internalPorts))
 	for key, internal := range internalPorts {
 		subCtx, cancel := context.WithTimeout(ctx, captureCantonPortsTimeout)
-		raw, err := composePortCmd(subCtx, project, "canton", internal)
+		raw, err := composePortCmd(subCtx, project, service, internal)
 		cancel()
 		if err != nil {
 			continue
