@@ -42,3 +42,14 @@ func TestEphemeralPortsStayValidBehindHostBindIP(t *testing.T) {
 		t.Errorf("non-ephemeral OverlayEnv set TEST_PORT=%q", v)
 	}
 }
+
+func TestHostBindIPReachesTheComposeEnv(t *testing.T) {
+	p := splice.InstanceParams{Name: "alice", Version: splice.Version{Tag: "0.10.4", Major: "0.10"}, HostBindIP: "127.0.0.1"}
+	if got := New().OverlayEnv(p)["HOST_BIND_IP"]; got != "127.0.0.1" {
+		t.Errorf("HOST_BIND_IP = %q, want 127.0.0.1", got)
+	}
+	p.HostBindIP = ""
+	if v, ok := New().OverlayEnv(p)["HOST_BIND_IP"]; ok {
+		t.Errorf("HOST_BIND_IP = %q without a bind IP, want it unset", v)
+	}
+}

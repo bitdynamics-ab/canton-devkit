@@ -10,7 +10,7 @@ import (
 
 func TestWriteContainerRenameOverlay(t *testing.T) {
 	tmp := t.TempDir()
-	path, err := WriteContainerRenameOverlay(tmp, "alice-", nil)
+	path, err := WriteContainerRenameOverlay(tmp, "alice-", nil, builtinParticipants())
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}
@@ -25,7 +25,7 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 	s := string(body)
 
 	// Every known container must appear with the prefix applied.
-	for _, svc := range splice610Containers {
+	for _, svc := range composeContainers(builtinParticipants()) {
 		want := "container_name: alice-" + svc
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing %q\n---\n%s\n---", want, s)
@@ -40,15 +40,15 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 
 func TestWriteContainerRenameOverlay_RejectsEmptyPrefix(t *testing.T) {
 	tmp := t.TempDir()
-	_, err := WriteContainerRenameOverlay(tmp, "", nil)
+	_, err := WriteContainerRenameOverlay(tmp, "", nil, builtinParticipants())
 	if err == nil {
 		t.Error("expected error for empty prefix")
 	}
 }
 
 func TestWriteContainerRenameOverlay_DeterministicOrder(t *testing.T) {
-	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
-	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
+	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil, builtinParticipants())
+	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil, builtinParticipants())
 
 	ba, _ := os.ReadFile(a)
 	bb, _ := os.ReadFile(b)
@@ -66,7 +66,7 @@ func TestWriteContainerRenameOverlay_DeterministicOrder(t *testing.T) {
 
 func TestWriteLoopbackPortsOverlay(t *testing.T) {
 	tmp := t.TempDir()
-	path, err := WriteLoopbackPortsOverlay(tmp)
+	path, err := WriteLoopbackPortsOverlay(tmp, builtinParticipants(), "127.0.0.1")
 	if err != nil {
 		t.Fatalf("WriteLoopbackPortsOverlay: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestWriteLoopbackPortsOverlay(t *testing.T) {
 	}
 
 	// Every service in the table must appear.
-	for _, svc := range loopbackPortTable() {
+	for _, svc := range loopbackPortTable(builtinParticipants()) {
 		svcHeader := "  " + svc.Name + ":\n"
 		if !strings.Contains(s, svcHeader) {
 			t.Errorf("overlay missing service %q\n---\n%s\n---", svc.Name, s)
@@ -111,7 +111,7 @@ func TestWriteLoopbackPortsOverlay(t *testing.T) {
 }
 
 func TestWriteLoopbackPortsOverlay_NginxUsesEnvBackedContainerPorts(t *testing.T) {
-	path, err := WriteLoopbackPortsOverlay(t.TempDir())
+	path, err := WriteLoopbackPortsOverlay(t.TempDir(), builtinParticipants(), "127.0.0.1")
 	if err != nil {
 		t.Fatalf("WriteLoopbackPortsOverlay: %v", err)
 	}
@@ -139,8 +139,8 @@ func TestWriteLoopbackPortsOverlay_NginxUsesEnvBackedContainerPorts(t *testing.T
 }
 
 func TestWriteLoopbackPortsOverlay_DeterministicOrder(t *testing.T) {
-	a, _ := WriteLoopbackPortsOverlay(t.TempDir())
-	b, _ := WriteLoopbackPortsOverlay(t.TempDir())
+	a, _ := WriteLoopbackPortsOverlay(t.TempDir(), builtinParticipants(), "127.0.0.1")
+	b, _ := WriteLoopbackPortsOverlay(t.TempDir(), builtinParticipants(), "127.0.0.1")
 
 	ba, _ := os.ReadFile(a)
 	bb, _ := os.ReadFile(b)
@@ -150,7 +150,7 @@ func TestWriteLoopbackPortsOverlay_DeterministicOrder(t *testing.T) {
 }
 
 func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
-	path, err := WriteLoopbackPortsOverlay(t.TempDir())
+	path, err := WriteLoopbackPortsOverlay(t.TempDir(), builtinParticipants(), "127.0.0.1")
 	if err != nil {
 		t.Fatalf("WriteLoopbackPortsOverlay: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 // TestWriteLoopbackPortsOverlay_CoversAllSplicePorts ensures the
 // overlay covers all splice internal ports.
 func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
-	path, err := WriteLoopbackPortsOverlay(t.TempDir())
+	path, err := WriteLoopbackPortsOverlay(t.TempDir(), builtinParticipants(), "127.0.0.1")
 	if err != nil {
 		t.Fatalf("WriteLoopbackPortsOverlay: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	for _, port := range SplicePortInternal {
+	for _, port := range []int{2903, 3903, 4903} {
 		want := fmt.Sprintf("127.0.0.1:0:%d", port)
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing splice port %d", port)
@@ -190,7 +190,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 // --------------- container-rename overlay tests (continued) ---------------
 
 func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
-	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
+	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil, builtinParticipants())
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
 func TestWriteNginxVhostOverlay(t *testing.T) {
 	tmp := t.TempDir()
 	const instance = "localnet-2"
-	path, err := WriteNginxVhostOverlay(tmp, instance, nil)
+	path, err := WriteNginxVhostOverlay(tmp, instance, builtinParticipants(), nil)
 	if err != nil {
 		t.Fatalf("WriteNginxVhostOverlay: %v", err)
 	}
@@ -241,7 +241,7 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		"app-user.conf":     "${VHOST_WALLET_APP_USER}",
 		"sv.conf":           "${VHOST_WALLET_SV}",
 	}
-	for _, name := range nginxVhostConfNames {
+	for _, name := range []string{"app-provider.conf", "app-user.conf", "sv.conf"} {
 		confPath := filepath.Join(tmp, "nginx", name)
 		body, rerr := os.ReadFile(confPath)
 		if rerr != nil {
@@ -332,20 +332,20 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 }
 
 func TestWriteNginxVhostOverlay_RejectsEmptyDataDir(t *testing.T) {
-	if _, err := WriteNginxVhostOverlay("", "localnet-2", nil); err == nil {
+	if _, err := WriteNginxVhostOverlay("", "localnet-2", builtinParticipants(), nil); err == nil {
 		t.Error("expected error for empty dataDir")
 	}
 }
 
 func TestWriteNginxVhostOverlay_RejectsEmptyInstanceName(t *testing.T) {
-	if _, err := WriteNginxVhostOverlay(t.TempDir(), "", nil); err == nil {
+	if _, err := WriteNginxVhostOverlay(t.TempDir(), "", builtinParticipants(), nil); err == nil {
 		t.Error("expected error for empty instanceName")
 	}
 }
 
 func TestWriteNginxVhostOverlay_PreservesOperatorEdits(t *testing.T) {
 	tmp := t.TempDir()
-	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", nil); err != nil {
+	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", builtinParticipants(), nil); err != nil {
 		t.Fatalf("first write: %v", err)
 	}
 	edited := filepath.Join(tmp, "nginx", "sv.conf")
@@ -354,7 +354,7 @@ func TestWriteNginxVhostOverlay_PreservesOperatorEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A second run must not clobber the operator's edit.
-	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", nil); err != nil {
+	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", builtinParticipants(), nil); err != nil {
 		t.Fatalf("second write: %v", err)
 	}
 	got, err := os.ReadFile(edited)

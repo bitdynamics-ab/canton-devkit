@@ -23,6 +23,8 @@ const (
 	AppSynchronizerAlias      = "app-synchronizer"
 
 	HostBindingLoopback = "loopback"
+	HostBindingAll      = "all"
+	HostBindingIP       = "ip"
 	HostKindLocal       = "local"
 
 	DefaultParticipant = "app-provider"
@@ -49,6 +51,8 @@ type Participant struct {
 	InternalPorts map[string]int  `json:"internal_ports"`
 	Ports         map[string]int  `json:"ports"`
 	UIPortKey     string          `json:"ui_port_key,omitempty"`
+	HasWalletUI   bool            `json:"has_wallet_ui,omitempty"`
+	HasANS        bool            `json:"has_ans,omitempty"`
 	Auth          ParticipantAuth `json:"auth"`
 	Synchronizers []string        `json:"synchronizers,omitempty"`
 }
@@ -92,11 +96,12 @@ type builtinParticipant struct {
 	kind      string
 	prefix    int
 	uiPortKey string
+	ans       bool
 }
 
 var builtinParticipants = []builtinParticipant{
-	{name: "app-provider", kind: ParticipantKindValidator, prefix: 3, uiPortKey: "app_provider_ui"},
-	{name: "app-user", kind: ParticipantKindValidator, prefix: 2, uiPortKey: "app_user_ui"},
+	{name: "app-provider", kind: ParticipantKindValidator, prefix: 3, uiPortKey: "app_provider_ui", ans: true},
+	{name: "app-user", kind: ParticipantKindValidator, prefix: 2, uiPortKey: "app_user_ui", ans: true},
 	{name: "sv", kind: ParticipantKindSV, prefix: 4, uiPortKey: "sv_ui"},
 }
 
@@ -166,6 +171,12 @@ func (t *Topology) SyncBuiltinParticipants(ports map[string]int, creds map[strin
 		}
 		c := creds[p.Name]
 		p.Auth = ParticipantAuth{Mode: AuthModeLocalNetHS256, User: c.User, Audience: c.Audience, JWT: c.JWT}
+		for _, b := range builtinParticipants {
+			if b.name == p.Name {
+				p.HasWalletUI = true
+				p.HasANS = b.ans
+			}
+		}
 	}
 }
 

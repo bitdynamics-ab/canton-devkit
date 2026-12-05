@@ -235,7 +235,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 		// Wallet UIs are served at the role-scoped wallet vhost;
 		// everything else stays on the bare loopback host.
 		host := "localhost"
-		if vh := walletVHostForKey(k, instance); vh != "" {
+		if vh := walletVHostForKey(k, instance, ps); vh != "" {
 			host = vh
 		}
 		out = append(out, types.Endpoint{

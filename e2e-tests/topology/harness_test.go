@@ -18,6 +18,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	v08 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v08"
 	v09 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v09"
@@ -113,11 +114,12 @@ func newStack(t *testing.T, spec stackSpec) *stack {
 
 	project := "topo-" + spec.Name + "-" + strings.ReplaceAll(spec.Tag, ".", "")
 	dir := t.TempDir()
-	rename, err := localnet.WriteContainerRenameOverlay(dir, project+"-", nil)
+	builtins := registry.BuiltinTopology(spec.Tag, nil, nil, nil).Participants
+	rename, err := localnet.WriteContainerRenameOverlay(dir, project+"-", nil, builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	loopback, err := localnet.WriteLoopbackPortsOverlay(dir)
+	loopback, err := localnet.WriteLoopbackPortsOverlay(dir, builtins, "127.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}

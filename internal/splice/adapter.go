@@ -112,6 +112,8 @@ type InstanceParams struct {
 	//   SWAGGER_UI_PORT, DB_PORT
 	// Values are the allocated host ports.
 	UIPortOverrides map[string]int
+
+	HostBindIP string
 }
 
 // ServicePort pairs a compose service name with a container port —

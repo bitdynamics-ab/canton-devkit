@@ -16,6 +16,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -110,7 +111,7 @@ func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.
 		// directly). Wallet UIs only answer on their role-scoped vhost,
 		// so carry it as the Host header to validate the real route
 		// rather than whatever server block owns the bare Host.
-		host := walletVHostForKey(e.Key, s.Name)
+		host := walletVHostForKey(e.Key, s.Name, participants.List(s))
 		dialURL := fmt.Sprintf("http://localhost:%d", e.Port)
 		wg.Add(1)
 		go func() {
@@ -197,7 +198,7 @@ func uiReachabilityCheck(ctx context.Context) docker.CheckResult {
 			if port := s.Ports[key]; port > 0 {
 				// All probed UI keys are wallet UIs, which only answer
 				// on their role-scoped wallet vhost.
-				host := walletVHostForKey(key, e.Name)
+				host := walletVHostForKey(key, e.Name, participants.List(s))
 				targets = append(targets, uiTarget{
 					instance: e.Name,
 					key:      key,

@@ -80,7 +80,7 @@ func TestRunUp_RecordsSchemaV2Fields(t *testing.T) {
 }
 
 func TestWriteContainerRenameOverlay_LabelsEveryService(t *testing.T) {
-	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", ComposeLabels("alice", "sha256:abc"))
+	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", ComposeLabels("alice", "sha256:abc"), builtinParticipants())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,8 @@ func TestWriteContainerRenameOverlay_LabelsEveryService(t *testing.T) {
 		"      io.canton-devkit.fingerprint: \"sha256:abc\"\n" +
 		"      io.canton-devkit.instance: \"alice\"\n" +
 		"      io.canton-devkit.schema: \"2\"\n"
-	if got := strings.Count(string(body), want); got != len(splice610Containers) {
-		t.Errorf("label block appears %d times, want once per service (%d)\n%s", got, len(splice610Containers), body)
+	if got := strings.Count(string(body), want); got != len(composeContainers(builtinParticipants())) {
+		t.Errorf("label block appears %d times, want once per service (%d)\n%s", got, len(composeContainers(builtinParticipants())), body)
 	}
 }
 

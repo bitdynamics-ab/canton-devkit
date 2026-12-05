@@ -216,7 +216,13 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
 	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
-	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, ComposeLabels(opts.Name, topology.Fingerprint))
+	hostBinding := &registry.HostBinding{Mode: registry.HostBindingLoopback}
+	bindIP, err := BindIP(hostBinding)
+	if err != nil {
+		prog.FailStep(StepPersistState, "Invalid host binding", err)
+		return ExitUserError
+	}
+	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, ComposeLabels(opts.Name, topology.Fingerprint), topology.Participants)
 	if err != nil {
 		prog.FailStep(StepPersistState, "Failed to write container-rename overlay", err)
 		return ExitRuntimeFailure
@@ -225,14 +231,14 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	composeFiles := append([]string(nil), adapter.ComposeFiles()...)
 	composeFiles = append(composeFiles, overlayPath)
 
-	loopbackPath, err := WriteLoopbackPortsOverlay(dataDir)
+	loopbackPath, err := WriteLoopbackPortsOverlay(dataDir, topology.Participants, bindIP)
 	if err != nil {
 		prog.FailStep(StepPersistState, "Failed to write loopback-ports overlay", err)
 		return ExitRuntimeFailure
 	}
 	composeFiles = append(composeFiles, loopbackPath)
 
-	nginxPath, err := WriteNginxVhostOverlay(dataDir, opts.Name, prog.Err())
+	nginxPath, err := WriteNginxVhostOverlay(dataDir, opts.Name, topology.Participants, prog.Err())
 	if err != nil {
 		prog.FailStep(StepPersistState, "Failed to write nginx-vhost overlay", err)
 		return ExitRuntimeFailure
@@ -325,6 +331,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	state.Ports = adapter.EndpointMap()
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
 	state.Topology = topology
+	state.HostBinding = hostBinding
 	state.DevKitVersion = buildinfo.Version()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
@@ -379,6 +386,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		ProjectDir:      projectDir,
 		Ephemeral:       true,
 		UIPortOverrides: uiOverrides,
+		HostBindIP:      bindIP,
 	}
 	overlayVars := adapter.OverlayEnv(params)
 
@@ -545,7 +553,7 @@ func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.St
 			continue
 		}
 		host := "localhost"
-		if vh := walletVHostForKey(e.key, name); vh != "" {
+		if vh := walletVHostForKey(e.key, name, participants.List(state)); vh != "" {
 			host = vh
 		}
 		url := fmt.Sprintf("%s://%s:%d", e.scheme, host, port)
@@ -645,20 +653,6 @@ type endpointDisplay struct {
 	scheme   string
 	category string
 	external bool
-}
-
-var walletUIRoleByKey = map[string]string{
-	"app_user_ui":     "app-user",
-	"app_provider_ui": "app-provider",
-	"sv_ui":           "sv",
-}
-
-func walletVHostForKey(key, instance string) string {
-	role, ok := walletUIRoleByKey[key]
-	if !ok {
-		return ""
-	}
-	return instanceVHostRole(VHostServiceWallet, role, instance)
 }
 
 func shortSHA(s string) string {
