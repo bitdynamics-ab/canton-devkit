@@ -1,0 +1,8 @@
+version: 1
+dedicatedSynchronizers:
+  app-synchronizer: {}
+validators:
+  - name: app-provider
+    synchronizers: [{name: app-synchronizer}]
+  - name: app-user
+    synchronizers: [{name: app-synchronizer}]

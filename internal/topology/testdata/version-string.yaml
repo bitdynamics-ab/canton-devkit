@@ -1,0 +1,6 @@
+version: '1.0'
+validators: 2
+auth:
+  keycloak:
+    admin: admin
+    password: admin

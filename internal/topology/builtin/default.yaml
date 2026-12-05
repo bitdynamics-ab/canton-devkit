@@ -1,0 +1,4 @@
+version: 1
+validators:
+  - name: app-provider
+  - name: app-user
