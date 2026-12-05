@@ -50,6 +50,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildRestore())
 
 	localnet.AddCommand(buildVersions())
+	localnet.AddCommand(buildTopology())
 	localnet.AddCommand(buildUI())
 
 	// AI-agent skill docs. The same embedded docs back the

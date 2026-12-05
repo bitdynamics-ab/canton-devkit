@@ -16,6 +16,7 @@ import {
   removeInstance,
   setObservability,
   transferToken,
+  validateTopology,
 } from "./api";
 
 // apiFetch is the single chokepoint for every backend call.
@@ -488,5 +489,44 @@ describe("downloadSnapshot", () => {
     // After the settle window it resolves without rejecting.
     await vi.advanceTimersByTimeAsync(2000);
     await expect(p).resolves.toBeUndefined();
+  });
+});
+
+describe("validateTopology", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("POSTs the YAML and options as JSON and returns the report", async () => {
+    const report = {
+      schema_version: SCHEMA_VERSION,
+      valid: false,
+      errors: 1,
+      warnings: 0,
+      issues: [
+        {
+          path: "validators[0].partys",
+          line: 3,
+          column: 5,
+          severity: "error",
+          code: "unknown_key",
+          message: 'unknown key (did you mean "parties"?)',
+        },
+      ],
+    };
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(report), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const got = await validateTopology({ yaml: "version: 1\n", strict: true });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/topology/validate");
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({ yaml: "version: 1\n", strict: true });
+    expect(got).toEqual(report);
   });
 });

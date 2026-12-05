@@ -31,6 +31,7 @@ const (
 	minBasePort               = 1024
 	maxBasePort               = 60000
 	ledgerAdminUser           = "ledger-api-user"
+	maxAmuletAmount           = 1_000_000_000
 )
 
 var (
@@ -41,7 +42,8 @@ var (
 	cantonUserID            = regexp.MustCompile("^[a-zA-Z0-9@^$.!`\\-#+'~_|:()]{1,128}$")
 	amuletAmount            = regexp.MustCompile(`^\d+(\.\d{1,10})?$`)
 	hostLabel               = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
-	maxAmulets              = big.NewRat(1_000_000_000, 1)
+	maxAmulets              = big.NewRat(maxAmuletAmount, 1)
+	reservedSynchronizers   = []string{GlobalSynchronizer, "app"}
 )
 
 type validation struct {
@@ -167,7 +169,7 @@ func (v *validation) dedicatedSynchronizers() {
 		p := childPath("dedicatedSynchronizers", s.Name)
 		v.declared[s.Name] = true
 		switch {
-		case s.Name == GlobalSynchronizer || s.Name == "app":
+		case slices.Contains(reservedSynchronizers, s.Name):
 			v.errorf(p, CodeReserved, "reserved name")
 		case !synchronizerNamePattern.MatchString(s.Name):
 			v.errorf(p, CodeInvalid, `synchronizer names start with a lowercase letter and use only lowercase letters, digits and hyphens, at most 20 characters (Canton limits "<name>-sequencer" to 30)`)

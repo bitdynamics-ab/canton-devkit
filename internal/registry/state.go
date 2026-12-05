@@ -184,7 +184,7 @@ var ErrNotFound = errors.New("instance not registered")
 // failure.
 var ErrInvalidName = errors.New("invalid instance name")
 
-// validInstanceName matches names that are safe both as a path
+// InstanceNamePattern matches names that are safe both as a path
 // component and as a DNS label (RFC 1123: 1-63 chars of [a-z0-9-],
 // starting and ending with [a-z0-9]). DNS-label form matters because
 // Splice's hostname-routing model publishes
@@ -192,7 +192,7 @@ var ErrInvalidName = errors.New("invalid instance name")
 // names with uppercase or underscores. One rule shared by registry,
 // CLI and hostname construction is cheaper than two policies that
 // drift. See docs/limitations.md for the migration note.
-var validInstanceName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // ValidateName rejects instance names that could escape the registry
 // root or break tooling. Called from every public entry point that
@@ -205,7 +205,7 @@ var validInstanceName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])
 // once joined, catching platform-specific edge cases the regex might
 // miss (e.g. NTFS short names).
 func ValidateName(name string) error {
-	if !validInstanceName.MatchString(name) {
+	if !InstanceNamePattern.MatchString(name) {
 		return fmt.Errorf("%w: %q must be a DNS label: 1-63 chars of [a-z0-9-], starting and ending with [a-z0-9]",
 			ErrInvalidName, name)
 	}

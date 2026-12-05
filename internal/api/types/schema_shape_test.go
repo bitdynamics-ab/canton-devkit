@@ -77,6 +77,9 @@ func schemaShapeRoots() []any {
 		TokenIdentityResponse{},
 		TokenListResponse{},
 		TokenRef{},
+		TopologyBuiltinsResponse{},
+		TopologyValidateRequest{},
+		TopologyValidateResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -673,6 +676,40 @@ types.Topology {
   default_participant string
   synchronizers []types.SynchronizerRef
   fingerprint string
+}
+
+types.TopologyBuiltin {
+  name string
+  yaml string
+}
+
+types.TopologyBuiltinsResponse {
+  schema_version int
+  builtins []types.TopologyBuiltin
+}
+
+types.TopologyIssue {
+  path string
+  line int
+  column int
+  severity string
+  code string
+  message string
+}
+
+types.TopologyValidateRequest {
+  yaml string
+  base_dir string
+  splice_version string
+  strict bool
+}
+
+types.TopologyValidateResponse {
+  schema_version int
+  valid bool
+  errors int
+  warnings int
+  issues []types.TopologyIssue
 }
 
 types.TransactionEvent {

@@ -1369,6 +1369,52 @@ export const installSkills = (target: "claude" | "codex", force = false) =>
     body: JSON.stringify({ target, force }),
   });
 
+export interface TopologyValidateRequest {
+  yaml: string;
+  base_dir?: string;
+  splice_version?: string;
+  strict?: boolean;
+}
+
+export interface TopologyIssue {
+  path: string;
+  line: number;
+  column: number;
+  severity: "error" | "warning";
+  code: string;
+  message: string;
+}
+
+export interface TopologyValidateResponse {
+  schema_version: number;
+  valid: boolean;
+  errors: number;
+  warnings: number;
+  issues: TopologyIssue[];
+}
+
+export interface TopologyBuiltin {
+  name: string;
+  yaml: string;
+}
+
+export interface TopologyBuiltinsResponse {
+  schema_version: number;
+  builtins: TopologyBuiltin[];
+}
+
+export const fetchTopologyBuiltins = () =>
+  apiFetch<TopologyBuiltinsResponse>("/api/topology/builtins");
+
+export const fetchTopologySchema = () =>
+  apiFetch<Record<string, unknown>>("/api/topology/schema");
+
+export const validateTopology = (req: TopologyValidateRequest) =>
+  apiFetch<TopologyValidateResponse>("/api/topology/validate", {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+
 export interface TokenRef {
   name: string;
   symbol: string;

@@ -1,0 +1,432 @@
+{
+  "$id": "https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "spliceVersion",
+          "splice"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "dedicatedSynchronizers",
+          "dedicated-synchronizers"
+        ]
+      }
+    }
+  ],
+  "description": "localnet topology validate also checks what this schema cannot express: references between synchronizers, validators, upload targets and vetting lists, duplicate names, DAR and project paths, and which Splice releases are supported.",
+  "properties": {
+    "auth": {
+      "additionalProperties": false,
+      "properties": {
+        "keycloak": {
+          "additionalProperties": false,
+          "description": "Ignored, because DevKit runs Splice LocalNet's HS256 auth.",
+          "properties": {
+            "admin": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "mode": {
+          "enum": [
+            "unsafe-hs256"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "basePort": {
+      "maximum": 60000,
+      "minimum": 1024,
+      "type": "integer"
+    },
+    "dedicated-synchronizers": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "alias": {
+                "not": {
+                  "enum": [
+                    "global"
+                  ]
+                },
+                "pattern": "^[a-z][a-z0-9-]{0,19}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "description": "Same as dedicatedSynchronizers. Set one of the two, not both.",
+      "maxProperties": 4,
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "global",
+            "app"
+          ]
+        },
+        "pattern": "^[a-z][a-z0-9-]{0,19}$"
+      },
+      "type": "object"
+    },
+    "dedicatedSynchronizers": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "alias": {
+                "not": {
+                  "enum": [
+                    "global"
+                  ]
+                },
+                "pattern": "^[a-z][a-z0-9-]{0,19}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "global",
+            "app"
+          ]
+        },
+        "pattern": "^[a-z][a-z0-9-]{0,19}$"
+      },
+      "type": "object"
+    },
+    "name": {
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+      "type": "string"
+    },
+    "packages": {
+      "items": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "dar"
+            ]
+          },
+          {
+            "required": [
+              "project"
+            ]
+          }
+        ],
+        "properties": {
+          "dar": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "uploadTo": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "vet": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9-]{0,19}$"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "remote": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "identityFile": {
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
+      ],
+      "type": "object"
+    },
+    "splice": {
+      "description": "Same as spliceVersion. Set one of the two, not both.",
+      "examples": [
+        "0.10.2",
+        "0.10.3",
+        "0.10.4"
+      ],
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+      "type": "string"
+    },
+    "spliceVersion": {
+      "description": "Splice release, MAJOR.MINOR.PATCH. Topology files support Splice 0.9 and 0.10.",
+      "examples": [
+        "0.10.2",
+        "0.10.3",
+        "0.10.4"
+      ],
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+      "type": "string"
+    },
+    "sv": {
+      "additionalProperties": false,
+      "properties": {
+        "synchronizers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "not": {
+                  "enum": [
+                    "global"
+                  ]
+                },
+                "pattern": "^[a-z][a-z0-9-]{0,19}$",
+                "type": "string"
+              },
+              "priority": {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "validators": {
+      "description": "A number N of validators named validator-1 to validator-N, or a list of validators. Omit it for app-provider and app-user.",
+      "oneOf": [
+        {
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 12,
+                "not": {
+                  "enum": [
+                    "sv"
+                  ]
+                },
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "type": "string"
+              },
+              "parties": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amulets": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 1000000000,
+                      "pattern": "^\\d+(\\.\\d{1,10})?$",
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    },
+                    "displayName": {
+                      "description": "Ignored, because Ledger API party allocation takes no display name.",
+                      "maxLength": 255,
+                      "type": "string"
+                    },
+                    "hint": {
+                      "not": {
+                        "pattern": "(::|:$)"
+                      },
+                      "pattern": "^[A-Za-z0-9:_ -]{1,185}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "hint"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "synchronizers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "not": {
+                        "enum": [
+                          "global"
+                        ]
+                      },
+                      "pattern": "^[a-z][a-z0-9-]{0,19}$",
+                      "type": "string"
+                    },
+                    "priority": {
+                      "maximum": 1000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "users": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "not": {
+                        "enum": [
+                          "ledger-api-user"
+                        ]
+                      },
+                      "pattern": "^[a-zA-Z0-9@^$.!`\\-#+'~_|:()]{1,128}$",
+                      "type": "string"
+                    },
+                    "parties": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hint": {
+                            "not": {
+                              "pattern": "(::|:$)"
+                            },
+                            "pattern": "^[A-Za-z0-9:_ -]{1,185}$",
+                            "type": "string"
+                          },
+                          "rights": {
+                            "items": {
+                              "enum": [
+                                "CanActAs",
+                                "CanReadAs",
+                                "CanExecuteAs"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "hint"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "primaryParty": {
+                      "not": {
+                        "pattern": "(::|:$)"
+                      },
+                      "pattern": "^[A-Za-z0-9:_ -]{1,185}$",
+                      "type": "string"
+                    },
+                    "rights": {
+                      "items": {
+                        "enum": [
+                          "ParticipantAdmin",
+                          "CanActAs",
+                          "CanReadAs",
+                          "CanExecuteAs",
+                          "CanReadAsAnyParty",
+                          "CanExecuteAsAnyParty",
+                          "CanActAsAnyParty",
+                          "IdentityProviderAdmin"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
+    "version": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "title": "Canton DevKit LocalNet topology, version 1",
+  "type": "object"
+}

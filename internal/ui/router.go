@@ -53,6 +53,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountTransactions(mux)
 	handlers.MountSkills(mux)
 	handlers.MountTokens(mux, hub)
+	handlers.MountTopology(mux)
 	// /events (SSE). Handler does its own Origin check (sse.go)
 	// since EventSource sends GET and the global CSRF middleware
 	// is GET-exempt.

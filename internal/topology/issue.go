@@ -83,10 +83,14 @@ func (c *collector) warnf(path, code, format string, args ...any) {
 }
 
 func (c *collector) sorted() []Issue {
-	slices.SortStableFunc(c.issues, func(a, b Issue) int {
+	return sortIssues(c.issues)
+}
+
+func sortIssues(issues []Issue) []Issue {
+	slices.SortStableFunc(issues, func(a, b Issue) int {
 		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
 	})
-	return c.issues
+	return issues
 }
 
 func (c *collector) locate(path string) Position {
