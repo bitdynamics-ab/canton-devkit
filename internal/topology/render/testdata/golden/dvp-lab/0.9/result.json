@@ -4,6 +4,9 @@
     "canton/health-check.sh": "-rwxr-xr-x",
     "canton/topology.conf": "-rw-r--r--",
     "compose.topology.yaml": "-rw-r--r--",
+    "console/app.conf": "-rw-r--r--",
+    "console/devkit-tokens.sh": "-rwxr-xr-x",
+    "console/synchronizers.sc": "-rw-r--r--",
     "nginx/devkit-validators.conf": "-rw-r--r--",
     "splice/health-check.sh": "-rwxr-xr-x",
     "splice/topology.conf": "-rw-r--r--"

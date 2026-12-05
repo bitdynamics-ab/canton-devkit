@@ -1,6 +1,10 @@
 {
   "files": {
-    "alpha-protocol-version.env": "-rw-r--r--"
+    "alpha-protocol-version.env": "-rw-r--r--",
+    "compose.topology.yaml": "-rw-r--r--",
+    "console/app.conf": "-rw-r--r--",
+    "console/devkit-tokens.sh": "-rwxr-xr-x",
+    "console/synchronizers.sc": "-rw-r--r--"
   },
   "overlay_env": {
     "ALPHA_PROTOCOL_VERSION_ENV": "/devkit/data/lab/topology/alpha-protocol-version.env"

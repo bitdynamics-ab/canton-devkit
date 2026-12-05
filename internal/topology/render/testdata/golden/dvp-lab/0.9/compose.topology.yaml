@@ -42,3 +42,23 @@ services:
         source: "/devkit/data/lab/topology/nginx/devkit-validators.conf"
         target: "/etc/nginx/templates/devkit-validators.conf.template"
         read_only: true
+  multi-sync-startup:
+    environment:
+      CANTON_PROTOCOL_VERSION: "${CANTON_PROTOCOL_VERSION:-}"
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/topology/console/app.conf"
+        target: "/app/app.conf"
+        read_only: true
+      - type: bind
+        source: "${LOCALNET_DIR}/conf/console/app.conf"
+        target: "/app/devkit/upstream-console.conf"
+        read_only: true
+      - type: bind
+        source: "/devkit/data/lab/topology/console/synchronizers.sc"
+        target: "/app/app-synchronizer.sc"
+        read_only: true
+      - type: bind
+        source: "/devkit/data/lab/topology/console/devkit-tokens.sh"
+        target: "/app/pre-startup/on/devkit-tokens.sh"
+        read_only: true

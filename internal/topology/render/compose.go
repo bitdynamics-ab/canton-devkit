@@ -86,7 +86,7 @@ func databaseEnv(db string) string {
 
 func healthTest() []string { return []string{"CMD", "bash", devkitMount + "/health-check.sh"} }
 
-func composeOverlay(p *types.TopologyPlan, v view, dir string, res map[string]serviceResources) []byte {
+func composeOverlay(p *types.TopologyPlan, v view, dir string, console bool, res map[string]serviceResources) []byte {
 	postgres := service{name: "postgres"}
 	for _, db := range p.Databases {
 		postgres.setenv(databaseEnv(db), db)
@@ -115,8 +115,26 @@ func composeOverlay(p *types.TopologyPlan, v view, dir string, res map[string]se
 	}
 	splice.scale(res)
 
+	startup := service{name: "multi-sync-startup"}
+	if console {
+		startup.setenv("CANTON_PROTOCOL_VERSION", "${CANTON_PROTOCOL_VERSION:-}")
+		for _, r := range p.UpstreamRoles {
+			if !r.On {
+				seg := participants.EnvSegment(r.Name)
+				startup.setenv("AUTH_"+seg+"_VALIDATOR_USER_NAME", LedgerUser)
+				startup.setenv("AUTH_"+seg+"_AUDIENCE", Audience)
+			}
+		}
+		startup.mounts = append(startup.mounts,
+			mount{hostPath(dir, ConsoleConf), "/app/app.conf"},
+			mount{"${LOCALNET_DIR}/conf/console/app.conf", devkitMount + "/upstream-console.conf"},
+			mount{hostPath(dir, ConsoleScript), "/app/app-synchronizer.sc"},
+			mount{hostPath(dir, ConsoleTokens), "/app/pre-startup/on/devkit-tokens.sh"},
+		)
+	}
+
 	var b strings.Builder
-	for _, s := range []service{postgres, canton, splice, nginx} {
+	for _, s := range []service{postgres, canton, splice, nginx, startup} {
 		if !s.empty() {
 			s.write(&b)
 		}

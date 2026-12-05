@@ -1,6 +1,7 @@
 package render
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
@@ -33,6 +34,18 @@ type syncView struct {
 	Ports     types.TopologySyncPorts
 }
 
+type linkView struct {
+	Participant string
+	Alias       string
+	Sequencer   string
+	Priority    int
+}
+
+type expectView struct {
+	Participant string
+	Aliases     []string
+}
+
 type view struct {
 	Shape             Shape
 	Instance          string
@@ -41,6 +54,11 @@ type view struct {
 	DBConnections     int
 	Validators        []validatorView
 	Generated         []syncView
+	Dedicated         []syncView
+	Links             []linkView
+	FlagParticipants  []string
+	Expected          []expectView
+	ConsoleValidators []validatorView
 	OnboardingSecrets []string
 }
 
@@ -75,14 +93,42 @@ func newView(p *types.TopologyPlan, s Shape) view {
 		v.Validators = append(v.Validators, val)
 		v.OnboardingSecrets = append(v.OnboardingSecrets, onboardingSecretEnv(val))
 	}
+	aliases := map[string]syncView{}
 	for _, sync := range p.Synchronizers {
-		if sync.Origin != topology.OriginGenerated {
+		if sync.Name == topology.GlobalSynchronizer {
 			continue
 		}
-		v.Generated = append(v.Generated, syncView{
-			Name: sync.Name, Alias: sync.Alias, Sequencer: sync.Sequencer, Mediator: sync.Mediator,
-			SeqDB: sync.Databases[0], MedDB: sync.Databases[1], Ports: *sync.Ports,
-		})
+		sv := syncView{Name: sync.Name, Alias: sync.Alias, Sequencer: sync.Sequencer, Mediator: sync.Mediator}
+		if sync.Origin == topology.OriginGenerated {
+			sv.SeqDB, sv.MedDB = sync.Databases[0], sync.Databases[1]
+			sv.Ports = *sync.Ports
+			v.Generated = append(v.Generated, sv)
+		}
+		v.Dedicated = append(v.Dedicated, sv)
+		aliases[sync.Name] = sv
+	}
+	generated := map[string]validatorView{}
+	for _, val := range v.Validators {
+		generated[val.Name] = val
+	}
+	for _, n := range p.Nodes {
+		expect := expectView{Participant: n.Name, Aliases: []string{topology.GlobalSynchronizer}}
+		for _, c := range n.Synchronizers {
+			sync, ok := aliases[c.Synchronizer]
+			if !ok {
+				continue
+			}
+			v.Links = append(v.Links, linkView{Participant: n.Name, Alias: sync.Alias, Sequencer: sync.Sequencer, Priority: c.Priority})
+			expect.Aliases = append(expect.Aliases, sync.Alias)
+		}
+		if len(expect.Aliases) == 1 {
+			continue
+		}
+		v.FlagParticipants = append(v.FlagParticipants, n.Name)
+		v.Expected = append(v.Expected, expect)
+		if val, ok := generated[n.Name]; ok {
+			v.ConsoleValidators = append(v.ConsoleValidators, val)
+		}
 	}
 	return v
 }
@@ -90,3 +136,18 @@ func newView(p *types.TopologyPlan, s Shape) view {
 func onboardingSecretEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_ONBOARDING_SECRET" }
 
 func partyHintEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_PARTY_HINT" }
+
+func (v view) upstreamMultiSync() bool {
+	if len(v.Generated) > 0 || len(v.Dedicated) != 1 || v.Dedicated[0].Name != topology.AppSynchronizer {
+		return false
+	}
+	var members []string
+	for _, l := range v.Links {
+		if l.Priority != 0 {
+			return false
+		}
+		members = append(members, l.Participant)
+	}
+	slices.Sort(members)
+	return slices.Equal(members, []string{topology.AppProvider, topology.AppUser})
+}

@@ -25,6 +25,9 @@ const (
 	SpliceConf        = "splice/topology.conf"
 	SpliceHealthCheck = "splice/health-check.sh"
 	NginxConf         = "nginx/devkit-validators.conf"
+	ConsoleConf       = "console/app.conf"
+	ConsoleScript     = "console/synchronizers.sc"
+	ConsoleTokens     = "console/devkit-tokens.sh"
 	AlphaEnv          = "alpha-protocol-version.env"
 	ProfileSV         = "sv"
 	ProfileSwaggerUI  = "swagger-ui"
@@ -34,7 +37,7 @@ const (
 
 var owned = []string{
 	ComposeFile, CantonConf, CantonHealthCheck, SpliceConf, SpliceHealthCheck,
-	NginxConf, AlphaEnv,
+	NginxConf, ConsoleConf, ConsoleScript, ConsoleTokens, AlphaEnv,
 }
 
 //go:embed templates/*.tmpl
@@ -43,6 +46,7 @@ var templateFS embed.FS
 var templates = template.Must(template.New("render").Option("missingkey=error").Funcs(template.FuncMap{
 	"q":     strconv.Quote,
 	"subst": func(name string) string { return "${" + name + "}" },
+	"ref":   func(name string) string { return "`" + name + "`" },
 	"vhost": func(service, name, instance string) string {
 		return service + "." + name + "." + instance + ".localhost"
 	},
@@ -104,6 +108,12 @@ func Render(plan *types.TopologyPlan, dir string, up Upstream) (*Rendered, error
 		out.add(SpliceHealthCheck, execute("splice-health.sh.tmpl", v), 0o755)
 		out.add(NginxConf, execute("nginx.conf.tmpl", v), 0o644)
 	}
+	console := len(v.Dedicated) > 0 && !v.upstreamMultiSync()
+	if console {
+		out.add(ConsoleConf, execute("console.conf.tmpl", v), 0o644)
+		out.add(ConsoleScript, execute("synchronizers.sc.tmpl", v), 0o644)
+		out.add(ConsoleTokens, execute("tokens.sh.tmpl", v), 0o755)
+	}
 	if up.AlphaEnv != nil {
 		out.add(AlphaEnv, filterAlphaEnv(up.AlphaEnv, runningParticipants(plan)), 0o644)
 		out.OverlayEnv[AlphaEnvVar] = filepath.Join(dir, AlphaEnv)
@@ -112,7 +122,7 @@ func Render(plan *types.TopologyPlan, dir string, up Upstream) (*Rendered, error
 	if err != nil {
 		return nil, err
 	}
-	if compose := composeOverlay(plan, v, dir, res); compose != nil {
+	if compose := composeOverlay(plan, v, dir, console, res); compose != nil {
 		out.add(ComposeFile, compose, 0o644)
 	}
 	return out, nil

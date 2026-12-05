@@ -1,0 +1,33 @@
+include required(file("/app/devkit/upstream-console.conf"))
+{{range .ConsoleValidators}}
+canton.remote-participants.{{.Name}} {
+  ledger-api {
+    address = canton
+    port = {{.Ports.Ledger}}
+  }
+  admin-api {
+    address = canton
+    port = {{.Ports.Admin}}
+  }
+  token = ${DEVKIT_LEDGER_API_TOKEN}
+}
+{{end}}
+{{- range .Generated}}
+canton.remote-sequencers.{{.Sequencer}} {
+  public-api {
+    address = canton
+    port = {{.Ports.SequencerPublic}}
+  }
+  admin-api {
+    address = canton
+    port = {{.Ports.SequencerAdmin}}
+  }
+}
+
+canton.remote-mediators.{{.Mediator}} {
+  admin-api {
+    address = canton
+    port = {{.Ports.MediatorAdmin}}
+  }
+}
+{{end -}}
