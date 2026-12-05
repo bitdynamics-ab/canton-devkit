@@ -1,10 +1,10 @@
 services:
   postgres:
     environment:
-      CREATE_DATABASE_DEVKIT_PARTICIPANT_TRADER: "participant-trader"
-      CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
       CREATE_DATABASE_DEVKIT_PARTICIPANT_BANK_A: "participant-bank-a"
+      CREATE_DATABASE_DEVKIT_PARTICIPANT_TRADER: "participant-trader"
       CREATE_DATABASE_DEVKIT_VALIDATOR_BANK_A: "validator-bank-a"
+      CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
   canton:
     environment:
       ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"

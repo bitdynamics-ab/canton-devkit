@@ -88,19 +88,21 @@ func healthTest() []string { return []string{"CMD", "bash", devkitMount + "/heal
 
 func composeOverlay(p *types.TopologyPlan, v view, dir string, res map[string]serviceResources) []byte {
 	postgres := service{name: "postgres"}
-	for _, n := range p.Nodes {
-		for _, db := range n.Databases {
-			postgres.setenv(databaseEnv(db), db)
-		}
+	for _, db := range p.Databases {
+		postgres.setenv(databaseEnv(db), db)
 	}
 	postgres.scale(res)
 
 	canton := service{name: "canton"}
+	if len(v.Validators) > 0 || len(v.Generated) > 0 {
+		canton.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
+		canton.mounts = append(canton.mounts, mount{hostPath(dir, "canton"), devkitMount})
+	}
+	canton.scale(res)
+
 	splice := service{name: "splice"}
 	nginx := service{name: "nginx"}
 	if len(v.Validators) > 0 {
-		canton.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
-		canton.mounts = append(canton.mounts, mount{hostPath(dir, "canton"), devkitMount})
 		canton.health = healthTest()
 		splice.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
 		for _, val := range v.Validators {
@@ -111,7 +113,6 @@ func composeOverlay(p *types.TopologyPlan, v view, dir string, res map[string]se
 		splice.health = healthTest()
 		nginx.mounts = append(nginx.mounts, mount{hostPath(dir, NginxConf), "/etc/nginx/templates/devkit-validators.conf.template"})
 	}
-	canton.scale(res)
 	splice.scale(res)
 
 	var b strings.Builder

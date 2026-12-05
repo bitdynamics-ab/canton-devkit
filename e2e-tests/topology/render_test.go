@@ -3,10 +3,12 @@ package topology
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +175,11 @@ func TestRenderedBlocksMatchUpstream(t *testing.T) {
 			gotCanton := hoconKeys(string(renderedFile(t, out, render.CantonConf)))
 			requireSameKeys(t, "participant", block(gotCanton, "canton.participants.trader"),
 				block(upCanton, "canton.participants.app-provider"), []string{"storage.parameters.max-connections"})
+			requireSameKeys(t, "sequencer", block(gotCanton, "canton.sequencers.settlement-sequencer"),
+				block(upCanton, "canton.sequencers.app-sequencer"),
+				[]string{"storage.parameters.max-connections", "sequencer.config.storage.parameters.max-connections"})
+			requireSameKeys(t, "mediator", block(gotCanton, "canton.mediators.settlement-mediator"),
+				block(upCanton, "canton.mediators.app-mediator"), []string{"storage.parameters.max-connections"})
 
 			upSplice := merged(conf("splice", "app-provider", "app.conf"), conf("splice", "app-provider", "app-auth.conf"))
 			gotSplice := hoconKeys(string(renderedFile(t, out, render.SpliceConf)))
@@ -200,6 +207,7 @@ type composeService struct {
 	Healthcheck *struct {
 		Test []string `json:"test"`
 	} `json:"healthcheck"`
+	MemLimit any `json:"mem_limit"`
 }
 
 func (c composeService) source(target string) string {
@@ -271,7 +279,10 @@ func TestRenderedOverlayMergesIntoUpstreamCompose(t *testing.T) {
 			if spl.env("DEVKIT_TRADER_ONBOARDING_SECRET") != "trader-validator-onboarding-secret" || !strings.HasPrefix(spl.env("DEVKIT_TRADER_PARTY_HINT"), "trader_") {
 				t.Errorf("splice env = %v", spl.Environment)
 			}
-			for _, db := range []string{"PARTICIPANT_TRADER", "VALIDATOR_TRADER"} {
+			if fmt.Sprint(canton.MemLimit) != strconv.Itoa((4096+512)<<20) || !strings.Contains(canton.env("_JAVA_OPTIONS"), "-Xmx2944m") {
+				t.Errorf("canton limit %v, java options %q", canton.MemLimit, canton.env("_JAVA_OPTIONS"))
+			}
+			for _, db := range []string{"PARTICIPANT_TRADER", "VALIDATOR_TRADER", "SEQUENCER_SETTLEMENT", "MEDIATOR_SETTLEMENT"} {
 				if pg.env("CREATE_DATABASE_DEVKIT_"+db) == "" {
 					t.Errorf("postgres lacks CREATE_DATABASE_DEVKIT_%s", db)
 				}

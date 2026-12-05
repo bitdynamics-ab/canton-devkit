@@ -9,11 +9,13 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
 
 const (
-	javaOptions         = "_JAVA_OPTIONS"
-	participantBaseline = 3
+	javaOptions          = "_JAVA_OPTIONS"
+	participantBaseline  = 3
+	synchronizerBaseline = 1
 )
 
 type increment struct {
@@ -22,10 +24,11 @@ type increment struct {
 }
 
 var (
-	perParticipant = map[string]increment{"canton": {512, 384}, "splice": {128, 128}, "postgres": {384, 0}}
-	scaledServices = []string{"postgres", "canton", "splice"}
-	memSize        = regexp.MustCompile(`^(\d+)([mg])b?$`)
-	maxHeap        = regexp.MustCompile(`-Xmx(\d+)m`)
+	perParticipant  = map[string]increment{"canton": {512, 384}, "splice": {128, 128}, "postgres": {384, 0}}
+	perSynchronizer = map[string]increment{"canton": {512, 384}, "postgres": {128, 0}}
+	scaledServices  = []string{"postgres", "canton", "splice"}
+	memSize         = regexp.MustCompile(`^(\d+)([mg])b?$`)
+	maxHeap         = regexp.MustCompile(`-Xmx(\d+)m`)
 )
 
 type serviceResources struct {
@@ -35,6 +38,21 @@ type serviceResources struct {
 
 type resourceFile struct {
 	Services map[string]serviceResources `yaml:"services"`
+}
+
+func runningSynchronizers(p *types.TopologyPlan) int {
+	n := 0
+	for _, s := range p.Synchronizers {
+		if s.Origin == topology.OriginGenerated {
+			n++
+		}
+	}
+	for _, r := range p.UpstreamRoles {
+		if r.Name == topology.AppProvider && r.On {
+			n++
+		}
+	}
+	return n
 }
 
 func parseMiB(s string) (int, error) {
@@ -51,7 +69,8 @@ func parseMiB(s string) (int, error) {
 
 func scaleResources(p *types.TopologyPlan, upstream []byte) (map[string]serviceResources, error) {
 	extraParticipants := max(0, len(p.Nodes)-participantBaseline)
-	if upstream == nil || extraParticipants == 0 {
+	extraSynchronizers := max(0, runningSynchronizers(p)-synchronizerBaseline)
+	if upstream == nil || extraParticipants+extraSynchronizers == 0 {
 		return nil, nil
 	}
 	var f resourceFile
@@ -60,8 +79,8 @@ func scaleResources(p *types.TopologyPlan, upstream []byte) (map[string]serviceR
 	}
 	out := map[string]serviceResources{}
 	for _, svc := range scaledServices {
-		limit := perParticipant[svc].limitMiB * extraParticipants
-		heap := perParticipant[svc].heapMiB * extraParticipants
+		limit := perParticipant[svc].limitMiB*extraParticipants + perSynchronizer[svc].limitMiB*extraSynchronizers
+		heap := perParticipant[svc].heapMiB*extraParticipants + perSynchronizer[svc].heapMiB*extraSynchronizers
 		if limit == 0 {
 			continue
 		}

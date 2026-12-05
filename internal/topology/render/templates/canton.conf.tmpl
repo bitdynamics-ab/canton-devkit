@@ -19,4 +19,55 @@ canton.participants.{{.Name}}.ledger-api {
   }]
   user-management-service.additional-admin-user-id = {{q $.LedgerUser}}
 }
+{{end}}
+{{- range .Generated}}
+canton.sequencers.{{.Sequencer}} {
+  storage = ${_storage} {
+    config.properties {
+      databaseName = {{q .SeqDB}}
+      currentSchema = {{q .SeqDB}}
+    }
+    parameters.max-connections = {{$.DBConnections}}
+  }
+  public-api {
+    address = "0.0.0.0"
+    port = {{.Ports.SequencerPublic}}
+  }
+  admin-api {
+    address = "0.0.0.0"
+    port = {{.Ports.SequencerAdmin}}
+  }
+  monitoring.grpc-health-server {
+    address = "0.0.0.0"
+    port = {{.Ports.SequencerHealth}}
+  }
+  sequencer {
+    config.storage = ${_storage} {
+      config.properties {
+        databaseName = {{q .SeqDB}}
+        currentSchema = {{q (print .SeqDB "-driver")}}
+      }
+      parameters.max-connections = {{$.DBConnections}}
+    }
+    type = reference
+  }
+}
+
+canton.mediators.{{.Mediator}} {
+  storage = ${_storage} {
+    config.properties {
+      databaseName = {{q .MedDB}}
+      currentSchema = {{q .MedDB}}
+    }
+    parameters.max-connections = {{$.DBConnections}}
+  }
+  admin-api {
+    address = "0.0.0.0"
+    port = {{.Ports.MediatorAdmin}}
+  }
+  monitoring.grpc-health-server {
+    address = "0.0.0.0"
+    port = {{.Ports.MediatorHealth}}
+  }
+}
 {{end -}}

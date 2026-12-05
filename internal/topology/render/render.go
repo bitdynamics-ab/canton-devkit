@@ -95,8 +95,10 @@ func Render(plan *types.TopologyPlan, dir string, up Upstream) (*Rendered, error
 			out.OverlayEnv[participants.EnvSegment(r.Name)+"_PROFILE"] = "off"
 		}
 	}
-	if len(v.Validators) > 0 {
+	if len(v.Validators) > 0 || len(v.Generated) > 0 {
 		out.add(CantonConf, execute("canton.conf.tmpl", v), 0o644)
+	}
+	if len(v.Validators) > 0 {
 		out.add(CantonHealthCheck, execute("canton-health.sh.tmpl", v), 0o755)
 		out.add(SpliceConf, execute("splice.conf.tmpl", v), 0o644)
 		out.add(SpliceHealthCheck, execute("splice-health.sh.tmpl", v), 0o755)

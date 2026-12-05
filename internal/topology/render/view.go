@@ -23,6 +23,16 @@ type validatorView struct {
 	Ports           types.TopologyNodePorts
 }
 
+type syncView struct {
+	Name      string
+	Alias     string
+	Sequencer string
+	Mediator  string
+	SeqDB     string
+	MedDB     string
+	Ports     types.TopologySyncPorts
+}
+
 type view struct {
 	Shape             Shape
 	Instance          string
@@ -30,6 +40,7 @@ type view struct {
 	LedgerUser        string
 	DBConnections     int
 	Validators        []validatorView
+	Generated         []syncView
 	OnboardingSecrets []string
 }
 
@@ -63,6 +74,15 @@ func newView(p *types.TopologyPlan, s Shape) view {
 		}
 		v.Validators = append(v.Validators, val)
 		v.OnboardingSecrets = append(v.OnboardingSecrets, onboardingSecretEnv(val))
+	}
+	for _, sync := range p.Synchronizers {
+		if sync.Origin != topology.OriginGenerated {
+			continue
+		}
+		v.Generated = append(v.Generated, syncView{
+			Name: sync.Name, Alias: sync.Alias, Sequencer: sync.Sequencer, Mediator: sync.Mediator,
+			SeqDB: sync.Databases[0], MedDB: sync.Databases[1], Ports: *sync.Ports,
+		})
 	}
 	return v
 }
