@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/signal"
 	"slices"
 	"strings"
@@ -61,6 +62,8 @@ type UpOptions struct {
 
 	PortBase int
 
+	Topology *TopologyInput
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -68,7 +71,7 @@ type UpOptions struct {
 }
 
 func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
-	return &UpOptions{
+	opts := &UpOptions{
 		Name:              req.Name,
 		Version:           req.Version,
 		AllowUncurated:    req.AllowUncurated,
@@ -76,6 +79,13 @@ func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 	}
+	if req.TopologyYAML != "" {
+		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML)}
+		if req.TopologyBaseDir != "" {
+			opts.Topology.Dirs = []string{req.TopologyBaseDir}
+		}
+	}
+	return opts
 }
 
 func ValidateName(name string) error {
@@ -103,14 +113,23 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	timer := newStepTimer(prog)
 	prog = timer
 
-	prog.StartStep(StepResolveVersion, "")
 	existing, readErr := registry.Read(opts.Name)
 	if readErr != nil && !errors.Is(readErr, registry.ErrNotFound) {
+		prog.StartStep(StepResolveVersion, "")
 		prog.FailStep(StepResolveVersion, fmt.Sprintf(
 			"cannot read the registry entry for %q, so up will not overwrite it", opts.Name), readErr)
 		return ExitUserError
 	}
+	run, code := loadTopology(prog, opts, existing)
+	if code != ExitSuccess {
+		return code
+	}
+
+	prog.StartStep(StepResolveVersion, "")
 	req := versionRequestFor(opts, existing)
+	if run != nil {
+		req = run.versionRequest(opts, existing)
+	}
 	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
 		prog.FailStep(StepResolveVersion, err.Error(), nil)
@@ -160,9 +179,14 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	defer release()
 	prog.FinishStep(StepAcquireLock, "")
 
-	if prior, rerr := registry.Read(opts.Name); rerr == nil {
+	prior, _ := registry.Read(opts.Name)
+	if prior != nil {
 		if len(opts.Profiles) == 0 {
-			if optIns := subtractProfiles(prior.Profiles, adapter.Profiles()); len(optIns) > 0 {
+			managed := adapter.Profiles()
+			if run != nil {
+				managed = append(managed, MultiSyncProfileName)
+			}
+			if optIns := subtractProfiles(prior.Profiles, managed); len(optIns) > 0 {
 				opts.Profiles = optIns
 				prog.Warn(fmt.Sprintf(
 					"re-enabling profiles from the previous up of %q: %s "+
@@ -172,6 +196,12 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 		if opts.ObservabilityMode == "" && prior.ObservabilityMode != "" {
 			opts.ObservabilityMode = ObservabilityMode(prior.ObservabilityMode)
+		}
+	}
+
+	if run != nil {
+		if code := run.planFor(prog, opts.Name, prior); code != ExitSuccess {
+			return code
 		}
 	}
 
@@ -188,8 +218,8 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		report := docker.RunPreflight(ctx, docker.Options{
 			DataDir:                registry.Root(),
 			MinDiskBytes:           docker.DefaultMinDiskBytes,
-			MinMemoryBytes:         splice.MinMemoryFor(version),
-			RecommendedMemoryBytes: splice.RecommendedMemoryFor(version),
+			MinMemoryBytes:         max(splice.MinMemoryFor(version), run.memory().MinBytes),
+			RecommendedMemoryBytes: max(splice.RecommendedMemoryFor(version), run.memory().RecommendedBytes),
 		})
 		telemetry.Inc("dpm/docker_engine", telemetry.NormEngine(report.DockerEngine))
 		telemetry.Inc("dpm/compose_version_bucket", telemetry.ComposeBucket(report.ComposeVersion))
@@ -222,10 +252,43 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	prog.FinishStep(StepFetchSplice, "")
 
 	prog.StartStep(StepPersistState, "")
+	var priorPorts map[string]int
+	var priorImageDigests map[string]string
+	if prior != nil {
+		if prior.Status == registry.StatusRunning {
+			live, probeErr := LiveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+			if probeErr != nil || live {
+				prog.FailStep(StepPersistState, fmt.Sprintf(
+					"instance %q is already running — stop it first with "+
+						"`localnet down %s`, or bounce it with `localnet restart %s`",
+					opts.Name, opts.Name, opts.Name), probeErr)
+				return ExitUserError
+			}
+			prog.Warn(fmt.Sprintf(
+				"registry says %q is running, but Docker has no running containers "+
+					"for project %s; treating it as stopped",
+				opts.Name, prior.ComposeProject))
+		}
+		priorPorts = prior.Ports
+		if prior.SpliceVersion == version.Tag {
+			priorImageDigests = prior.ImageDigests
+		}
+	}
+
 	dataDir := registry.DataDirFor(opts.Name)
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
-	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	var topology *registry.Topology
+	if run != nil {
+		if err := run.materialize(dataDir, projectDir); err != nil {
+			prog.FailStep(StepPersistState, "Failed to render the topology", err)
+			return ExitRuntimeFailure
+		}
+		enabledProfiles = run.profiles(opts.Profiles)
+		topology = run.registryTopology(enabledProfiles)
+	} else {
+		topology = registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	}
 	hostBinding := &registry.HostBinding{Mode: registry.HostBindingLoopback}
 	bindIP, err := BindIP(hostBinding)
 	if err != nil {
@@ -304,27 +367,8 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 			version.Tag, TokensV2ProfileName, TokensV2ProfileName))
 	}
 
-	var priorPorts map[string]int
-	var priorImageDigests map[string]string
-	if prior, err := registry.Read(opts.Name); err == nil {
-		if prior.Status == registry.StatusRunning {
-			live, probeErr := LiveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
-			if probeErr != nil || live {
-				prog.FailStep(StepPersistState, fmt.Sprintf(
-					"instance %q is already running — stop it first with "+
-						"`localnet down %s`, or bounce it with `localnet restart %s`",
-					opts.Name, opts.Name, opts.Name), probeErr)
-				return ExitUserError
-			}
-			prog.Warn(fmt.Sprintf(
-				"registry says %q is running, but Docker has no running containers "+
-					"for project %s; treating it as stopped",
-				opts.Name, prior.ComposeProject))
-		}
-		priorPorts = prior.Ports
-		if prior.SpliceVersion == version.Tag {
-			priorImageDigests = prior.ImageDigests
-		}
+	if run != nil && run.output.ComposeFile != "" {
+		composeFiles = append(composeFiles, run.output.ComposeFile)
 	}
 
 	state := registry.NewState(opts.Name, version.Tag)
@@ -360,8 +404,15 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		portEnvVars = append(portEnvVars, "GRAFANA_HOST_PORT")
 	}
 	var uiOverrides map[string]int
-	if opts.PortBase > 0 {
-		uiOverrides, err = DeriveUIPorts(portEnvVars, opts.PortBase)
+	portBase, portBaseSetting := opts.PortBase, "--port-base"
+	if run != nil {
+		portBase, portBaseSetting = run.plan.BasePort, "basePort"
+	}
+	if portBase > 0 {
+		uiOverrides, err = DeriveUIPorts(portEnvVars, portBase)
+		if err == nil {
+			err = hostPortConflicts(topology.Participants)
+		}
 	} else {
 		uiOverrides, err = ReuseOrAllocateUIPorts(portEnvVars, priorPorts)
 	}
@@ -369,8 +420,8 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
 			prog.FailStep(StepPersistState,
-				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
-					"other instance and re-run `localnet up %s`.", err, opts.Name),
+				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different %s, or tear down the "+
+					"other instance and re-run `localnet up %s`.", err, portBaseSetting, opts.Name),
 				WithCode(err, ErrCodePortsInUse))
 			return ExitPreflightFail
 		}
@@ -399,6 +450,9 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		HostBindIP:      bindIP,
 	}
 	overlayVars := adapter.OverlayEnv(params)
+	if run != nil {
+		maps.Copy(overlayVars, run.output.OverlayEnv)
+	}
 
 	overlayEnvPath, err := WriteOverlayEnv(dataDir, overlayVars)
 	if err != nil {
@@ -476,10 +530,10 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		if err := bootstrapSynchronizers(ctx, runner); err != nil {
 			markFailed(state, prog.Err())
 			if ctx.Err() != nil {
-				prog.FailStep(StepBootstrapSynchronizers, "Interrupted while bootstrapping the app-synchronizer", nil)
+				prog.FailStep(StepBootstrapSynchronizers, "Interrupted while bootstrapping synchronizers", nil)
 				return ExitTimeout
 			}
-			prog.FailStep(StepBootstrapSynchronizers, "The app-synchronizer bootstrap failed",
+			prog.FailStep(StepBootstrapSynchronizers, "The synchronizer bootstrap failed",
 				WithCode(err, ErrCodeSynchronizerBootstrap))
 			if errors.Is(err, context.DeadlineExceeded) {
 				return ExitTimeout
@@ -516,6 +570,11 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 	}
 	state.Status = registry.StatusRunning
+	if run != nil {
+		if err := run.saveBaseline(); err != nil {
+			prog.Warn(fmt.Sprintf("could not save the topology plan, so the next up compares with the previous one: %s", err))
+		}
+	}
 	state.GeneratedFiles = RecordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
@@ -580,13 +639,14 @@ func markFailed(state *registry.State, errw io.Writer) {
 
 func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.State, elapsed time.Duration) {
 	endpoints := []term.Endpoint{}
+	ps := participants.List(state)
 	for _, e := range orderedEndpointKeys() {
 		port, ok := state.Ports[e.key]
-		if !ok {
+		if !ok || !portServed(e.key, ps) {
 			continue
 		}
 		host := "localhost"
-		if vh := walletVHostForKey(e.key, name, participants.List(state)); vh != "" {
+		if vh := walletVHostForKey(e.key, name, ps); vh != "" {
 			host = vh
 		}
 		url := fmt.Sprintf("%s://%s:%d", e.scheme, host, port)

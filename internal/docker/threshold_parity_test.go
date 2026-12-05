@@ -85,20 +85,8 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 				// Allow either docker.DefaultMin* or bare
 				// DefaultMin* (in case some future code lives
 				// inside the docker package itself).
-				if usesAllowedSelector(kv.Value, wantSel) {
+				if usesAllowedSelector(kv.Value, wantSel) || raisesAllowedFloor(kv.Value, allowedCalls) {
 					return true
-				}
-				// also allow a call to one of the
-				// splice.{Min,Recommended}MemoryFor helpers.
-				if call, ok := kv.Value.(*ast.CallExpr); ok {
-					if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-						if x, ok := sel.X.(*ast.Ident); ok {
-							qname := x.Name + "." + sel.Sel.Name
-							if _, ok := allowedCalls[qname]; ok {
-								return true
-							}
-						}
-					}
 				}
 				// Drift detected — produce a useful error with the literal we found.
 				literal := exprLiteral(kv.Value)
@@ -154,4 +142,62 @@ func exprLiteral(expr ast.Expr) string {
 		return e.Sel.Name
 	}
 	return "<expr>"
+}
+
+func isAllowedCall(expr ast.Expr, allowed map[string]struct{}) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, ok = allowed[x.Name+"."+sel.Sel.Name]
+	return ok
+}
+
+func raisesAllowedFloor(expr ast.Expr, allowed map[string]struct{}) bool {
+	if isAllowedCall(expr, allowed) {
+		return true
+	}
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if fn, ok := call.Fun.(*ast.Ident); !ok || fn.Name != "max" {
+		return false
+	}
+	for _, arg := range call.Args {
+		if isAllowedCall(arg, allowed) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRaisesAllowedFloor(t *testing.T) {
+	allowed := map[string]struct{}{"splice.MinMemoryFor": {}}
+	for src, want := range map[string]bool{
+		"splice.MinMemoryFor(v)":                 true,
+		"max(splice.MinMemoryFor(v), plan.Min)":  true,
+		"max(plan.Min, splice.MinMemoryFor(v))":  true,
+		"max(plan.Min, 4<<30)":                   false,
+		"min(splice.MinMemoryFor(v), plan.Min)":  false,
+		"plan.MinMemoryFor(v)":                   false,
+		"splice.MinMemoryFor(v) - 1":             false,
+		"max(splice.RecommendedMemoryFor(v), 1)": false,
+	} {
+		expr, err := parser.ParseExpr(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := raisesAllowedFloor(expr, allowed); got != want {
+			t.Errorf("raisesAllowedFloor(%s) = %v, want %v", src, got, want)
+		}
+	}
 }

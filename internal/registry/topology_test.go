@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -94,18 +95,29 @@ func TestTopologyFingerprint_IgnoresRuntimeValuesAndSidecars(t *testing.T) {
 	}
 }
 
-func TestSyncBuiltinParticipants_LeavesGeneratedParticipantsAlone(t *testing.T) {
+func TestSyncParticipants_TakesGeneratedPortsFromTheCapturedMap(t *testing.T) {
 	top := BuiltinTopology("0.10.2", baseProfiles, nil, nil)
 	top.Participants = append(top.Participants, Participant{
 		Name:  "provider",
 		Kind:  ParticipantKindValidator,
 		Ports: map[string]int{"ledger": 5901},
-		Auth:  ParticipantAuth{Mode: AuthModeLocalNetHS256, User: "provider-ledger-api-user"},
+		Auth:  ParticipantAuth{Mode: AuthModeLocalNetHS256, User: "ledger-api-user", Audience: "aud"},
 	})
-	top.SyncBuiltinParticipants(map[string]int{"participant_ledger_provider": 9999}, nil)
+	top.SyncParticipants(map[string]int{"participant_ledger_provider": 9999, "participant_json_provider": 9975},
+		map[string]Credential{"provider": {User: "other", Audience: "other", JWT: "jwt"}})
 	gen := top.Participants[3]
-	if gen.Ports["ledger"] != 5901 || gen.Auth.User != "provider-ledger-api-user" {
-		t.Errorf("generated participant was overwritten: %+v", gen)
+	if !maps.Equal(gen.Ports, map[string]int{"ledger": 9999, "json": 9975}) {
+		t.Errorf("generated ports = %v", gen.Ports)
+	}
+	if gen.Auth != (ParticipantAuth{Mode: AuthModeLocalNetHS256, User: "ledger-api-user", Audience: "aud", JWT: "jwt"}) {
+		t.Errorf("generated auth = %+v", gen.Auth)
+	}
+	if gen.HasWalletUI || gen.Builtin {
+		t.Errorf("generated participant gained built-in flags: %+v", gen)
+	}
+	top.SyncParticipants(nil, nil)
+	if gen := top.Participants[3]; gen.Ports["ledger"] != 9999 || gen.Auth.JWT != "jwt" {
+		t.Errorf("a sync with nothing captured dropped the recorded values: %+v", gen)
 	}
 }
 
@@ -130,14 +142,14 @@ func TestBuiltinTopology_UIFlags(t *testing.T) {
 	}
 }
 
-func TestSyncBuiltinParticipants_RestoresUIFlagsOnEarlierRecords(t *testing.T) {
+func TestSyncParticipants_RestoresUIFlagsOnEarlierRecords(t *testing.T) {
 	topo := BuiltinTopology("0.10.4", nil, nil, nil)
 	for i := range topo.Participants {
 		topo.Participants[i].HasWalletUI = false
 		topo.Participants[i].HasANS = false
 	}
 	topo.Participants = append(topo.Participants, Participant{Name: "alpha"})
-	topo.SyncBuiltinParticipants(nil, nil)
+	topo.SyncParticipants(nil, nil)
 	for _, p := range topo.Participants {
 		switch p.Name {
 		case "alpha":

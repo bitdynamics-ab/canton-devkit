@@ -91,7 +91,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
       };
     case "SYNCHRONIZER_BOOTSTRAP_FAILED":
       return {
-        title: "The app-synchronizer bootstrap failed",
+        title: "The synchronizer bootstrap failed",
         steps: [
           "Read the bootstrap log: `dpm localnet logs <inst> --service multi-sync-startup --tail all`.",
           "If it says the synchronizer was already initialised, remove the instance with `dpm localnet remove <inst>` and create it again.",

@@ -199,6 +199,10 @@ func collapseState(state, health string) string {
 	}
 }
 
+func portServed(key string, ps []registry.Participant) bool {
+	return !slices.Contains(uiProbePortKeys, key) || slices.ContainsFunc(ps, func(p registry.Participant) bool { return p.UIPortKey == key })
+}
+
 func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Participant) []types.Endpoint {
 	if len(ports) == 0 {
 		return nil
@@ -225,7 +229,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 	out := make([]types.Endpoint, 0, len(ports))
 	for _, k := range logicalNames {
 		p := ports[k]
-		if p == 0 {
+		if p == 0 || !portServed(k, ps) {
 			continue
 		}
 		m, ok := known[k]

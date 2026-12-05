@@ -202,7 +202,7 @@ func TestRerunBootstrapMarksPartialOnFailure(t *testing.T) {
 		if persisted, _ := registry.Read("rb"); persisted.Status != registry.StatusPartial {
 			t.Errorf("status = %q, want partial", persisted.Status)
 		}
-		if !strings.Contains(errw.String(), "app-synchronizer bootstrap failed") {
+		if !strings.Contains(errw.String(), "synchronizer bootstrap failed") {
 			t.Errorf("stderr = %q", errw.String())
 		}
 	}

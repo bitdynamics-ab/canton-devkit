@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -441,6 +442,14 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 				ErrCodeInvalidRequest,
 				err.Error(),
 				"observability_mode must be one of: auto, shared, per-instance")
+			return
+		}
+
+		if req.TopologyBaseDir != "" && !filepath.IsAbs(req.TopologyBaseDir) {
+			writeErrorWithCode(w, http.StatusBadRequest,
+				ErrCodeInvalidRequest,
+				"topology_base_dir must be an absolute path",
+				"send the directory that relative paths in the topology resolve from, or leave it out")
 			return
 		}
 

@@ -1,12 +1,18 @@
 package localnet
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 	"github.com/spf13/cobra"
 )
 
@@ -14,11 +20,18 @@ func buildUp() *cobra.Command {
 	var (
 		req          types.CreateInstanceRequest
 		progressMode string
+		topologyArg  string
 	)
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",
 		Long: fmt.Sprintf(`Start a Canton LocalNet instance backed by Splice LocalNet.
+
+--topology (-f) creates the instance from a topology file (write one with
+localnet topology init) or from a built-in profile: default or multi-sync.
+A later up without --topology replays the instance's saved topology. On an
+existing instance, up applies a changed topology only when the change needs no
+restart and no new instance; it refuses other changes and lists them.
 
 Exit codes:
   0  Success
@@ -41,6 +54,12 @@ Supported Splice versions: %s
 			}
 			req.Name = name
 			opts := localnet.UpOptionsFromRequest(req)
+			if topologyArg != "" {
+				if opts.Topology, err = topologyInput(topologyArg); err != nil {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+					return localnet.AsExitError(localnet.ExitUserError)
+				}
+			}
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
@@ -88,6 +107,29 @@ Supported Splice versions: %s
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
 			"multi-instance or CI layouts; every derived port must be free or `up` fails "+
 			"fast (no silent fallback). 0 (default) = auto-allocate with stable reuse.")
+	cmd.Flags().StringVarP(&topologyArg, "topology", "f", "",
+		"Topology file to create the instance from, or a built-in profile: default or multi-sync. "+
+			"The topology sets the validators, synchronizers and basePort, so it cannot be combined "+
+			"with --port-base or --profile multi-sync.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
+}
+
+func topologyInput(arg string) (*localnet.TopologyInput, error) {
+	if _, err := os.Stat(arg); errors.Is(err, fs.ErrNotExist) && slices.Contains(topology.Builtins(), arg) {
+		data, err := topology.BuiltinYAML(arg)
+		if err != nil {
+			return nil, err
+		}
+		return &localnet.TopologyInput{YAML: data, Source: localnet.BuiltinTopologySource + arg}, nil
+	}
+	data, err := os.ReadFile(arg)
+	if err != nil {
+		return nil, fmt.Errorf("read the topology: %w", err)
+	}
+	abs, err := filepath.Abs(arg)
+	if err != nil {
+		return nil, err
+	}
+	return &localnet.TopologyInput{YAML: data, Source: abs, Dirs: topologyDirs(arg)}, nil
 }

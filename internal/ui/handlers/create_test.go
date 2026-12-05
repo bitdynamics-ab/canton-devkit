@@ -58,6 +58,12 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 			wantCode: http.StatusBadRequest,
 			wantTag:  "INVALID_REQUEST",
 		},
+		{
+			name:     "relative topology base dir",
+			body:     `{"name":"lab","topology_yaml":"version: 1\n","topology_base_dir":"lab"}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

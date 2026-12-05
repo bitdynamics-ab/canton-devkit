@@ -11,6 +11,7 @@ import (
 const (
 	TopologyProfileDefault   = "default"
 	TopologyProfileMultiSync = "multi-sync"
+	TopologyProfileCustom    = "custom"
 
 	ParticipantKindSV        = "sv"
 	ParticipantKindValidator = "validator"
@@ -41,6 +42,9 @@ type Topology struct {
 	Synchronizers      []Synchronizer `json:"synchronizers"`
 	DefaultParticipant string         `json:"default_participant"`
 	Fingerprint        string         `json:"fingerprint"`
+	Source             string         `json:"source,omitempty"`
+	Dirs               []string       `json:"dirs,omitempty"`
+	Digest             string         `json:"digest,omitempty"`
 }
 
 type Participant struct {
@@ -154,7 +158,7 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 			Synchronizers: synchronizers,
 		})
 	}
-	t.SyncBuiltinParticipants(ports, creds)
+	t.SyncParticipants(ports, creds)
 	t.Fingerprint = TopologyFingerprint(spliceVersion, profiles, t)
 	return t
 }
@@ -177,19 +181,26 @@ func BuiltinInternalPorts(name string) map[string]int {
 	return nil
 }
 
-func (t *Topology) SyncBuiltinParticipants(ports map[string]int, creds map[string]Credential) {
+func (t *Topology) SyncParticipants(ports map[string]int, creds map[string]Credential) {
 	for i := range t.Participants {
 		p := &t.Participants[i]
-		if !p.Builtin {
-			continue
-		}
-		p.Ports = map[string]int{}
+		captured := map[string]int{}
 		for key, prefix := range participantPortKeys {
 			if port, ok := ports[prefix+p.Name]; ok {
-				p.Ports[key] = port
+				captured[key] = port
 			}
 		}
-		c := creds[p.Name]
+		c, signed := creds[p.Name]
+		if !p.Builtin {
+			if len(captured) > 0 {
+				p.Ports = captured
+			}
+			if signed {
+				p.Auth.JWT = c.JWT
+			}
+			continue
+		}
+		p.Ports = captured
 		p.Auth = ParticipantAuth{Mode: AuthModeLocalNetHS256, User: c.User, Audience: c.Audience, JWT: c.JWT}
 		for _, b := range builtinParticipants {
 			if b.name == p.Name {

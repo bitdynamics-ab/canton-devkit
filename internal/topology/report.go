@@ -23,7 +23,7 @@ func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
 		if opts.SpliceVersion != "" {
 			f.SpliceVersion = opts.SpliceVersion
 		}
-		issues = sortIssues(append(issues, Validate(f, ValidateEnv{Dirs: opts.Dirs})...))
+		issues = SortIssues(append(issues, Validate(f, ValidateEnv{Dirs: opts.Dirs})...))
 	}
 	resp := types.TopologyValidateResponse{SchemaVersion: types.SchemaVersion, Issues: make([]types.TopologyIssue, 0, len(issues))}
 	for _, i := range issues {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -381,5 +382,30 @@ func TestUIReachabilityCheck_ErrorDetailFallsBackToRawError(t *testing.T) {
 	got := uiProbeErrorDetail(errors.New("connect: connection refused"))
 	if got != "connect: connection refused" {
 		t.Errorf("fallback detail = %q", got)
+	}
+}
+
+func TestUIReachabilityCheck_SkipsWalletsOfAbsentParticipants(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("custom", "0.10.2")
+	s.Status = registry.StatusRunning
+	s.DataDir = t.TempDir()
+	s.Ports = map[string]int{"app_user_ui": 4485, "app_provider_ui": 4486, "sv_ui": 4487}
+	s.Topology = &registry.Topology{Participants: []registry.Participant{
+		{Name: "sv", UIPortKey: "sv_ui", HasWalletUI: true},
+		{Name: "app-provider", UIPortKey: "app_provider_ui", HasWalletUI: true},
+		{Name: "alpha"},
+	}}
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	probe := &recordingUIProbe{}
+	installFakeUIProbe(t, probe.probe)
+
+	if got := uiReachabilityCheck(context.Background()); got.Status != docker.StatusOK {
+		t.Errorf("status = %v, want OK; detail=%q", got.Status, got.Detail)
+	}
+	if calls := probe.called(); len(calls) != 2 || slices.Contains(calls, "http://localhost:4485") {
+		t.Errorf("probe calls = %v, want only the app-provider and sv wallets", calls)
 	}
 }

@@ -195,7 +195,7 @@ func uiReachabilityCheck(ctx context.Context) docker.CheckResult {
 		running++
 		stale := hasStaleLoopbackOverlay(s.DataDir)
 		for _, key := range uiProbePortKeys {
-			if port := s.Ports[key]; port > 0 {
+			if port := s.Ports[key]; port > 0 && portServed(key, participants.List(s)) {
 				// All probed UI keys are wallet UIs, which only answer
 				// on their role-scoped wallet vhost.
 				host := walletVHostForKey(key, e.Name, participants.List(s))

@@ -51,9 +51,9 @@ var bootstrapHints = []struct {
 	marker string
 	hint   string
 }{
-	{"has already been initialized for synchronizer", "the app-synchronizer was initialised with a different protocol version or identity; remove the instance with `localnet remove` and run `localnet up` again"},
+	{"has already been initialized for synchronizer", "a dedicated synchronizer was initialised with a different protocol version or identity; remove the instance with `localnet remove` and run `localnet up` again"},
 	{"not found: value", "the synchronizer bootstrap script did not compile; this is a DevKit bug, please report it with the log above"},
-	{"The synchronizer cannot be bootstrapped", "the app-sequencer or app-mediator is in a state that blocks bootstrap; check the canton container logs"},
+	{"The synchronizer cannot be bootstrapped", "a sequencer or mediator is in a state that blocks bootstrap; check the canton container logs"},
 }
 
 func bootstrapHint(log string) string {
@@ -74,7 +74,7 @@ func withBootstrapHint(err error) error {
 
 func rerunBootstrap(ctx context.Context, errw io.Writer, b synchronizerBootstrapper, state *registry.State) int {
 	if err := bootstrapSynchronizers(ctx, b); err != nil {
-		_, _ = fmt.Fprintf(errw, "The app-synchronizer bootstrap failed: %s\n", err)
+		_, _ = fmt.Fprintf(errw, "The synchronizer bootstrap failed: %s\n", err)
 		state.Status = registry.StatusPartial
 		_ = registry.Write(state)
 		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {

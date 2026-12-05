@@ -2,8 +2,14 @@ package localnet
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
 
 // TestUpProfileFlagHelp pins the --profile help text so the per-
@@ -104,4 +110,33 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func TestUpTopologyFlagReadsFilesAndBuiltins(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if f := buildUp().Flag("topology"); f == nil || f.Shorthand != "f" {
+		t.Fatalf("topology flag = %+v", f)
+	}
+
+	in, err := topologyInput("multi-sync")
+	if err != nil || in.Source != localnet.BuiltinTopologySource+"multi-sync" || in.Dirs != nil {
+		t.Fatalf("builtin input = %+v, %v", in, err)
+	}
+	if want, _ := topology.BuiltinYAML("multi-sync"); string(in.YAML) != string(want) {
+		t.Errorf("builtin YAML = %q", in.YAML)
+	}
+
+	if err := os.WriteFile("multi-sync", []byte("version: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cwd, _ := os.Getwd()
+	in, err = topologyInput("multi-sync")
+	if err != nil || in.Source != filepath.Join(cwd, "multi-sync") || string(in.YAML) != "version: 1\n" || !slices.Equal(in.Dirs, []string{cwd}) {
+		t.Errorf("a file named like a builtin = %+v, %v", in, err)
+	}
+
+	if _, err := topologyInput("missing.yaml"); err == nil || !strings.Contains(err.Error(), "read the topology") {
+		t.Errorf("missing file err = %v", err)
+	}
 }

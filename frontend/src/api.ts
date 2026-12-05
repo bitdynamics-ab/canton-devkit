@@ -285,6 +285,8 @@ export interface CreateInstanceRequest {
   profiles?: string[];
   port_base?: number;
   observability_mode?: string;
+  topology_yaml?: string;
+  topology_base_dir?: string;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -1230,8 +1232,10 @@ export type CreateProgressEvent = ProgressEnvelope & (
 );
 
 export type StepName =
+  | "load_topology"
   | "resolve_version"
   | "acquire_lock"
+  | "plan"
   | "preflight"
   | "fetch_splice"
   | "persist_state"
@@ -1241,8 +1245,10 @@ export type StepName =
   | "capture_jwts";
 
 export const STEP_ORDER: StepName[] = [
+  "load_topology",
   "resolve_version",
   "acquire_lock",
+  "plan",
   "preflight",
   "fetch_splice",
   "persist_state",
@@ -1252,17 +1258,19 @@ export const STEP_ORDER: StepName[] = [
   "capture_jwts",
 ];
 
-export const OPTIONAL_STEPS: StepName[] = ["bootstrap_synchronizers"];
+export const OPTIONAL_STEPS: StepName[] = ["load_topology", "plan", "bootstrap_synchronizers"];
 
 export const STEP_LABELS: Record<StepName, string> = {
+  load_topology: "Load the topology",
   resolve_version: "Resolve version + adapter",
   acquire_lock: "Acquire instance lock",
+  plan: "Plan the topology",
   preflight: "Run preflight checks",
   fetch_splice: "Fetch Splice LocalNet",
   persist_state: "Persist state + write overlay",
   start_services: "Starting services",
   wait_healthy: "Wait for services to become healthy",
-  bootstrap_synchronizers: "Bootstrap the app-synchronizer",
+  bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
 };
 
