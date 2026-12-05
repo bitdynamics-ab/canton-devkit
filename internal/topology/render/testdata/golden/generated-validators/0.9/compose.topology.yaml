@@ -13,6 +13,8 @@ services:
         source: "/devkit/data/lab/topology/canton"
         target: "/app/devkit"
         read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
   splice:
     environment:
       ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
@@ -24,4 +26,12 @@ services:
       - type: bind
         source: "/devkit/data/lab/topology/splice"
         target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+  nginx:
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/topology/nginx/devkit-validators.conf"
+        target: "/etc/nginx/templates/devkit-validators.conf.template"
         read_only: true

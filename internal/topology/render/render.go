@@ -18,19 +18,23 @@ import (
 )
 
 const (
-	DirName          = "topology"
-	ComposeFile      = "compose.topology.yaml"
-	CantonConf       = "canton/topology.conf"
-	SpliceConf       = "splice/topology.conf"
-	AlphaEnv         = "alpha-protocol-version.env"
-	ProfileSV        = "sv"
-	ProfileSwaggerUI = "swagger-ui"
-	ProfileMultiSync = "multi-sync"
-	AlphaEnvVar      = "ALPHA_PROTOCOL_VERSION_ENV"
+	DirName           = "topology"
+	ComposeFile       = "compose.topology.yaml"
+	CantonConf        = "canton/topology.conf"
+	CantonHealthCheck = "canton/health-check.sh"
+	SpliceConf        = "splice/topology.conf"
+	SpliceHealthCheck = "splice/health-check.sh"
+	NginxConf         = "nginx/devkit-validators.conf"
+	AlphaEnv          = "alpha-protocol-version.env"
+	ProfileSV         = "sv"
+	ProfileSwaggerUI  = "swagger-ui"
+	ProfileMultiSync  = "multi-sync"
+	AlphaEnvVar       = "ALPHA_PROTOCOL_VERSION_ENV"
 )
 
 var owned = []string{
-	ComposeFile, CantonConf, SpliceConf, AlphaEnv,
+	ComposeFile, CantonConf, CantonHealthCheck, SpliceConf, SpliceHealthCheck,
+	NginxConf, AlphaEnv,
 }
 
 //go:embed templates/*.tmpl
@@ -39,10 +43,14 @@ var templateFS embed.FS
 var templates = template.Must(template.New("render").Option("missingkey=error").Funcs(template.FuncMap{
 	"q":     strconv.Quote,
 	"subst": func(name string) string { return "${" + name + "}" },
+	"vhost": func(service, name, instance string) string {
+		return service + "." + name + "." + instance + ".localhost"
+	},
 }).ParseFS(templateFS, "templates/*.tmpl"))
 
 type Upstream struct {
-	AlphaEnv []byte
+	AlphaEnv  []byte
+	Resources []byte
 }
 
 type File struct {
@@ -89,13 +97,20 @@ func Render(plan *types.TopologyPlan, dir string, up Upstream) (*Rendered, error
 	}
 	if len(v.Validators) > 0 {
 		out.add(CantonConf, execute("canton.conf.tmpl", v), 0o644)
+		out.add(CantonHealthCheck, execute("canton-health.sh.tmpl", v), 0o755)
 		out.add(SpliceConf, execute("splice.conf.tmpl", v), 0o644)
+		out.add(SpliceHealthCheck, execute("splice-health.sh.tmpl", v), 0o755)
+		out.add(NginxConf, execute("nginx.conf.tmpl", v), 0o644)
 	}
 	if up.AlphaEnv != nil {
 		out.add(AlphaEnv, filterAlphaEnv(up.AlphaEnv, runningParticipants(plan)), 0o644)
 		out.OverlayEnv[AlphaEnvVar] = filepath.Join(dir, AlphaEnv)
 	}
-	if compose := composeOverlay(plan, v, dir); compose != nil {
+	res, err := scaleResources(plan, up.Resources)
+	if err != nil {
+		return nil, err
+	}
+	if compose := composeOverlay(plan, v, dir, res); compose != nil {
 		out.add(ComposeFile, compose, 0o644)
 	}
 	return out, nil

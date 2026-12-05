@@ -1,0 +1,11 @@
+services:
+  postgres:
+    mem_limit: 2g
+  canton:
+    mem_limit: 4g
+    environment:
+      _JAVA_OPTIONS: "-Xms512m -Xmx2560m"
+  splice:
+    mem_limit: 3072mb
+    environment:
+      _JAVA_OPTIONS: "-Xms512m -Xmx2560m"

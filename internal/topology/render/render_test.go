@@ -85,7 +85,11 @@ func upstreamFixture(t *testing.T) Upstream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Upstream{AlphaEnv: alpha}
+	res, err := os.ReadFile(filepath.Join("testdata", "upstream", "resources.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Upstream{AlphaEnv: alpha, Resources: res}
 }
 
 type summary struct {
@@ -213,9 +217,26 @@ func TestRenderWithoutUpstreamFiles(t *testing.T) {
 		t.Errorf("overlay env = %v", r.OverlayEnv)
 	}
 	for _, f := range r.Files {
-		if f.Path == AlphaEnv {
+		if f.Path == AlphaEnv || (f.Path == ComposeFile && strings.Contains(string(f.Data), "mem_limit")) {
 			t.Errorf("%s rendered without upstream input:\n%s", f.Path, f.Data)
 		}
+	}
+}
+
+func TestScaleResourcesErrors(t *testing.T) {
+	plan := planFor(t, "0.10.2", goldenCases[2].src)
+	for _, tc := range []struct{ name, resources, want string }{
+		{"yaml", "services: [", "read the upstream resource limits"},
+		{"missing service", "services: {}", "have no entry for postgres"},
+		{"bad limit", "services: {postgres: {mem_limit: lots}}", `the upstream memory limit for postgres: unsupported memory size "lots"`},
+		{"no heap", "services: {postgres: {mem_limit: 2g}, canton: {mem_limit: 4g, environment: {_JAVA_OPTIONS: -Xms1g}}}", `set no -Xmx in megabytes: "-Xms1g"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Render(plan, goldenRoot, Upstream{Resources: []byte(tc.resources)})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

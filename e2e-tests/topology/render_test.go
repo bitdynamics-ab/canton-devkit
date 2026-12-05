@@ -78,7 +78,8 @@ func materialize(t *testing.T, tree, dataDir string, plan *types.TopologyPlan) *
 		Plan:    plan,
 		DataDir: dataDir,
 		Upstream: render.Upstream{
-			AlphaEnv: readUpstream(t, tree, "env", "alpha-protocol-version.env"),
+			AlphaEnv:  readUpstream(t, tree, "env", "alpha-protocol-version.env"),
+			Resources: readUpstream(t, tree, "resource-constraints.yaml"),
 		},
 	})
 	if err != nil {
@@ -160,7 +161,11 @@ func TestRenderedBlocksMatchUpstream(t *testing.T) {
 	requireTopologyE2E(t)
 	for _, tag := range spliceTags() {
 		t.Run(tag, func(t *testing.T) {
-			tree, _ := upstreamTree(t, tag)
+			tree, v := upstreamTree(t, tag)
+			shape, err := render.ShapeFor(v.Major)
+			if err != nil {
+				t.Fatal(err)
+			}
 			out := materialize(t, tree, t.TempDir(), labPlan(t, "lab", tag, renderLab))
 			conf := func(rel ...string) []byte { return readUpstream(t, tree, append([]string{"conf"}, rel...)...) }
 
@@ -174,6 +179,13 @@ func TestRenderedBlocksMatchUpstream(t *testing.T) {
 			requireSameKeys(t, "validator", block(gotSplice, "canton.validator-apps.trader-validator_backend"),
 				block(upSplice, "canton.validator-apps.app-provider-validator_backend"), nil)
 
+			health := string(readUpstream(t, tree, "docker", "canton", "health-check.sh"))
+			if strings.Contains(health, "/health/ready") != shape.CantonHealthHTTP {
+				t.Errorf("Splice %s probes canton health over HTTP=%v, the %s shape says %v", tag, strings.Contains(health, "/health/ready"), shape.Major, shape.CantonHealthHTTP)
+			}
+			if !strings.Contains(string(readUpstream(t, tree, "docker", "splice", "health-check.sh")), "/api/validator/readyz") {
+				t.Errorf("Splice %s no longer probes validators at /api/validator/readyz", tag)
+			}
 		})
 	}
 }
@@ -185,6 +197,9 @@ type composeService struct {
 		Target   string `json:"target"`
 		ReadOnly bool   `json:"read_only"`
 	} `json:"volumes"`
+	Healthcheck *struct {
+		Test []string `json:"test"`
+	} `json:"healthcheck"`
 }
 
 func (c composeService) source(target string) string {
@@ -240,10 +255,17 @@ func TestRenderedOverlayMergesIntoUpstreamCompose(t *testing.T) {
 			if _, ok := cfg.Services["wallet-web-ui-app-user"]; ok {
 				t.Error("app-user services are active with the role off")
 			}
-			canton, spl, pg := cfg.Services["canton"], cfg.Services["splice"], cfg.Services["postgres"]
+			canton, spl, nginx, pg := cfg.Services["canton"], cfg.Services["splice"], cfg.Services["nginx"], cfg.Services["postgres"]
+			health := []string{"CMD", "bash", "/app/devkit/health-check.sh"}
 			for name, c := range map[string]composeService{"canton": canton, "splice": spl} {
 				if c.source("/app/devkit") != filepath.Join(out.Dir, name) || !strings.Contains(c.env("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY"), "/app/devkit/topology.conf") {
 					t.Errorf("%s: devkit mount %q, include %q", name, c.source("/app/devkit"), c.env("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY"))
+				}
+				if c.Healthcheck == nil || !slices.Equal(c.Healthcheck.Test, health) {
+					t.Errorf("%s healthcheck = %+v", name, c.Healthcheck)
+				}
+				if c.source("/app/health-check.sh") == "" {
+					t.Errorf("%s lost the upstream health check the wrapper calls", name)
 				}
 			}
 			if spl.env("DEVKIT_TRADER_ONBOARDING_SECRET") != "trader-validator-onboarding-secret" || !strings.HasPrefix(spl.env("DEVKIT_TRADER_PARTY_HINT"), "trader_") {
@@ -253,6 +275,9 @@ func TestRenderedOverlayMergesIntoUpstreamCompose(t *testing.T) {
 				if pg.env("CREATE_DATABASE_DEVKIT_"+db) == "" {
 					t.Errorf("postgres lacks CREATE_DATABASE_DEVKIT_%s", db)
 				}
+			}
+			if nginx.source("/etc/nginx/templates/devkit-validators.conf.template") != filepath.Join(out.Dir, render.NginxConf) || nginx.source("/etc/nginx/includes") == "" {
+				t.Errorf("nginx volumes = %+v", nginx.Volumes)
 			}
 		})
 	}

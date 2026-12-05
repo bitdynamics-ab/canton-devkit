@@ -20,9 +20,11 @@ type mount struct {
 }
 
 type service struct {
-	name   string
-	env    [][2]string
-	mounts []mount
+	name     string
+	env      [][2]string
+	mounts   []mount
+	health   []string
+	memLimit string
 }
 
 func quote(s string) string { return strconv.Quote(s) }
@@ -33,8 +35,19 @@ func hostPath(parts ...string) string {
 
 func (s *service) setenv(k, v string) { s.env = append(s.env, [2]string{k, v}) }
 
+func (s *service) scale(r map[string]serviceResources) {
+	scaled, ok := r[s.name]
+	if !ok {
+		return
+	}
+	s.memLimit = scaled.MemLimit
+	if opts, ok := scaled.Environment[javaOptions]; ok {
+		s.setenv(javaOptions, opts)
+	}
+}
+
 func (s service) empty() bool {
-	return len(s.env) == 0 && len(s.mounts) == 0
+	return len(s.env) == 0 && len(s.mounts) == 0 && len(s.health) == 0 && s.memLimit == ""
 }
 
 func (s service) write(b *strings.Builder) {
@@ -54,35 +67,55 @@ func (s service) write(b *strings.Builder) {
 			b.WriteString("        read_only: true\n")
 		}
 	}
+	if len(s.health) > 0 {
+		quoted := make([]string, len(s.health))
+		for i, a := range s.health {
+			quoted[i] = quote(a)
+		}
+		b.WriteString("    healthcheck:\n")
+		b.WriteString("      test: [" + strings.Join(quoted, ", ") + "]\n")
+	}
+	if s.memLimit != "" {
+		b.WriteString("    mem_limit: " + quote(s.memLimit) + "\n")
+	}
 }
 
 func databaseEnv(db string) string {
 	return "CREATE_DATABASE_DEVKIT_" + participants.EnvSegment(strings.TrimPrefix(db, "devkit-"))
 }
 
-func composeOverlay(p *types.TopologyPlan, v view, dir string) []byte {
+func healthTest() []string { return []string{"CMD", "bash", devkitMount + "/health-check.sh"} }
+
+func composeOverlay(p *types.TopologyPlan, v view, dir string, res map[string]serviceResources) []byte {
 	postgres := service{name: "postgres"}
 	for _, n := range p.Nodes {
 		for _, db := range n.Databases {
 			postgres.setenv(databaseEnv(db), db)
 		}
 	}
+	postgres.scale(res)
 
 	canton := service{name: "canton"}
 	splice := service{name: "splice"}
+	nginx := service{name: "nginx"}
 	if len(v.Validators) > 0 {
 		canton.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
 		canton.mounts = append(canton.mounts, mount{hostPath(dir, "canton"), devkitMount})
+		canton.health = healthTest()
 		splice.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
 		for _, val := range v.Validators {
 			splice.setenv(onboardingSecretEnv(val), val.Name+"-validator-onboarding-secret")
 			splice.setenv(partyHintEnv(val), val.PartyHintPrefix+"_${PARTY_HINT}")
 		}
 		splice.mounts = append(splice.mounts, mount{hostPath(dir, "splice"), devkitMount})
+		splice.health = healthTest()
+		nginx.mounts = append(nginx.mounts, mount{hostPath(dir, NginxConf), "/etc/nginx/templates/devkit-validators.conf.template"})
 	}
+	canton.scale(res)
+	splice.scale(res)
 
 	var b strings.Builder
-	for _, s := range []service{postgres, canton, splice} {
+	for _, s := range []service{postgres, canton, splice, nginx} {
 		if !s.empty() {
 			s.write(&b)
 		}

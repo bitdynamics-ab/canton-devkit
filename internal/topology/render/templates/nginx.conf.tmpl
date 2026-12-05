@@ -1,0 +1,10 @@
+{{- range .Validators}}
+server {
+  listen ${SV_UI_PORT};
+  server_name {{vhost "json-ledger-api" .Name $.Instance}};
+  location / {
+    proxy_pass http://canton:{{.Ports.JSON}};
+    include /etc/nginx/includes/cors-headers.conf;
+  }
+}
+{{end -}}

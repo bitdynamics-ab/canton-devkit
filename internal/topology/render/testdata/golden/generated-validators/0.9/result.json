@@ -1,8 +1,11 @@
 {
   "files": {
     "alpha-protocol-version.env": "-rw-r--r--",
+    "canton/health-check.sh": "-rwxr-xr-x",
     "canton/topology.conf": "-rw-r--r--",
     "compose.topology.yaml": "-rw-r--r--",
+    "nginx/devkit-validators.conf": "-rw-r--r--",
+    "splice/health-check.sh": "-rwxr-xr-x",
     "splice/topology.conf": "-rw-r--r--"
   },
   "overlay_env": {

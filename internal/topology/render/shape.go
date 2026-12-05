@@ -5,11 +5,12 @@ import "fmt"
 type Shape struct {
 	Major                string
 	AdminAPIClientConfig bool
+	CantonHealthHTTP     bool
 }
 
 var shapes = []Shape{
 	{Major: "0.9"},
-	{Major: "0.10", AdminAPIClientConfig: true},
+	{Major: "0.10", AdminAPIClientConfig: true, CantonHealthHTTP: true},
 }
 
 func ShapeFor(major string) (Shape, error) {

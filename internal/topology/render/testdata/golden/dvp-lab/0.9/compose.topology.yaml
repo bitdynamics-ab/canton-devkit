@@ -5,14 +5,19 @@ services:
       CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
       CREATE_DATABASE_DEVKIT_PARTICIPANT_ISSUER: "participant-issuer"
       CREATE_DATABASE_DEVKIT_VALIDATOR_ISSUER: "validator-issuer"
+    mem_limit: "2816m"
   canton:
     environment:
       ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
+      _JAVA_OPTIONS: "-Xms512m -Xmx3328m"
     volumes:
       - type: bind
         source: "/devkit/data/lab/topology/canton"
         target: "/app/devkit"
         read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+    mem_limit: "5120m"
   splice:
     environment:
       ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
@@ -20,8 +25,18 @@ services:
       DEVKIT_TRADER_PARTY_HINT: "trader_${PARTY_HINT}"
       DEVKIT_ISSUER_ONBOARDING_SECRET: "issuer-validator-onboarding-secret"
       DEVKIT_ISSUER_PARTY_HINT: "issuer_${PARTY_HINT}"
+      _JAVA_OPTIONS: "-Xms512m -Xmx2816m"
     volumes:
       - type: bind
         source: "/devkit/data/lab/topology/splice"
         target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+    mem_limit: "3328m"
+  nginx:
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/topology/nginx/devkit-validators.conf"
+        target: "/etc/nginx/templates/devkit-validators.conf.template"
         read_only: true
