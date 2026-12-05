@@ -86,7 +86,10 @@ func handlePartiesList(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	// Endpoint enables lazy-seeding the role parties; absent endpoint
 	// still lists whatever's recorded.
 	parties, err := token.RunPartyList(r.Context(), token.PartyOptions{
@@ -110,14 +113,18 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Alias string `json:"alias"`
-		Role  string `json:"role"`
+		Alias       string `json:"alias"`
+		Role        string `json:"role"`
+		Participant string `json:"participant"`
 	}
 	if err := decodeJSON(r.Body, &req); err != nil {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := req.Role
+	role, ok := pickParticipant(w, req.Participant, req.Role)
+	if !ok {
+		return
+	}
 	if role == "" {
 		role = token.DefaultRole
 	}
@@ -158,11 +165,15 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	writeJSON(w, http.StatusOK, types.TokenIdentityResponse{
 		SchemaVersion:  types.SchemaVersion,
 		Instance:       instance,
 		AvailableRoles: token.Identities(instance),
-		CurrentRole:    roleFromQuery(r),
+		CurrentRole:    role,
 	})
 }
 
@@ -177,7 +188,10 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 	// (so Amulet and any minted token appear without a state.Tokens seed);
 	// otherwise the recorded list. liveLedgerEndpoint stays the resolution
 	// seam so offline handler tests force the recorded path deterministically.
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	endpoint := liveLedgerEndpoint(instance, role)
 	resp, err := token.ListInstruments(r.Context(), token.BalanceOptions{
 		Instance: instance, Role: role, Insecure: true,
@@ -189,7 +203,7 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 	}
 	// Echo the endpoint contract so the Web UI payload matches `token ls
 	// --format json` (empty endpoint = recorded/offline fallback).
-	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role}
+	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -200,7 +214,10 @@ func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -245,7 +262,10 @@ func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -283,7 +303,10 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -316,8 +339,9 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		"aliases":        aliasMap(instance),
 		// Shared resolution metadata (endpoint contract): which
 		// participant host:port and act-as role produced this feed.
-		"endpoint": ep,
-		"role":     role,
+		"endpoint":    ep,
+		"role":        role,
+		"participant": role,
 	})
 }
 
@@ -332,7 +356,10 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	// re-resolve it (≈4 registry reads/request). Present endpoint → live
 	// ACS path (SourceLedger); absent → registry pseudo-balance
 	// (SourceRegistry), which the response source tags so the UI can flag it.
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	endpoint := token.ResolveLedgerEndpoint(instance, role)
 	opts := token.BalanceOptions{
 		Instance:   instance,
@@ -370,7 +397,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, types.TokenHoldingsResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role},
 		Source:           types.HoldingSource(source),
 		Holdings:         toHoldings(rows),
 		Truncated:        truncated,
@@ -411,7 +438,10 @@ func handleTokensCreate(w http.ResponseWriter, r *http.Request) {
 	// Thread Endpoint+Role so the UI's create path matches the CLI: a
 	// captured participant port submits live, otherwise RunCreate falls
 	// back to the registry-only stub.
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	res, err := runTokenCreate(token.CreateOptions{
 		Instance:      instance,
 		Name:          req.Name,
@@ -452,7 +482,10 @@ func handleTokensDemo(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	res, err := runTokenDemo(r.Context(), nil, token.DemoOptions{
 		Instance:      instance,
 		Role:          role,
@@ -483,7 +516,10 @@ func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = token.RunMint(r.Context(), nil, token.MintOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -517,7 +553,10 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	opts := token.TransferOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -604,7 +643,10 @@ func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -629,7 +671,10 @@ func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = runTokenAccept(r.Context(), token.AcceptOptions{
 		Instance:              instance,
 		TransferInstructionID: r.PathValue("id"),
@@ -659,7 +704,10 @@ func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = token.RunBurn(r.Context(), nil, token.BurnOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -699,12 +747,12 @@ var runTokenDemo = token.RunDemo
 // roleFromQuery returns the `?role=` value, defaulting to
 // token.DefaultRole (app-provider). Explorer/DAR handlers keep their
 // own app-user defaults and do not use this helper.
-func roleFromQuery(r *http.Request) string {
-	role := r.URL.Query().Get("role")
-	if role == "" {
+func roleFromQuery(w http.ResponseWriter, r *http.Request) (string, bool) {
+	role, ok := participantQuery(w, r)
+	if ok && role == "" {
 		role = token.DefaultRole
 	}
-	return role
+	return role, ok
 }
 
 // liveLedgerEndpoint resolves the role's participant ledger gRPC

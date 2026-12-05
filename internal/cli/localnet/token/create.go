@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/cli/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/spf13/cobra"
 )
@@ -28,6 +29,7 @@ func buildCreate() *cobra.Command {
 		decimals       int
 		initialSupply  string
 		issuer         string
+		role           string
 	)
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -38,7 +40,7 @@ recorded in the instance's registry under its symbol so subsequent
 ` + "`token mint/transfer/burn/balance`" + ` commands can resolve it.
 
 On-ledger create uploads and vets the bundled test-token DARs on every
-LocalNet participant (sv, app-provider, app-user), not only --role, so
+LocalNet participant, not only --participant, so
 mint and transfer to a party on another participant work without a
 manual ` + "`dar upload --all-participants`" + `.
 
@@ -51,7 +53,6 @@ POST /api/tokens.`,
 			errw := cmd.ErrOrStderr()
 
 			endpoint, _ := cmd.Flags().GetString("endpoint")
-			role, _ := cmd.Flags().GetString("role")
 			insecure, _ := cmd.Flags().GetBool("insecure")
 			opts := token.CreateOptions{
 				Instance:      instance,
@@ -104,9 +105,9 @@ POST /api/tokens.`,
 	cmd.Flags().StringVar(&symbol, "symbol", "", "Short symbol (letters/digits/_, up to 16 chars).")
 	cmd.Flags().IntVar(&decimals, "decimals", 6, "Decimal precision (0..18).")
 	cmd.Flags().StringVar(&initialSupply, "initial-supply", "", "Initial supply as a decimal string (e.g. \"1000000\" or \"1.5\").")
-	cmd.Flags().StringVar(&issuer, "issuer", "", "Issuer party (id, alias, or role name; the V2 instrument admin). Empty defaults to --role; a role name must match --role.")
+	cmd.Flags().StringVar(&issuer, "issuer", "", "Issuer party (id, alias, or role name; the V2 instrument admin). Empty defaults to --participant; a participant name must match --participant.")
 	cmd.Flags().String("endpoint", "", "Participant gRPC endpoint (host:port). When set, create the instrument on-ledger (TokenRules for the issuer); otherwise record locally only.")
-	cmd.Flags().String("role", "app-provider", "Role whose JWT authenticates the on-ledger create.")
+	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant whose JWT authenticates the on-ledger create.")
 	cmd.Flags().Bool("insecure", true, "Use plaintext gRPC (LocalNet default).")
 	_ = cmd.MarkFlagRequired("instance")
 	return cmd

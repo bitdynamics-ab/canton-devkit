@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/cli/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/spf13/cobra"
 )
@@ -65,8 +66,8 @@ to skip the prompt (required when running non-interactively / in CI).`,
 	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false,
 		"Skip the irreversible-burn confirmation prompt (required for non-interactive / CI use)")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live burn dials.")
-	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-role token.")
-	cmd.Flags().StringVar(&opts.Role, "role", "app-provider", "Role whose JWT authenticates the burn.")
+	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT authenticates the burn.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	_ = cmd.MarkFlagRequired("instance")
 	_ = cmd.MarkFlagRequired("instrument")

@@ -106,7 +106,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	_, p, ok := readQueryParticipant(w, r, name)
 	if !ok {
 		return
 	}
@@ -263,6 +263,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
+		Participant:   role,
 		LedgerEnd:     end.Offset,
 		Contracts:     rows,
 		Truncated:     truncated,
@@ -321,7 +322,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		sinceParsed = v
 		sincePresent = true
 	}
-	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	_, p, ok := readQueryParticipant(w, r, name)
 	if !ok {
 		return
 	}
@@ -584,7 +585,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 			"contract_id is required")
 		return
 	}
-	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	_, p, ok := readQueryParticipant(w, r, name)
 	if !ok {
 		return
 	}
@@ -698,6 +699,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
+		Participant:   role,
 		Contract:      detail,
 	})
 }

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -78,7 +79,10 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
+	role, ok := participantQuery(w, r)
+	if !ok {
+		return
+	}
 
 	state, err := registry.Read(name)
 	if err != nil {
@@ -147,6 +151,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Role:          role,
+		Participant:   role,
 		Dars:          rows,
 	})
 }
@@ -200,11 +205,23 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Resolve target roles: `roles` (repeated) preferred, else fall
-	// back to single `role`. Validate + de-dup.
-	rawRoles := r.MultipartForm.Value["roles"]
+	rawRoles := r.MultipartForm.Value["participants"]
+	if legacy := r.MultipartForm.Value["roles"]; len(legacy) > 0 {
+		if len(rawRoles) > 0 && !slices.Equal(rawRoles, legacy) {
+			writeErrorWithCode(w, http.StatusBadRequest,
+				ErrCodeInvalidRequest,
+				"participants and roles disagree",
+				"send the target participants in one field")
+			return
+		}
+		rawRoles = legacy
+	}
 	if len(rawRoles) == 0 {
-		rawRoles = []string{strings.TrimSpace(r.FormValue("role"))}
+		single, ok := pickParticipant(w, strings.TrimSpace(r.FormValue("participant")), strings.TrimSpace(r.FormValue("role")))
+		if !ok {
+			return
+		}
+		rawRoles = []string{single}
 	}
 	useDefault := len(rawRoles) == 1 && rawRoles[0] == ""
 	seen := map[string]bool{}
@@ -297,7 +314,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(i int, role string) {
 			defer wg.Done()
-			res := types.DARUploadRoleResult{Role: role}
+			res := types.DARUploadRoleResult{Role: role, Participant: role}
 			cfg, err := darops.ResolveParticipant(state, role, "", true)
 			if err != nil {
 				res.Error = err.Error()

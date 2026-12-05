@@ -41,6 +41,7 @@ type ContractsListResponse struct {
 	SchemaVersion int           `json:"schema_version"`
 	Instance      string        `json:"instance"`
 	Role          string        `json:"role,omitempty"`
+	Participant   string        `json:"participant,omitempty"`
 	Parties       []string      `json:"parties,omitempty"`
 	LedgerEnd     int64         `json:"ledger_end"`
 	Contracts     []ContractRow `json:"contracts"`
@@ -74,6 +75,7 @@ type ContractDetailResponse struct {
 	SchemaVersion int            `json:"schema_version"`
 	Instance      string         `json:"instance"`
 	Role          string         `json:"role,omitempty"`
+	Participant   string         `json:"participant,omitempty"`
 	Contract      ContractDetail `json:"contract"`
 }
 
@@ -115,6 +117,7 @@ type TransactionsListResponse struct {
 	SchemaVersion   int              `json:"schema_version"`
 	Instance        string           `json:"instance"`
 	Role            string           `json:"role,omitempty"`
+	Participant     string           `json:"participant,omitempty"`
 	Parties         []string         `json:"parties,omitempty"`
 	LedgerEnd       int64            `json:"ledger_end"`
 	Transactions    []TransactionRow `json:"transactions"`

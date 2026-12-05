@@ -42,6 +42,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	// REST handlers under /api/*; each handler package owns one resource.
 	handlers.MountInstances(mux, hub)
 	handlers.MountAuth(mux)
+	handlers.MountParticipants(mux)
 	handlers.MountSpliceVersions(mux)
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
@@ -170,6 +171,8 @@ func featureForPath(path string) string {
 			return "tokens"
 		case "skills":
 			return "skills"
+		case "participants":
+			return "participants"
 		case "snapshots", "backup":
 			return "backup"
 		}

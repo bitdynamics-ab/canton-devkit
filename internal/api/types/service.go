@@ -60,8 +60,9 @@ type Party struct {
 // internal/registry import (which would invite a cycle once handlers
 // in internal/ui import both packages).
 type Credential struct {
-	Role     string `json:"role"`
-	User     string `json:"user"`
-	Audience string `json:"audience"`
-	JWT      string `json:"jwt"`
+	Role        string `json:"role"`
+	Participant string `json:"participant"`
+	User        string `json:"user"`
+	Audience    string `json:"audience"`
+	JWT         string `json:"jwt"`
 }

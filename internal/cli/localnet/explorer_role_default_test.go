@@ -10,15 +10,15 @@ func TestExplorerCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 		name string
 		flag func() string
 	}{
-		{"contracts ls", func() string { return buildContractsLs().Flags().Lookup("role").DefValue }},
-		{"contracts watch", func() string { return buildContractsWatch().Flags().Lookup("role").DefValue }},
-		{"tx ls", func() string { return buildTxLs().Flags().Lookup("role").DefValue }},
-		{"tx replay", func() string { return buildTxReplay().Flags().Lookup("role").DefValue }},
+		{"contracts ls", func() string { return buildContractsLs().Flags().Lookup("participant").DefValue }},
+		{"contracts watch", func() string { return buildContractsWatch().Flags().Lookup("participant").DefValue }},
+		{"tx ls", func() string { return buildTxLs().Flags().Lookup("participant").DefValue }},
+		{"tx replay", func() string { return buildTxReplay().Flags().Lookup("participant").DefValue }},
 	}
 	for _, tc := range builders {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.flag(); got != "app-provider" {
-				t.Errorf("--role default = %q, want app-provider", got)
+				t.Errorf("--participant default = %q, want app-provider", got)
 			}
 		})
 	}

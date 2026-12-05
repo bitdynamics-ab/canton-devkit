@@ -50,9 +50,10 @@ func MountAuth(mux *http.ServeMux) {
 }
 
 type jwtRequest struct {
-	Role       string `json:"role,omitempty"`
-	TTLSeconds int    `json:"ttl_seconds,omitempty"`
-	Audience   string `json:"audience,omitempty"`
+	Role        string `json:"role,omitempty"`
+	Participant string `json:"participant,omitempty"`
+	TTLSeconds  int    `json:"ttl_seconds,omitempty"`
+	Audience    string `json:"audience,omitempty"`
 }
 
 // jwtResponse is what the dashboard renders into the monospace token
@@ -67,6 +68,7 @@ type jwtResponse struct {
 	Party         string `json:"party"`
 	Audience      string `json:"audience"`
 	Role          string `json:"role"`
+	Participant   string `json:"participant"`
 	WarningDev    string `json:"warning_dev_secret"`
 	ExpiresInSec  int    `json:"expires_in_seconds,omitempty"`
 }
@@ -105,7 +107,11 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
-	p, err := participants.Resolve(s, req.Role)
+	requested, ok := pickParticipant(w, req.Participant, req.Role)
+	if !ok {
+		return
+	}
+	p, err := participants.Resolve(s, requested)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
@@ -143,6 +149,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		Party:         user,
 		Audience:      audience,
 		Role:          role,
+		Participant:   role,
 		WarningDev:    splice.DevSecretWarning,
 		ExpiresInSec:  req.TTLSeconds, // TODO: plumb into SignToken
 	})

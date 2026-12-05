@@ -14,9 +14,9 @@ func TestDARConnectRole_DefaultAppProvider(t *testing.T) {
 	var f connectFlags
 	cmd := &cobra.Command{Use: "test"}
 	f.register(cmd)
-	got := cmd.Flags().Lookup("role").DefValue
+	got := cmd.Flags().Lookup("participant").DefValue
 	if got != "app-provider" {
-		t.Errorf("--role default = %q, want app-provider", got)
+		t.Errorf("--participant default = %q, want app-provider", got)
 	}
 }
 

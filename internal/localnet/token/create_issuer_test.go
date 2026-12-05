@@ -68,9 +68,9 @@ func TestResolveCreateIssuer_RejectsRoleMismatch(t *testing.T) {
 
 	_, err := resolveCreateIssuer(opts)
 	if err == nil {
-		t.Fatal("want an error for an issuer role that differs from --role")
+		t.Fatal("want an error for an issuer participant that differs from --participant")
 	}
-	if !strings.Contains(err.Error(), "must match --role") || !strings.Contains(err.Error(), "--role app-provider") {
+	if !strings.Contains(err.Error(), "must match --participant") || !strings.Contains(err.Error(), "--participant app-provider") {
 		t.Errorf("want actionable role-mismatch error, got: %v", err)
 	}
 }

@@ -209,6 +209,7 @@ export interface JwtResponse {
   party: string;
   audience: string;
   role: string;
+  participant: string;
   warning_dev_secret: string;
   expires_in_seconds?: number;
 }
@@ -532,6 +533,27 @@ export interface MetricsSummary {
 
 export type Role = "app-user" | "app-provider" | "sv";
 
+export interface ParticipantInfo {
+  name: string;
+  kind: string;
+  builtin: boolean;
+  default: boolean;
+  participant_id?: string;
+  ports: Record<string, number>;
+  ui_port_key?: string;
+  ui_port?: number;
+  has_wallet_ui: boolean;
+  has_ans: boolean;
+  synchronizers?: string[];
+}
+
+export interface ParticipantsResponse {
+  schema_version: number;
+  instance: string;
+  default_participant: string;
+  participants: ParticipantInfo[];
+}
+
 export interface DARRow {
   main: string;
   name: string;
@@ -544,6 +566,7 @@ export interface DARListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: string;
   dars: DARRow[];
 }
 
@@ -554,6 +577,7 @@ export const fetchDARList = (name: string, role: Role = "app-provider") =>
 
 export interface DARUploadRoleResult {
   role: Role;
+  participant: string;
   ok: boolean;
   dar_ids?: string[];
   count: number;
@@ -722,6 +746,7 @@ export const fetchDARDiff = (
 
 export interface DARVettingRow {
   role: Role;
+  participant: string;
   vetted: boolean;
   error?: string;
 }
@@ -742,6 +767,7 @@ export interface DARVettingToggleResponse {
   instance: string;
   main: string;
   role: Role;
+  participant: string;
   vetted: boolean;
 }
 
@@ -805,6 +831,7 @@ export interface ContractsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: string;
   ledger_end: number;
   contracts: ContractRow[];
 }
@@ -838,6 +865,7 @@ export interface ContractDetailResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: string;
   contract: ContractDetail;
 }
 
@@ -899,6 +927,7 @@ export interface TransactionsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: string;
   ledger_end: number;
   transactions: TransactionRow[];
   count: number;
@@ -1319,6 +1348,7 @@ export interface TokensListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: string;
   tokens: TokenRef[];
 }
 
@@ -1326,6 +1356,7 @@ export interface TokenHoldingsResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: string;
   source: HoldingSource;
   holdings: TokenHolding[];
   truncated?: boolean;
@@ -1819,6 +1850,7 @@ interface AllocationsListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: string;
   allocations: AllocationSummary[];
   aliases: AliasMap;
 }
@@ -1841,6 +1873,7 @@ interface PendingTransfersListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: string;
   pending_transfers: TransferSummary[];
   truncated?: boolean;
   aliases: AliasMap;

@@ -255,7 +255,7 @@ func credentialsFor(in []registry.Credential) map[string]types.Credential {
 	}
 	out := make(map[string]types.Credential, len(in))
 	for _, v := range in {
-		out[v.Role] = types.Credential{Role: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
+		out[v.Role] = types.Credential{Role: v.Role, Participant: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
 	}
 	return out
 }

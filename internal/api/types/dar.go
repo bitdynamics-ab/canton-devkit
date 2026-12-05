@@ -32,6 +32,7 @@ type DARListResponse struct {
 	SchemaVersion int      `json:"schema_version"`
 	Instance      string   `json:"instance"`
 	Role          string   `json:"role"`
+	Participant   string   `json:"participant"`
 	Dars          []DARRow `json:"dars"`
 }
 
@@ -41,9 +42,10 @@ type DARListResponse struct {
 // UI can render a per-row "unknown" rather than silently claiming
 // "unvetted".
 type DARVettingRow struct {
-	Role   string `json:"role"`
-	Vetted bool   `json:"vetted"`
-	Error  string `json:"error,omitempty"`
+	Role        string `json:"role"`
+	Participant string `json:"participant"`
+	Vetted      bool   `json:"vetted"`
+	Error       string `json:"error,omitempty"`
 }
 
 // DARVettingResponse is the GET /api/instances/{name}/dar/{id}/vetting
@@ -62,6 +64,7 @@ type DARVettingToggleResponse struct {
 	Instance      string `json:"instance"`
 	Main          string `json:"main"`
 	Role          string `json:"role"`
+	Participant   string `json:"participant"`
 	Vetted        bool   `json:"vetted"`
 }
 
@@ -69,11 +72,12 @@ type DARVettingToggleResponse struct {
 // upload. OK=false carries Error; the aggregate envelope stays 200
 // even on partial failure so the caller sees what landed.
 type DARUploadRoleResult struct {
-	Role   string   `json:"role"`
-	OK     bool     `json:"ok"`
-	DarIDs []string `json:"dar_ids,omitempty"`
-	Count  int      `json:"count"`
-	Error  string   `json:"error,omitempty"`
+	Role        string   `json:"role"`
+	Participant string   `json:"participant"`
+	OK          bool     `json:"ok"`
+	DarIDs      []string `json:"dar_ids,omitempty"`
+	Count       int      `json:"count"`
+	Error       string   `json:"error,omitempty"`
 }
 
 // DARUploadResponse is the POST /api/instances/{name}/dar body.

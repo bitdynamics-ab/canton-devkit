@@ -21,6 +21,8 @@ func TestTokenIdentity_ListsRolesAndEchoesCurrent(t *testing.T) {
 		{"explicit app-user", "&role=app-user", "app-user"},
 		{"explicit app-provider", "&role=app-provider", "app-provider"},
 		{"explicit sv", "&role=sv", "sv"},
+		{"participant param", "&participant=sv", "sv"},
+		{"agreeing params", "&participant=app-user&role=app-user", "app-user"},
 	}
 	wantRoles := token.Identities("demo")
 	for _, tc := range cases {

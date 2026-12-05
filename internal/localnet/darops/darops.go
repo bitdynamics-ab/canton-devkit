@@ -104,7 +104,7 @@ func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID
 	names := participants.Names(state)
 	rows := make([]types.DARVettingRow, 0, len(names))
 	for _, role := range names {
-		row := types.DARVettingRow{Role: role}
+		row := types.DARVettingRow{Role: role, Participant: role}
 		cfg, err := ResolveParticipant(state, role, "", true)
 		if err != nil {
 			row.Error = shortResolveError(err)

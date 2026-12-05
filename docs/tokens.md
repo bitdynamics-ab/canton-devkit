@@ -39,8 +39,9 @@ command resolves the acting role's captured participant ledger gRPC
 port from the instance (the same port `localnet status --name v2`
 prints). An explicit `--endpoint` always wins. Where a `--token` flag
 exists it can stay empty — a per-role dev JWT is auto-issued
-(`mint`/`create`/`demo` always auto-issue); `--role` defaults to
-`app-provider` (the provider participant that mints/creates).
+(`mint`/`create`/`demo` always auto-issue); `--participant` defaults to
+`app-provider` (the provider participant that mints/creates). `--role` is
+accepted as an alias.
 
 ---
 
@@ -71,8 +72,8 @@ INST=v2
 EP=localhost:63340   # participant ledger port from `localnet status`
 
 # 1. Name a couple of parties (allocates + grants rights, records alias)
-canton-devkit localnet token party new alice --instance $INST --endpoint $EP --role app-provider
-canton-devkit localnet token party new bob   --instance $INST --endpoint $EP --role app-user
+canton-devkit localnet token party new alice --instance $INST --endpoint $EP --participant app-provider
+canton-devkit localnet token party new bob   --instance $INST --endpoint $EP --participant app-user
 canton-devkit localnet token party ls        --instance $INST --endpoint $EP
 
 # 2. Create your own native V2 instrument (auto-uploads and vets the test-token DARs on every participant)

@@ -44,6 +44,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildDoctor())
 	localnet.AddCommand(buildLogs())
 	localnet.AddCommand(buildCreds())
+	localnet.AddCommand(buildParticipants())
 
 	localnet.AddCommand(buildSnapshot())
 	localnet.AddCommand(buildRestore())

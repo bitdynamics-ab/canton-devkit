@@ -101,7 +101,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	_, p, ok := readQueryParticipant(w, r, name)
 	if !ok {
 		return
 	}
@@ -313,6 +313,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
 		Role:            p.Name,
+		Participant:     p.Name,
 		LedgerEnd:       endInc,
 		Transactions:    rows,
 		Count:           len(rows),

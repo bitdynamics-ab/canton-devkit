@@ -313,7 +313,7 @@ func resolveLedgerTokenRaw(conn LedgerConn) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf(
 			"no captured credentials for participant %q and could not sign a token (%w); "+
-				"run `canton-devkit localnet creds %s --role %s --format raw` "+
+				"run `canton-devkit localnet creds %s --participant %s --format raw` "+
 				"to confirm token issuance, or pass --token explicitly",
 			p.Name, err, conn.Instance, p.Name)
 	}

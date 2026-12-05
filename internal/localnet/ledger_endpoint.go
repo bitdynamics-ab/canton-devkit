@@ -90,7 +90,7 @@ func resolveLedgerJWT(state *registry.State, p registry.Participant) (string, er
 	if err != nil {
 		return "", redactLedgerJWTs(fmt.Errorf(
 			"no captured credentials for participant %q and could not sign a token (%w); "+
-				"run `localnet creds %s --role %s --format raw` to confirm token "+
+				"run `localnet creds %s --participant %s --format raw` to confirm token "+
 				"issuance, or pass --token explicitly",
 			p.Name, err, state.Name, p.Name))
 	}

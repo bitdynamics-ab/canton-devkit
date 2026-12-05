@@ -43,7 +43,7 @@ The command surface covers the full development loop:
 | ----------------- | ------------------------------------------------------------------------------------ |
 | Lifecycle         | `up` `down` `stop` `start` `restart` `pause` `resume` `clean` `list` `status` `logs` |
 | Host checks       | `doctor` — the same preflight `up` runs, with remediation hints                      |
-| App wiring        | `env` `creds` — endpoints, party IDs, and JWTs for tests and CI                      |
+| App wiring        | `env` `creds` `participants` — endpoints, party IDs, and JWTs for tests and CI       |
 | DAR management    | `dar upload / list / info / download / diff / remove / build-upload / watch`         |
 | Ledger inspection | `contracts ls / watch` · `tx ls / replay`                                            |
 | Tokens            | `token create / mint / transfer / burn / balance`                                    |

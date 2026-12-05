@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/cli/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/spf13/cobra"
 )
@@ -12,6 +13,7 @@ import (
 // sub-subcommand, mirroring the upstream Splice CLI's separate
 // `transfer` / `acceptTransferInstruction` split.
 func buildTransfer() *cobra.Command {
+	var role string
 	parent := &cobra.Command{
 		Use:   "transfer",
 		Short: "Initiate / accept a V2 token transfer",
@@ -36,7 +38,7 @@ TransferFactory response indicates the sender pre-approved them.`,
 		opts.Reason, _ = cmd.Flags().GetString("reason")
 		opts.Endpoint, _ = cmd.Flags().GetString("endpoint")
 		opts.Token, _ = cmd.Flags().GetString("token")
-		opts.Role, _ = cmd.Flags().GetString("role")
+		opts.Role = role
 		opts.Insecure, _ = cmd.Flags().GetBool("insecure")
 		opts.RegistryURL, _ = cmd.Flags().GetString("registry-url")
 		resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
@@ -62,8 +64,8 @@ TransferFactory response indicates the sender pre-approved them.`,
 	parent.Flags().Bool("atomic", false, "(experimental) With --auto-accept, batch the transfer and receiver-accept into one all-or-nothing BatchingUtilityV2 transaction (on-ledger test tokens only). Not yet supported on current Splice: the accept leg can't reference the transfer leg's instruction within one batch, so this errors and nothing commits — use the default sequential path.")
 	parent.Flags().String("reason", "", "Optional human-readable reason recorded on the TransferInstruction.")
 	parent.Flags().String("endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live transfer dials.")
-	parent.Flags().String("token", "", "Bearer JWT. Empty auto-issues a per-role token via the creds machinery.")
-	parent.Flags().String("role", "app-provider", "Role whose JWT authenticates the submit (sv / app-provider / app-user).")
+	parent.Flags().String("token", "", "Bearer JWT. Empty auto-issues a per-participant token via the creds machinery.")
+	participantflag.Var(parent.Flags(), &role, "app-provider", "Participant whose JWT authenticates the submit.")
 	parent.Flags().Bool("insecure", true, "Use plaintext gRPC (LocalNet default).")
 	parent.Flags().String("registry-url", "", "Token registry base URL. Empty auto-derives the LocalNet scan registry from the instance's SV UI port.")
 	_ = parent.MarkFlagRequired("instance")
@@ -103,8 +105,8 @@ twice is rejected by the underlying Daml choice.`,
 	cmd.Flags().StringVar(&opts.TransferInstructionID, "id", "", "TransferInstruction contract id. Required.")
 	cmd.Flags().StringVar(&opts.Party, "party", "", "Receiver party acting on the instruction. Defaults to the JWT's first granted party (set explicitly on multi-party participants).")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live accept dials.")
-	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-role token.")
-	cmd.Flags().StringVar(&opts.Role, "role", "app-provider", "Role whose JWT authenticates the submit.")
+	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT authenticates the submit.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&opts.RegistryURL, "registry-url", "", "Token registry base URL. Empty auto-derives from the instance's SV UI port.")
 	_ = cmd.MarkFlagRequired("instance")

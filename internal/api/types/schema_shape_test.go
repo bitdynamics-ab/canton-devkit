@@ -58,6 +58,7 @@ func schemaShapeRoots() []any {
 		Instance{},
 		InstanceSummary{},
 		ListResponse{},
+		ParticipantsResponse{},
 		LogLine{},
 		PreflightReport{},
 		ProgressEvent{},
@@ -260,6 +261,7 @@ types.ContractDetailResponse {
   schema_version int
   instance string
   role string
+  participant string
   contract types.ContractDetail
 }
 
@@ -278,6 +280,7 @@ types.ContractsListResponse {
   schema_version int
   instance string
   role string
+  participant string
   parties []string
   ledger_end int64
   contracts []types.ContractRow
@@ -302,6 +305,7 @@ types.CreateInstanceRequest {
 
 types.Credential {
   role string
+  participant string
   user string
   audience string
   jwt string
@@ -311,6 +315,7 @@ types.DARListResponse {
   schema_version int
   instance string
   role string
+  participant string
   dars []types.DARRow
 }
 
@@ -331,6 +336,7 @@ types.DARUploadResponse {
 
 types.DARUploadRoleResult {
   role string
+  participant string
   ok bool
   dar_ids []string
   count int
@@ -346,6 +352,7 @@ types.DARVettingResponse {
 
 types.DARVettingRow {
   role string
+  participant string
   vetted bool
   error string
 }
@@ -355,6 +362,7 @@ types.DARVettingToggleResponse {
   instance string
   main string
   role string
+  participant string
   vetted bool
 }
 
@@ -434,6 +442,27 @@ types.LogLine {
   message string
 }
 
+types.ParticipantInfo {
+  name string
+  kind string
+  builtin bool
+  default bool
+  participant_id string
+  ports map[string]int
+  ui_port_key string
+  ui_port int
+  has_wallet_ui bool
+  has_ans bool
+  synchronizers []string
+}
+
+types.ParticipantsResponse {
+  schema_version int
+  instance string
+  default_participant string
+  participants []types.ParticipantInfo
+}
+
 types.Party {
   wallet string
   id string
@@ -493,6 +522,7 @@ types.ProgressEvent {
 types.ResolvedEndpoint {
   endpoint string
   role string
+  participant string
 }
 
 types.ServiceStatus {
@@ -651,6 +681,7 @@ types.TransactionsListResponse {
   schema_version int
   instance string
   role string
+  participant string
   parties []string
   ledger_end int64
   transactions []types.TransactionRow

@@ -112,6 +112,7 @@ func helpCategories() []helpCategory {
 				{"logs", "tail or follow service logs with filters"},
 				{"env", "emit .env values for ledger/json/admin/wallet/scan"},
 				{"creds", "show local ledger API credentials"},
+				{"participants", "list participants and their API and wallet UI ports"},
 				{"list", "discover devkit-managed LocalNets on this host"},
 				{"doctor", "check docker, ports, resources, host prereqs"},
 				{"refresh", "refresh saved instance status from running services"},

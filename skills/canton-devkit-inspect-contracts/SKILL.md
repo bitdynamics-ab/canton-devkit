@@ -49,8 +49,8 @@ The user asks to "watch contracts", "see transactions for a party",
 - `--name` resolves the participant endpoint and per-role JWT from the
   registry automatically (same as the Web UI) — no `--endpoint` /
   `--token` needed. `--name` defaults to the only registered instance.
-  Use `--role sv|app-provider|app-user` to read from a different
-  participant (default: `app-user`).
+  Use `--participant <name>` to read from a different participant
+  (default: `app-provider`); `localnet participants` lists the names.
 - Visibility is always projected through an explicit (participant,
   party) pair — there is no "global ledger" view; pick the party
   whose perspective you need. With no `--party`, the query projects

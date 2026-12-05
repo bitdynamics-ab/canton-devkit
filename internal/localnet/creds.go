@@ -24,7 +24,7 @@ func ValidateCredsOptions(opts *CredsOptions) error {
 		return err
 	}
 	if opts.Format == "raw" && opts.Role == "" {
-		return fmt.Errorf("--format raw requires --role")
+		return fmt.Errorf("--format raw requires --participant")
 	}
 	return nil
 }
@@ -106,7 +106,7 @@ func printCredsTable(out io.Writer, creds []registry.Credential) {
 		_, _ = fmt.Fprintf(out, "%-15s %-25s %-35s %s\n", c.Role, c.User, c.Audience, c.JWT)
 	}
 	_, _ = fmt.Fprintln(out)
-	_, _ = fmt.Fprintln(out, "Use --format env or --format raw --role <r> for copy-pasteable output.")
+	_, _ = fmt.Fprintln(out, "Use --format env or --format raw --participant <p> for copy-pasteable output.")
 }
 
 func printCredsEnv(out io.Writer, creds []registry.Credential) {
@@ -122,7 +122,7 @@ func printCredsEnv(out io.Writer, creds []registry.Credential) {
 func printCredsJSON(out io.Writer, creds []registry.Credential) {
 	shared := make([]types.Credential, 0, len(creds))
 	for _, c := range creds {
-		shared = append(shared, types.Credential{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT})
+		shared = append(shared, types.Credential{Role: c.Role, Participant: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT})
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")

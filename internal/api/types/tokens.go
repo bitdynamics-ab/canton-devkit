@@ -13,7 +13,8 @@ type ResolvedEndpoint struct {
 	// live port was captured and the response is registry-derived.
 	Endpoint string `json:"endpoint"`
 	// Role is the act-as role whose JWT authenticated the call.
-	Role string `json:"role"`
+	Role        string `json:"role"`
+	Participant string `json:"participant"`
 }
 
 // TokenRef is the registry-cached descriptor of a V2 token instrument
