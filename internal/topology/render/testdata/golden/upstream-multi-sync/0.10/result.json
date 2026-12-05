@@ -1,0 +1,11 @@
+{
+  "files": {},
+  "overlay_env": {},
+  "profiles": [
+    "sv",
+    "app-provider",
+    "app-user",
+    "swagger-ui",
+    "multi-sync"
+  ]
+}

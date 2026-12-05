@@ -79,6 +79,7 @@ type stackSpec struct {
 	Env               map[string]string
 	Overlays          []string
 	AlphaParticipants []string
+	Participants      []registry.Participant
 }
 
 type stack struct {
@@ -114,7 +115,10 @@ func newStack(t *testing.T, spec stackSpec) *stack {
 
 	project := "topo-" + spec.Name + "-" + strings.ReplaceAll(spec.Tag, ".", "")
 	dir := t.TempDir()
-	builtins := registry.BuiltinTopology(spec.Tag, nil, nil, nil).Participants
+	builtins := spec.Participants
+	if builtins == nil {
+		builtins = registry.BuiltinTopology(spec.Tag, nil, nil, nil).Participants
+	}
 	rename, err := localnet.WriteContainerRenameOverlay(dir, project+"-", nil, builtins)
 	if err != nil {
 		t.Fatal(err)

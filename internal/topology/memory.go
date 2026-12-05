@@ -43,3 +43,7 @@ func estimateMemory(plan *types.TopologyPlan) types.TopologyMemory {
 	m.RecommendedBytes = uint64(int64(m.BaseRecommendedBytes) + delta)
 	return m
 }
+
+func SpliceMajor(tag string) string {
+	return catalogueVersion(tag).Major
+}

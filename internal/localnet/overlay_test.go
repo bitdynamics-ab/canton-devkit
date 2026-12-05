@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
 func TestWriteContainerRenameOverlay(t *testing.T) {
@@ -107,6 +109,27 @@ func TestWriteLoopbackPortsOverlay(t *testing.T) {
 	// Must NOT contain 0.0.0.0 anywhere.
 	if strings.Contains(s, "0.0.0.0") {
 		t.Errorf("overlay must not contain 0.0.0.0\n---\n%s\n---", s)
+	}
+}
+
+func TestWriteLoopbackPortsOverlayPinsDeclaredHostPorts(t *testing.T) {
+	ps := []registry.Participant{{
+		Name:          "trader",
+		InternalPorts: map[string]int{registry.PortLedger: 20101, registry.PortAdmin: 20102, registry.PortJSON: 20175, registry.PortValidatorAdmin: 20103},
+		HostPorts:     map[string]int{registry.PortLedger: 6101, registry.PortValidatorAdmin: 6103},
+	}}
+	path, err := WriteLoopbackPortsOverlay(t.TempDir(), ps, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"127.0.0.1:6101:20101"`, `"127.0.0.1:0:20102"`, `"127.0.0.1:0:20175"`, `"127.0.0.1:6103:20103"`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("overlay missing %s\n%s", want, body)
+		}
 	}
 }
 

@@ -1,0 +1,15 @@
+{
+  "files": {
+    "alpha-protocol-version.env": "-rw-r--r--"
+  },
+  "overlay_env": {
+    "ALPHA_PROTOCOL_VERSION_ENV": "/devkit/data/lab/topology/alpha-protocol-version.env"
+  },
+  "profiles": [
+    "sv",
+    "app-provider",
+    "app-user",
+    "swagger-ui",
+    "multi-sync"
+  ]
+}

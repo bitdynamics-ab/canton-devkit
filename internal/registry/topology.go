@@ -50,6 +50,7 @@ type Participant struct {
 	ParticipantID string          `json:"participant_id,omitempty"`
 	InternalPorts map[string]int  `json:"internal_ports"`
 	Ports         map[string]int  `json:"ports"`
+	HostPorts     map[string]int  `json:"host_ports,omitempty"`
 	UIPortKey     string          `json:"ui_port_key,omitempty"`
 	HasWalletUI   bool            `json:"has_wallet_ui,omitempty"`
 	HasANS        bool            `json:"has_ans,omitempty"`

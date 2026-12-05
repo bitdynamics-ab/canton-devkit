@@ -1,0 +1,22 @@
+{{- range .Validators}}
+canton.participants.{{.Name}} = ${_participant} {
+  storage.config.properties.databaseName = {{q .ParticipantDB}}
+  storage.parameters.max-connections = {{$.DBConnections}}
+  monitoring {
+    http-health-server.port = {{.Ports.HTTPHealth}}
+    grpc-health-server.port = {{.Ports.GRPCHealth}}
+  }
+  http-ledger-api.port = {{.Ports.JSON}}
+  admin-api.port = {{.Ports.Admin}}
+  ledger-api.port = {{.Ports.Ledger}}
+}
+
+canton.participants.{{.Name}}.ledger-api {
+  auth-services = [{
+    type = unsafe-jwt-hmac-256
+    target-audience = {{q $.Audience}}
+    secret = "unsafe"
+  }]
+  user-management-service.additional-admin-user-id = {{q $.LedgerUser}}
+}
+{{end -}}

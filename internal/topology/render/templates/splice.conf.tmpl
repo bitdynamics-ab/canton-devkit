@@ -1,0 +1,46 @@
+{{- range .Validators}}
+canton.validator-apps.{{.Name}}-validator_backend = ${_validator_backend} {
+  onboarding.secret = ${?DEVKIT_{{.Seg}}_ONBOARDING_SECRET}
+  storage.config.properties.databaseName = {{q .ValidatorDB}}
+  admin-api.port = {{.Ports.ValidatorAdmin}}
+  participant-client {
+{{- if $.Shape.AdminAPIClientConfig}}
+    admin-api.client-config.port = {{.Ports.Admin}}
+{{- else}}
+    admin-api.port = {{.Ports.Admin}}
+{{- end}}
+    ledger-api.client-config.port = {{.Ports.Ledger}}
+  }
+  validator-party-hint = ${?DEVKIT_{{.Seg}}_PARTY_HINT}
+  domains.global.buy-extra-traffic {
+    min-topup-interval = ${MIN_TRAFFIC_TOPUP_INTERVAL}
+    target-throughput = ${TARGET_TRAFFIC_THROUGHPUT}
+  }
+}
+
+canton.validator-apps.{{.Name}}-validator_backend {
+  participant-client = {
+    ledger-api.auth-config = {
+      type = "self-signed"
+      user = {{q $.LedgerUser}}
+      audience = {{q $.Audience}}
+      secret = "unsafe"
+    }
+{{- if $.Shape.AdminAPIClientConfig}}
+    admin-api.auth-config.type = "none"
+{{- end}}
+  }
+  auth = {
+    algorithm = "hs-256-unsafe"
+    audience = {{q $.Audience}}
+    secret = "unsafe"
+  }
+  ledger-api-user = {{q $.LedgerUser}}
+  validator-wallet-users.0 = {{q .Name}}
+}
+{{end}}
+canton.sv-apps.sv.expected-validator-onboardings = [
+{{- range .OnboardingSecrets}}
+  { secret = {{subst .}} },
+{{- end}}
+]

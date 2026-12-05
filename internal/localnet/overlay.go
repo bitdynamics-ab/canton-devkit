@@ -148,16 +148,23 @@ type loopbackService struct {
 	Ports []loopbackPort
 }
 
+func hostPortExpr(p registry.Participant, api string) string {
+	if port := p.HostPorts[api]; port > 0 {
+		return strconv.Itoa(port)
+	}
+	return "0"
+}
+
 func loopbackPortTable(ps []registry.Participant) []loopbackService {
 	var canton, splice, nginx []loopbackPort
 	for _, p := range byPortBlock(ps) {
 		for _, api := range registry.PublishedParticipantAPIs() {
 			if port := p.InternalPorts[api]; port > 0 {
-				canton = append(canton, loopbackPort{"0", strconv.Itoa(port)})
+				canton = append(canton, loopbackPort{hostPortExpr(p, api), strconv.Itoa(port)})
 			}
 		}
 		if port := p.InternalPorts[registry.PortValidatorAdmin]; port > 0 {
-			splice = append(splice, loopbackPort{"0", strconv.Itoa(port)})
+			splice = append(splice, loopbackPort{hostPortExpr(p, registry.PortValidatorAdmin), strconv.Itoa(port)})
 		}
 		if p.UIPortKey != "" {
 			ref := "${" + uiPortEnvVar(p) + "}"
