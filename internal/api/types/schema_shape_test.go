@@ -340,6 +340,7 @@ types.DARUploadRoleResult {
   ok bool
   dar_ids []string
   count int
+  synchronizers []string
   error string
 }
 

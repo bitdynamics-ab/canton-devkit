@@ -387,8 +387,11 @@ func (d *darFakes) byRole(t *testing.T, role string) *fakeAdmin {
 func withDARDial(t *testing.T, customise func(*fakeAdmin)) *darFakes {
 	t.Helper()
 	fakes := &darFakes{byHost: map[string]*fakeAdmin{}}
-	prev := dialTokenDARAdmin
-	dialTokenDARAdmin = func(_ context.Context, cfg admin.Config) (darops.PackageAdmin, func() error, error) {
+	prev := dialTokenDARs
+	dialTokenDARs.Ledger = func(context.Context, *registry.State, string) (darops.LedgerReader, func() error, error) {
+		return nil, nil, errors.New("no ledger in this test")
+	}
+	dialTokenDARs.Admin = func(_ context.Context, cfg admin.Config) (darops.PackageAdmin, func() error, error) {
 		f, ok := fakes.byHost[cfg.Host]
 		if !ok {
 			f = newFakeAdmin(adminPortRole(cfg.Host))
@@ -399,7 +402,7 @@ func withDARDial(t *testing.T, customise func(*fakeAdmin)) *darFakes {
 		}
 		return f, func() error { return nil }, nil
 	}
-	t.Cleanup(func() { dialTokenDARAdmin = prev })
+	t.Cleanup(func() { dialTokenDARs = prev })
 	return fakes
 }
 
@@ -451,4 +454,8 @@ func (f *fakeAdmin) UploadDar(_ context.Context, req *adminproto.UploadDarReques
 		}
 	}
 	return &adminproto.UploadDarResponse{}, nil
+}
+
+func (f *fakeAdmin) VetDar(context.Context, *adminproto.VetDarRequest, ...grpc.CallOption) (*adminproto.VetDarResponse, error) {
+	return &adminproto.VetDarResponse{}, nil
 }

@@ -3,9 +3,12 @@ package dar
 import (
 	"context"
 	"fmt"
+	"io"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/participantflag"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/spf13/cobra"
@@ -143,4 +146,60 @@ func (f *connectFlags) resolveState() (*registry.State, error) {
 		return nil, fmt.Errorf("read instance state: %w", err)
 	}
 	return state, nil
+}
+
+func registerSynchronizerFlag(cmd *cobra.Command, refs *[]string, usage string) {
+	cmd.Flags().StringSliceVar(refs, "synchronizer", nil, usage)
+}
+
+func (f *connectFlags) participantLabel() string {
+	if f.AdminHost != "" {
+		return f.AdminHost
+	}
+	return f.Role
+}
+
+func (f *connectFlags) uploadTargets(ctx context.Context, refs []string) ([]ledger.ConnectedSynchronizer, error) {
+	if f.AdminHost != "" {
+		return darops.SynchronizersByID(refs), nil
+	}
+	state, err := f.instanceState()
+	if err != nil {
+		return nil, err
+	}
+	return darops.UploadTargets(ctx, darops.DialLedger, state, f.Role, refs)
+}
+
+func (f *connectFlags) unvetTargets(ctx context.Context, refs []string) ([]ledger.ConnectedSynchronizer, error) {
+	if f.AdminHost != "" {
+		return darops.SynchronizersByID(refs), nil
+	}
+	state, err := f.instanceState()
+	if err != nil {
+		return nil, err
+	}
+	return darops.UnvetTargets(ctx, darops.DialLedger, state, f.Role, refs)
+}
+
+func (f *connectFlags) instanceState() (*registry.State, error) {
+	state, err := registry.Read(f.Instance)
+	if err == registry.ErrNotFound {
+		return nil, fmt.Errorf("instance %q not registered (run `localnet up <name>` first)", f.Instance)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read instance state: %w", err)
+	}
+	return state, nil
+}
+
+func printUploaded(out io.Writer, prefix, participant string, res darops.UploadResult) {
+	for _, id := range res.DarIDs {
+		if len(res.Synchronizers) == 0 {
+			_, _ = fmt.Fprintf(out, "%suploaded: %s\n", prefix, id)
+			continue
+		}
+		for _, alias := range res.Synchronizers {
+			_, _ = fmt.Fprintf(out, "%suploaded %s on %s@%s\n", prefix, id, participant, alias)
+		}
+	}
 }

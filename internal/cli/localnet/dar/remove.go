@@ -5,6 +5,7 @@ import (
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/spf13/cobra"
 )
 
@@ -25,6 +26,7 @@ func buildRemove() *cobra.Command {
 		conn        connectFlags
 		purge       bool
 		synchronize bool
+		syncs       []string
 	)
 	cmd := &cobra.Command{
 		Use:   "remove <main-package-id>",
@@ -39,6 +41,9 @@ vet call.
 Pass --purge to unvet the DAR and delete its bytes. This is unsafe if
 any contracts still reference the packages, so DevKit defaults to the
 reversible path.
+
+A participant connected to more than one synchronizer needs
+--synchronizer (alias or id, repeatable) to say where to unvet.
 
 Exit codes:
   0  Operation completed
@@ -66,12 +71,23 @@ Exit codes:
 				return nil
 			}
 
-			_, err = client.Package.UnvetDar(cmd.Context(), &adminproto.UnvetDarRequest{MainPackageId: id})
+			targets, err := conn.unvetTargets(cmd.Context(), syncs)
 			if err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove (unvet): %s\n", err)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove: %s\n", err)
+				return localnet.AsExitError(localnet.ExitUserError)
+			}
+			participant := conn.participantLabel()
+			done, err := darops.Unvet(cmd.Context(), client.Package, id, targets)
+			for _, alias := range done {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "unvetted %s on %s@%s\n", id, participant, alias)
+			}
+			if err != nil {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove (unvet): %s\n", darops.WithSynchronizerHint(participant, err))
 				return localnet.AsExitError(localnet.ExitRuntimeFailure)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "unvetted: %s (use --purge to delete the bytes)\n", id)
+			if len(targets) == 0 {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "unvetted: %s (use --purge to delete the bytes)\n", id)
+			}
 			_ = synchronize // reserved for future use if the unvet API gains it
 			return nil
 		},
@@ -81,5 +97,6 @@ Exit codes:
 		"Delete the DAR bytes too. Unsafe if any contracts still reference the packages.")
 	cmd.Flags().BoolVar(&synchronize, "synchronize", false,
 		"Reserved for future Canton versions.")
+	registerSynchronizerFlag(cmd, &syncs, "Synchronizer alias or id to unvet on; repeatable. Required when the participant is connected to more than one.")
 	return cmd
 }

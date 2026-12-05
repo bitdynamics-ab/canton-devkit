@@ -244,6 +244,8 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	syncRefs := splitFormList(r.MultipartForm.Value["synchronizers"])
+
 	files := r.MultipartForm.File["file"]
 	if len(files) == 0 {
 		writeError(w, http.StatusBadRequest, "no file uploaded", nil)
@@ -279,7 +281,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	// is shared across the per-role goroutines below — proto's
 	// UploadDarData.Bytes is read-only and gRPC's HTTP/2 frame
 	// encoder doesn't mutate the slice, so this is safe.
-	uploads := make([]*adminproto.UploadDarRequest_UploadDarData, 0, len(files))
+	uploads := make([]darops.DARFile, 0, len(files))
 	for _, fh := range files {
 		f, err := fh.Open()
 		if err != nil {
@@ -292,11 +294,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "read uploaded file", err)
 			return
 		}
-		desc := fh.Filename
-		uploads = append(uploads, &adminproto.UploadDarRequest_UploadDarData{
-			Bytes:       body,
-			Description: &desc,
-		})
+		uploads = append(uploads, darops.DARFile{Bytes: body, Description: fh.Filename})
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), darUploadTimeout)
@@ -328,19 +326,27 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer func() { _ = client.Close() }()
-			resp, err := client.Package.UploadDar(ctx, &adminproto.UploadDarRequest{
-				Dars:               uploads,
-				VetAllPackages:     true,
-				SynchronizeVetting: true,
+			targets, err := darops.UploadTargets(ctx, darUploadLedger, state, role, syncRefs)
+			if err != nil {
+				res.Error = err.Error()
+				results[i] = res
+				return
+			}
+			up, err := darops.Upload(ctx, client.Package, darops.UploadRequest{
+				DARs:          uploads,
+				Vet:           true,
+				Synchronize:   true,
+				Synchronizers: targets,
 			})
+			res.DarIDs = up.DarIDs
+			res.Count = len(up.DarIDs)
+			res.Synchronizers = up.Synchronizers
 			if err != nil {
 				res.Error = "upload dar: " + err.Error()
 				results[i] = res
 				return
 			}
 			res.OK = true
-			res.DarIDs = resp.GetDarIds()
-			res.Count = len(res.DarIDs)
 			results[i] = res
 		}(i, role)
 	}
@@ -359,6 +365,23 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		Results:       results,
 		TotalUploaded: total,
 	})
+}
+
+var darUploadLedger darops.LedgerDialer = darops.DialLedger
+
+func splitFormList(values []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range values {
+		for _, v := range strings.Split(raw, ",") {
+			v = strings.TrimSpace(v)
+			if v != "" && !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }
 
 // darUploadTimeout caps the per-upload deadline. DAR uploads are

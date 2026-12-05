@@ -592,6 +592,7 @@ export interface DARUploadRoleResult {
   ok: boolean;
   dar_ids?: string[];
   count: number;
+  synchronizers?: string[];
   error?: string;
 }
 
@@ -607,6 +608,7 @@ export function uploadDARs(
   files: File[],
   roles: Role[],
   onProgress?: (frac: number) => void,
+  synchronizers: readonly string[] = [],
 ): Promise<DARUploadResponse> {
   if (roles.length === 0) {
     return Promise.reject(
@@ -619,6 +621,7 @@ export function uploadDARs(
   return new Promise((resolve, reject) => {
     const fd = new FormData();
     for (const r of roles) fd.append("roles", r);
+    for (const s of synchronizers) fd.append("synchronizers", s);
     for (const f of files) fd.append("file", f);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/instances/${encodeURIComponent(name)}/dar`);

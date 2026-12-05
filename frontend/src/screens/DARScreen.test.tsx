@@ -81,7 +81,7 @@ class FakeEventSource {
 // handle whose sendCount lets a test assert send() was (or wasn't)
 // reached.
 function stubXHR(resp: { status: number; responseText: string }) {
-  const handle = { sendCount: 0 };
+  const handle = { sendCount: 0, bodies: [] as unknown[] };
   class FakeXHR {
     status = 0;
     responseText = "";
@@ -93,8 +93,9 @@ function stubXHR(resp: { status: number; responseText: string }) {
     addEventListener(name: string, fn: () => void) {
       if (name === "load") this.loadFns.push(fn);
     }
-    send(_body?: unknown) {
+    send(body?: unknown) {
       handle.sendCount++;
+      handle.bodies.push(body);
       this.status = resp.status;
       this.responseText = resp.responseText;
       // Fire load asynchronously so the Promise in uploadDARs settles
@@ -194,6 +195,67 @@ describe("DARScreen", () => {
       expect(screen.getByRole("checkbox", { name: "vet on upload — alpha" })).toHaveAttribute("aria-checked", "true"),
     );
     expect(screen.queryByRole("checkbox", { name: "vet on upload — sv" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /vet on synchronizer/ })).not.toBeInTheDocument();
+  });
+
+  it("vets on the synchronizers ticked in the upload bar", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    const participant = (name: string, synchronizers: string[]) => ({
+      name,
+      kind: "validator",
+      builtin: true,
+      default: name === "app-provider",
+      ports: {},
+      has_wallet_ui: true,
+      has_ans: true,
+      synchronizers,
+    });
+    stubFetch({
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
+      "/api/instances": {
+        schema_version: 2,
+        instances: [{ name: "demo", status: "running" }],
+      },
+      "/api/instances/demo/participants": {
+        schema_version: 2,
+        instance: "demo",
+        default_participant: "app-provider",
+        participants: [participant("app-provider", ["global", "app-synchronizer"]), participant("sv", ["global"])],
+      },
+      "/api/instances/demo/dar": fakeDAR,
+    });
+    const xhr = stubXHR({
+      status: 200,
+      responseText: JSON.stringify({
+        schema_version: 2,
+        instance: "demo",
+        total_uploaded: 1,
+        results: [{ role: "app-provider", ok: true, dar_ids: ["id1"], count: 1, synchronizers: ["app-synchronizer"] }],
+      }),
+    });
+
+    const user = userEvent.setup();
+    const { container } = render(withProviders(<DARScreen />));
+    const global = () => screen.findByRole("checkbox", { name: "vet on synchronizer — global" });
+    const app = () => screen.findByRole("checkbox", { name: "vet on synchronizer — app-synchronizer" });
+    expect(await global()).toHaveAttribute("aria-checked", "true");
+    expect(await app()).toHaveAttribute("aria-checked", "true");
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+    await user.upload(fileInput, darFile("all.dar"));
+    await waitFor(() => expect(xhr.sendCount).toBe(1));
+    expect((xhr.bodies[0] as FormData).getAll("synchronizers")).toEqual([]);
+
+    await user.click(await global());
+    await user.upload(fileInput, darFile("app.dar"));
+    await waitFor(() => expect(xhr.sendCount).toBe(2));
+    expect((xhr.bodies[1] as FormData).getAll("synchronizers")).toEqual(["app-synchronizer"]);
+    expect(await screen.findByText(/1 package · app-synchronizer/)).toBeInTheDocument();
+
+    await user.click(await app());
+    await user.upload(fileInput, darFile("none.dar"));
+    expect(await screen.findByText(/select at least one synchronizer/)).toBeInTheDocument();
+    expect(xhr.sendCount).toBe(2);
   });
 
   it("renders the watch-mode indicator with the Idle badge by default", async () => {

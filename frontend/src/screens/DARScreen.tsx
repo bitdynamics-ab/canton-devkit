@@ -66,6 +66,13 @@ export function DARScreen() {
   // Orthogonal to `role`, which drives only the package LIST.
   const [skipVet, setSkipVet] = useState<ReadonlySet<Role>>(() => new Set());
   const selectedRoles = participants.names.filter((r) => !skipVet.has(r));
+  const synchronizers = useMemo(
+    () => [...new Set(participants.participants.flatMap((p) => p.synchronizers ?? []))],
+    [participants.participants],
+  );
+  const [skipSync, setSkipSync] = useState<ReadonlySet<string>>(() => new Set());
+  const chooseSynchronizers = synchronizers.length > 1;
+  const pickedSynchronizers = synchronizers.filter((s) => !skipSync.has(s));
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: DARListResponse }
@@ -136,6 +143,13 @@ export function DARScreen() {
       });
       return;
     }
+    if (chooseSynchronizers && pickedSynchronizers.length === 0) {
+      setUpload({
+        kind: "error",
+        message: "select at least one synchronizer under 'Vet on upload' before dropping a DAR",
+      });
+      return;
+    }
     // Mirrors the backend multipart cap (darUploadMax, dar.go).
     const MAX_DAR_BYTES = 64 * 1024 * 1024;
     const tooBig = arr.find((f) => f.size > MAX_DAR_BYTES);
@@ -152,11 +166,17 @@ export function DARScreen() {
       filenames: arr.map((f) => f.name),
     });
     try {
-      const resp = await uploadDARs(name, arr, selectedRoles, (frac) => {
-        setUpload((s) =>
-          s.kind === "uploading" ? { ...s, progress: frac } : s,
-        );
-      });
+      const resp = await uploadDARs(
+        name,
+        arr,
+        selectedRoles,
+        (frac) => {
+          setUpload((s) =>
+            s.kind === "uploading" ? { ...s, progress: frac } : s,
+          );
+        },
+        pickedSynchronizers.length < synchronizers.length ? pickedSynchronizers : [],
+      );
       const anyFail = resp.results.some((r) => !r.ok);
       setUpload(
         anyFail
@@ -340,6 +360,16 @@ export function DARScreen() {
                 const next = new Set(s);
                 if (v) next.delete(r);
                 else next.add(r);
+                return next;
+              })
+            }
+            synchronizers={chooseSynchronizers ? synchronizers : []}
+            selectedSynchronizers={pickedSynchronizers}
+            onToggleSynchronizer={(sync, v) =>
+              setSkipSync((s) => {
+                const next = new Set(s);
+                if (v) next.delete(sync);
+                else next.add(sync);
                 return next;
               })
             }
@@ -532,6 +562,9 @@ function UploadBar({
   targets,
   selected,
   onToggleTarget,
+  synchronizers,
+  selectedSynchronizers,
+  onToggleSynchronizer,
   onBrowse,
   onDragOver,
   onDragLeave,
@@ -542,6 +575,9 @@ function UploadBar({
   targets: readonly Role[];
   selected: readonly Role[];
   onToggleTarget: (r: Role, v: boolean) => void;
+  synchronizers: readonly string[];
+  selectedSynchronizers: readonly string[];
+  onToggleSynchronizer: (s: string, v: boolean) => void;
   onBrowse: () => void;
   onDragOver: () => void;
   onDragLeave: () => void;
@@ -619,7 +655,23 @@ function UploadBar({
               />
             ))}
           </div>
-          {selected.length === 0 ? (
+          {synchronizers.length > 0 && (
+            <>
+              <span style={{ fontSize: fs.meta, color: W.dim }}>on</span>
+              <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                {synchronizers.map((sync) => (
+                  <VetCheckbox
+                    key={sync}
+                    on={selectedSynchronizers.includes(sync)}
+                    label={sync}
+                    ariaLabel={`vet on synchronizer — ${sync}`}
+                    onChange={(v) => onToggleSynchronizer(sync, v)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+          {selected.length === 0 || (synchronizers.length > 0 && selectedSynchronizers.length === 0) ? (
             <span
               style={{
                 marginLeft: "auto",
@@ -653,10 +705,12 @@ function UploadBar({
 function VetCheckbox({
   on,
   label,
+  ariaLabel,
   onChange,
 }: {
   on: boolean;
   label: string;
+  ariaLabel?: string;
   onChange: (next: boolean) => void;
 }) {
   return (
@@ -664,7 +718,7 @@ function VetCheckbox({
       type="button"
       role="checkbox"
       aria-checked={on}
-      aria-label={`vet on upload — ${label}`}
+      aria-label={ariaLabel ?? `vet on upload — ${label}`}
       onClick={() => onChange(!on)}
       style={{
         display: "inline-flex",
@@ -1470,7 +1524,7 @@ function UploadResultBanner({
           <span style={{ width: 110 }}>{r.role}</span>
           <span>
             {r.ok
-              ? `${r.count} package${r.count === 1 ? "" : "s"}`
+              ? `${r.count} package${r.count === 1 ? "" : "s"}${r.synchronizers?.length ? ` · ${r.synchronizers.join(", ")}` : ""}`
               : (r.error ?? "failed")}
           </span>
         </div>

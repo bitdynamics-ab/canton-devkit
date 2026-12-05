@@ -25,6 +25,9 @@ The user asks to "upload my DAR", "deploy the package to LocalNet",
    ```
    Compilation is NOT this tool's job — build with `dpm build` /
    `daml build` first, then upload the resulting `.dar`.
+   On a `multi-sync` instance the DAR is vetted on every synchronizer
+   each selected participant is connected to; add
+   `--synchronizer <alias>` (repeatable) to vet on fewer.
 
 3. **List deployed packages**:
    ```
@@ -44,4 +47,5 @@ The user asks to "upload my DAR", "deploy the package to LocalNet",
 - `dar diff` SCU signals are best-effort — authoritative upgrade
   validation is the Ledger API's job.
 - `dar remove` only unvets/removes where the participant admin API
-  supports it.
+  supports it. On a participant connected to more than one
+  synchronizer it needs `--synchronizer`.

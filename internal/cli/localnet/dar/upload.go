@@ -6,9 +6,10 @@ import (
 	"io"
 	"path/filepath"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/spf13/cobra"
@@ -29,6 +30,7 @@ func buildUpload() *cobra.Command {
 		desc   string
 		sync   bool
 		allPpt bool
+		syncs  []string
 	)
 	cmd := &cobra.Command{
 		Use:   "upload <dar-path>",
@@ -43,6 +45,10 @@ Targeting modes:
 
 For Splice LocalNet on default ports, app-user is localhost:2902,
 app-provider localhost:3902, sv localhost:4902.
+
+Vetting covers every synchronizer each selected participant is
+connected to. Pass --synchronizer (alias or id, repeatable) to vet on
+a subset; with --admin-host it takes synchronizer ids.
 
 Exit codes:
   0  All targeted uploads succeeded (or dry run validated)
@@ -84,7 +90,7 @@ Exit codes:
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "[%s]\n", header)
 
 				code := uploadOnce(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
-					&rconn, path, data, desc, vet, sync, dry)
+					&rconn, path, data, uploadOptions{desc: desc, vet: vet, sync: sync, dry: dry, synchronizers: syncs})
 				if code > worst {
 					worst = code
 				}
@@ -102,20 +108,25 @@ Exit codes:
 	cmd.Flags().BoolVar(&sync, "synchronize", false, "Wait for the vetting transaction to be observed before returning.")
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "Validate without uploading.")
 	cmd.Flags().StringVar(&desc, "description", "", "Optional human-readable description recorded with the upload.")
+	registerSynchronizerFlag(cmd, &syncs, "Synchronizer alias or id to vet on; repeatable. Default: every synchronizer each selected participant is connected to.")
 	return cmd
 }
 
-// uploadOnce performs one upload (or validate) against the configured
-// target. Returns 0 on success or one of the localnet.Exit* codes on
-// failure. Errors are written to errw; success messages to out.
+type uploadOptions struct {
+	desc          string
+	vet           bool
+	sync          bool
+	dry           bool
+	synchronizers []string
+}
+
 func uploadOnce(
 	ctx context.Context,
 	out, errw io.Writer,
 	conn *connectFlags,
 	path string,
 	data []byte,
-	desc string,
-	vet, sync, dry bool,
+	opts uploadOptions,
 ) int {
 	client, err := conn.connect(ctx)
 	if err != nil {
@@ -124,33 +135,36 @@ func uploadOnce(
 	}
 	defer func() { _ = client.Close() }()
 
-	if dry {
-		resp, err := client.Package.ValidateDar(ctx, &adminproto.ValidateDarRequest{
-			Data:     data,
-			Filename: filepath.Base(path),
-		})
+	var targets []ledger.ConnectedSynchronizer
+	if opts.vet || opts.dry {
+		targets, err = conn.uploadTargets(ctx, opts.synchronizers)
 		if err != nil {
-			_, _ = fmt.Fprintf(errw, "  dry-run failed: %s\n", err)
+			_, _ = fmt.Fprintf(errw, "  dar upload: %s\n", err)
+			return localnet.ExitUserError
+		}
+	}
+	participant := conn.participantLabel()
+
+	if opts.dry {
+		main, err := darops.Validate(ctx, client.Package, data, filepath.Base(path), targets)
+		if err != nil {
+			_, _ = fmt.Fprintf(errw, "  dry-run failed: %s\n", darops.WithSynchronizerHint(participant, err))
 			return localnet.ExitRuntimeFailure
 		}
-		_, _ = fmt.Fprintf(out, "  validated — main package id: %s\n", resp.GetMainPackageId())
+		_, _ = fmt.Fprintf(out, "  validated — main package id: %s\n", main)
 		return 0
 	}
 
-	resp, err := client.Package.UploadDar(ctx, &adminproto.UploadDarRequest{
-		Dars: []*adminproto.UploadDarRequest_UploadDarData{{
-			Bytes:       data,
-			Description: optString(desc),
-		}},
-		VetAllPackages:     vet,
-		SynchronizeVetting: sync,
+	res, err := darops.Upload(ctx, client.Package, darops.UploadRequest{
+		DARs:          []darops.DARFile{{Bytes: data, Description: opts.desc}},
+		Vet:           opts.vet,
+		Synchronize:   opts.sync,
+		Synchronizers: targets,
 	})
+	printUploaded(out, "  ", participant, res)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "  upload failed: %s\n", err)
+		_, _ = fmt.Fprintf(errw, "  upload failed: %s\n", darops.WithSynchronizerHint(participant, err))
 		return localnet.ExitRuntimeFailure
-	}
-	for _, id := range resp.GetDarIds() {
-		_, _ = fmt.Fprintf(out, "  uploaded: %s\n", id)
 	}
 	return 0
 }
@@ -167,14 +181,4 @@ func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
 		return nil, fmt.Errorf("read instance %q: %w", conn.Instance, err)
 	}
 	return participants.Names(state), nil
-}
-
-// optString returns a *string for proto3 `optional string` fields.
-// nil means "field not set"; a non-nil empty string means "set to empty",
-// which is rarely what we want — so we treat "" as unset.
-func optString(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }

@@ -131,6 +131,22 @@ canton-devkit localnet token party new bob --instance multi --synchronizer app-s
 canton-devkit localnet token party new carol --instance multi --synchronizer global --synchronizer app-synchronizer
 ```
 
+By default `dar upload` vets a DAR on every synchronizer each selected
+participant is connected to, and `dar build-upload` and `dar watch` do the
+same for their participant: the upload vets it on the first, and DevKit
+vets the same package on each of the others. Pass `--synchronizer`
+(repeatable) to vet on fewer; the Web UI's DAR upload bar has the same
+choice. `dar remove` needs `--synchronizer` on a participant connected to
+both, because Canton cannot tell which synchronizer to unvet on:
+
+```bash
+canton-devkit localnet dar upload ./my-app.dar --instance multi --synchronizer app-synchronizer
+```
+
+```bash
+canton-devkit localnet dar remove <main-package-id> --instance multi --synchronizer app-synchronizer
+```
+
 Splice versions before 0.8 have no `multi-sync` profile; `up` refuses the
 flag on them before any container starts.
 

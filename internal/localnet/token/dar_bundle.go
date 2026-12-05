@@ -64,8 +64,7 @@ var errDARNotPublished = errors.New("DAR not published at this commit")
 // is more useful than surfacing a raw GitHub 404.
 var ErrTokenDARUnavailable = errors.New("test-token DAR not available for this Splice version")
 
-// Package var so tests swap in per-role fakes.
-var dialTokenDARAdmin darops.AdminDialer = darops.DialPackageAdmin
+var dialTokenDARs = darops.Dialers{Admin: darops.DialPackageAdmin, Ledger: darops.DialLedger}
 
 // darFileName maps a pinned ref to its filename in the upstream
 // daml/dars/ tree.
@@ -110,17 +109,22 @@ func ensureTokenDARs(ctx context.Context, opts CreateOptions, out io.Writer) ([]
 		return b, nil
 	}
 
-	vetted, err := darops.EnsureVetted(ctx, dialTokenDARAdmin, darops.VetRequest{
-		State:       state,
-		Roles:       participants.Names(state),
-		DARs:        tokenBundleDARs,
-		Load:        load,
-		Description: darUploadDescription,
+	vetted, err := darops.EnsureVetted(ctx, dialTokenDARs, darops.VetRequest{
+		State:         state,
+		Roles:         participants.Names(state),
+		DARs:          tokenBundleDARs,
+		Synchronizers: []string{registry.GlobalSynchronizerAlias},
+		Load:          load,
+		Description:   darUploadDescription,
 		OnEvent: func(ev darops.VetEvent) {
-			emit(out, "dar bundle: "+string(ev.Stage), map[string]any{
+			fields := map[string]any{
 				"package": ev.DAR.Name, "version": ev.DAR.Version,
 				"role": ev.Role, "endpoint": ev.Host,
-			})
+			}
+			if len(ev.Synchronizers) > 0 {
+				fields["synchronizers"] = ev.Synchronizers
+			}
+			emit(out, "dar bundle: "+string(ev.Stage), fields)
 		},
 	})
 	if err != nil {

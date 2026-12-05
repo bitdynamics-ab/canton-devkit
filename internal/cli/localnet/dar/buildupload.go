@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +27,7 @@ func buildBuildUpload(viaDPM bool) *cobra.Command {
 		vet      bool
 		dry      bool
 		printDAR bool
+		syncs    []string
 	)
 	cmd := &cobra.Command{
 		Use:   "build-upload",
@@ -95,28 +97,35 @@ Exit codes:
 			}
 			defer func() { _ = client.Close() }()
 
-			if dry {
-				resp, err := client.Package.ValidateDar(cmd.Context(), &adminproto.ValidateDarRequest{
-					Data: data, Filename: filepath.Base(darPath),
-				})
+			var targets []ledger.ConnectedSynchronizer
+			if vet || dry {
+				targets, err = conn.uploadTargets(cmd.Context(), syncs)
 				if err != nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload (dry run): %s\n", err)
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: %s\n", err)
+					return localnet.AsExitError(localnet.ExitUserError)
+				}
+			}
+			participant := conn.participantLabel()
+
+			if dry {
+				main, err := darops.Validate(cmd.Context(), client.Package, data, filepath.Base(darPath), targets)
+				if err != nil {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload (dry run): %s\n", darops.WithSynchronizerHint(participant, err))
 					return localnet.AsExitError(localnet.ExitRuntimeFailure)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Validated (dry run): %s\n", resp.GetMainPackageId())
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Validated (dry run): %s\n", main)
 				return nil
 			}
 
-			resp, err := client.Package.UploadDar(cmd.Context(), &adminproto.UploadDarRequest{
-				Dars:           []*adminproto.UploadDarRequest_UploadDarData{{Bytes: data}},
-				VetAllPackages: vet,
+			res, err := darops.Upload(cmd.Context(), client.Package, darops.UploadRequest{
+				DARs:          []darops.DARFile{{Bytes: data}},
+				Vet:           vet,
+				Synchronizers: targets,
 			})
+			printUploaded(cmd.OutOrStdout(), "", participant, res)
 			if err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: upload failed: %s\n", err)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: upload failed: %s\n", darops.WithSynchronizerHint(participant, err))
 				return localnet.AsExitError(localnet.ExitRuntimeFailure)
-			}
-			for _, id := range resp.GetDarIds() {
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "uploaded: %s\n", id)
 			}
 			return nil
 		},
@@ -133,6 +142,7 @@ Exit codes:
 	cmd.Flags().BoolVar(&vet, "vet", true, "Vet packages after upload.")
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "Build but validate instead of upload.")
 	cmd.Flags().BoolVar(&printDAR, "build-only", false, "Just build and print the DAR path; skip upload.")
+	registerSynchronizerFlag(cmd, &syncs, "Synchronizer alias or id to vet on; repeatable. Default: every synchronizer the participant is connected to.")
 	return cmd
 }
 

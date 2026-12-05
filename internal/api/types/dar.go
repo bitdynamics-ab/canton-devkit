@@ -72,12 +72,13 @@ type DARVettingToggleResponse struct {
 // upload. OK=false carries Error; the aggregate envelope stays 200
 // even on partial failure so the caller sees what landed.
 type DARUploadRoleResult struct {
-	Role        string   `json:"role"`
-	Participant string   `json:"participant"`
-	OK          bool     `json:"ok"`
-	DarIDs      []string `json:"dar_ids,omitempty"`
-	Count       int      `json:"count"`
-	Error       string   `json:"error,omitempty"`
+	Role          string   `json:"role"`
+	Participant   string   `json:"participant"`
+	OK            bool     `json:"ok"`
+	DarIDs        []string `json:"dar_ids,omitempty"`
+	Count         int      `json:"count"`
+	Synchronizers []string `json:"synchronizers,omitempty"`
+	Error         string   `json:"error,omitempty"`
 }
 
 // DARUploadResponse is the POST /api/instances/{name}/dar body.
