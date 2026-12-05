@@ -60,7 +60,7 @@ func CaptureImageDigests(ctx context.Context, project string) map[string]string 
 	if err != nil {
 		return nil
 	}
-	digests, err := parseComposeImagesJSON(raw)
+	digests, err := parseComposeImagesJSON(raw, project)
 	if err != nil {
 		return nil
 	}
@@ -87,7 +87,7 @@ type composeImage struct {
 //
 // Pure (no I/O) so it's unit-testable without a Docker daemon, mirroring
 // parseComposePortLine.
-func parseComposeImagesJSON(raw []byte) (map[string]string, error) {
+func parseComposeImagesJSON(raw []byte, project string) (map[string]string, error) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
 		return nil, nil
@@ -98,7 +98,7 @@ func parseComposeImagesJSON(raw []byte) (map[string]string, error) {
 	}
 	out := make(map[string]string, len(imgs))
 	for _, im := range imgs {
-		if im.Repository == "" || im.ID == "" {
+		if im.Repository == "" || im.ID == "" || strings.HasPrefix(im.Repository, project+"-") {
 			continue
 		}
 		key := im.Repository + ":" + im.Tag
