@@ -20,6 +20,7 @@ type ValidateEnv struct {
 var (
 	supportedLines       = []string{"0.9", "0.10"}
 	qualificationTargets = []string{"0.10.2", "0.10.3", "0.10.4"}
+	qualifiedVersions    []string
 )
 
 const (
@@ -80,6 +81,9 @@ func Validate(f *File, env ValidateEnv) []Issue {
 func (v *validation) spliceVersion() {
 	tag := v.f.SpliceVersion
 	if tag == "" {
+		if _, ok := DefaultSpliceVersion(); !ok {
+			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the topology acceptance run yet, so there is no default (targets: %s)", strings.Join(qualificationTargets, ", "))
+		}
 		return
 	}
 	m := releaseTag.FindStringSubmatch(tag)
@@ -94,9 +98,20 @@ func (v *validation) spliceVersion() {
 			tag, strings.Join(supportedLines, " and "), strings.Join(qualificationTargets, ", "))
 		return
 	}
-	if !slices.Contains(qualificationTargets, tag) {
-		v.warnf("spliceVersion", CodeUnqualified, "%s is selectable but not a qualification target (targets: %s)", tag, strings.Join(qualificationTargets, ", "))
+	switch {
+	case slices.Contains(qualifiedVersions, tag):
+	case slices.Contains(qualificationTargets, tag):
+		v.warnf("spliceVersion", CodeUnqualified, "%s has not passed the topology acceptance run yet (qualified: %s)", tag, qualifiedList())
+	default:
+		v.warnf("spliceVersion", CodeUnqualified, "%s is selectable but not a qualification target (targets: %s; qualified: %s)", tag, strings.Join(qualificationTargets, ", "), qualifiedList())
 	}
+}
+
+func qualifiedList() string {
+	if len(qualifiedVersions) == 0 {
+		return "none yet"
+	}
+	return strings.Join(qualifiedVersions, ", ")
 }
 
 func (v *validation) instanceName() {

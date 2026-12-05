@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
 func checkLines(r types.TopologyValidateResponse) []string {
@@ -28,7 +29,7 @@ validators:
     synchronizers: [{name: nope}]
 `), CheckOptions{})
 	want := []string{
-		"2:1: spliceVersion: warning 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4)",
+		"2:1: spliceVersion: warning 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)",
 		`5:5: validators[0].partys: error unknown key (did you mean "parties"?)`,
 		`6:22: validators[0].synchronizers[0].name: error unknown synchronizer "nope" (no dedicatedSynchronizers are declared)`,
 	}
@@ -58,7 +59,7 @@ func TestCheckSpliceOverrideReplacesTheFileVersion(t *testing.T) {
 	if got := checkLines(r); len(got) != 1 || !strings.HasPrefix(got[0], "2:1: spliceVersion: error 0.8.3 cannot be used") {
 		t.Errorf("issues = %v", got)
 	}
-	r = Check([]byte("version: 1\n"), CheckOptions{SpliceVersion: "0.10.4"})
+	r = Check([]byte("version: 1\n"), CheckOptions{SpliceVersion: "0.10.2"})
 	if !r.Valid || len(r.Issues) != 0 {
 		t.Errorf("override on a file without spliceVersion = %+v", r)
 	}
@@ -109,6 +110,24 @@ func TestInitYAMLPointsEditorsAtTheSchema(t *testing.T) {
 	if _, err := InitYAML("tiny"); err == nil {
 		t.Error("InitYAML accepted an unknown profile")
 	}
+	if data, _ := InitYAML("default"); bytes.Contains(data, []byte("spliceVersion")) {
+		t.Errorf("with a qualified default the init file pins a version:\n%s", data)
+	}
+}
+
+func TestInitYAMLPinsTheNewestTargetBeforeAReleaseQualifies(t *testing.T) {
+	withQualified(t)
+	newest, _ := newestIn(splice.Supported(), qualificationTargets)
+	for _, name := range Builtins() {
+		data, _ := InitYAML(name)
+		if !bytes.Contains(data, []byte("\nversion: 1\nspliceVersion: "+newest+"\n")) {
+			t.Errorf("%s:\n%s", name, data)
+		}
+		r := Check(data, CheckOptions{})
+		if !r.Valid || r.Warnings != 1 || !strings.Contains(r.Issues[0].Message, "has not passed the topology acceptance run") {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
 }
 
 func TestBuiltinsReportCarriesTheInitFiles(t *testing.T) {
@@ -132,7 +151,7 @@ func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	same := PlanReport([]byte(labTopology), PlanOptions{})
-	if !same.Valid || same.SchemaVersion != types.SchemaVersion || same.Plan == nil || same.Plan.Instance != "lab" || same.Changes == nil || same.Changes.Class != ChangeNone {
+	if !same.Valid || same.SchemaVersion != types.SchemaVersion || same.Plan == nil || same.Plan.Instance != "lab" || same.Changes == nil || same.Changes.Class != ChangeNone || same.Changes.Basis != BasisInferred {
 		t.Errorf("same = %+v", same)
 	}
 	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labTopology)), PlanOptions{Instance: "lab"})

@@ -182,9 +182,11 @@ func TestParseVersionForms(t *testing.T) {
 		want []string
 	}{
 		{"version: 1\n", nil},
-		{"version: '1.0'\n", []string{`warning 1:1: version: "1.0" is read as version 1`}},
-		{"version: 1.0\n", []string{`warning 1:1: version: "1.0" is read as version 1`}},
-		{"version: '1'\n", []string{`warning 1:1: version: "1" is read as version 1`}},
+		{"version: '1.0'\n", []string{`warning 1:1: version: "1.0" is read as version 1; write version: 1`}},
+		{"version: 1.0\n", []string{`warning 1:1: version: "1.0" is read as version 1; write version: 1`}},
+		{"version: 0x1\n", []string{`warning 1:1: version: "0x1" is read as version 1; write version: 1`}},
+		{"version: '1'\n", []string{`error 1:1: version: "1" is quoted; write version: 1`}},
+		{"version: '1.00'\n", []string{"error 1:1: version: unsupported topology version 1.00; this DevKit reads version 1"}},
 		{"version: 2\n", []string{"error 1:1: version: unsupported topology version 2; this DevKit reads version 1"}},
 		{"version: '2.0'\n", []string{"error 1:1: version: unsupported topology version 2.0; this DevKit reads version 1"}},
 		{"version: [1]\n", []string{"error 1:1: version: expected the number 1, got a list"}},

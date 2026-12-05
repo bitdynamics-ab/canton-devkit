@@ -56,13 +56,13 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 			`recreate packages.two.vet.global "b"->"" unvets two for b on global`,
 		}},
 		{"connection and priority", []string{"[{name: s1}, {name: s2, priority: 1}]", "[{name: s2, priority: 2}]", "vet: {s1: [a]}", "vet: {s2: [a]}"}, ChangeRecreate, []string{
-			`recreate validators.a.synchronizers.s1 "s1"->"" disconnects a from s1`,
+			`recreate validators.a.synchronizers.s1 "s1"->"" disconnects a from s1; apply does not disconnect, so this needs an explicit recreate`,
 			`restart validators.a.synchronizers.s2.priority "1"->"2" changes a connection priority`,
 			`recreate packages.one.vet.s1 "a"->"" unvets one for a on s1`,
 			`recreate packages.two.vet.s1 "a"->"" unvets two for a on s1`,
 		}},
 		{"remove synchronizer", []string{"{s1: {}, s2: {}}", "{s1: {}}", "[{name: s1}, {name: s2, priority: 1}]", "[{name: s1}]"}, ChangeRecreate, []string{
-			`recreate validators.a.synchronizers.s2 "s2"->"" disconnects a from s2`,
+			`recreate validators.a.synchronizers.s2 "s2"->"" disconnects a from s2; apply does not disconnect, so this needs an explicit recreate`,
 			`recreate dedicatedSynchronizers.s2 "s2"->"" removes synchronizer s2`,
 			`recreate packages.one.vet.s2 "a"->"" unvets one for a on s2`,
 			`recreate packages.two.vet.s2 "a"->"" unvets two for a on s2`,
@@ -83,11 +83,11 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 		{"remove party", []string{"{hint: p, amulets: 10}, {hint: q, amulets: 5}", "{hint: p, amulets: 10}"}, ChangeRecreate, []string{`recreate validators.a.parties.q "q"->"" removes party q`}},
 		{"users", []string{"primaryParty: p, rights: [CanReadAsAnyParty], parties: [{hint: p}, {hint: q, rights: [CanReadAs]}]}\n      - {id: gone}", "primaryParty: q, rights: [ParticipantAdmin], parties: [{hint: q, rights: [CanActAs]}, {hint: r}]}\n      - {id: new}"}, ChangeRecreate, []string{
 			`recreate validators.a.users.gone "gone"->"" removes user gone`,
-			`recreate validators.a.users.u.primaryParty "p"->"q" changes the primary party`,
-			`recreate validators.a.users.u.rights "CanReadAsAnyParty"->"" revokes CanReadAsAnyParty`,
+			`none validators.a.users.u.primaryParty "p"->"q" keeps the existing primary party; verify reports the difference as a warning`,
+			`none validators.a.users.u.rights "CanReadAsAnyParty"->"" no longer declares CanReadAsAnyParty; the existing grant stays`,
 			`provision validators.a.users.u.rights ""->"ParticipantAdmin" grants ParticipantAdmin`,
-			`recreate validators.a.users.u.parties.p "p"->"" removes the user's rights on p`,
-			`recreate validators.a.users.u.parties.q.rights "CanReadAs"->"" revokes CanReadAs`,
+			`none validators.a.users.u.parties.p "p"->"" no longer declares rights on p; the existing grants stay`,
+			`none validators.a.users.u.parties.q.rights "CanReadAs"->"" no longer declares CanReadAs; the existing grant stays`,
 			`provision validators.a.users.u.parties.q.rights ""->"CanActAs" grants CanActAs`,
 			`provision validators.a.users.u.parties.r ""->"r" gives the user rights on r`,
 			`provision validators.a.users.new ""->"new" adds user new`,
@@ -112,7 +112,7 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 				}
 				src = strings.Replace(src, tc.edits[i], tc.edits[i+1], 1)
 			}
-			got := Diff("x", prev, planOK(t, src, PlanInput{Instance: "x", Prior: prev}))
+			got := Diff("x", BasisInferred, prev, planOK(t, src, PlanInput{Instance: "x", Prior: prev}))
 			if got.Class != tc.class || got.Instance != "x" || strings.Join(changeLines(got), "\n") != strings.Join(tc.want, "\n") {
 				t.Errorf("class %s, changes:\n  %s\nwant %s:\n  %s", got.Class, strings.Join(changeLines(got), "\n  "), tc.class, strings.Join(tc.want, "\n  "))
 			}
@@ -120,10 +120,19 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 	}
 }
 
+func TestDiffKeepsWhatApplyDoesNotTakeAway(t *testing.T) {
+	prev := planOK(t, diffBase, PlanInput{Instance: "x"})
+	src := strings.Replace(diffBase, "primaryParty: p, rights: [CanReadAsAnyParty], parties: [{hint: p}, {hint: q, rights: [CanReadAs]}]", "primaryParty: q", 1)
+	got := Diff("x", BasisSaved, prev, planOK(t, src, PlanInput{Instance: "x", Prior: prev}))
+	if got.Class != ChangeNone || got.Basis != BasisSaved || len(got.Items) != 4 {
+		t.Errorf("class %s, basis %s, changes:\n  %s", got.Class, got.Basis, strings.Join(changeLines(got), "\n  "))
+	}
+}
+
 func TestDiffAgainstTheSV(t *testing.T) {
 	prev := planOK(t, "version: 1\ndedicatedSynchronizers: {app-synchronizer: {}}\n", PlanInput{})
 	next := planOK(t, "version: 1\ndedicatedSynchronizers: {app-synchronizer: {}}\nsv: {synchronizers: [{name: app-synchronizer}]}\n", PlanInput{Prior: prev})
-	if got := changeLines(Diff("", prev, next)); len(got) != 1 || got[0] != `restart sv.synchronizers.app-synchronizer ""->"app-synchronizer" connects sv to app-synchronizer` {
+	if got := changeLines(Diff("", BasisInferred, prev, next)); len(got) != 1 || got[0] != `restart sv.synchronizers.app-synchronizer ""->"app-synchronizer" connects sv to app-synchronizer` {
 		t.Errorf("changes = %v", got)
 	}
 	if got := amount("not a number"); got.Sign() != 0 {

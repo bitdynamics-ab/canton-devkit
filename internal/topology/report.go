@@ -1,12 +1,14 @@
 package topology
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
 type CheckOptions struct {
@@ -81,7 +83,7 @@ func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
 	resp.Valid = !HasErrors(issues)
 	resp.Plan = plan
 	if prior != nil {
-		changes := Diff(instance, prior, plan)
+		changes := Diff(instance, BasisInferred, prior, plan)
 		resp.Changes = &changes
 	}
 	return resp
@@ -92,7 +94,19 @@ func InitYAML(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append([]byte("# yaml-language-server: $schema="+SchemaURL+"\n"), data...), nil
+	out := []byte("# yaml-language-server: $schema=" + SchemaURL + "\n")
+	if version := initSpliceVersion(); version != "" {
+		data = bytes.Replace(data, []byte("version: 1\n"), []byte("version: 1\nspliceVersion: "+version+"\n"), 1)
+	}
+	return append(out, data...), nil
+}
+
+func initSpliceVersion() string {
+	if _, ok := DefaultSpliceVersion(); ok {
+		return ""
+	}
+	candidate, _ := newestIn(splice.Supported(), qualificationTargets)
+	return candidate
 }
 
 func BuiltinsReport() types.TopologyBuiltinsResponse {

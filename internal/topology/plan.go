@@ -41,6 +41,7 @@ type planner struct {
 
 func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
 	n := Normalize(f)
+	defaultVersion, _ := DefaultSpliceVersion()
 	p := &planner{
 		collector: collector{positions: f.positions},
 		f:         n,
@@ -48,7 +49,7 @@ func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
 		nodes:     map[string]*types.TopologyNode{},
 		plan: &types.TopologyPlan{
 			Instance:      cmp.Or(in.Instance, n.Name),
-			SpliceVersion: cmp.Or(n.SpliceVersion, DefaultSpliceVersion()),
+			SpliceVersion: cmp.Or(n.SpliceVersion, defaultVersion),
 			BasePort:      n.BasePort,
 			Parties:       []types.TopologyPartyPlan{},
 			Users:         []types.TopologyUserPlan{},
@@ -60,6 +61,7 @@ func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
 	p.upstreamRoles()
 	p.addNodes()
 	p.addSynchronizers()
+	p.checkPorts()
 	p.addPartiesAndUsers()
 	p.addPackages()
 	p.plan.Memory = estimateMemory(p.plan)
@@ -69,17 +71,17 @@ func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
 	return p.plan, p.sorted()
 }
 
-func DefaultSpliceVersion() string {
-	return newestQualified(splice.Supported())
+func DefaultSpliceVersion() (string, bool) {
+	return newestIn(splice.Supported(), qualifiedVersions)
 }
 
-func newestQualified(catalogued []string) string {
+func newestIn(catalogued, set []string) (string, bool) {
 	for i := len(catalogued) - 1; i >= 0; i-- {
-		if slices.Contains(qualificationTargets, catalogued[i]) {
-			return catalogued[i]
+		if slices.Contains(set, catalogued[i]) {
+			return catalogued[i], true
 		}
 	}
-	return qualificationTargets[len(qualificationTargets)-1]
+	return "", false
 }
 
 func (p *planner) validatorNames() []string {

@@ -188,6 +188,7 @@ type TopologyMemory struct {
 
 type TopologyChanges struct {
 	Instance string           `json:"instance"`
+	Basis    string           `json:"basis"`
 	Class    string           `json:"class"`
 	Items    []TopologyChange `json:"items"`
 }

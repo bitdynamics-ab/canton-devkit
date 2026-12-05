@@ -101,7 +101,7 @@ func TestPlanBuiltinsAreUpstreamEquivalent(t *testing.T) {
 	for _, name := range Builtins() {
 		f, _ := Builtin(name)
 		plan, issues := NewPlan(f, PlanInput{Instance: "demo"})
-		if len(issues) != 0 || !plan.UpstreamEquivalent || plan.SpliceVersion != DefaultSpliceVersion() || len(plan.Databases) != 0 {
+		if len(issues) != 0 || !plan.UpstreamEquivalent || plan.SpliceVersion != "0.10.2" || len(plan.Databases) != 0 {
 			t.Errorf("%s: %+v %v", name, plan, issues)
 		}
 		if plan.Nodes[1].HostPorts != (types.TopologyNodePorts{}) || plan.Nodes[1].Ports.Ledger != 3901 {
@@ -155,6 +155,58 @@ func TestAssignSlotsIgnoresClashingPriorSlots(t *testing.T) {
 	}
 }
 
+func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		src   string
+		prior types.TopologyPlan
+		want  string
+	}{
+		{"container", "version: 1\nvalidators: [{name: trader}]\n",
+			types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 460}}},
+			"error 2:14: validators[0]: container port 66000 for trader is above 65535"},
+		{"host", "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n",
+			types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 60}}},
+			"error 3:14: validators[0]: host port 66001 for trader is above 65535"},
+		{"synchronizer", "version: 1\ndedicatedSynchronizers: {s1: {}}\n",
+			types.TopologyPlan{Synchronizers: []types.TopologySynchronizer{{Name: "s1", Slot: 506}}},
+			"error 2:26: dedicatedSynchronizers.s1: container port 65607 for s1 is above 65535"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, issues := NewPlan(parseOK(t, tc.src), PlanInput{Prior: &tc.prior})
+			got := issueLines(issues)
+			if len(got) != 1 || got[0] != tc.want {
+				t.Errorf("issues = %v, want %q", got, tc.want)
+			}
+		})
+	}
+	edge := planOK(t, "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n", PlanInput{Prior: &types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 54}}}})
+	if edge.Nodes[1].HostPorts.JSON != 65475 {
+		t.Errorf("slot 54 host ports = %+v", edge.Nodes[1].HostPorts)
+	}
+}
+
+func TestCheckPortsRejectsPortsTwoNodesShare(t *testing.T) {
+	p := &planner{
+		f: &File{Validators: Validators{List: []Validator{{Name: "a"}, {Name: "b"}}}},
+		plan: &types.TopologyPlan{
+			Nodes: []types.TopologyNode{
+				{Name: "a", Ports: ValidatorPorts(1), HostPorts: ValidatorHostPorts(6000, 1)},
+				{Name: "b", Ports: ValidatorPorts(2), HostPorts: ValidatorHostPorts(6000, 1)},
+			},
+			Synchronizers: []types.TopologySynchronizer{{Name: "s1", Ports: &types.TopologySyncPorts{MediatorAdmin: 20201}}},
+		},
+	}
+	p.checkPorts()
+	want := []string{
+		"error validators[1]: host port 6101 for b is already used by a",
+		"error dedicatedSynchronizers.s1: container port 20201 for s1 is already used by b",
+	}
+	if got := issueLines(p.sorted()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("issues:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
 func TestPortsFollowTheBlocks(t *testing.T) {
 	if got := ValidatorPorts(3); got != (types.TopologyNodePorts{HTTPHealth: 20300, Ledger: 20301, Admin: 20302, ValidatorAdmin: 20303, GRPCHealth: 20361, JSON: 20375}) {
 		t.Errorf("validator ports = %+v", got)
@@ -173,15 +225,30 @@ func TestPortsFollowTheBlocks(t *testing.T) {
 	}
 }
 
-func TestDefaultSpliceVersionPrefersTheNewestCataloguedTarget(t *testing.T) {
-	if got := newestQualified([]string{"0.9.4", "0.10.2", "0.10.3", "0.10.9"}); got != "0.10.3" {
-		t.Errorf("newest catalogued target = %s", got)
+func TestDefaultSpliceVersionIsTheNewestCataloguedQualifiedRelease(t *testing.T) {
+	if got, ok := newestIn([]string{"0.9.4", "0.10.2", "0.10.3", "0.10.9"}, []string{"0.10.2", "0.10.3", "0.10.4"}); got != "0.10.3" || !ok {
+		t.Errorf("newest = %s %v", got, ok)
 	}
-	if got := newestQualified([]string{"0.8.1"}); got != qualificationTargets[len(qualificationTargets)-1] {
-		t.Errorf("without a catalogued target = %s", got)
+	if got, ok := newestIn([]string{"0.10.2", "0.10.4"}, nil); got != "" || ok {
+		t.Errorf("without a qualified release = %q %v", got, ok)
 	}
-	if got := DefaultSpliceVersion(); got != newestQualified(splice.Supported()) {
-		t.Errorf("DefaultSpliceVersion = %s", got)
+	if got, ok := DefaultSpliceVersion(); got != "0.10.2" || !ok {
+		t.Errorf("DefaultSpliceVersion = %s %v", got, ok)
+	}
+}
+
+func TestNoDefaultSpliceVersionBeforeAReleaseQualifies(t *testing.T) {
+	withQualified(t)
+	if got, ok := DefaultSpliceVersion(); got != "" || ok {
+		t.Errorf("DefaultSpliceVersion = %q %v", got, ok)
+	}
+	plan := planOK(t, "version: 1\nspliceVersion: 0.10.4\n", PlanInput{})
+	if plan.SpliceVersion != "0.10.4" {
+		t.Errorf("explicit version = %s", plan.SpliceVersion)
+	}
+	f := parseOK(t, "version: 1\n")
+	if plan, _ := NewPlan(f, PlanInput{}); plan.SpliceVersion != "" {
+		t.Errorf("plan picked %s with nothing qualified", plan.SpliceVersion)
 	}
 }
 

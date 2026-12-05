@@ -126,7 +126,10 @@ var typeRules = map[string]schema{
 }
 
 func (*FileVersion) jsonSchema() schema {
-	return schema{"type": "integer", "const": 1}
+	return schema{
+		"description": `Use 1. The string "1.0" is read as version 1.`,
+		"oneOf":       []any{schema{"type": "integer", "const": 1}, schema{"type": "string", "const": "1.0"}},
+	}
 }
 
 func (*Validators) jsonSchema() schema {

@@ -1552,8 +1552,11 @@ export interface TopologyChange {
   reason: string;
 }
 
+export type TopologyChangeBasis = "inferred" | "saved";
+
 export interface TopologyChanges {
   instance: string;
+  basis: TopologyChangeBasis;
   class: TopologyChangeClass;
   items: TopologyChange[];
 }

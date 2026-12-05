@@ -39,7 +39,7 @@ validators:
     partys: []
 `)
 	code, out, _ := runCLI(t, "localnet", "topology", "validate", path)
-	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4)\n" +
+	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)\n" +
 		path + `:5:5: error: validators[0].partys: unknown key (did you mean "parties"?)` + "\n" +
 		"1 error, 1 warning\n"
 	if code != 1 || out != want {
@@ -65,14 +65,15 @@ func TestTopologyValidate_WarningsPassUnlessStrict(t *testing.T) {
 
 func TestTopologyValidate_JSONMatchesTheAPIReport(t *testing.T) {
 	dir := t.TempDir()
-	src := "version: 1\npackages: [{dar: app.dar}]\n"
+	src := "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n"
 	path := writeTopology(t, dir, src)
 	code, out, _ := runCLI(t, "localnet", "topology", "validate", "--format", "json", path)
 	var got types.TopologyValidateResponse
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("decode %q: %v", out, err)
 	}
-	if code != 1 || got.Valid || len(got.Issues) != 1 || got.Issues[0].Code != topology.CodeNotFound || !strings.Contains(got.Issues[0].Message, dir) {
+	last := got.Issues[len(got.Issues)-1]
+	if code != 1 || got.Valid || got.Errors != 1 || last.Code != topology.CodeNotFound || !strings.Contains(last.Message, dir) {
 		t.Errorf("exit %d, report %+v", code, got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "app.dar"), nil, 0o600); err != nil {
@@ -88,7 +89,7 @@ func TestTopologyValidate_LooksInTheWorkingDirectoryToo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "app.dar"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path := writeTopology(t, t.TempDir(), "version: 1\npackages: [{dar: app.dar}]\n")
+	path := writeTopology(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n")
 	t.Chdir(work)
 	if code, out, _ := runCLI(t, "localnet", "topology", "validate", path); code != 0 {
 		t.Errorf("exit %d\n%s", code, out)
@@ -138,8 +139,8 @@ func TestTopologyInit_WritesAndRefusesToOverwrite(t *testing.T) {
 	if got, _ := os.ReadFile("localnet.yaml"); !bytes.Equal(got, want) {
 		t.Errorf("--force did not overwrite:\n%s", got)
 	}
-	if code, _, _ := runCLI(t, "localnet", "topology", "validate", "--strict", "localnet.yaml"); code != 0 {
-		t.Errorf("init output does not validate: exit %d", code)
+	if code, out, _ := runCLI(t, "localnet", "topology", "validate", "localnet.yaml"); code != 0 || !strings.HasSuffix(out, "0 errors, 1 warning\n") {
+		t.Errorf("init output does not validate: exit %d\n%s", code, out)
 	}
 }
 
@@ -264,7 +265,7 @@ func TestTopologyPlan_ComparesWithTheRegisteredInstance(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	hasLines(t, out, "lab · Splice 0.10.2 · upstream roles: sv on, app-provider on, app-user on", "The plan matches the built-in LocalNet.", "No changes against instance lab.")
+	hasLines(t, out, "lab · Splice 0.10.2 · upstream roles: sv on, app-provider on, app-user on", "The plan matches the built-in LocalNet.", "Compared with built-in profile; no saved instance plan.", "No changes against instance lab.")
 	grown := filepath.Join(dir, "grown.yaml")
 	if err := os.WriteFile(grown, []byte("version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}, {name: trader}]\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -296,11 +297,11 @@ func TestTopologyPlan_ReportsIssuesAndFailsOnErrors(t *testing.T) {
 	dir := t.TempDir()
 	warned := writeTopology(t, dir, "version: 1\nspliceVersion: 0.10.1\n")
 	code, out, _ := runCLI(t, "localnet", "topology", "plan", warned)
-	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
+	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
 		t.Errorf("warned: exit %d\n%s", code, out)
 	}
 	invalid := filepath.Join(dir, "invalid.yaml")
-	if err := os.WriteFile(invalid, []byte("version: 1\nvalidators: [{name: a}, {name: a}]\n"), 0o600); err != nil {
+	if err := os.WriteFile(invalid, []byte("version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: a}, {name: a}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code, out, _ := runCLI(t, "localnet", "topology", "plan", invalid); code != 1 || strings.Contains(out, "Splice") {
@@ -313,7 +314,7 @@ func TestTopologyPlan_ReportsIssuesAndFailsOnErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := filepath.Join(dir, "broken.yaml")
-	if err := os.WriteFile(broken, []byte("version: 1\npackages: [{project: gap}]\n"), 0o600); err != nil {
+	if err := os.WriteFile(broken, []byte("version: 1\nspliceVersion: 0.10.2\npackages: [{project: gap}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code, out, _ := runCLI(t, "localnet", "topology", "plan", broken); code != 1 || !strings.Contains(out, "which has no daml.yaml") || !strings.Contains(out, "Memory:") {
@@ -327,7 +328,7 @@ func TestTopologyPlan_ShowsPathsOutsideTheFileDirectoryInFull(t *testing.T) {
 	if err := os.WriteFile(dar, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path := writeTopology(t, t.TempDir(), "version: 1\npackages: [{dar: "+dar+"}]\n")
+	path := writeTopology(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: "+dar+"}]\n")
 	if code, out, _ := runCLI(t, "localnet", "topology", "plan", path); code != 0 || !strings.Contains(out, "dar     "+dar+"  lib.dar") {
 		t.Errorf("exit %d\n%s", code, out)
 	}

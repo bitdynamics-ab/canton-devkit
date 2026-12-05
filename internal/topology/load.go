@@ -292,12 +292,16 @@ func (v *FileVersion) decodeNode(d *decoder, n *yaml.Node, path string) {
 		d.typeError(path, n, "the number 1")
 		return
 	}
+	var number float64
+	numeric := (n.ShortTag() == "!!int" || n.ShortTag() == "!!float") && n.Decode(&number) == nil
 	switch {
 	case n.ShortTag() == "!!int" && n.Value == "1":
 		*v = 1
-	case n.Value == "1" || n.Value == "1.0":
+	case numeric && number == 1, n.ShortTag() == "!!str" && n.Value == "1.0":
 		*v = 1
-		d.warnf(path, CodeVersion, "%q is read as version 1", n.Value)
+		d.warnf(path, CodeVersion, "%q is read as version 1; write version: 1", n.Value)
+	case n.ShortTag() == "!!str" && strings.TrimLeft(n.Value, "0") == "1":
+		d.errorf(path, CodeVersion, "%q is quoted; write version: 1", n.Value)
 	default:
 		d.errorf(path, CodeVersion, "unsupported topology version %s; this DevKit reads version 1", n.Value)
 	}

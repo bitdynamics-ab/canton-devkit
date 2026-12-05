@@ -15,6 +15,11 @@ const (
 	ChangeRecreate  = "recreate"
 )
 
+const (
+	BasisInferred = "inferred"
+	BasisSaved    = "saved"
+)
+
 var changeClasses = []string{ChangeNone, ChangeProvision, ChangeRestart, ChangeRecreate}
 
 type differ struct {
@@ -25,7 +30,7 @@ func (d *differ) add(class, path, before, after, reason string) {
 	d.items = append(d.items, types.TopologyChange{Class: class, Path: path, Before: before, After: after, Reason: reason})
 }
 
-func Diff(instance string, prev, next *types.TopologyPlan) types.TopologyChanges {
+func Diff(instance, basis string, prev, next *types.TopologyPlan) types.TopologyChanges {
 	d := &differ{}
 	if prev.Digest != next.Digest {
 		if prev.SpliceVersion != next.SpliceVersion {
@@ -40,7 +45,7 @@ func Diff(instance string, prev, next *types.TopologyPlan) types.TopologyChanges
 		d.users(prev.Users, next.Users)
 		d.packages(prev, next)
 	}
-	out := types.TopologyChanges{Instance: instance, Class: ChangeNone, Items: d.items}
+	out := types.TopologyChanges{Instance: instance, Basis: basis, Class: ChangeNone, Items: d.items}
 	if out.Items == nil {
 		out.Items = []types.TopologyChange{}
 	}
@@ -95,7 +100,7 @@ func (d *differ) nodes(prev, next []types.TopologyNode) {
 		now := index(n.Synchronizers, func(c types.TopologyConnection) string { return c.Synchronizer })
 		for _, c := range old.Synchronizers {
 			if _, ok := now[c.Synchronizer]; !ok {
-				d.add(ChangeRecreate, nodePath(n.Name)+".synchronizers."+c.Synchronizer, c.Synchronizer, "", "disconnects "+n.Name+" from "+c.Synchronizer)
+				d.add(ChangeRecreate, nodePath(n.Name)+".synchronizers."+c.Synchronizer, c.Synchronizer, "", "disconnects "+n.Name+" from "+c.Synchronizer+"; apply does not disconnect, so this needs an explicit recreate")
 			}
 		}
 		for _, c := range n.Synchronizers {
@@ -167,7 +172,7 @@ func userKey(u types.TopologyUserPlan) string { return u.Node + "/" + u.ID }
 
 func (d *differ) rights(path string, before, after []string) {
 	for _, r := range missing(before, after) {
-		d.add(ChangeRecreate, path, r, "", "revokes "+r)
+		d.add(ChangeNone, path, r, "", "no longer declares "+r+"; the existing grant stays")
 	}
 	for _, r := range missing(after, before) {
 		d.add(ChangeProvision, path, "", r, "grants "+r)
@@ -190,14 +195,14 @@ func (d *differ) users(prev, next []types.TopologyUserPlan) {
 			continue
 		}
 		if old.PrimaryParty != u.PrimaryParty {
-			d.add(ChangeRecreate, path+".primaryParty", old.PrimaryParty, u.PrimaryParty, "changes the primary party")
+			d.add(ChangeNone, path+".primaryParty", old.PrimaryParty, u.PrimaryParty, "keeps the existing primary party; verify reports the difference as a warning")
 		}
 		d.rights(path+".rights", old.Rights, u.Rights)
 		oldParties := index(old.Parties, func(p types.TopologyUserPartyPlan) string { return p.Hint })
 		newParties := index(u.Parties, func(p types.TopologyUserPartyPlan) string { return p.Hint })
 		for _, p := range old.Parties {
 			if _, ok := newParties[p.Hint]; !ok {
-				d.add(ChangeRecreate, path+".parties."+p.Hint, p.Hint, "", "removes the user's rights on "+p.Hint)
+				d.add(ChangeNone, path+".parties."+p.Hint, p.Hint, "", "no longer declares rights on "+p.Hint+"; the existing grants stay")
 			}
 		}
 		for _, p := range u.Parties {

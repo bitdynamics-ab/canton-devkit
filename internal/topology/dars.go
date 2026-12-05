@@ -21,6 +21,7 @@ type damlProject struct {
 
 type multiPackage struct {
 	Packages []string `yaml:"packages"`
+	Projects []string `yaml:"projects"`
 }
 
 func readYAMLFile(path string, into any) error {
@@ -47,6 +48,7 @@ func projectDAR(dir string) (types.TopologyDAR, error) {
 }
 
 func DiscoverDARs(dir string) ([]types.TopologyDAR, error) {
+	dir = filepath.Clean(dir)
 	if fileExists(filepath.Join(dir, damlProjectFile)) {
 		dar, err := projectDAR(dir)
 		if err != nil {
@@ -54,23 +56,71 @@ func DiscoverDARs(dir string) ([]types.TopologyDAR, error) {
 		}
 		return []types.TopologyDAR{dar}, nil
 	}
-	var m multiPackage
-	if err := readYAMLFile(filepath.Join(dir, multiPackageFile), &m); err != nil {
+	if !fileExists(filepath.Join(dir, multiPackageFile)) {
+		return nil, fmt.Errorf("%s has no %s or %s", dir, damlProjectFile, multiPackageFile)
+	}
+	w := darWalk{projects: map[string]bool{}, packages: map[string]bool{}, dars: []types.TopologyDAR{}}
+	if err := w.project(dir); err != nil {
 		return nil, err
 	}
-	dars := make([]types.TopologyDAR, 0, len(m.Packages))
-	for _, pkg := range m.Packages {
-		pkgDir := filepath.Join(dir, pkg)
+	return w.dars, nil
+}
+
+type darWalk struct {
+	projects map[string]bool
+	packages map[string]bool
+	dars     []types.TopologyDAR
+}
+
+func (w *darWalk) project(dir string) error {
+	if w.projects[dir] {
+		return nil
+	}
+	w.projects[dir] = true
+	manifest := filepath.Join(dir, multiPackageFile)
+	var m multiPackage
+	if err := readYAMLFile(manifest, &m); err != nil {
+		return err
+	}
+	for _, ref := range m.Packages {
+		pkgDir := resolveFrom(dir, ref)
+		if w.packages[pkgDir] {
+			continue
+		}
+		w.packages[pkgDir] = true
 		if !fileExists(filepath.Join(pkgDir, damlProjectFile)) {
-			return nil, fmt.Errorf("%s lists %s, which has no %s", filepath.Join(dir, multiPackageFile), pkg, damlProjectFile)
+			return fmt.Errorf("%s lists %s, which has no %s%s", manifest, ref, damlProjectFile, listedUnder(pkgDir, multiPackageFile, "projects"))
 		}
 		dar, err := projectDAR(pkgDir)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		dars = append(dars, dar)
+		w.dars = append(w.dars, dar)
 	}
-	return dars, nil
+	for _, ref := range m.Projects {
+		projectDir := resolveFrom(dir, ref)
+		if !fileExists(filepath.Join(projectDir, multiPackageFile)) {
+			return fmt.Errorf("%s lists project %s, which has no %s%s", manifest, ref, multiPackageFile, listedUnder(projectDir, damlProjectFile, "packages"))
+		}
+		if err := w.project(projectDir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func resolveFrom(dir, ref string) string {
+	if filepath.IsAbs(ref) {
+		return filepath.Clean(ref)
+	}
+	return filepath.Join(dir, ref)
+}
+
+func listedUnder(dir, file, key string) string {
+	if fileExists(filepath.Join(dir, file)) {
+		return fmt.Sprintf("; it has a %s, so list it under %s", file, key)
+	}
+	return ""
 }
 
 func fileExists(path string) bool {

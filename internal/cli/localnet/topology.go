@@ -197,21 +197,31 @@ func printTopologyPlan(out io.Writer, base string, plan *types.TopologyPlan, cha
 		_, _ = fmt.Fprintln(out, "The plan matches the built-in LocalNet.")
 	}
 	_, _ = fmt.Fprintln(out)
+	if changes != nil && changes.Basis == topology.BasisInferred {
+		_, _ = fmt.Fprintln(out, "Compared with built-in profile; no saved instance plan.")
+	}
 	switch {
 	case changes != nil && len(changes.Items) == 0:
 		_, _ = fmt.Fprintf(out, "No changes against instance %s.\n", changes.Instance)
+	case changes != nil && changes.Class == topology.ChangeNone:
+		_, _ = fmt.Fprintf(out, "Differences from instance %s that need no action:\n", changes.Instance)
+		printChanges(out, changes.Items)
 	case changes != nil:
 		_, _ = fmt.Fprintf(out, "Changes against instance %s (%s):\n", changes.Instance, changes.Class)
-		rows := make([][]string, 0, len(changes.Items))
-		for _, c := range changes.Items {
-			rows = append(rows, []string{c.Class, c.Path, c.Reason})
-		}
-		printTable(out, []string{"class", "path", "reason"}, rows)
+		printChanges(out, changes.Items)
 	case plan.Instance == "":
 		_, _ = fmt.Fprintln(out, "Not compared with an instance: set name in the file or pass --name.")
 	default:
 		_, _ = fmt.Fprintf(out, "Not compared: no instance named %s is registered.\n", plan.Instance)
 	}
+}
+
+func printChanges(out io.Writer, items []types.TopologyChange) {
+	rows := make([][]string, 0, len(items))
+	for _, c := range items {
+		rows = append(rows, []string{c.Class, c.Path, c.Reason})
+	}
+	printTable(out, []string{"class", "path", "reason"}, rows)
 }
 
 func printTable(out io.Writer, labels []string, rows [][]string) {

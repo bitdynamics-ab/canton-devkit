@@ -700,6 +700,7 @@ types.TopologyChange {
 
 types.TopologyChanges {
   instance string
+  basis string
   class string
   items []types.TopologyChange
 }

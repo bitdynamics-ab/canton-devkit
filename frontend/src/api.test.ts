@@ -576,6 +576,7 @@ describe("planTopology", () => {
       },
       changes: {
         instance: "lab",
+        basis: "inferred",
         class: "restart",
         items: [
           {

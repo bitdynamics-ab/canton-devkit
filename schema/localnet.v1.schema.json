@@ -420,8 +420,17 @@
       ]
     },
     "version": {
-      "const": 1,
-      "type": "integer"
+      "description": "Use 1. The string \"1.0\" is read as version 1.",
+      "oneOf": [
+        {
+          "const": 1,
+          "type": "integer"
+        },
+        {
+          "const": "1.0",
+          "type": "string"
+        }
+      ]
     }
   },
   "required": [

@@ -102,3 +102,48 @@ func assignSlots(names []string, prior map[string]int) map[string]int {
 	}
 	return slots
 }
+
+const maxPort = 65535
+
+func nodePortList(p types.TopologyNodePorts) []int {
+	return []int{p.HTTPHealth, p.Ledger, p.Admin, p.ValidatorAdmin, p.GRPCHealth, p.JSON}
+}
+
+func syncPortList(p types.TopologySyncPorts) []int {
+	return []int{p.MediatorAdmin, p.SequencerPublic, p.SequencerAdmin, p.BFTPeer, p.SequencerHealth, p.MediatorHealth}
+}
+
+func (p *planner) checkPorts() {
+	paths := map[string]string{SVName: SVName}
+	for i, v := range p.f.Validators.List {
+		paths[v.Name] = itemPath("validators", i)
+	}
+	inside := map[int]string{}
+	published := map[int]string{}
+	for _, n := range p.plan.Nodes {
+		p.claimPorts(inside, paths[n.Name], n.Name, "container", nodePortList(n.Ports))
+		p.claimPorts(published, paths[n.Name], n.Name, "host", nodePortList(n.HostPorts))
+	}
+	for _, s := range p.plan.Synchronizers {
+		if s.Ports != nil {
+			p.claimPorts(inside, childPath("dedicatedSynchronizers", s.Name), s.Name, "container", syncPortList(*s.Ports))
+		}
+	}
+}
+
+func (p *planner) claimPorts(owners map[int]string, path, owner, kind string, ports []int) {
+	for _, port := range ports {
+		other, taken := owners[port]
+		switch {
+		case port == 0:
+			continue
+		case port > maxPort:
+			p.errorf(path, CodeInvalid, "%s port %d for %s is above %d", kind, port, owner, maxPort)
+			return
+		case taken:
+			p.errorf(path, CodeInvalid, "%s port %d for %s is already used by %s", kind, port, owner, other)
+			return
+		}
+		owners[port] = owner
+	}
+}
