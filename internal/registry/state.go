@@ -158,11 +158,12 @@ type TokenRef struct {
 // registry package stays free of an upward api/types dependency. Adding
 // a field requires updating both.
 type PartyRef struct {
-	Alias     string `json:"alias"`
-	PartyID   string `json:"party_id"`
-	Role      string `json:"role"`               // participant that hosts it (app-user/app-provider/sv)
-	IsLocal   bool   `json:"is_local,omitempty"` // locally-hosted (can be granted/acted-as)
-	CreatedAt string `json:"created_at"`
+	Alias         string   `json:"alias"`
+	PartyID       string   `json:"party_id"`
+	Role          string   `json:"role"`               // participant that hosts it (app-user/app-provider/sv)
+	IsLocal       bool     `json:"is_local,omitempty"` // locally-hosted (can be granted/acted-as)
+	Synchronizers []string `json:"synchronizers,omitempty"`
+	CreatedAt     string   `json:"created_at"`
 }
 
 // Credential is a single role's auth token + the metadata needed to

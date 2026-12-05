@@ -1538,6 +1538,7 @@ export interface PartyRef {
   party_id: string;
   role: string;
   is_local?: boolean;
+  synchronizers?: string[];
   created_at: string;
 }
 
@@ -1551,11 +1552,16 @@ export const fetchParties = (instance: string, role = "app-provider") =>
     `/api/parties?instance=${encodeURIComponent(instance)}&role=${encodeURIComponent(role)}`,
   ).then((r) => r.parties);
 
-export const createParty = (instance: string, alias: string, role = "app-provider") =>
+export const createParty = (
+  instance: string,
+  alias: string,
+  role = "app-provider",
+  synchronizers: readonly string[] = [],
+) =>
   apiFetch<PartyRef>(`/api/parties?instance=${encodeURIComponent(instance)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ alias, role }),
+    body: JSON.stringify({ alias, role, ...(synchronizers.length > 0 ? { synchronizers } : {}) }),
   });
 
 export const removeParty = (instance: string, alias: string) =>

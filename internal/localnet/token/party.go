@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,12 +40,13 @@ var (
 // PartyOptions carries the live-ledger connection + the alias for the
 // party verbs. Endpoint/Token/Role/Insecure mirror BalanceOptions.
 type PartyOptions struct {
-	Instance string
-	Alias    string
-	Endpoint string
-	Token    string
-	Role     string
-	Insecure bool
+	Instance      string
+	Alias         string
+	Endpoint      string
+	Token         string
+	Role          string
+	Insecure      bool
+	Synchronizers []string
 }
 
 // RunPartyNew allocates a fresh party on the role's participant (party-id
@@ -83,20 +85,13 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 
 	var partyID string
 	var isLocal bool
-	// Onboard the party to the participant's synchronizer: without a
-	// SynchronizerId the party is allocated but is not a known submitter,
-	// so its first command fails with UNKNOWN_SUBMITTERS. Resolve the id
-	// from an already-connected role-local party; empty is tolerated.
-	syncID := ""
-	if locals, _ := localPartiesForRole(ctx, client, conn.Role); len(locals) > 0 {
-		if cs, csErr := client.ConnectedSynchronizers(ctx, locals[0]); csErr == nil {
-			for _, s := range cs.GetConnectedSynchronizers() {
-				if id := s.GetSynchronizerId(); id != "" {
-					syncID = id
-					break
-				}
-			}
-		}
+	synchronizers, err := partySynchronizers(ctx, client, conn.Role, opts.Synchronizers)
+	if err != nil {
+		return nil, err
+	}
+	var first ledger.ConnectedSynchronizer
+	if len(synchronizers) > 0 {
+		first = synchronizers[0]
 	}
 	// UserId auto-grants the role's user CanActAs for the new party (no
 	// separate GrantUserRights round-trip); SynchronizerId associates the
@@ -105,7 +100,7 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 	// topology authorization must propagate first.
 	resp, err := client.AllocateParty(ctx, &adminv2.AllocatePartyRequest{
 		PartyIdHint:    opts.Alias,
-		SynchronizerId: syncID,
+		SynchronizerId: first.ID,
 		UserId:         exerciseUserID,
 	})
 	if err != nil {
@@ -126,6 +121,11 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 	if partyID == "" {
 		return nil, fmt.Errorf("participant returned an empty party id for alias %q", opts.Alias)
 	}
+	for _, s := range synchronizers[min(1, len(synchronizers)):] {
+		if err := hostPartyOn(ctx, client, opts.Alias, partyID, s); err != nil {
+			return nil, err
+		}
+	}
 
 	// Grant the role's user act/read-as so its JWT can spend from and see
 	// the new party — without this the party exists but is invisible to
@@ -136,11 +136,12 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 	}
 
 	ref := registry.PartyRef{
-		Alias:     opts.Alias,
-		PartyID:   partyID,
-		Role:      roleOrDefault(opts.Role),
-		IsLocal:   isLocal,
-		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		Alias:         opts.Alias,
+		PartyID:       partyID,
+		Role:          roleOrDefault(opts.Role),
+		IsLocal:       isLocal,
+		Synchronizers: synchronizerAliases(synchronizers),
+		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
 	}
 	if state.Parties == nil {
 		state.Parties = map[string]registry.PartyRef{}
@@ -262,6 +263,71 @@ func findPartyByHint(ctx context.Context, c *ledger.Client, hint string) (string
 		}
 	}
 	return "", nil
+}
+
+type synchronizerSource interface {
+	ListKnownParties(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error)
+	ConnectedSynchronizersAll(ctx context.Context) ([]ledger.ConnectedSynchronizer, error)
+	ConnectedSynchronizersFor(ctx context.Context, party string) ([]ledger.ConnectedSynchronizer, error)
+}
+
+func partySynchronizers(ctx context.Context, c synchronizerSource, role string, refs []string) ([]ledger.ConnectedSynchronizer, error) {
+	connected, err := c.ConnectedSynchronizersAll(ctx)
+	if err != nil || len(connected) == 0 {
+		if locals, _ := localPartiesForParticipant(ctx, c, role); len(locals) > 0 {
+			if forParty, perr := c.ConnectedSynchronizersFor(ctx, locals[0]); perr == nil {
+				connected, err = forParty, nil
+			}
+		}
+	}
+	if len(refs) == 0 {
+		if global, gerr := ledger.ResolveSynchronizer(connected, registry.GlobalSynchronizerAlias); gerr == nil {
+			return []ledger.ConnectedSynchronizer{global}, nil
+		}
+		return connected[:min(1, len(connected))], nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list the synchronizers of %s: %w", role, err)
+	}
+	out := make([]ledger.ConnectedSynchronizer, 0, len(refs))
+	for _, ref := range refs {
+		s, err := ledger.ResolveSynchronizer(connected, ref)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(out, func(o ledger.ConnectedSynchronizer) bool { return o.ID == s.ID }) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+type partyHost interface {
+	AllocateParty(ctx context.Context, req *adminv2.AllocatePartyRequest) (*adminv2.AllocatePartyResponse, error)
+	ConnectedSynchronizersFor(ctx context.Context, party string) ([]ledger.ConnectedSynchronizer, error)
+}
+
+func hostPartyOn(ctx context.Context, c partyHost, alias, partyID string, s ledger.ConnectedSynchronizer) error {
+	resp, err := c.AllocateParty(ctx, &adminv2.AllocatePartyRequest{PartyIdHint: alias, SynchronizerId: s.ID})
+	if err == nil {
+		if got := resp.GetPartyDetails().GetParty(); got != "" && got != partyID {
+			return fmt.Errorf("allocating %q on %s returned %s instead of %s", alias, s.Alias, got, partyID)
+		}
+		return nil
+	}
+	if on, lerr := c.ConnectedSynchronizersFor(ctx, partyID); lerr == nil &&
+		slices.ContainsFunc(on, func(o ledger.ConnectedSynchronizer) bool { return o.ID == s.ID }) {
+		return nil
+	}
+	return fmt.Errorf("host party %q on %s: %w", alias, s.Alias, err)
+}
+
+func synchronizerAliases(synchronizers []ledger.ConnectedSynchronizer) []string {
+	out := make([]string, 0, len(synchronizers))
+	for _, s := range synchronizers {
+		out = append(out, s.Alias)
+	}
+	return out
 }
 
 func roleOrDefault(role string) string {

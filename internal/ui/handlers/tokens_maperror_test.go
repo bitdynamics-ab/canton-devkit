@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -24,6 +26,7 @@ func TestMapTokenError(t *testing.T) {
 		{"nil → 204", nil, http.StatusNoContent},
 		{"needs-v2 → 412", token.ErrNeedsV2LocalNet, http.StatusPreconditionFailed},
 		{"unresolved endpoint → 503", token.ErrUnresolvedLedgerEndpoint, http.StatusServiceUnavailable},
+		{"unknown synchronizer → 400", fmt.Errorf("%w \"x\": connected synchronizers are global", ledger.ErrUnknownSynchronizer), http.StatusBadRequest},
 		{"plain validation → 400", errors.New("amount must be > 0"), http.StatusBadRequest},
 		{"grpc NotFound → 404", status.Error(codes.NotFound, "no such instrument"), http.StatusNotFound},
 		{"grpc PermissionDenied → 403", status.Error(codes.PermissionDenied, "nope"), http.StatusForbidden},
@@ -51,5 +54,13 @@ func TestMapTokenError_5xxRedactsDetail(t *testing.T) {
 	mapTokenError(rec, status.Error(codes.Internal, "secret-internal-detail"), "mint")
 	if got := rec.Body.String(); strings.Contains(got, "secret-internal-detail") {
 		t.Errorf("5xx body leaked the gRPC detail: %s", got)
+	}
+}
+
+func TestMapTokenError_UnknownSynchronizerKeepsItsCode(t *testing.T) {
+	rec := httptest.NewRecorder()
+	mapTokenError(rec, fmt.Errorf("%w %q: connected synchronizers are global", ledger.ErrUnknownSynchronizer, "x"), "party new")
+	if !strings.Contains(rec.Body.String(), "SYNCHRONIZER_UNKNOWN") || !strings.Contains(rec.Body.String(), "connected synchronizers are global") {
+		t.Errorf("body = %s", rec.Body.String())
 	}
 }

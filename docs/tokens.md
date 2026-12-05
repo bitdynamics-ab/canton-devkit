@@ -120,7 +120,7 @@ Add `--format json` to any read command (`balance`, `balances`,
 | `token balances` | Party × instrument balance matrix (cross-party reconciliation). |
 | `token summary` | Supply / holder count / holding-contract count + holder distribution for one instrument. |
 | `token activity` | Mint/transfer/burn history for one instrument, reconstructed from the ledger. |
-| `token party new\|ls\|rm` | Manage the party alias registry. |
+| `token party new\|ls\|rm` | Manage the party alias registry. `party new --synchronizer <alias or id>` allocates the party on that synchronizer (default: the Global Synchronizer); repeat the flag to host the same party on several. `party ls` adds a SYNCHRONIZERS column once a party has one recorded. |
 
 ---
 

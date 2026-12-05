@@ -3,8 +3,13 @@ package token
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
+	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -104,5 +109,118 @@ func TestRunPartyRemove(t *testing.T) {
 	}
 	if err := RunPartyRemove("demo", "ghost"); !errors.Is(err, ErrAliasUnknown) {
 		t.Errorf("want ErrAliasUnknown, got %v", err)
+	}
+}
+
+type fakeSynchronizerSource struct {
+	parties   []*adminv2.PartyDetails
+	all       []ledger.ConnectedSynchronizer
+	allErr    error
+	forParty  map[string][]ledger.ConnectedSynchronizer
+	forCalled []string
+}
+
+func (f *fakeSynchronizerSource) ListKnownParties(context.Context) (*adminv2.ListKnownPartiesResponse, error) {
+	return &adminv2.ListKnownPartiesResponse{PartyDetails: f.parties}, nil
+}
+
+func (f *fakeSynchronizerSource) ConnectedSynchronizersAll(context.Context) ([]ledger.ConnectedSynchronizer, error) {
+	return f.all, f.allErr
+}
+
+func (f *fakeSynchronizerSource) ConnectedSynchronizersFor(_ context.Context, party string) ([]ledger.ConnectedSynchronizer, error) {
+	f.forCalled = append(f.forCalled, party)
+	return f.forParty[party], nil
+}
+
+var (
+	globalSync = ledger.ConnectedSynchronizer{Alias: "global", ID: "global-domain::1220a"}
+	appSync    = ledger.ConnectedSynchronizer{Alias: "app-synchronizer", ID: "app-synchronizer::1220b"}
+)
+
+func TestPartySynchronizers(t *testing.T) {
+	multi := []ledger.ConnectedSynchronizer{appSync, globalSync}
+	cases := []struct {
+		name string
+		src  *fakeSynchronizerSource
+		refs []string
+		want []ledger.ConnectedSynchronizer
+	}{
+		{"default prefers global", &fakeSynchronizerSource{all: multi}, nil, []ledger.ConnectedSynchronizer{globalSync}},
+		{"by alias", &fakeSynchronizerSource{all: multi}, []string{"app-synchronizer"}, []ledger.ConnectedSynchronizer{appSync}},
+		{"by id", &fakeSynchronizerSource{all: multi}, []string{"global-domain::1220a"}, []ledger.ConnectedSynchronizer{globalSync}},
+		{"several in the order given, deduplicated", &fakeSynchronizerSource{all: multi},
+			[]string{"global", "app-synchronizer", "global-domain::1220a"}, []ledger.ConnectedSynchronizer{globalSync, appSync}},
+		{"default without global takes the first", &fakeSynchronizerSource{all: []ledger.ConnectedSynchronizer{appSync}}, nil, []ledger.ConnectedSynchronizer{appSync}},
+		{"default with nothing connected", &fakeSynchronizerSource{}, nil, nil},
+		{"falls back to a role-local party", &fakeSynchronizerSource{
+			allErr:   errors.New("participant_id not supported"),
+			parties:  []*adminv2.PartyDetails{{Party: "app_provider_1::1220", IsLocal: true}},
+			forParty: map[string][]ledger.ConnectedSynchronizer{"app_provider_1::1220": {globalSync}},
+		}, []string{"global"}, []ledger.ConnectedSynchronizer{globalSync}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := partySynchronizers(context.Background(), tc.src, "app-provider", tc.refs)
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPartySynchronizersRejectsAnUnknownReference(t *testing.T) {
+	src := &fakeSynchronizerSource{all: []ledger.ConnectedSynchronizer{globalSync}}
+	_, err := partySynchronizers(context.Background(), src, "app-provider", []string{"global", "app-synchronizer"})
+	if !errors.Is(err, ledger.ErrUnknownSynchronizer) {
+		t.Fatalf("err = %v", err)
+	}
+	src = &fakeSynchronizerSource{allErr: errors.New("unavailable")}
+	if _, err := partySynchronizers(context.Background(), src, "app-provider", []string{"global"}); err == nil || !strings.Contains(err.Error(), "unavailable") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type fakePartyHost struct {
+	allocated []*adminv2.AllocatePartyRequest
+	allocErr  error
+	party     string
+	hostedOn  []ledger.ConnectedSynchronizer
+}
+
+func (f *fakePartyHost) AllocateParty(_ context.Context, req *adminv2.AllocatePartyRequest) (*adminv2.AllocatePartyResponse, error) {
+	f.allocated = append(f.allocated, req)
+	if f.allocErr != nil {
+		return nil, f.allocErr
+	}
+	return &adminv2.AllocatePartyResponse{PartyDetails: &adminv2.PartyDetails{Party: f.party}}, nil
+}
+
+func (f *fakePartyHost) ConnectedSynchronizersFor(context.Context, string) ([]ledger.ConnectedSynchronizer, error) {
+	return f.hostedOn, nil
+}
+
+func TestHostPartyOn(t *testing.T) {
+	host := &fakePartyHost{party: "bob::1220"}
+	if err := hostPartyOn(context.Background(), host, "bob", "bob::1220", appSync); err != nil {
+		t.Fatal(err)
+	}
+	if got := host.allocated[0]; got.GetPartyIdHint() != "bob" || got.GetSynchronizerId() != appSync.ID || got.GetUserId() != "" {
+		t.Errorf("request = %v", got)
+	}
+
+	other := &fakePartyHost{party: "bob::9999"}
+	if err := hostPartyOn(context.Background(), other, "bob", "bob::1220", appSync); err == nil || !strings.Contains(err.Error(), "instead of bob::1220") {
+		t.Errorf("a different party id must fail: %v", err)
+	}
+
+	already := &fakePartyHost{allocErr: errors.New("party already exists"), hostedOn: []ledger.ConnectedSynchronizer{globalSync, appSync}}
+	if err := hostPartyOn(context.Background(), already, "bob", "bob::1220", appSync); err != nil {
+		t.Errorf("a party already hosted there is fine: %v", err)
+	}
+
+	missing := &fakePartyHost{allocErr: errors.New("permission denied"), hostedOn: []ledger.ConnectedSynchronizer{globalSync}}
+	if err := hostPartyOn(context.Background(), missing, "bob", "bob::1220", appSync); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("err = %v", err)
 	}
 }

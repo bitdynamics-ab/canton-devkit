@@ -118,6 +118,19 @@ Read the full log with:
 canton-devkit localnet logs multi --service multi-sync-startup --tail all
 ```
 
+To allocate a party on the app-synchronizer instead of the Global
+Synchronizer, pass its alias (or synchronizer id) to `party new`. Repeat
+`--synchronizer` to host the same party on both. The Web UI's **Parties**
+dialog offers the same choice when the participant is connected to both:
+
+```bash
+canton-devkit localnet token party new bob --instance multi --synchronizer app-synchronizer
+```
+
+```bash
+canton-devkit localnet token party new carol --instance multi --synchronizer global --synchronizer app-synchronizer
+```
+
 Splice versions before 0.8 have no `multi-sync` profile; `up` refuses the
 flag on them before any container starts.
 

@@ -202,6 +202,14 @@ func ensureLocalPartyRights(ctx context.Context, c LedgerClient, role string) er
 // matches the role's prefix (e.g. role=app-user matches `app_user_*`).
 // Only locally-hosted parties can be the subject of grants.
 func localPartiesForRole(ctx context.Context, c LedgerClient, role string) ([]string, error) {
+	return localPartiesForParticipant(ctx, c, role)
+}
+
+type partyLister interface {
+	ListKnownParties(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error)
+}
+
+func localPartiesForParticipant(ctx context.Context, c partyLister, role string) ([]string, error) {
 	resp, err := c.ListKnownParties(ctx)
 	if err != nil {
 		return nil, err

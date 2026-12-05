@@ -859,6 +859,7 @@ export function TokensScreen() {
         <PartyManagerModal
           instance={instance}
           role={role}
+          synchronizers={participants.participants.find((p) => p.name === role)?.synchronizers ?? []}
           parties={parties}
           onClose={() => setShowParties(false)}
           onChanged={() => bump()}
@@ -1915,6 +1916,7 @@ function RoleDot({ role, order }: { role: Role; order: readonly Role[] }) {
 function PartyManagerModal({
   instance,
   role,
+  synchronizers,
   parties,
   onClose,
   onChanged,
@@ -1922,6 +1924,7 @@ function PartyManagerModal({
 }: {
   instance: string;
   role: Role;
+  synchronizers: readonly string[];
   parties: PartyRef[];
   onClose: () => void;
   onChanged: () => void;
@@ -1929,13 +1932,20 @@ function PartyManagerModal({
 }) {
   const [alias, setAlias] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string[]>(() =>
+    synchronizers.includes("global") ? ["global"] : synchronizers.slice(0, 1),
+  );
+  const chooseSynchronizer = synchronizers.length > 1;
+  const showSynchronizer = chooseSynchronizer || parties.some((p) => p.synchronizers?.length);
+  const togglePicked = (s: string) =>
+    setPicked((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : synchronizers.filter((x) => x === s || cur.includes(x))));
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!alias.trim()) return;
     setBusy(true);
     try {
-      await createParty(instance, alias.trim(), role);
+      await createParty(instance, alias.trim(), role, chooseSynchronizer ? picked : []);
       setAlias("");
       onChanged();
     } catch (err) {
@@ -1958,7 +1968,7 @@ function PartyManagerModal({
   }
 
   return (
-    <ModalShell title="Parties" onClose={onClose}>
+    <ModalShell title="Parties" onClose={onClose} width={showSynchronizer ? 640 : 480}>
       <p style={{ color: W.dim, fontSize: fs.lead, marginTop: 0 }}>
         On LocalNet you own every party. Name one here and use the alias anywhere
         a party is accepted — it appears in the matrix and activity automatically.
@@ -1969,6 +1979,7 @@ function PartyManagerModal({
             <th style={th}>ALIAS</th>
             <th style={th}>PARTY ID</th>
             <th style={th}>ROLE</th>
+            {showSynchronizer && <th style={th}>SYNCHRONIZERS</th>}
             <th style={th}></th>
           </tr>
         </thead>
@@ -1987,6 +1998,7 @@ function PartyManagerModal({
                 )}
               </td>
               <td style={{ ...td, color: W.dim }}>{p.role}</td>
+              {showSynchronizer && <td style={{ ...td, color: W.dim }}>{p.synchronizers?.join(", ") ?? ""}</td>}
               <td style={{ ...td, textAlign: "right" }}>
                 <Button
                   variant="ghost"
@@ -2001,18 +2013,37 @@ function PartyManagerModal({
             </tr>
           ))}
           {parties.length === 0 && (
-            <tr><td colSpan={4} style={{ ...td, color: W.dim }}>No parties registered yet.</td></tr>
+            <tr><td colSpan={showSynchronizer ? 5 : 4} style={{ ...td, color: W.dim }}>No parties registered yet.</td></tr>
           )}
         </tbody>
       </table>
-      <form onSubmit={add} style={{ display: "flex", gap: 8 }}>
+      <form onSubmit={add} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <input
           value={alias}
           onChange={(e) => setAlias(e.target.value)}
           placeholder="new alias (e.g. bob)"
           style={{ flex: 1, background: W.bg, border: `1px solid ${W.border}`, borderRadius: 2, padding: "8px 10px", color: W.text, fontSize: fs.data }}
         />
-        <Button variant="primary" size="md" type="submit" icon={<IcPlus />} disabled={busy || !alias.trim()}>
+        {chooseSynchronizer && (
+          <fieldset
+            aria-label="Synchronizers"
+            style={{ display: "flex", alignItems: "center", gap: 10, margin: 0, padding: "0 4px", border: "none", color: W.dim, fontSize: fs.data }}
+          >
+            {synchronizers.map((s) => (
+              <label key={s} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                <input type="checkbox" checked={picked.includes(s)} onChange={() => togglePicked(s)} />
+                {s}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <Button
+          variant="primary"
+          size="md"
+          type="submit"
+          icon={<IcPlus />}
+          disabled={busy || !alias.trim() || (chooseSynchronizer && picked.length === 0)}
+        >
           {busy ? "…" : "Allocate"}
         </Button>
       </form>
@@ -2308,7 +2339,17 @@ function PartyPicker({
   );
 }
 
-function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function ModalShell({
+  title,
+  onClose,
+  width = 480,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  width?: number;
+  children: React.ReactNode;
+}) {
   return (
     <div role="dialog" aria-label={title} style={{
       position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
@@ -2316,7 +2357,7 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
     }}>
       <div style={{
         background: W.surface, border: `1px solid ${W.border}`,
-        borderRadius: 8, padding: 18, width: 480, maxWidth: "100%",
+        borderRadius: 8, padding: 18, width, maxWidth: "100%",
         maxHeight: "90vh", overflow: "auto", minWidth: 0,
       }}>
         <div style={{ display: "flex", alignItems: "center", marginBottom: 12, gap: 8, minWidth: 0 }}>

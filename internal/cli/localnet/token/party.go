@@ -3,9 +3,12 @@ package token
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
 	"github.com/spf13/cobra"
 )
@@ -42,7 +45,12 @@ The alias then resolves transparently in token commands and appears in the
 balance matrix and activity feed.
 
 --endpoint is optional: empty auto-resolves from the instance, like the
-Web UI party manager.`,
+Web UI party manager.
+
+--synchronizer picks the synchronizer the party is allocated on, by alias
+(global, app-synchronizer) or by synchronizer id. Repeat it to host the
+same party on several synchronizers. It defaults to the Global
+Synchronizer when the participant is connected to it.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.Alias = args[0]
@@ -62,7 +70,7 @@ Web UI party manager.`,
 				enc.SetIndent("", "  ")
 				return enc.Encode(ref)
 			}
-			_, _ = fmt.Fprintf(out, "Registered party %q → %s (role %s).\n", ref.Alias, ref.PartyID, ref.Role)
+			_, _ = fmt.Fprintln(out, partyNewSummary(ref))
 			return nil
 		},
 	}
@@ -70,10 +78,40 @@ Web UI party manager.`,
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Empty auto-resolves from the instance.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
 	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant that hosts the new party.")
+	cmd.Flags().StringSliceVar(&opts.Synchronizers, "synchronizer", nil, "Synchronizer alias or id to allocate the party on; repeatable. Empty picks the Global Synchronizer.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")
 	return cmd
+}
+
+func partyNewSummary(ref *registry.PartyRef) string {
+	switch len(ref.Synchronizers) {
+	case 0:
+		return fmt.Sprintf("Registered party %q → %s (role %s).", ref.Alias, ref.PartyID, ref.Role)
+	case 1:
+		return fmt.Sprintf("Registered party %q → %s (role %s, synchronizer %s).", ref.Alias, ref.PartyID, ref.Role, ref.Synchronizers[0])
+	default:
+		return fmt.Sprintf("Registered party %q → %s (role %s, synchronizers %s).", ref.Alias, ref.PartyID, ref.Role, strings.Join(ref.Synchronizers, ", "))
+	}
+}
+
+func partyTable(parties []registry.PartyRef) ([]term.Column, [][]string) {
+	withSync := slices.ContainsFunc(parties, func(p registry.PartyRef) bool { return len(p.Synchronizers) > 0 })
+	cols := []term.Column{{Label: "ALIAS"}, {Label: "ROLE"}}
+	if withSync {
+		cols = append(cols, term.Column{Label: "SYNCHRONIZERS"})
+	}
+	cols = append(cols, term.Column{Label: "PARTY ID"})
+	body := make([][]string, 0, len(parties))
+	for _, p := range parties {
+		row := []string{p.Alias, p.Role}
+		if withSync {
+			row = append(row, strings.Join(p.Synchronizers, ", "))
+		}
+		body = append(body, append(row, p.PartyID))
+	}
+	return cols, body
 }
 
 func buildPartyList() *cobra.Command {
@@ -104,11 +142,7 @@ func buildPartyList() *cobra.Command {
 				_, _ = fmt.Fprintln(out, "No registered parties. Add one with `token party new <alias>`.")
 				return nil
 			}
-			cols := []term.Column{{Label: "ALIAS"}, {Label: "ROLE"}, {Label: "PARTY ID"}}
-			body := make([][]string, 0, len(parties))
-			for _, p := range parties {
-				body = append(body, []string{p.Alias, p.Role, p.PartyID})
-			}
+			cols, body := partyTable(parties)
 			_, _ = fmt.Fprintln(out, term.Table(cols, body))
 			return nil
 		},

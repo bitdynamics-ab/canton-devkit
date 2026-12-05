@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/canton/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
@@ -113,9 +114,10 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Alias       string `json:"alias"`
-		Role        string `json:"role"`
-		Participant string `json:"participant"`
+		Alias         string   `json:"alias"`
+		Role          string   `json:"role"`
+		Participant   string   `json:"participant"`
+		Synchronizers []string `json:"synchronizers"`
 	}
 	if err := decodeJSON(r.Body, &req); err != nil {
 		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
@@ -136,6 +138,7 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	ref, err := token.RunPartyNew(r.Context(), token.PartyOptions{
 		Instance: instance, Alias: req.Alias, Role: role, Insecure: true, Endpoint: ep,
+		Synchronizers: req.Synchronizers,
 	})
 	if err != nil {
 		mapTokenError(w, err, "party new")
@@ -849,6 +852,9 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 	case errors.Is(err, token.ErrAliasUnknown):
 		writeErrorWithCode(w, http.StatusNotFound,
 			"ALIAS_UNKNOWN", err.Error())
+	case errors.Is(err, ledger.ErrUnknownSynchronizer):
+		writeErrorWithCode(w, http.StatusBadRequest,
+			"SYNCHRONIZER_UNKNOWN", err.Error())
 	default:
 		// Off-ledger token-registry 4xx: preserve the upstream status
 		// (422 INSUFFICIENT_FUNDS stays 422) with a short sanitized reason

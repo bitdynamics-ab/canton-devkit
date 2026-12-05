@@ -415,6 +415,78 @@ describe("TokensScreen", () => {
     );
   });
 
+  it("allocates a party on every synchronizer ticked in the party manager", async () => {
+    const user = userEvent.setup();
+    stubFetch([{ symbol: "RTK", name: "Retail Token" }]);
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const posts: unknown[] = [];
+    const json = (body: unknown, status = 200) =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
+      );
+    const participant = (name: string, synchronizers: string[]) => ({
+      name,
+      kind: name === "sv" ? "sv" : "validator",
+      builtin: true,
+      default: name === "app-provider",
+      ports: {},
+      has_wallet_ui: true,
+      has_ans: name !== "sv",
+      synchronizers,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        if (url.startsWith("/api/instances/demo/participants")) {
+          return json({
+            schema_version: 2,
+            instance: "demo",
+            default_participant: "app-provider",
+            participants: [
+              participant("app-provider", ["global", "app-synchronizer"]),
+              participant("app-user", ["global", "app-synchronizer"]),
+              participant("sv", ["global"]),
+            ],
+          });
+        }
+        if (url.startsWith("/api/parties") && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return json(
+            { alias: "bob", party_id: "bob::1220", role: "app-provider", synchronizers: ["global", "app-synchronizer"], created_at: "2026-12-05T10:00:00Z" },
+            201,
+          );
+        }
+        return base(url, init);
+      }),
+    );
+    renderTokens();
+    await user.click(await screen.findByRole("button", { name: /Parties/i }, { timeout: 4000 }));
+    const global = await screen.findByRole("checkbox", { name: "global" }, { timeout: 4000 });
+    const app = screen.getByRole("checkbox", { name: "app-synchronizer" });
+    expect(global).toBeChecked();
+    expect(app).not.toBeChecked();
+    expect(screen.getByRole("columnheader", { name: "SYNCHRONIZERS" })).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(/new alias/), "bob");
+    await user.click(global);
+    expect(screen.getByRole("button", { name: "Allocate" })).toBeDisabled();
+    await user.click(app);
+    await user.click(global);
+    await user.click(screen.getByRole("button", { name: "Allocate" }));
+    await waitFor(() =>
+      expect(posts).toEqual([{ alias: "bob", role: "app-provider", synchronizers: ["global", "app-synchronizer"] }]),
+    );
+  });
+
+  it("hides the synchronizer picker when the participant has one synchronizer", async () => {
+    const user = userEvent.setup();
+    stubFetch([{ symbol: "RTK", name: "Retail Token" }]);
+    renderTokens();
+    await user.click(await screen.findByRole("button", { name: /Parties/i }, { timeout: 4000 }));
+    await screen.findByPlaceholderText(/new alias/);
+    expect(screen.queryByRole("group", { name: "Synchronizers" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "SYNCHRONIZERS" })).toBeNull();
+  });
+
   it("offers a copy-party-id control per row in the party manager", async () => {
     const user = userEvent.setup();
     stubFetch([{ symbol: "RTK", name: "Retail Token" }]);
