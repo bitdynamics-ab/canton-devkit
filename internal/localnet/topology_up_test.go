@@ -529,3 +529,51 @@ func TestRenderWelcome_ListsOnlyTheWalletsOfDeclaredParticipants(t *testing.T) {
 		}
 	}
 }
+
+func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
+	cases := []struct {
+		name    string
+		status  registry.Status
+		live    bool
+		stopErr error
+		want    int
+		stops   bool
+	}{
+		{"failed with live containers", registry.StatusFailed, true, nil, ExitSuccess, true},
+		{"partial with live containers", registry.StatusPartial, true, nil, ExitSuccess, true},
+		{"failed without containers", registry.StatusFailed, false, nil, ExitSuccess, false},
+		{"stopped", registry.StatusStopped, true, nil, ExitSuccess, false},
+		{"stop fails", registry.StatusFailed, true, errors.New("compose down failed"), ExitRuntimeFailure, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := newTopologyUp(t)
+			state := u.mustUp("unfinished", labTopology)
+			state.Status = tc.status
+			if err := registry.Write(state); err != nil {
+				t.Fatal(err)
+			}
+			if tc.live {
+				stubProjectContainers(t, "canton")
+			}
+			var stopped []string
+			prev := stopProjectContainers
+			t.Cleanup(func() { stopProjectContainers = prev })
+			stopProjectContainers = func(_ context.Context, project string) error {
+				stopped = append(stopped, project)
+				return tc.stopErr
+			}
+			code, rec := u.up("unfinished", labTopology)
+			if code != tc.want {
+				t.Fatalf("RunUp = %d, want %d at %s: %s: %s", code, tc.want, rec.failed, rec.summary, rec.cause)
+			}
+			if got := slices.Equal(stopped, []string{state.ComposeProject}); got != tc.stops {
+				t.Errorf("stopped %v, want a stop of %s: %v", stopped, state.ComposeProject, tc.stops)
+			}
+			warned := slices.ContainsFunc(rec.warnings, func(w string) bool { return strings.Contains(w, "did not finish") })
+			if warned != tc.stops {
+				t.Errorf("warnings = %v", rec.warnings)
+			}
+		})
+	}
+}

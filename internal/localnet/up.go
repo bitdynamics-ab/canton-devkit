@@ -269,6 +269,15 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 					"for project %s; treating it as stopped",
 				opts.Name, prior.ComposeProject))
 		}
+		if unfinished(prior.Status) {
+			if live, _ := LiveContainersExist(ctx, prior.ComposeProject, listProjectContainers); live {
+				prog.Warn(fmt.Sprintf("the last operation on %q did not finish; stopping its containers before starting again (volumes are kept)", opts.Name))
+				if err := stopProjectContainers(ctx, prior.ComposeProject); err != nil {
+					prog.FailStep(StepPersistState, fmt.Sprintf("Failed to stop the containers left by the last operation on %q", opts.Name), err)
+					return ExitRuntimeFailure
+				}
+			}
+		}
 		priorPorts = prior.Ports
 		if prior.SpliceVersion == version.Tag {
 			priorImageDigests = prior.ImageDigests
@@ -793,4 +802,16 @@ func LiveContainersExist(ctx context.Context, project string, list ContainerList
 		}
 	}
 	return false, nil
+}
+
+var stopProjectContainers = func(ctx context.Context, project string) error {
+	return (&docker.ComposeRunner{ProjectName: project}).Stop(ctx, false)
+}
+
+func unfinished(s registry.Status) bool {
+	switch s {
+	case registry.StatusCreating, registry.StatusFailed, registry.StatusPartial, registry.StatusStopping:
+		return true
+	}
+	return false
 }
