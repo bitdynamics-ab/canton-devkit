@@ -195,7 +195,9 @@ export function DARScreen() {
   const uploadedCount =
     state.kind === "ok" ? state.data.dars.length - builtinHidden : 0;
 
+  const vettingGeneration = useRef(0);
   useEffect(() => {
+    vettingGeneration.current += 1;
     setVetting({});
   }, [name, tick]);
 
@@ -204,9 +206,10 @@ export function DARScreen() {
   const visibleMains = useMemo(() => rows.map((d) => d.main).join(","), [rows]);
   useEffect(() => {
     if (!name || state.kind !== "ok") return;
-    let cancelled = false;
     const toFetch = rows.filter((d) => vetting[d.main] === undefined);
     if (toFetch.length === 0) return;
+    const generation = vettingGeneration.current;
+    const stale = () => generation !== vettingGeneration.current;
     setVetting((prev) => {
       const next = { ...prev };
       for (const d of toFetch) next[d.main] = { kind: "loading" };
@@ -215,20 +218,17 @@ export function DARScreen() {
     for (const d of toFetch) {
       fetchDARVetting(name, d.main)
         .then((resp) => {
-          if (cancelled) return;
+          if (stale()) return;
           setVetting((prev) => ({
             ...prev,
             [d.main]: { kind: "ok", rows: resp.participants ?? [] },
           }));
         })
         .catch(() => {
-          if (cancelled) return;
+          if (stale()) return;
           setVetting((prev) => ({ ...prev, [d.main]: { kind: "err" } }));
         });
     }
-    return () => {
-      cancelled = true;
-    };
     // vetting read via functional updater to keep it out of the deps (would loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, state.kind, visibleMains]);
