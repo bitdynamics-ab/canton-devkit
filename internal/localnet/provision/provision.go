@@ -16,6 +16,7 @@ const (
 	PhaseParties Phase = "parties"
 	PhaseUsers   Phase = "users"
 	PhaseWallets Phase = "wallets"
+	PhaseFunding Phase = "funding"
 )
 
 type Action string
@@ -102,7 +103,7 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 	for _, s := range plan.Synchronizers {
 		r.aliases[s.Name] = s.Alias
 	}
-	r.total = len(plan.Parties) + len(plan.Users) + len(walletUsers(plan))
+	r.total = len(plan.Parties) + len(plan.Users) + len(walletUsers(plan)) + len(fundedParties(plan))
 	for _, step := range []struct {
 		phase Phase
 		fn    func(context.Context) error
@@ -110,6 +111,7 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 		{PhaseParties, r.parties},
 		{PhaseUsers, r.users},
 		{PhaseWallets, r.wallets},
+		{PhaseFunding, r.funding},
 	} {
 		r.report.Phases = append(r.report.Phases, PhaseReport{Name: step.phase, Items: []Item{}})
 		r.phase = &r.report.Phases[len(r.report.Phases)-1]

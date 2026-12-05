@@ -191,6 +191,17 @@ func TestValidateUsers(t *testing.T) {
 		{"unknown right", user("id: ops, rights: [Admin]"), []string{
 			"error validators[0].users[0].rights[0]: unknown right \"Admin\" (expected one of: ParticipantAdmin, CanActAs, CanReadAs, CanExecuteAs, CanReadAsAnyParty, CanExecuteAsAnyParty, CanActAsAnyParty, IdentityProviderAdmin)",
 		}},
+		{"funding through a declared user", "validators: [{name: v1, parties: [{hint: 'big spender', amulets: 5}], users: [{id: spender, primaryParty: 'big spender'}]}]\n", nil},
+		{"funding through an implicit user", "validators: [{name: v1, parties: [{hint: alice, amulets: 5}]}]\n", nil},
+		{"implicit user that is not a user id", "validators: [{name: v1, parties: [{hint: 'big spender', amulets: 5}]}]\n", []string{
+			`error validators[0].parties[0].amulets: funding "big spender" needs a wallet user, and "big spender" cannot be one; declare a user with primaryParty: big spender`,
+		}},
+		{"implicit user named after the validator", "validators: [{name: v1, parties: [{hint: v1, amulets: 5}]}]\n", []string{
+			`error validators[0].parties[0].amulets: funding "v1" needs a wallet user, and "v1" cannot be one; declare a user with primaryParty: v1`,
+		}},
+		{"implicit user taken", "validators: [{name: v1, parties: [{hint: alice, amulets: 5}], users: [{id: alice, primaryParty: bob}]}]\n", []string{
+			`error validators[0].parties[0].amulets: funding "alice" onboards a wallet user named "alice", which the users list already declares with another primary party; set its primaryParty to alice`,
+		}},
 		{"party right without a primary party", user("id: ops, rights: [CanReadAsAnyParty, CanReadAs]"), []string{
 			`error validators[0].users[0].rights[1]: CanReadAs applies to the primary party, so set primaryParty or list the party under parties`,
 		}},

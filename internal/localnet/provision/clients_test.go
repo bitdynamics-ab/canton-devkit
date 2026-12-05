@@ -180,3 +180,25 @@ func TestRetry_StopsWhenTheContextEnds(t *testing.T) {
 		t.Fatalf("calls %d, err %v", calls, err)
 	}
 }
+
+func TestWalletClient_CountsHoldingFeesAsHeld(t *testing.T) {
+	srv, calls := apiServer(t, func(r recorded) (int, string) {
+		if r.path == "/api/validator/v0/wallet/balance" {
+			return 200, `{"round":12,"effective_unlocked_qty":"999.9961948","effective_locked_qty":"0","total_holding_fees":"0.0038052"}`
+		}
+		return 200, `{"contract_id":"c"}`
+	})
+	w := &walletClient{api: httpAPI{client: srv.Client(), token: "user-tok"}, base: srv.URL + "/api/validator/v0/wallet"}
+	ctx := context.Background()
+	got, err := w.Balance(ctx)
+	if err != nil || got != "1000.0000000000" {
+		t.Fatalf("Balance = %q, %v", got, err)
+	}
+	if err := w.Tap(ctx, "5.0000000000", "devkit-fund-x"); err != nil {
+		t.Fatal(err)
+	}
+	tap := (*calls)[1]
+	if tap.method != "POST" || tap.path != "/api/validator/v0/wallet/tap" || tap.auth != "Bearer user-tok" || tap.body["amount"] != "5.0000000000" || tap.body["command_id"] != "devkit-fund-x" {
+		t.Fatalf("tap %+v", tap)
+	}
+}

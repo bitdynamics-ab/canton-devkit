@@ -26,6 +26,7 @@ type fakeNode struct {
 	wallets []string
 	userErr error
 	seen    func()
+	balance string
 }
 
 func (n *fakeNode) GetParticipantId(context.Context) (*adminv2.GetParticipantIdResponse, error) {
@@ -89,6 +90,17 @@ func (n *fakeNode) Onboard(_ context.Context, user, _ string) error {
 	return nil
 }
 
+func (n *fakeNode) OpenRounds(context.Context) ([]provision.MiningRound, error) {
+	return []provision.MiningRound{{Number: 1, AmuletPrice: "1", OpensAt: time.Now().Add(-time.Minute)}}, nil
+}
+
+func (n *fakeNode) Balance(context.Context) (string, error) { return n.balance, nil }
+
+func (n *fakeNode) Tap(_ context.Context, amount, _ string) error {
+	n.balance = amount
+	return nil
+}
+
 type fakeProvisionClients struct {
 	nodes  map[string]*fakeNode
 	states []*registry.State
@@ -107,6 +119,10 @@ func (f *fakeProvisionClients) Ledger(_ context.Context, node string) (provision
 }
 
 func (f *fakeProvisionClients) Validator(node string) (provision.Validator, error) {
+	return f.node(node), nil
+}
+
+func (f *fakeProvisionClients) Wallet(node, _ string) (provision.Wallet, error) {
 	return f.node(node), nil
 }
 
@@ -149,10 +165,12 @@ func TestRunUp_ProvisionsTheTopologyAfterTheEndpoints(t *testing.T) {
 	u := newTopologyUp(t)
 	f := u.prov
 	var during registry.Status
+	var stub provision.Report
 	f.node("beta").seen = func() {
 		if s, err := registry.Read("prov"); err == nil {
 			during = s.Status
 		}
+		stub = readProvisionReport(t, "prov")
 	}
 	code, rec := u.up("prov", provisionedLab)
 	if code != ExitSuccess {
@@ -182,8 +200,11 @@ func TestRunUp_ProvisionsTheTopologyAfterTheEndpoints(t *testing.T) {
 		t.Fatalf("baseline users %+v", got)
 	}
 	report := readProvisionReport(t, "prov")
-	if report.RunID == "" || report.FinishedAt == "" || report.Error != "" || len(report.Phases) != 3 {
+	if report.RunID == "" || report.FinishedAt == "" || report.Error != "" || len(report.Phases) != 4 {
 		t.Fatalf("report %+v", report)
+	}
+	if stub.RunID != report.RunID || stub.FinishedAt != "" {
+		t.Fatalf("the run was not recorded before provisioning: %+v", stub)
 	}
 }
 
@@ -212,6 +233,17 @@ func TestRunUp_AFailedProvisioningKeepsThePriorBaseline(t *testing.T) {
 	report := readProvisionReport(t, "prov")
 	if report.FinishedAt != "" || !strings.Contains(report.Error, "USER_ID_INVALID") {
 		t.Fatalf("report %+v", report)
+	}
+
+	f.node("beta").userErr = nil
+	if code, rec := u.up("prov", provisionedLab); code != ExitSuccess {
+		t.Fatalf("retry: RunUp = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if retried := readProvisionReport(t, "prov"); retried.RunID != report.RunID || retried.FinishedAt == "" {
+		t.Fatalf("retry ran as %q, want the unfinished run %q so its taps are not credited twice", retried.RunID, report.RunID)
+	}
+	if second, _ := u.up("prov", provisionedLab); second != ExitSuccess || readProvisionReport(t, "prov").RunID == report.RunID {
+		t.Fatal("a run after a finished one must get a new run id")
 	}
 }
 
@@ -246,5 +278,25 @@ func TestRunUp_NothingToProvision(t *testing.T) {
 func TestUpOptionsFromRequest_SkipProvision(t *testing.T) {
 	if !UpOptionsFromRequest(types.CreateInstanceRequest{Name: "x", SkipProvision: true}).SkipProvision {
 		t.Fatal("skip_provision dropped")
+	}
+}
+
+func TestProvisionRunID_ReusesAnUnfinishedRun(t *testing.T) {
+	dir := t.TempDir()
+	fresh := provisionRunID(dir)
+	if fresh == "" {
+		t.Fatal("no run id")
+	}
+	if err := writeProvisionReport(dir, &provision.Report{RunID: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := provisionRunID(dir); got != "abc" {
+		t.Fatalf("unfinished run: got %q, want abc", got)
+	}
+	if err := writeProvisionReport(dir, &provision.Report{RunID: "abc", FinishedAt: "2026-12-05T10:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := provisionRunID(dir); got == "abc" || got == "" {
+		t.Fatalf("finished run: got %q, want a new id", got)
 	}
 }

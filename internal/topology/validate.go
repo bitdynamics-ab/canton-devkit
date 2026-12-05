@@ -247,6 +247,7 @@ func (v *validation) validators() {
 		v.joined[val.Name] = v.connections(p+".synchronizers", val.Synchronizers)
 		v.parties(p+".parties", val.Parties)
 		v.users(p+".users", val.Name, val.Users)
+		v.fundingUsers(p+".parties", val)
 	}
 	for _, name := range v.names {
 		if v.joined[name] == nil {
@@ -332,6 +333,21 @@ func (v *validation) amulets(path string, amount Decimal) {
 		v.errorf(path, CodeInvalid, "must be a positive Amulet amount with at most 10 decimals")
 	case r.Cmp(maxAmulets) > 0:
 		v.errorf(path, CodeLimit, "must be at most %s", maxAmulets.FloatString(0))
+	}
+}
+
+func (v *validation) fundingUsers(path string, val Validator) {
+	for k, party := range val.Parties {
+		if party.Amulets == "" || party.Hint == "" || slices.ContainsFunc(val.Users, func(u User) bool { return u.PrimaryParty == party.Hint }) {
+			continue
+		}
+		p := itemPath(path, k) + ".amulets"
+		switch {
+		case party.Hint == ledgerAdminUser || party.Hint == val.Name || !cantonUserID.MatchString(party.Hint):
+			v.errorf(p, CodeInvalid, "funding %q needs a wallet user, and %q cannot be one; declare a user with primaryParty: %s", party.Hint, party.Hint, party.Hint)
+		case slices.ContainsFunc(val.Users, func(u User) bool { return u.ID == party.Hint }):
+			v.errorf(p, CodeDuplicate, "funding %q onboards a wallet user named %q, which the users list already declares with another primary party; set its primaryParty to %s", party.Hint, party.Hint, party.Hint)
+		}
 	}
 }
 

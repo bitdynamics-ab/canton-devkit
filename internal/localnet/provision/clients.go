@@ -2,11 +2,13 @@ package provision
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,6 +18,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
@@ -35,11 +38,18 @@ type Validator interface {
 	Ready(ctx context.Context) error
 	WalletUsers(ctx context.Context) ([]string, error)
 	Onboard(ctx context.Context, user, party string) error
+	OpenRounds(ctx context.Context) ([]MiningRound, error)
+}
+
+type Wallet interface {
+	Balance(ctx context.Context) (string, error)
+	Tap(ctx context.Context, amountUSD, commandID string) error
 }
 
 type Clients interface {
 	Ledger(ctx context.Context, node string) (Ledger, error)
 	Validator(node string) (Validator, error)
+	Wallet(node, user string) (Wallet, error)
 }
 
 type StateClients struct {
@@ -108,6 +118,26 @@ func (c *StateClients) Validator(node string) (Validator, error) {
 		return nil, fmt.Errorf("the validator API port of %s was not captured", node)
 	}
 	return &validatorClient{api: httpAPI{client: c.http, token: token}, base: localURL(port, "/api/validator")}, nil
+}
+
+func (c *StateClients) Wallet(node, user string) (Wallet, error) {
+	p, err := participants.Resolve(c.state, node)
+	if err != nil {
+		return nil, err
+	}
+	in, err := participants.CredentialInputs(c.state, p)
+	if err != nil {
+		return nil, err
+	}
+	token, err := splice.SignToken(splice.CredentialInputs{Participant: node, User: user, Audience: in.Audience})
+	if err != nil {
+		return nil, err
+	}
+	port := p.Ports[registry.PortValidatorAdmin]
+	if port == 0 {
+		return nil, fmt.Errorf("the validator API port of %s was not captured", node)
+	}
+	return &walletClient{api: httpAPI{client: c.http, token: token}, base: localURL(port, "/api/validator/v0/wallet")}, nil
 }
 
 type httpAPI struct {
@@ -203,4 +233,44 @@ func (v *validatorClient) Onboard(ctx context.Context, user, party string) error
 		return nil
 	}
 	return err
+}
+
+func (v *validatorClient) OpenRounds(ctx context.Context) ([]MiningRound, error) {
+	raw, err := v.api.raw(ctx, http.MethodGet, v.base+"/v0/scan-proxy/open-and-issuing-mining-rounds", nil)
+	if err != nil {
+		return nil, err
+	}
+	rounds, err := parseRounds(raw)
+	if err != nil {
+		return nil, fmt.Errorf("decode the open mining rounds: %w", err)
+	}
+	return rounds, nil
+}
+
+type walletClient struct {
+	api  httpAPI
+	base string
+}
+
+func (w *walletClient) Balance(ctx context.Context) (string, error) {
+	var out struct {
+		Unlocked    string `json:"effective_unlocked_qty"`
+		HoldingFees string `json:"total_holding_fees"`
+	}
+	if err := w.api.do(ctx, http.MethodGet, w.base+"/balance", nil, &out); err != nil {
+		return "", err
+	}
+	unlocked, ok := new(big.Rat).SetString(out.Unlocked)
+	if !ok {
+		return "", fmt.Errorf("balance %q is not a decimal", out.Unlocked)
+	}
+	fees, ok := new(big.Rat).SetString(cmp.Or(out.HoldingFees, "0"))
+	if !ok {
+		return "", fmt.Errorf("holding fees %q are not a decimal", out.HoldingFees)
+	}
+	return unlocked.Add(unlocked, fees).FloatString(amuletDecimals), nil
+}
+
+func (w *walletClient) Tap(ctx context.Context, amountUSD, commandID string) error {
+	return w.api.do(ctx, http.MethodPost, w.base+"/tap", map[string]string{"amount": amountUSD, "command_id": commandID}, nil)
 }

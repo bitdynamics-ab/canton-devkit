@@ -31,11 +31,15 @@ func (r *topologyRun) provisions(opts *UpOptions) bool {
 }
 
 func (r *topologyRun) provision(ctx context.Context, prog Progress, state *registry.State) (*provision.Report, error) {
+	runID := provisionRunID(r.output.Dir)
+	if err := writeProvisionReport(r.output.Dir, &provision.Report{Instance: state.Name, RunID: runID, Phases: []provision.PhaseReport{}}); err != nil {
+		return nil, fmt.Errorf("record the provisioning run: %w", err)
+	}
 	clients := newProvisionClients(state)
 	defer func() { _ = clients.Close() }()
 	report, err := provision.Provision(ctx, r.plan, clients, provision.Options{
 		Instance: state.Name,
-		RunID:    newRunID(),
+		RunID:    runID,
 		Retry:    provisionRetry,
 		Update:   func(detail string, pct int) { prog.UpdateStep(StepProvision, detail, pct) },
 	})
@@ -56,6 +60,17 @@ func writeProvisionReport(dir string, report *provision.Report) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+func provisionRunID(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, TopologyProvisionFile))
+	if err == nil {
+		var last provision.Report
+		if json.Unmarshal(data, &last) == nil && last.RunID != "" && last.FinishedAt == "" {
+			return last.RunID
+		}
+	}
+	return newRunID()
 }
 
 func newRunID() string {

@@ -3,6 +3,7 @@ package provision
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 	"sort"
 	"sync"
@@ -31,6 +32,11 @@ type fakeParticipant struct {
 	failures  map[string][]error
 	calls     map[string]int
 	connectAt int
+	price     string
+	balances  map[string]*big.Rat
+	taps      []string
+	lag       int
+	reads     int
 }
 
 func newFakeParticipant(name string, aliases ...string) *fakeParticipant {
@@ -44,6 +50,8 @@ func newFakeParticipant(name string, aliases ...string) *fakeParticipant {
 		onboarded: map[string]string{},
 		failures:  map[string][]error{},
 		calls:     map[string]int{},
+		price:     "0.005",
+		balances:  map[string]*big.Rat{},
 	}
 	for _, a := range aliases {
 		f.syncs[a] = a + "::sync"
@@ -209,6 +217,66 @@ func (f *fakeParticipant) Onboard(_ context.Context, user, party string) error {
 	return nil
 }
 
+func (f *fakeParticipant) OpenRounds(context.Context) ([]MiningRound, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("OpenRounds"); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	return []MiningRound{
+		{Number: 7, AmuletPrice: "1", OpensAt: now.Add(-time.Hour)},
+		{Number: 8, AmuletPrice: f.price, OpensAt: now.Add(-time.Minute)},
+		{Number: 9, AmuletPrice: "2", OpensAt: now.Add(time.Hour)},
+	}, nil
+}
+
+type fakeWallet struct {
+	f    *fakeParticipant
+	user string
+}
+
+func (w fakeWallet) Balance(context.Context) (string, error) {
+	w.f.mu.Lock()
+	defer w.f.mu.Unlock()
+	if err := w.f.hit("Balance"); err != nil {
+		return "", err
+	}
+	w.f.reads++
+	b := w.f.balances[w.user]
+	if b == nil {
+		b = new(big.Rat)
+	}
+	if w.f.lag > 0 {
+		w.f.lag--
+		if prev := w.f.balances[w.user+"@before"]; prev != nil {
+			b = prev
+		}
+	}
+	return b.FloatString(10), nil
+}
+
+func (w fakeWallet) Tap(_ context.Context, usd, id string) error {
+	w.f.mu.Lock()
+	defer w.f.mu.Unlock()
+	if err := w.f.hit("Tap"); err != nil {
+		return err
+	}
+	if slices.Contains(w.f.taps, w.user+" "+id) {
+		return nil
+	}
+	w.f.taps = append(w.f.taps, w.user+" "+id)
+	amount, _ := new(big.Rat).SetString(usd)
+	price, _ := new(big.Rat).SetString(w.f.price)
+	prev := w.f.balances[w.user]
+	if prev == nil {
+		prev = new(big.Rat)
+	}
+	w.f.balances[w.user+"@before"] = prev
+	w.f.balances[w.user] = new(big.Rat).Add(prev, new(big.Rat).Quo(amount, price))
+	return nil
+}
+
 type fakeClients map[string]*fakeParticipant
 
 func (c fakeClients) Ledger(_ context.Context, node string) (Ledger, error) {
@@ -223,6 +291,13 @@ func (c fakeClients) Validator(node string) (Validator, error) {
 		return f, nil
 	}
 	return nil, fmt.Errorf("no validator %s", node)
+}
+
+func (c fakeClients) Wallet(node, user string) (Wallet, error) {
+	if f, ok := c[node]; ok {
+		return fakeWallet{f: f, user: user}, nil
+	}
+	return nil, fmt.Errorf("no wallet %s", node)
 }
 
 func labPlan() *types.TopologyPlan {
