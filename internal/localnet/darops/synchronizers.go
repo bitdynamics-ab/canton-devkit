@@ -26,27 +26,48 @@ var _ LedgerReader = (*ledger.Client)(nil)
 
 type LedgerDialer func(ctx context.Context, state *registry.State, participant string) (LedgerReader, func() error, error)
 
+type LedgerVetter interface {
+	LedgerReader
+	UpdateVettedPackages(ctx context.Context, u ledger.VettingUpdate) (*adminv2.UpdateVettedPackagesResponse, error)
+}
+
+var _ LedgerVetter = (*ledger.Client)(nil)
+
+type LedgerVetterDialer func(ctx context.Context, state *registry.State, participant string) (LedgerVetter, func() error, error)
+
 func DialLedger(ctx context.Context, state *registry.State, participant string) (LedgerReader, func() error, error) {
-	p, err := participants.Resolve(state, participant)
-	if err != nil {
-		return nil, nil, err
-	}
-	port := p.Ports[registry.PortLedger]
-	if port == 0 {
-		return nil, nil, fmt.Errorf("ledger port not recorded for participant %s", p.Name)
-	}
-	if p.Auth.JWT == "" {
-		return nil, nil, &ErrNoCredential{Participant: p.Name}
-	}
-	client, err := ledger.Dial(ctx, ledger.DialOptions{
-		Endpoint:  "localhost:" + strconv.Itoa(port),
-		Token:     ledger.StaticToken(p.Auth.JWT),
-		PlainText: true,
-	})
+	client, err := dialLedgerClient(ctx, state, participant)
 	if err != nil {
 		return nil, nil, err
 	}
 	return client, client.Close, nil
+}
+
+func DialLedgerVetter(ctx context.Context, state *registry.State, participant string) (LedgerVetter, func() error, error) {
+	client, err := dialLedgerClient(ctx, state, participant)
+	if err != nil {
+		return nil, nil, err
+	}
+	return client, client.Close, nil
+}
+
+func dialLedgerClient(ctx context.Context, state *registry.State, participant string) (*ledger.Client, error) {
+	p, err := participants.Resolve(state, participant)
+	if err != nil {
+		return nil, err
+	}
+	port := p.Ports[registry.PortLedger]
+	if port == 0 {
+		return nil, fmt.Errorf("ledger port not recorded for participant %s", p.Name)
+	}
+	if p.Auth.JWT == "" {
+		return nil, &ErrNoCredential{Participant: p.Name}
+	}
+	return ledger.Dial(ctx, ledger.DialOptions{
+		Endpoint:  "localhost:" + strconv.Itoa(port),
+		Token:     ledger.StaticToken(p.Auth.JWT),
+		PlainText: true,
+	})
 }
 
 func ConnectedSynchronizers(ctx context.Context, dial LedgerDialer, state *registry.State, participant string) ([]ledger.ConnectedSynchronizer, error) {
@@ -125,20 +146,6 @@ func WithSynchronizerHint(participant string, err error) error {
 		return err
 	}
 	return &SynchronizerRequiredError{Participant: participant, Err: err}
-}
-
-func UnvetTargets(ctx context.Context, dial LedgerDialer, state *registry.State, participant string, refs []string) ([]ledger.ConnectedSynchronizer, error) {
-	connected, err := ConnectedSynchronizers(ctx, dial, state, participant)
-	if err != nil {
-		if len(refs) == 0 {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("look up the synchronizers of %s: %w", participant, err)
-	}
-	if len(refs) == 0 && len(connected) > 1 {
-		return nil, &SynchronizerRequiredError{Participant: participant, Connected: len(connected)}
-	}
-	return SelectSynchronizers(connected, refs)
 }
 
 func vettedOn(ctx context.Context, reader LedgerReader, participantID string, mainIDs []string, targets []ledger.ConnectedSynchronizer, now time.Time) (map[string]map[string]bool, error) {

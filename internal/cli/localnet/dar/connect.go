@@ -170,17 +170,6 @@ func (f *connectFlags) uploadTargets(ctx context.Context, refs []string) ([]ledg
 	return darops.UploadTargets(ctx, darops.DialLedger, state, f.Role, refs)
 }
 
-func (f *connectFlags) unvetTargets(ctx context.Context, refs []string) ([]ledger.ConnectedSynchronizer, error) {
-	if f.AdminHost != "" {
-		return darops.SynchronizersByID(refs), nil
-	}
-	state, err := f.instanceState()
-	if err != nil {
-		return nil, err
-	}
-	return darops.UnvetTargets(ctx, darops.DialLedger, state, f.Role, refs)
-}
-
 func (f *connectFlags) instanceState() (*registry.State, error) {
 	state, err := registry.Read(f.Instance)
 	if err == registry.ErrNotFound {

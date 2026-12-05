@@ -761,6 +761,7 @@ export const fetchDARDiff = (
 export interface DARVettingRow {
   role: Role;
   participant: ParticipantName;
+  synchronizer?: string;
   vetted: boolean;
   error?: string;
 }
@@ -771,10 +772,28 @@ export interface DARVettingResponse {
   participants: DARVettingRow[];
 }
 
-export const fetchDARVetting = (instance: string, mainID: string) =>
-  apiFetch<DARVettingResponse>(
-    `/api/instances/${encodeURIComponent(instance)}/dar/${encodeURIComponent(mainID)}/vetting`,
+export const fetchDARVetting = (
+  instance: string,
+  mainID: string,
+  synchronizers: readonly string[] = [],
+) => {
+  const query = new URLSearchParams(synchronizers.map((s) => ["synchronizer", s])).toString();
+  return apiFetch<DARVettingResponse>(
+    `/api/instances/${encodeURIComponent(instance)}/dar/${encodeURIComponent(mainID)}/vetting${query ? `?${query}` : ""}`,
   );
+};
+
+export interface DARPackageRef {
+  package_id: string;
+  name?: string;
+  version?: string;
+}
+
+export interface DARVettingChange {
+  synchronizer: string;
+  added?: DARPackageRef[];
+  removed?: DARPackageRef[];
+}
 
 export interface DARVettingToggleResponse {
   schema_version: number;
@@ -783,6 +802,8 @@ export interface DARVettingToggleResponse {
   role: Role;
   participant: ParticipantName;
   vetted: boolean;
+  dry_run: boolean;
+  changes: DARVettingChange[];
 }
 
 export const setDARVetting = (
@@ -790,12 +811,18 @@ export const setDARVetting = (
   mainID: string,
   role: Role,
   vetted: boolean,
+  synchronizer?: string,
+  dryRun = false,
 ) =>
   apiFetch<DARVettingToggleResponse>(
     `/api/instances/${encodeURIComponent(instance)}/dar/${encodeURIComponent(mainID)}/vetting/${role}`,
     {
       method: "POST",
-      body: JSON.stringify({ vetted }),
+      body: JSON.stringify({
+        vetted,
+        ...(synchronizer ? { synchronizer } : {}),
+        ...(dryRun ? { dry_run: true } : {}),
+      }),
     },
   );
 

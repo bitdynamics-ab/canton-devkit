@@ -26,6 +26,7 @@ func buildRemove() *cobra.Command {
 		conn        connectFlags
 		purge       bool
 		synchronize bool
+		dryRun      bool
 		syncs       []string
 	)
 	cmd := &cobra.Command{
@@ -43,7 +44,9 @@ any contracts still reference the packages, so DevKit defaults to the
 reversible path.
 
 A participant connected to more than one synchronizer needs
---synchronizer (alias or id, repeatable) to say where to unvet.
+--synchronizer (alias or id, repeatable) to say where to unvet. Pass
+--dry-run to see what would change without unvetting; it needs
+--instance and cannot be combined with --purge.
 
 Exit codes:
   0  Operation completed
@@ -54,6 +57,19 @@ Exit codes:
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
+			viaLedger := !purge && conn.AdminHost == "" && conn.Instance != ""
+			if dryRun && !viaLedger {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "dar remove: --dry-run needs --instance and cannot be combined with --purge")
+				return localnet.AsExitError(localnet.ExitUserError)
+			}
+			if viaLedger {
+				return runVetting(cmd, "dar remove", conn, darops.VettingRequest{
+					Participant:   conn.Role,
+					MainID:        id,
+					Synchronizers: syncs,
+					DryRun:        dryRun,
+				})
+			}
 			client, err := conn.connect(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove: %s\n", err)
@@ -71,11 +87,7 @@ Exit codes:
 				return nil
 			}
 
-			targets, err := conn.unvetTargets(cmd.Context(), syncs)
-			if err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
-			}
+			targets := darops.SynchronizersByID(syncs)
 			participant := conn.participantLabel()
 			done, err := darops.Unvet(cmd.Context(), client.Package, id, targets)
 			for _, alias := range done {
@@ -97,6 +109,7 @@ Exit codes:
 		"Delete the DAR bytes too. Unsafe if any contracts still reference the packages.")
 	cmd.Flags().BoolVar(&synchronize, "synchronize", false,
 		"Reserved for future Canton versions.")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Report what would change without unvetting. Requires --instance.")
 	registerSynchronizerFlag(cmd, &syncs, "Synchronizer alias or id to unvet on; repeatable. Required when the participant is connected to more than one.")
 	return cmd
 }

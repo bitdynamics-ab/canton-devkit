@@ -137,7 +137,8 @@ same for their participant: the upload vets it on the first, and DevKit
 vets the same package on each of the others. Pass `--synchronizer`
 (repeatable) to vet on fewer; the Web UI's DAR upload bar has the same
 choice. `dar remove` needs `--synchronizer` on a participant connected to
-both, because Canton cannot tell which synchronizer to unvet on:
+both, so it only unvets where you name; add `--dry-run` to see what it
+would unvet first:
 
 ```bash
 canton-devkit localnet dar upload ./my-app.dar --instance multi --synchronizer app-synchronizer
@@ -145,6 +146,26 @@ canton-devkit localnet dar upload ./my-app.dar --instance multi --synchronizer a
 
 ```bash
 canton-devkit localnet dar remove <main-package-id> --instance multi --synchronizer app-synchronizer
+```
+
+`dar list --vetting` shows where each DAR is vetted, one cell per
+participant@synchronizer; `--synchronizer` keeps only the synchronizers
+you name, as the synchronizer filter above the Web UI's DAR table does.
+`dar vet` vets a DAR that is already uploaded on more synchronizers, and
+`--dry-run` lists the packages it would add, dependencies included,
+without changing anything. The Web UI's DAR screen shows the same cells
+and toggles each one; **Preview** on a cell lists the packages the toggle
+would add or remove on that participant@synchronizer without changing
+anything, and **Apply** makes the change. `dar vet`, `dar remove` and the
+Web UI make the change through the participant's Ledger API, so they
+report the same packages:
+
+```bash
+canton-devkit localnet dar list --instance multi --vetting
+```
+
+```bash
+canton-devkit localnet dar vet <main-package-id> --instance multi --synchronizer app-synchronizer --dry-run
 ```
 
 Splice versions before 0.8 have no `multi-sync` profile; `up` refuses the

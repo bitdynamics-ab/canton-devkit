@@ -1,6 +1,7 @@
 package dar
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -36,6 +37,7 @@ func buildListUploaded() *cobra.Command {
 		packages   bool
 		enrich     bool
 		vetting    bool
+		syncs      []string
 		filterName string
 		limit      int32
 	)
@@ -48,8 +50,10 @@ func buildListUploaded() *cobra.Command {
 By default, the command lists DARs. Pass --packages to list individual
 .dalf packages instead.
 
-Pass --vetting (requires --instance) to add a per-participant vetting
-column for app-user, app-provider, and sv.
+Pass --vetting (requires --instance) to add a vetting column with one
+cell per participant and synchronizer it is connected to. Add
+--synchronizer (alias or id, repeatable) to show only those
+synchronizers.
 
 Exit codes:
   0  Listing returned (even if empty)
@@ -101,13 +105,8 @@ Exit codes:
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar list: %s\n", err)
 				return localnet.AsExitError(localnet.ExitRuntimeFailure)
 			}
-			// --vetting enrichment: probe every participant for each
-			// DAR's vetting state. "Vetted on the participant I'm
-			// listing" is tautological (ListDars only returns vetted
-			// DARs there), so the useful signal is cross-participant —
-			// shared with the Web UI via darops.ListVetting.
 			if vetting {
-				rows, verr := vettingRows(cmd.Context(), &conn, resp.GetDars())
+				rows, verr := vettingRows(cmd.Context(), &conn, resp.GetDars(), syncs)
 				if verr != nil {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar list --vetting: %s\n", verr)
 					return localnet.AsExitError(localnet.ExitUserError)
@@ -115,7 +114,7 @@ Exit codes:
 				if format == "json" {
 					return writeJSON(cmd.OutOrStdout(), rows)
 				}
-				printVettingDars(cmd.OutOrStdout(), rows)
+				printVettingDars(cmd.OutOrStdout(), rows, len(syncs) > 0)
 				return nil
 			}
 			if enrich {
@@ -139,7 +138,8 @@ Exit codes:
 	cmd.Flags().BoolVar(&enrich, "enrich", false,
 		"Add Daml-LF version and module count to each row. Adds latency.")
 	cmd.Flags().BoolVar(&vetting, "vetting", false,
-		"Add a per-participant vetting column for sv, app-provider, and app-user. Requires --instance; ignored with --packages.")
+		"Add a vetting column per participant and synchronizer. Requires --instance; ignored with --packages.")
+	registerSynchronizerFlag(cmd, &syncs, "With --vetting, show only this synchronizer (alias or id); repeatable.")
 	cmd.Flags().StringVar(&filterName, "filter-name", "", "Server-side name substring filter.")
 	cmd.Flags().Int32Var(&limit, "limit", 0, "Max rows to return (0 = server default).")
 	return cmd
@@ -196,12 +196,18 @@ type vettingDarRow struct {
 	Participants  []types.DARVettingRow `json:"participants"`
 }
 
-// vettingRows probes every participant of --instance for each DAR's
-// vetting state, reusing the neutral darops.ListVetting the Web UI's
-// vetting endpoint also calls. Requires --instance (cross-participant
-// probing reads the registry); returns a clear error otherwise.
-func vettingRows(ctx context.Context, conn *connectFlags, dars []*adminproto.DarDescription) ([]vettingDarRow, error) {
+var vettingDialers = darops.Dialers{Admin: darops.DialPackageAdmin, Ledger: darops.DialLedger}
+
+func vettingRows(ctx context.Context, conn *connectFlags, dars []*adminproto.DarDescription, syncs []string) ([]vettingDarRow, error) {
 	state, err := conn.resolveState()
+	if err != nil {
+		return nil, err
+	}
+	mainIDs := make([]string, 0, len(dars))
+	for _, d := range dars {
+		mainIDs = append(mainIDs, d.GetMain())
+	}
+	matrix, err := darops.VettingMatrix(ctx, vettingDialers, darops.MatrixRequest{State: state, MainIDs: mainIDs, Synchronizers: syncs})
 	if err != nil {
 		return nil, err
 	}
@@ -212,14 +218,12 @@ func vettingRows(ctx context.Context, conn *connectFlags, dars []*adminproto.Dar
 			Name:          d.GetName(),
 			Version:       d.GetVersion(),
 			Description:   d.GetDescription(),
-			Participants:  darops.ListVetting(ctx, darops.DialAdmin, state, d.GetMain()),
+			Participants:  matrix[d.GetMain()],
 		})
 	}
 	return rows, nil
 }
 
-// vettingGlyph renders one participant's verdict for the text table:
-// ✓ vetted, ✗ not vetted, ? un-probable (port/JWT/dial error).
 func vettingGlyph(r types.DARVettingRow) string {
 	switch {
 	case r.Error != "":
@@ -231,30 +235,55 @@ func vettingGlyph(r types.DARVettingRow) string {
 	}
 }
 
-// printVettingDars renders the DAR list with a compact per-participant
-// vetting column (e.g. "U:✓ P:✓ S:✗"), in the canonical
-// app-user/app-provider/sv order darops.ListVetting returns.
-func printVettingDars(out io.Writer, rows []vettingDarRow) {
+func printVettingDars(out io.Writer, rows []vettingDarRow, filtered bool) {
 	if len(rows) == 0 {
 		_, _ = fmt.Fprintln(out, "No DARs uploaded.")
 		return
 	}
-	_, _ = fmt.Fprintf(out, "%-32s %-26s %-10s %s\n",
-		"MAIN PACKAGE ID", "NAME", "VERSION", "VETTING (user/provider/sv)")
+	perSynchronizer := filtered || spansSynchronizers(rows)
+	heading := "VETTING (user/provider/sv)"
+	if perSynchronizer {
+		heading = "VETTING (participant@synchronizer)"
+	}
+	_, _ = fmt.Fprintf(out, "%-32s %-26s %-10s %s\n", "MAIN PACKAGE ID", "NAME", "VERSION", heading)
 	for _, r := range rows {
 		_, _ = fmt.Fprintf(out, "%-32s %-26s %-10s %s\n",
 			truncate(r.MainPackageID, 32),
 			truncate(r.Name, 26),
 			truncate(r.Version, 10),
-			vettingSummary(r.Participants))
+			vettingSummary(r.Participants, perSynchronizer))
 	}
-	_, _ = fmt.Fprintln(out, "\nLegend: ✓ vetted · ✗ not vetted · ? unavailable (port/JWT/dial)")
+	legend := "\nLegend: ✓ vetted · ✗ not vetted · ? unavailable (port/JWT/dial)"
+	if perSynchronizer && lacksSynchronizer(rows) {
+		legend += " · @? synchronizer unknown"
+	}
+	_, _ = fmt.Fprintln(out, legend)
 }
 
-// vettingSummary turns the per-participant rows into the compact
-// "U:✓ P:✓ S:✗" column cell. Roles are abbreviated by first
-// letter of the meaningful segment to keep the column narrow.
-func vettingSummary(parts []types.DARVettingRow) string {
+func lacksSynchronizer(rows []vettingDarRow) bool {
+	for _, r := range rows {
+		for _, p := range r.Participants {
+			if p.Synchronizer == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func spansSynchronizers(rows []vettingDarRow) bool {
+	seen := map[string]bool{}
+	for _, r := range rows {
+		for _, p := range r.Participants {
+			if p.Synchronizer != "" {
+				seen[p.Synchronizer] = true
+			}
+		}
+	}
+	return len(seen) > 1
+}
+
+func vettingSummary(parts []types.DARVettingRow, perSynchronizer bool) string {
 	abbr := map[string]string{
 		"app-user":     "U",
 		"app-provider": "P",
@@ -265,6 +294,9 @@ func vettingSummary(parts []types.DARVettingRow) string {
 		label := abbr[p.Role]
 		if label == "" {
 			label = p.Role
+		}
+		if perSynchronizer {
+			label += "@" + cmp.Or(p.Synchronizer, "?")
 		}
 		cells = append(cells, label+":"+vettingGlyph(p))
 	}

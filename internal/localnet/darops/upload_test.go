@@ -268,26 +268,6 @@ func TestUploadTargets(t *testing.T) {
 	}
 }
 
-func TestUnvetTargetsNeedsAChoiceWithSeveralSynchronizers(t *testing.T) {
-	two := (&fakeLedger{connected: []ledger.ConnectedSynchronizer{appSync, globalSync}}).dialer()
-	_, err := UnvetTargets(context.Background(), two, nil, "app-provider", nil)
-	var required *SynchronizerRequiredError
-	if !errors.As(err, &required) || err.Error() != "app-provider is connected to 2 synchronizers; pass `--synchronizer`" {
-		t.Fatalf("err = %v", err)
-	}
-	got, err := UnvetTargets(context.Background(), two, nil, "app-provider", []string{"global"})
-	if err != nil || !reflect.DeepEqual(got, []ledger.ConnectedSynchronizer{globalSync}) {
-		t.Errorf("refs = %v, %v", got, err)
-	}
-	one := (&fakeLedger{connected: []ledger.ConnectedSynchronizer{globalSync}}).dialer()
-	if got, err := UnvetTargets(context.Background(), one, nil, "sv", nil); err != nil || !reflect.DeepEqual(got, []ledger.ConnectedSynchronizer{globalSync}) {
-		t.Errorf("single = %v, %v", got, err)
-	}
-	if got, err := UnvetTargets(context.Background(), failingLedger, nil, "sv", nil); err != nil || got != nil {
-		t.Errorf("failed lookup = %v, %v", got, err)
-	}
-}
-
 func TestWithSynchronizerHint(t *testing.T) {
 	canton := errors.New("rpc error: code = FailedPrecondition desc = PACKAGE_SERVICE_CANNOT_AUTODETECT_SYNCHRONIZER(9,0): Cannot autodetect synchronizer")
 	err := WithSynchronizerHint("localhost:3902", canton)

@@ -319,6 +319,12 @@ types.DARListResponse {
   dars []types.DARRow
 }
 
+types.DARPackageRef {
+  package_id string
+  name string
+  version string
+}
+
 types.DARRow {
   main string
   name string
@@ -344,6 +350,12 @@ types.DARUploadRoleResult {
   error string
 }
 
+types.DARVettingChange {
+  synchronizer string
+  added []types.DARPackageRef
+  removed []types.DARPackageRef
+}
+
 types.DARVettingResponse {
   schema_version int
   instance string
@@ -354,6 +366,7 @@ types.DARVettingResponse {
 types.DARVettingRow {
   role string
   participant string
+  synchronizer string
   vetted bool
   error string
 }
@@ -365,6 +378,8 @@ types.DARVettingToggleResponse {
   role string
   participant string
   vetted bool
+  dry_run bool
+  changes []types.DARVettingChange
 }
 
 types.Endpoint {

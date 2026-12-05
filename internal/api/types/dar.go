@@ -42,10 +42,11 @@ type DARListResponse struct {
 // UI can render a per-row "unknown" rather than silently claiming
 // "unvetted".
 type DARVettingRow struct {
-	Role        string `json:"role"`
-	Participant string `json:"participant"`
-	Vetted      bool   `json:"vetted"`
-	Error       string `json:"error,omitempty"`
+	Role         string `json:"role"`
+	Participant  string `json:"participant"`
+	Synchronizer string `json:"synchronizer,omitempty"`
+	Vetted       bool   `json:"vetted"`
+	Error        string `json:"error,omitempty"`
 }
 
 // DARVettingResponse is the GET /api/instances/{name}/dar/{id}/vetting
@@ -60,12 +61,26 @@ type DARVettingResponse struct {
 // DARVettingToggleResponse is the POST
 // /api/instances/{name}/dar/{id}/vetting/{role} body.
 type DARVettingToggleResponse struct {
-	SchemaVersion int    `json:"schema_version"`
-	Instance      string `json:"instance"`
-	Main          string `json:"main"`
-	Role          string `json:"role"`
-	Participant   string `json:"participant"`
-	Vetted        bool   `json:"vetted"`
+	SchemaVersion int                `json:"schema_version"`
+	Instance      string             `json:"instance"`
+	Main          string             `json:"main"`
+	Role          string             `json:"role"`
+	Participant   string             `json:"participant"`
+	Vetted        bool               `json:"vetted"`
+	DryRun        bool               `json:"dry_run"`
+	Changes       []DARVettingChange `json:"changes"`
+}
+
+type DARVettingChange struct {
+	Synchronizer string          `json:"synchronizer"`
+	Added        []DARPackageRef `json:"added,omitempty"`
+	Removed      []DARPackageRef `json:"removed,omitempty"`
+}
+
+type DARPackageRef struct {
+	PackageID string `json:"package_id"`
+	Name      string `json:"name,omitempty"`
+	Version   string `json:"version,omitempty"`
 }
 
 // DARUploadRoleResult is one participant's outcome from a fan-out

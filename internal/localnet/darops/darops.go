@@ -11,7 +11,6 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
@@ -67,30 +66,8 @@ type PackageLister interface {
 	ListDars(ctx context.Context, in *adminproto.ListDarsRequest, opts ...grpc.CallOption) (*adminproto.ListDarsResponse, error)
 }
 
-// Compile-time check that the real generated client satisfies the
-// narrow interface — DialAdmin returns client.Package and would only
-// fail at runtime otherwise.
 var _ PackageLister = adminproto.PackageServiceClient(nil)
 
-// Dialer opens a PackageLister for a resolved admin.Config. Production
-// callers pass DialAdmin (real gRPC); tests pass a stub dialer.
-type Dialer func(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error)
-
-// DialAdmin is the production Dialer: it dials the Canton admin API
-// and returns the client's PackageService plus its Close func.
-func DialAdmin(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error) {
-	client, err := admin.Connect(ctx, cfg)
-	if err != nil {
-		return nil, func() error { return nil }, err
-	}
-	return client.Package, client.Close, nil
-}
-
-// isVetted reports whether mainID appears in the participant's
-// ListDars response. There is no native "is this DAR vetted?" RPC; a
-// DAR uploaded with vet_all_packages=true is present in ListDars iff
-// it's vetted (the participant prunes unvetted DARs), so membership
-// is a faithful dev-flow signal.
 func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 	for _, d := range dars {
 		if d.GetMain() == mainID {
@@ -98,36 +75,6 @@ func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 		}
 	}
 	return false
-}
-
-func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID string) []types.DARVettingRow {
-	names := participants.Names(state)
-	rows := make([]types.DARVettingRow, 0, len(names))
-	for _, role := range names {
-		row := types.DARVettingRow{Role: role, Participant: role}
-		cfg, err := ResolveParticipant(state, role, "", true)
-		if err != nil {
-			row.Error = shortResolveError(err)
-			rows = append(rows, row)
-			continue
-		}
-		lister, closeFn, err := dial(ctx, cfg)
-		if err != nil {
-			row.Error = "dial: " + err.Error()
-			rows = append(rows, row)
-			continue
-		}
-		resp, lerr := lister.ListDars(ctx, &adminproto.ListDarsRequest{})
-		_ = closeFn()
-		if lerr != nil {
-			row.Error = "list: " + lerr.Error()
-			rows = append(rows, row)
-			continue
-		}
-		row.Vetted = isVetted(resp.GetDars(), mainID)
-		rows = append(rows, row)
-	}
-	return rows
 }
 
 // shortResolveError maps the typed resolve errors to the terse

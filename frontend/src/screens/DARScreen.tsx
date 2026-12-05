@@ -8,7 +8,9 @@ import {
   uploadDARs,
   type DARListResponse,
   type DARRow,
+  type DARPackageRef,
   type DARUploadRoleResult,
+  type DARVettingChange,
   type DARVettingRow,
   type DARWatchEvent,
   type Role,
@@ -90,6 +92,9 @@ export function DARScreen() {
   const [search, setSearch] = useState("");
   const [tick, setTick] = useState(0); // bump to refetch (after upload / manual refresh)
   const [vetting, setVetting] = useState<Record<string, VetState>>({});
+  const [vettingEpoch, setVettingEpoch] = useState(0);
+  const [syncFilter, setSyncFilter] = useState("");
+  const shownSynchronizers = useMemo(() => (syncFilter ? [syncFilter] : []), [syncFilter]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -219,7 +224,8 @@ export function DARScreen() {
   useEffect(() => {
     vettingGeneration.current += 1;
     setVetting({});
-  }, [name, tick]);
+    setVettingEpoch((e) => e + 1);
+  }, [name, tick, syncFilter]);
 
   // Lazily fetch per-participant vetting for each visible row; rows are
   // marked "loading" in one batch so re-renders never double-fetch.
@@ -236,7 +242,7 @@ export function DARScreen() {
       return next;
     });
     for (const d of toFetch) {
-      fetchDARVetting(name, d.main)
+      fetchDARVetting(name, d.main, shownSynchronizers)
         .then((resp) => {
           if (stale()) return;
           setVetting((prev) => ({
@@ -251,7 +257,7 @@ export function DARScreen() {
     }
     // vetting read via functional updater to keep it out of the deps (would loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, state.kind, visibleMains]);
+  }, [name, state.kind, visibleMains, vettingEpoch]);
 
   const selected = useMemo(
     () =>
@@ -437,6 +443,18 @@ export function DARScreen() {
                     { label: "All packages", value: "all" },
                   ]}
                 />
+                {chooseSynchronizers && (
+                  <Segmented
+                    variant="outline"
+                    ariaLabel="Synchronizer filter"
+                    value={syncFilter}
+                    onChange={setSyncFilter}
+                    options={[
+                      { label: "All synchronizers", value: "" },
+                      ...synchronizers.map((s) => ({ label: s, value: s })),
+                    ]}
+                  />
+                )}
                 <label
                   style={{
                     marginLeft: "auto",
@@ -524,6 +542,7 @@ export function DARScreen() {
                     row={d}
                     active={d.main === selectedHash}
                     vet={vetting[d.main]}
+                    filtered={shownSynchronizers.length > 0}
                     onSelect={() => setSelectedHash(d.main)}
                   />
                 ))}
@@ -543,6 +562,10 @@ export function DARScreen() {
                 onCompare={(other) => setCompareHash(other)}
                 onClearCompare={() => setCompareHash(null)}
                 onClose={closeDrawer}
+                synchronizers={shownSynchronizers}
+                onVetting={(rows) =>
+                  setVetting((prev) => ({ ...prev, [selected.main]: { kind: "ok", rows } }))
+                }
               />
             )}
           </div>
@@ -888,15 +911,40 @@ function roleAbbr(role: Role): string {
   return role === "app-user" ? "user" : role === "app-provider" ? "prov" : role;
 }
 
+function spansSynchronizers(rows: readonly DARVettingRow[]): boolean {
+  return new Set(rows.map((r) => r.synchronizer).filter(Boolean)).size > 1;
+}
+
+function vettingKey(r: DARVettingRow): string {
+  return `${r.role}@${r.synchronizer ?? ""}`;
+}
+
+function vettingLabel(name: string, r: DARVettingRow, perSynchronizer: boolean): string {
+  return perSynchronizer ? `${name}@${r.synchronizer ?? "?"}` : name;
+}
+
+function packageLabel(p: DARPackageRef): string {
+  if (!p.name) return p.package_id;
+  return p.version ? `${p.name} ${p.version}` : p.name;
+}
+
+interface VettingPreview {
+  row: DARVettingRow;
+  vet: boolean;
+  changes: DARVettingChange[];
+}
+
 function PkgRow({
   row,
   active,
   vet,
+  filtered,
   onSelect,
 }: {
   row: DARRow;
   active: boolean;
   vet: VetState | undefined;
+  filtered: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -962,14 +1010,14 @@ function PkgRow({
           ? `${row.main.slice(0, 6)}…${row.main.slice(-5)}`
           : row.main}
       </code>
-      <VettingCell vet={vet} />
+      <VettingCell vet={vet} filtered={filtered} />
     </div>
   );
 }
 
 // Per-participant vetting as a relabeled "sv prov user" dot trio: green
 // vetted, grey unvetted, amber when a participant couldn't be probed.
-function VettingCell({ vet }: { vet: VetState | undefined }) {
+function VettingCell({ vet, filtered }: { vet: VetState | undefined; filtered: boolean }) {
   if (!vet || vet.kind === "loading") {
     return (
       <span style={{ fontSize: fs.label, color: W.dim, fontFamily: wMono }}>…</span>
@@ -985,6 +1033,7 @@ function VettingCell({ vet }: { vet: VetState | undefined }) {
       </span>
     );
   }
+  const perSynchronizer = filtered || spansSynchronizers(vet.rows);
   return (
     <span
       style={{
@@ -998,12 +1047,13 @@ function VettingCell({ vet }: { vet: VetState | undefined }) {
     >
       {vet.rows.map((r) => {
         const color = r.error ? W.warn : r.vetted ? W.ok : W.dim;
+        const name = vettingLabel(r.role, r, perSynchronizer);
         const title = r.error
-          ? `${r.role}: ${r.error}`
-          : `${r.role}: ${r.vetted ? "vetted" : "not vetted"}`;
+          ? `${name}: ${r.error}`
+          : `${name}: ${r.vetted ? "vetted" : "not vetted"}`;
         return (
           <span
-            key={r.role}
+            key={vettingKey(r)}
             title={title}
             style={{
               display: "inline-flex",
@@ -1013,7 +1063,7 @@ function VettingCell({ vet }: { vet: VetState | undefined }) {
             }}
           >
             <Dot color={color} size={6} />
-            {roleAbbr(r.role)}
+            {vettingLabel(roleAbbr(r.role), r, perSynchronizer)}
           </span>
         );
       })}
@@ -1031,6 +1081,8 @@ function InspectDrawer({
   onCompare,
   onClearCompare,
   onClose,
+  synchronizers,
+  onVetting,
 }: {
   row: DARRow;
   instance: string;
@@ -1040,6 +1092,8 @@ function InspectDrawer({
   onCompare: (other: string) => void;
   onClearCompare: () => void;
   onClose: () => void;
+  synchronizers: readonly string[];
+  onVetting: (rows: DARVettingRow[]) => void;
 }) {
   const [summary, setSummary] = useState<{
     modules: number;
@@ -1121,7 +1175,12 @@ function InspectDrawer({
       </DrawerSection>
 
       <DrawerSection label="Vetting">
-        <VettingPanel instance={instance} mainID={row.main} />
+        <VettingPanel
+          instance={instance}
+          mainID={row.main}
+          synchronizers={synchronizers}
+          onVetting={onVetting}
+        />
       </DrawerSection>
 
       <DrawerSection
@@ -1247,23 +1306,28 @@ function CompareSelector({
 function VettingPanel({
   instance,
   mainID,
+  synchronizers,
+  onVetting,
 }: {
   instance: string;
   mainID: string;
+  synchronizers: readonly string[];
+  onVetting: (rows: DARVettingRow[]) => void;
 }) {
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; rows: DARVettingRow[] }
     | { kind: "err"; msg: string }
   >({ kind: "loading" });
-  const [pending, setPending] = useState<Role | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+  const [preview, setPreview] = useState<VettingPreview | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setState({ kind: "loading" });
-    fetchDARVetting(instance, mainID)
+    setPreview(null);
+    fetchDARVetting(instance, mainID, synchronizers)
       .then((data) => {
         if (!cancelled) setState({ kind: "ok", rows: data.participants });
       })
@@ -1278,20 +1342,41 @@ function VettingPanel({
     return () => {
       cancelled = true;
     };
-  }, [instance, mainID, tick]);
+  }, [instance, mainID, synchronizers]);
 
-  async function flip(role: Role, vetted: boolean) {
-    setPending(role);
+  function reportError(e: unknown, fallback: string) {
+    if (e instanceof ApiError && e.code === "VETTING_UNSUPPORTED") {
+      setError("This Splice/Canton version does not expose vetting toggles.");
+    } else {
+      setError(e instanceof Error ? e.message : fallback);
+    }
+  }
+
+  async function flip(r: DARVettingRow, vetted: boolean) {
+    setPending(vettingKey(r));
     setError(null);
+    setPreview(null);
     try {
-      await setDARVetting(instance, mainID, role, vetted);
-      setTick((n) => n + 1);
+      await setDARVetting(instance, mainID, r.role, vetted, r.synchronizer);
+      const fresh = await fetchDARVetting(instance, mainID, synchronizers);
+      setState({ kind: "ok", rows: fresh.participants });
+      onVetting(fresh.participants);
     } catch (e) {
-      if (e instanceof ApiError && e.code === "VETTING_UNSUPPORTED") {
-        setError("This Splice/Canton version does not expose vetting toggles.");
-      } else {
-        setError(e instanceof Error ? e.message : "toggle failed");
-      }
+      reportError(e, "toggle failed");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function showPreview(r: DARVettingRow) {
+    setPending(vettingKey(r));
+    setError(null);
+    setPreview(null);
+    try {
+      const res = await setDARVetting(instance, mainID, r.role, !r.vetted, r.synchronizer, true);
+      setPreview({ row: r, vet: !r.vetted, changes: res.changes });
+    } catch (e) {
+      reportError(e, "preview failed");
     } finally {
       setPending(null);
     }
@@ -1303,11 +1388,12 @@ function VettingPanel({
   if (state.kind === "err") {
     return <div style={{ color: W.err, fontSize: fs.meta }}>Vetting: {state.msg}</div>;
   }
+  const perSynchronizer = synchronizers.length > 0 || spansSynchronizers(state.rows);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {state.rows.map((r) => (
         <div
-          key={r.role}
+          key={vettingKey(r)}
           style={{
             display: "flex",
             justifyContent: "space-between",
@@ -1317,65 +1403,163 @@ function VettingPanel({
           }}
         >
           <span style={{ fontFamily: wMono, color: W.text2 }}>
-            {r.role === "sv" ? "sv participant" : r.role}
+            {vettingLabel(r.role === "sv" ? "sv participant" : r.role, r, perSynchronizer)}
           </span>
           {r.error ? (
             <span style={{ color: W.warn, fontSize: fs.label }} title={r.error}>
               unavailable
             </span>
           ) : (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={r.vetted}
-              aria-label={`toggle vetting on ${r.role}`}
-              disabled={pending === r.role}
-              onClick={() => flip(r.role, !r.vetted)}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                background: "transparent",
-                border: "none",
-                padding: 0,
-                cursor: pending === r.role ? "wait" : "pointer",
-                color: r.vetted ? W.ok : W.dim,
-                fontFamily: wMono,
-                fontSize: fs.meta,
-              }}
-            >
-              <span>{r.vetted ? "vetted" : "unvetted"}</span>
-              <span
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+              <Button
+                variant="ghost"
+                aria-label={`preview ${r.vetted ? "unvet" : "vet"} on ${vettingLabel(r.role, r, perSynchronizer)}`}
+                disabled={pending === vettingKey(r)}
+                onClick={() => showPreview(r)}
+              >
+                Preview
+              </Button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={r.vetted}
+                aria-label={`toggle vetting on ${vettingLabel(r.role, r, perSynchronizer)}`}
+                disabled={pending === vettingKey(r)}
+                onClick={() => flip(r, !r.vetted)}
                 style={{
-                  width: 22,
-                  height: 12,
-                  background: r.vetted ? W.ok : W.borderHi,
-                  borderRadius: 999,
-                  position: "relative",
-                  flexShrink: 0,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  background: "transparent",
+                  border: "none",
+                  padding: 0,
+                  cursor: pending === vettingKey(r) ? "wait" : "pointer",
+                  color: r.vetted ? W.ok : W.dim,
+                  fontFamily: wMono,
+                  fontSize: fs.meta,
                 }}
               >
+                <span>{r.vetted ? "vetted" : "unvetted"}</span>
                 <span
                   style={{
-                    position: "absolute",
-                    top: 2,
-                    left: r.vetted ? 12 : 2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#FFF",
-                    transition: "left 120ms",
+                    width: 22,
+                    height: 12,
+                    background: r.vetted ? W.ok : W.borderHi,
+                    borderRadius: 999,
+                    position: "relative",
+                    flexShrink: 0,
                   }}
-                />
-              </span>
-            </button>
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: r.vetted ? 12 : 2,
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      background: "#FFF",
+                      transition: "left 120ms",
+                    }}
+                  />
+                </span>
+              </button>
+            </span>
           )}
         </div>
       ))}
+      {preview && (
+        <VettingPreviewCard
+          preview={preview}
+          mainID={mainID}
+          busy={pending !== null}
+          onApply={() => flip(preview.row, preview.vet)}
+          onDismiss={() => setPreview(null)}
+        />
+      )}
       {error && (
         <div style={{ color: W.err, fontSize: fs.label, marginTop: 4 }}>{error}</div>
       )}
     </div>
+  );
+}
+
+function VettingPreviewCard({
+  preview,
+  mainID,
+  busy,
+  onApply,
+  onDismiss,
+}: {
+  preview: VettingPreview;
+  mainID: string;
+  busy: boolean;
+  onApply: () => void;
+  onDismiss: () => void;
+}) {
+  const verb = preview.vet ? "vet" : "unvet";
+  const changed = preview.changes.some(
+    (c) => (c.added?.length ?? 0) + (c.removed?.length ?? 0) > 0,
+  );
+  return (
+    <section
+      aria-label="vetting preview"
+      style={{
+        marginTop: 4,
+        padding: "10px 12px",
+        border: `1px solid ${W.borderHi}`,
+        borderRadius: R.card,
+        background: W.surface2,
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        fontSize: fs.meta,
+      }}
+    >
+      <div style={{ ...tableCaps, color: W.dim }}>Preview · {verb} · not applied</div>
+      {preview.changes.map((c) => {
+        const added = c.added ?? [];
+        const removed = c.removed ?? [];
+        return (
+          <div key={c.synchronizer} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <span style={{ fontFamily: wMono, color: W.text }}>
+              {preview.row.participant}@{c.synchronizer}
+            </span>
+            {added.length + removed.length === 0 ? (
+              <span style={{ color: W.dim }}>
+                No change: already {preview.vet ? "vetted" : "unvetted"} here.
+              </span>
+            ) : (
+              <ul style={{ margin: 0, padding: 0, listStyle: "none", fontFamily: wMono }}>
+                {added.map((p) => (
+                  <li key={`+${p.package_id}`} style={{ color: W.ok }} title={p.package_id}>
+                    + {packageLabel(p)}
+                  </li>
+                ))}
+                {removed.map((p) => (
+                  <li key={`-${p.package_id}`} style={{ color: W.err }} title={p.package_id}>
+                    − {packageLabel(p)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <Button variant="ghost" onClick={onDismiss} disabled={busy}>
+          Dismiss
+        </Button>
+        <Button
+          variant="primary"
+          onClick={onApply}
+          disabled={busy || !changed}
+          title={changed ? undefined : `${mainID} needs no change`}
+        >
+          Apply
+        </Button>
+      </div>
+    </section>
   );
 }
 

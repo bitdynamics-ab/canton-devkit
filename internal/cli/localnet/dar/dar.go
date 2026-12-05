@@ -42,6 +42,7 @@ Available commands (participant Admin API):
 	cmd.AddCommand(buildListUploaded())
 	cmd.AddCommand(buildDownload())
 	cmd.AddCommand(buildRemove())
+	cmd.AddCommand(buildVet())
 	cmd.AddCommand(buildBuildUpload(viaDPM))
 	cmd.AddCommand(buildWatch())
 	return cmd

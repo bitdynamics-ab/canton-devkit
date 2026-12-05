@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
@@ -123,97 +124,65 @@ func TestResolveParticipant_DefaultsToTheInstanceDefault(t *testing.T) {
 	}
 }
 
-// TestListVetting_PerParticipant exercises the core vetting probe: the
-// DAR is vetted on app-user (present in its ListDars), not on
-// app-provider (absent), and sv can't be probed (port not recorded).
-func TestListVetting_PerParticipant(t *testing.T) {
-	const main = "abc123"
-	st := stateWith("app-user", "app-provider") // sv intentionally missing
-
-	dialer := func(_ context.Context, cfg admin.Config) (PackageLister, func() error, error) {
-		switch cfg.Host {
-		case "localhost:2900": // app-user — vetted
-			return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, noopClose, nil
-		case "localhost:2901": // app-provider — not vetted
-			return &stubLister{dars: []*adminproto.DarDescription{{Main: "other"}}}, noopClose, nil
-		default:
-			t.Fatalf("unexpected dial host %q", cfg.Host)
-			return nil, noopClose, nil
+func listDialer(f func(cfg admin.Config) (*stubLister, error)) AdminDialer {
+	return func(_ context.Context, cfg admin.Config) (PackageAdmin, func() error, error) {
+		l, err := f(cfg)
+		if err != nil {
+			return nil, noopClose, err
 		}
+		return struct {
+			DARUploader
+			PackageLister
+		}{PackageLister: l}, noopClose, nil
 	}
+}
 
-	rows := ListVetting(context.Background(), dialer, st, main)
-	if len(rows) != 3 {
-		t.Fatalf("want 3 rows (one per role), got %d", len(rows))
+func listDarsMatrix(t *testing.T, st *registry.State, main string, dial AdminDialer) []types.DARVettingRow {
+	t.Helper()
+	m, err := VettingMatrix(context.Background(), Dialers{Admin: dial, Ledger: failingLedger}, MatrixRequest{State: st, MainIDs: []string{main}})
+	if err != nil {
+		t.Fatalf("VettingMatrix: %v", err)
 	}
-	if rows[0].Role != "app-provider" || rows[1].Role != "app-user" || rows[2].Role != "sv" {
-		t.Fatalf("rows not in topology order: %v %v %v", rows[0].Role, rows[1].Role, rows[2].Role)
+	return m[main]
+}
+
+func TestVettingMatrixFallsBackToListDarsPerParticipant(t *testing.T) {
+	const main = "abc123"
+	st := stateWith("app-user", "app-provider")
+	rows := listDarsMatrix(t, st, main, listDialer(func(cfg admin.Config) (*stubLister, error) {
+		switch cfg.Host {
+		case "localhost:2900":
+			return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, nil
+		case "localhost:2901":
+			return &stubLister{dars: []*adminproto.DarDescription{{Main: "other"}}}, nil
+		}
+		t.Fatalf("unexpected dial host %q", cfg.Host)
+		return nil, nil
+	}))
+	if len(rows) != 3 || rows[0].Role != "app-provider" || rows[1].Role != "app-user" || rows[2].Role != "sv" {
+		t.Fatalf("rows = %+v", rows)
 	}
-	if rows[0].Vetted {
-		t.Errorf("app-provider: want vetted=false (DAR absent)")
-	}
-	if !rows[1].Vetted {
-		t.Errorf("app-user: want vetted=true")
+	if rows[0].Vetted || !rows[1].Vetted || rows[0].Synchronizer != "" {
+		t.Errorf("vetted = %+v", rows[:2])
 	}
 	if rows[2].Vetted || rows[2].Error != "port not recorded" {
-		t.Errorf("sv: want vetted=false error=%q, got vetted=%v error=%q",
-			"port not recorded", rows[2].Vetted, rows[2].Error)
+		t.Errorf("sv = %+v", rows[2])
 	}
 }
 
-// TestListVetting_DialError records a per-row dial failure rather than
-// aborting the whole probe — a 2-of-3 answer beats none.
-func TestListVetting_DialError(t *testing.T) {
+func TestVettingMatrixRecordsListDarsFailuresPerRow(t *testing.T) {
 	const main = "abc123"
 	st := stateWith("app-user", "app-provider", "sv")
-	dialer := func(_ context.Context, cfg admin.Config) (PackageLister, func() error, error) {
-		if cfg.Host == "localhost:2901" { // app-provider down
-			return nil, noopClose, errors.New("connection refused")
+	rows := listDarsMatrix(t, st, main, listDialer(func(cfg admin.Config) (*stubLister, error) {
+		switch cfg.Host {
+		case "localhost:2901":
+			return nil, errors.New("connection refused")
+		case "localhost:2902":
+			return &stubLister{listErr: errors.New("unavailable")}, nil
 		}
-		return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, noopClose, nil
-	}
-	rows := ListVetting(context.Background(), dialer, st, main)
-	if len(rows) != 3 {
-		t.Fatalf("want 3 rows, got %d", len(rows))
-	}
-	if rows[0].Error == "" {
-		t.Errorf("app-provider: want a dial error recorded, got none")
-	}
-	if !rows[1].Vetted || !rows[2].Vetted {
-		t.Errorf("app-user/sv should still be probed: %+v", rows)
-	}
-}
-
-// TestListVetting_ListError records a per-row ListDars RPC failure.
-func TestListVetting_ListError(t *testing.T) {
-	const main = "abc123"
-	st := stateWith("app-user")
-	dialer := func(_ context.Context, _ admin.Config) (PackageLister, func() error, error) {
-		return &stubLister{listErr: errors.New("unavailable")}, noopClose, nil
-	}
-	rows := ListVetting(context.Background(), dialer, st, main)
-	if rows[0].Error == "" {
-		t.Errorf("want list error recorded for app-user, got none")
-	}
-	if rows[0].Vetted {
-		t.Errorf("want vetted=false on list error")
-	}
-}
-
-// TestListVetting_AllPresent confirms the happy path across all three
-// participants when every role is recorded and the DAR is vetted
-// everywhere.
-func TestListVetting_AllPresent(t *testing.T) {
-	const main = "deadbeef"
-	st := stateWith("app-user", "app-provider", "sv")
-	dialer := func(_ context.Context, _ admin.Config) (PackageLister, func() error, error) {
-		return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, noopClose, nil
-	}
-	rows := ListVetting(context.Background(), dialer, st, main)
-	for _, r := range rows {
-		if !r.Vetted || r.Error != "" {
-			t.Errorf("role %s: want vetted=true error=\"\", got vetted=%v error=%q",
-				r.Role, r.Vetted, r.Error)
-		}
+		return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, nil
+	}))
+	if !strings.HasPrefix(rows[0].Error, "dial: ") || !rows[1].Vetted || !strings.HasPrefix(rows[2].Error, "list: ") || rows[2].Vetted {
+		t.Errorf("rows = %+v", rows)
 	}
 }

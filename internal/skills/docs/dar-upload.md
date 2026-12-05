@@ -31,9 +31,14 @@ The user asks to "upload my DAR", "deploy the package to LocalNet",
 
 3. **List deployed packages**:
    ```
-   dpm localnet dar list --instance dev
+   dpm localnet dar list --instance dev --vetting
    ```
-   Shows package id, name, version, and vetting status.
+   Shows package id, name, version, and where each DAR is vetted: one
+   cell per participant, or per participant@synchronizer on a
+   `multi-sync` instance. To vet an uploaded DAR on another
+   synchronizer, preview with `dpm localnet dar vet <main-package-id>
+   --instance dev --synchronizer app-synchronizer --dry-run`, then run
+   it without `--dry-run`.
 
 4. **Inspect / compare**:
    ```
@@ -48,4 +53,5 @@ The user asks to "upload my DAR", "deploy the package to LocalNet",
   validation is the Ledger API's job.
 - `dar remove` only unvets/removes where the participant admin API
   supports it. On a participant connected to more than one
-  synchronizer it needs `--synchronizer`.
+  synchronizer it needs `--synchronizer`; `--dry-run` shows what it
+  would unvet without changing anything.

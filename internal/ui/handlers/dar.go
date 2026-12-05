@@ -326,7 +326,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer func() { _ = client.Close() }()
-			targets, err := darops.UploadTargets(ctx, darUploadLedger, state, role, syncRefs)
+			targets, err := darops.UploadTargets(ctx, darLedger, state, role, syncRefs)
 			if err != nil {
 				res.Error = err.Error()
 				results[i] = res
@@ -367,7 +367,9 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-var darUploadLedger darops.LedgerDialer = darops.DialLedger
+var darLedger darops.LedgerDialer = darops.DialLedger
+
+var darLedgerVetter darops.LedgerVetterDialer = darops.DialLedgerVetter
 
 func splitFormList(values []string) []string {
 	var out []string

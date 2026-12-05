@@ -24,13 +24,19 @@
 //	         interfaces_changed:[{module,name,
 //	           choices_added, choices_removed, methods_added, methods_removed}]}
 //
-//	GET  /api/instances/{name}/dar/{id}/vetting
+//	GET  /api/instances/{name}/dar/{id}/vetting[?synchronizer=alias-or-id…]
 //	  → 200 {schema_version, instance, main, participants:
-//	          [{role, vetted, error?}]}
+//	          [{role, participant, synchronizer?, vetted, error?}]}
+//	  → 400 INVALID_REQUEST if no participant is connected to a
+//	         requested synchronizer
 //
 //	POST /api/instances/{name}/dar/{id}/vetting/{role}
-//	  body {"vetted": bool}
-//	  → 200 {schema_version, instance, main, role, vetted}
+//	  body {"vetted": bool, "synchronizer"?: alias or id, "dry_run"?: bool}
+//	  → 200 {schema_version, instance, main, role, participant,
+//	         vetted, dry_run, changes: [{synchronizer, added?, removed?}]}
+//	         dry_run validates and reports the changes without applying them
+//	  → 400 INVALID_REQUEST for an unknown synchronizer, or an unvet
+//	         without one on a participant with several connections
 //	  → 412 VETTING_UNSUPPORTED if the Canton admin RPC isn't
 //	         available on the target participant
 //
@@ -54,6 +60,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
@@ -555,13 +562,6 @@ func sortedSetDiff(a, b map[string]struct{}) []string {
 // Per-participant vetting
 // ────────────────────────────────────────────────────────────────────
 
-// handleDARVettingList probes every recorded participant for whether
-// the given DAR is vetted. The per-participant probe lives in the
-// neutral darops package (shared with the CLI's `dar list --vetting`
-// enrichment) so the two surfaces agree on what "vetted" means: we
-// have no native "is this DAR vetted?" RPC, so a DAR present in a
-// participant's ListDars (uploaded with vet_all_packages=true) is
-// treated as vetted there.
 func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -588,13 +588,22 @@ func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), inspectRequestTimeout)
 	defer cancel()
 
-	rows := darops.ListVetting(ctx, darops.DialAdmin, state, mainID)
+	matrix, err := darops.VettingMatrix(ctx, darops.Dialers{Admin: darops.DialPackageAdmin, Ledger: darLedger},
+		darops.MatrixRequest{State: state, MainIDs: []string{mainID}, Synchronizers: r.URL.Query()["synchronizer"]})
+	if errors.Is(err, ledger.ErrUnknownSynchronizer) {
+		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "read vetting", err)
+		return
+	}
 
 	writeJSON(w, http.StatusOK, types.DARVettingResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Main:          mainID,
-		Participants:  rows,
+		Participants:  matrix[mainID],
 	})
 }
 
@@ -602,11 +611,13 @@ func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 // endpoint. DisallowUnknownFields catches typos like {"Vet": true}
 // before they silently no-op against the default-false target.
 type vettingToggleBody struct {
-	Vetted bool `json:"vetted"`
+	Vetted       bool   `json:"vetted"`
+	Synchronizer string `json:"synchronizer,omitempty"`
+	DryRun       bool   `json:"dry_run,omitempty"`
 }
 
 // handleDARVettingToggle flips a single participant's vetting state
-// for the given DAR. Maps to VetDar / UnvetDar.
+// for the given DAR through the Ledger API vetting update.
 func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -673,15 +684,22 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	if body.Vetted {
-		_, err = client.Package.VetDar(ctx, &adminproto.VetDarRequest{
-			MainPackageId: mainID,
-			Synchronize:   true,
-		})
-	} else {
-		_, err = client.Package.UnvetDar(ctx, &adminproto.UnvetDarRequest{
-			MainPackageId: mainID,
-		})
+	var refs []string
+	if body.Synchronizer != "" {
+		refs = []string{body.Synchronizer}
+	}
+	changes, err := darops.UpdateVetting(ctx, client.Package, darLedgerVetter, darops.VettingRequest{
+		State:         state,
+		Participant:   role,
+		MainID:        mainID,
+		Synchronizers: refs,
+		Vet:           body.Vetted,
+		DryRun:        body.DryRun,
+	})
+	var required *darops.SynchronizerRequiredError
+	if errors.Is(err, ledger.ErrUnknownSynchronizer) || errors.As(err, &required) {
+		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		return
 	}
 	if err != nil {
 		lower := strings.ToLower(err.Error())
@@ -708,5 +726,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		Role:          role,
 		Participant:   role,
 		Vetted:        body.Vetted,
+		DryRun:        body.DryRun,
+		Changes:       changes,
 	})
 }
