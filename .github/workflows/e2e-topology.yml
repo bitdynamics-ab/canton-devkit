@@ -1,0 +1,67 @@
+name: "E2E: topology"
+
+on:
+  schedule:
+    - cron: "30 1 * * *"
+    - cron: "0 6 * * 6"
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Comma-separated Splice versions
+        required: true
+        default: "0.10.2,0.10.3,0.10.4"
+      tests:
+        description: Go test name pattern
+        required: true
+        default: "TestUpTopologyGates|TestMultiSyncGates|TestMultiSyncUpstreamProfile"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-runner
+  cancel-in-progress: false
+
+jobs:
+  gates:
+    name: gates (${{ github.event_name == 'workflow_dispatch' && 'release' || (github.event.schedule == '0 6 * * 6' && 'weekly' || 'nightly') }})
+    runs-on: [self-hosted, Linux, X64, proxmox, e2e]
+    timeout-minutes: 600
+    env:
+      DO_NOT_TRACK: "1"
+      DEVKIT_E2E_TOPOLOGY: "1"
+      DEVKIT_E2E_TOPOLOGY_RESULTS: ${{ github.workspace }}/topology-results
+      DEVKIT_E2E_TOPOLOGY_TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || '0.10.4' }}
+      GATES: ${{ github.event_name == 'workflow_dispatch' && inputs.tests || (github.event.schedule == '0 6 * * 6' && 'TestUpTopologyGates|TestMultiSyncGates|TestMultiSyncUpstreamProfile' || 'TestUpTopologyGates|TestMultiSyncUpstreamProfile') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+
+      - name: Set up Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify Docker daemon
+        run: |
+          docker version
+          docker compose version
+
+      - name: Run gates
+        run: go test ./e2e-tests/topology/ -run "$GATES" -v -count=1 -timeout 580m
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: topology-results-${{ github.run_id }}
+          path: topology-results
+          if-no-files-found: ignore
+
+      - name: Remove leftover projects
+        if: always()
+        run: |
+          for project in $(docker compose ls --all -q | grep -E '^canton-(topo|gate)-'); do
+            docker compose -p "$project" down -v --remove-orphans --timeout 20 || true
+          done

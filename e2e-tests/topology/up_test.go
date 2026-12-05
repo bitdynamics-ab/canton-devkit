@@ -18,6 +18,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 	"github.com/bitdynamics-ab/canton-devkit/internal/topology/render"
 )
 
@@ -49,21 +50,23 @@ func removeProject(project string) {
 	_ = exec.CommandContext(ctx, "docker", "compose", "-p", project, "down", "-v", "--remove-orphans", "--timeout", "20").Run()
 }
 
-func instanceStack(t *testing.T, name, tag string) (*stack, *registry.State) {
-	t.Helper()
+func stackFor(t *testing.T, name, tag string) (*stack, *registry.State, error) {
 	st, err := registry.Read(name)
 	if err != nil {
-		t.Fatalf("read instance %s: %v", name, err)
+		return nil, nil, fmt.Errorf("read instance %s: %w", name, err)
+	}
+	if len(st.ComposeFiles) == 0 {
+		return nil, nil, fmt.Errorf("instance %s has no compose files yet", name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	v, err := resolveTag(ctx, tag)
 	if err != nil {
-		t.Fatal(err)
+		return nil, nil, err
 	}
 	adapter, err := adapterForMajor(v.Major)
 	if err != nil {
-		t.Fatal(err)
+		return nil, nil, err
 	}
 	var envFiles []string
 	for _, f := range adapter.EnvFiles() {
@@ -74,42 +77,99 @@ func instanceStack(t *testing.T, name, tag string) (*stack, *registry.State) {
 		t: t, spec: stackSpec{Name: name, Tag: tag, Profiles: st.Profiles}, major: v.Major, tree: st.ProjectDir,
 		dir: st.DataDir, project: st.ComposeProject, files: st.ComposeFiles, envFiles: envFiles, env: os.Environ(),
 	}
-	return s, st
+	return s, st, nil
 }
 
-func upFromTopology(t *testing.T, name, tag, yaml string) (*stack, *registry.State, *types.TopologyPlan) {
+type instance struct {
+	t    *testing.T
+	name string
+	tag  string
+	mem  *memSampler
+	s    *stack
+}
+
+func newInstance(t *testing.T, name, tag string) *instance {
 	t.Helper()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	project := "canton-" + name
 	removeProject(project)
-	var s *stack
+	in := &instance{t: t, name: name, tag: tag, mem: startMemSampler(name + "-")}
 	t.Cleanup(func() {
-		if s != nil {
-			s.cleanup()
+		if in.s != nil {
+			in.s.cleanup()
 			return
 		}
 		removeProject(project)
 	})
-	mem := startMemSampler(name + "-")
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
+	return in
+}
+
+func topologyUp(name, yaml string) localnet.UpOptions {
+	return localnet.UpOptions{Topology: &localnet.TopologyInput{YAML: []byte(yaml), Source: "e2e:" + name}}
+}
+
+func lifecycleContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 40*time.Minute)
+}
+
+func (in *instance) up(opts localnet.UpOptions) int {
+	in.t.Helper()
+	opts.Name, opts.AllowUncurated = in.name, true
+	ctx, cancel := lifecycleContext()
 	defer cancel()
 	start := time.Now()
-	code := localnet.RunUp(ctx, progressFor(t), &localnet.UpOptions{
-		Name:           name,
-		AllowUncurated: true,
-		Topology:       &localnet.TopologyInput{YAML: []byte(yaml), Source: "e2e:" + name},
-	})
-	if _, err := registry.Read(name); err == nil {
-		s, _ = instanceStack(t, name, tag)
-		s.mem = mem
-		t.Cleanup(s.recordResults)
+	code := localnet.RunUp(ctx, progressFor(in.t), &opts)
+	in.t.Logf("up exited %d after %s", code, time.Since(start).Round(time.Second))
+	if in.s == nil {
+		if s, _, err := stackFor(in.t, in.name, in.tag); err == nil {
+			s.mem = in.mem
+			in.s = s
+			in.t.Cleanup(s.recordResults)
+		}
 	}
-	if code != localnet.ExitSuccess {
-		t.Fatalf("up -f exited %d", code)
+	return code
+}
+
+func (in *instance) mustUp(opts localnet.UpOptions) *registry.State {
+	in.t.Helper()
+	if code := in.up(opts); code != localnet.ExitSuccess {
+		in.t.Fatalf("up exited %d", code)
 	}
-	t.Logf("up -f returned after %s", time.Since(start).Round(time.Second))
-	_, st := instanceStack(t, name, tag)
-	return s, st, savedPlan(t, st)
+	return in.state()
+}
+
+func (in *instance) restart() int {
+	ctx, cancel := lifecycleContext()
+	defer cancel()
+	return localnet.RunRestart(ctx, logWriter{in.t}, logWriter{in.t}, &localnet.RestartOptions{Name: in.name})
+}
+
+func (in *instance) downAndStart() {
+	in.t.Helper()
+	in.down()
+	ctx, cancel := lifecycleContext()
+	defer cancel()
+	if code := localnet.RunStart(ctx, progressFor(in.t), logWriter{in.t}, logWriter{in.t}, &localnet.StartOptions{Name: in.name}); code != localnet.ExitSuccess {
+		in.t.Fatalf("start after down exited %d", code)
+	}
+}
+
+func (in *instance) down() {
+	in.t.Helper()
+	ctx, cancel := lifecycleContext()
+	defer cancel()
+	if code := localnet.RunDown(ctx, logWriter{in.t}, logWriter{in.t}, &localnet.DownOptions{Name: in.name}); code != localnet.ExitSuccess {
+		in.t.Fatalf("down exited %d", code)
+	}
+}
+
+func (in *instance) state() *registry.State {
+	in.t.Helper()
+	st, err := registry.Read(in.name)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	return st
 }
 
 func savedPlan(t *testing.T, st *registry.State) *types.TopologyPlan {
@@ -125,17 +185,6 @@ func savedPlan(t *testing.T, st *registry.State) *types.TopologyPlan {
 		t.Fatalf("decode saved plan: %v", err)
 	}
 	return saved.Plan
-}
-
-func planNode(t *testing.T, plan *types.TopologyPlan, name string) types.TopologyNode {
-	t.Helper()
-	for _, n := range plan.Nodes {
-		if n.Name == name {
-			return n
-		}
-	}
-	t.Fatalf("plan has no node %s", name)
-	return types.TopologyNode{}
 }
 
 func dialCaptured(t *testing.T, st *registry.State, node, token string) *ledger.Client {
@@ -186,8 +235,11 @@ func requireUpstreamRolesOff(t *testing.T, s *stack, st *registry.State) {
 
 func requireGeneratedNodes(t *testing.T, s *stack, st *registry.State, plan *types.TopologyPlan) {
 	t.Helper()
-	for _, name := range []string{"alpha", "beta"} {
-		n := planNode(t, plan, name)
+	for _, n := range plan.Nodes {
+		if n.Origin != topology.OriginGenerated {
+			continue
+		}
+		name := n.Name
 		waitUntil(t, 5*time.Minute, 5*time.Second, name+" participant ready", func() error {
 			return s.participantReady(n.Ports.HTTPHealth, n.Ports.GRPCHealth)
 		})
@@ -263,33 +315,28 @@ func TestUpTopologyGates(t *testing.T) {
 	for _, tag := range spliceTags() {
 		t.Run(tag, func(t *testing.T) {
 			name := "topo-up" + strings.ReplaceAll(tag, ".", "")
-			s, st, plan := upFromTopology(t, name, tag, fmt.Sprintf(upLab, tag))
+			in := newInstance(t, name, tag)
+			st := in.mustUp(topologyUp(name, fmt.Sprintf(upLab, tag)))
+			plan := savedPlan(t, st)
 			if st.Topology.Digest != plan.Digest || st.Status != registry.StatusRunning {
 				t.Fatalf("instance %s: status %s, topology digest %s, saved plan %s", name, st.Status, st.Topology.Digest, plan.Digest)
 			}
 
-			requireUpstreamRolesOff(t, s, st)
-			requireGeneratedNodes(t, s, st, plan)
+			requireUpstreamRolesOff(t, in.s, st)
+			requireGeneratedNodes(t, in.s, st, plan)
 			matrix := map[string][]string{"alpha": {"global", "settlement"}, "beta": {"global"}}
-			ids := requireConnectivity(t, s, st, matrix)
+			ids := requireConnectivity(t, in.s, st, matrix)
 
-			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
-			defer cancel()
-			if code := localnet.RunDown(ctx, logWriter{t}, logWriter{t}, &localnet.DownOptions{Name: name}); code != localnet.ExitSuccess {
-				t.Fatalf("down exited %d", code)
-			}
-			if code := localnet.RunStart(ctx, progressFor(t), logWriter{t}, logWriter{t}, &localnet.StartOptions{Name: name}); code != localnet.ExitSuccess {
-				t.Fatalf("start after down exited %d", code)
-			}
-			_, again := instanceStack(t, name, tag)
+			in.downAndStart()
+			again := in.state()
 			if again.Topology.Digest != plan.Digest || savedPlan(t, again).Digest != plan.Digest {
 				t.Fatalf("replay changed the topology: %s, saved %s, want %s", again.Topology.Digest, savedPlan(t, again).Digest, plan.Digest)
 			}
 			if !slices.Contains(again.ComposeFiles, filepath.Join(again.DataDir, render.DirName, render.ComposeFile)) {
 				t.Fatalf("replay dropped the topology overlay: %v", again.ComposeFiles)
 			}
-			requireGeneratedNodes(t, s, again, plan)
-			after := requireConnectivity(t, s, again, matrix)
+			requireGeneratedNodes(t, in.s, again, plan)
+			after := requireConnectivity(t, in.s, again, matrix)
 			for node, aliases := range ids {
 				for alias, id := range aliases {
 					if after[node][alias] != id {
