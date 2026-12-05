@@ -35,6 +35,7 @@ func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 		TokenIdentityResponse{},
 		TokenListResponse{},
 		TopologyBuiltinsResponse{},
+		TopologyPlanResponse{},
 		TopologyValidateResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},

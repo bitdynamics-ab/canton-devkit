@@ -155,3 +155,15 @@ func TestSyncBuiltinParticipants_RestoresUIFlagsOnEarlierRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinInternalPorts(t *testing.T) {
+	for name, ledger := range map[string]int{"sv": 4901, "app-provider": 3901, "app-user": 2901} {
+		ports := BuiltinInternalPorts(name)
+		if ports[PortLedger] != ledger || ports[PortAdmin] != ledger+1 || ports[PortJSON] != ledger+74 || ports[PortValidatorAdmin] != ledger+2 {
+			t.Errorf("%s: %v", name, ports)
+		}
+	}
+	if BuiltinInternalPorts("trader") != nil {
+		t.Error("a generated validator has built-in ports")
+	}
+}

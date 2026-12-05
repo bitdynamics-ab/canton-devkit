@@ -122,7 +122,7 @@ func helpCategories() []helpCategory {
 			Title: "developing",
 			Commands: []helpRow{
 				{"versions", "list available Splice versions"},
-				{"topology", "validate, scaffold and print the schema of topology files"},
+				{"topology", "validate, plan, scaffold and print the schema of topology files"},
 				{"ui", "launch the browser-based LocalNet dashboard"},
 				{"container", "inspect, restart, and tail individual containers"},
 				{"contracts", "query active contracts from a participant endpoint"},

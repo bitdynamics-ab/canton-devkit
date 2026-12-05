@@ -1415,6 +1415,163 @@ export const validateTopology = (req: TopologyValidateRequest) =>
     body: JSON.stringify(req),
   });
 
+export interface TopologyPlanRequest {
+  yaml: string;
+  base_dir?: string;
+  instance?: string;
+}
+
+export type TopologyOrigin = "upstream" | "generated";
+
+export interface TopologyUpstreamRole {
+  name: string;
+  on: boolean;
+}
+
+export interface TopologyConnection {
+  synchronizer: string;
+  priority: number;
+}
+
+export interface TopologyNodePorts {
+  ledger?: number;
+  admin?: number;
+  json?: number;
+  validator_admin?: number;
+  http_health?: number;
+  grpc_health?: number;
+}
+
+export interface TopologyNode {
+  name: string;
+  kind: "sv" | "validator";
+  origin: TopologyOrigin;
+  slot?: number;
+  synchronizers: TopologyConnection[];
+  ports: TopologyNodePorts;
+  host_ports: TopologyNodePorts;
+  databases?: string[];
+}
+
+export interface TopologySyncPorts {
+  mediator_admin: number;
+  sequencer_public: number;
+  sequencer_admin: number;
+  bft_peer: number;
+  sequencer_health: number;
+  mediator_health: number;
+}
+
+export interface TopologySynchronizer {
+  name: string;
+  alias: string;
+  origin: TopologyOrigin;
+  slot?: number;
+  sequencer?: string;
+  mediator?: string;
+  databases?: string[];
+  ports?: TopologySyncPorts;
+  members: string[];
+}
+
+export interface TopologyPartyPlan {
+  node: string;
+  hint: string;
+  amulets?: string;
+  synchronizers: string[];
+}
+
+export interface TopologyUserPartyPlan {
+  hint: string;
+  rights: string[];
+}
+
+export interface TopologyUserPlan {
+  node: string;
+  id: string;
+  primary_party?: string;
+  rights: string[];
+  parties: TopologyUserPartyPlan[];
+}
+
+export interface TopologyDAR {
+  name: string;
+  version?: string;
+  path: string;
+  exists: boolean;
+}
+
+export interface TopologyPackagePlan {
+  name: string;
+  source: "dar" | "project";
+  path: string;
+  dars: TopologyDAR[];
+  upload_to: string[];
+}
+
+export interface TopologyVetCell {
+  package: string;
+  node: string;
+  synchronizer: string;
+}
+
+export interface TopologyMemory {
+  min_bytes: number;
+  recommended_bytes: number;
+  base_min_bytes: number;
+  base_recommended_bytes: number;
+  generated_validators: number;
+  dedicated_synchronizers: number;
+  upstream_roles_off: number;
+}
+
+export interface TopologyPlan {
+  instance?: string;
+  splice_version: string;
+  base_port?: number;
+  digest: string;
+  upstream_roles: TopologyUpstreamRole[];
+  upstream_equivalent: boolean;
+  nodes: TopologyNode[];
+  synchronizers: TopologySynchronizer[];
+  parties: TopologyPartyPlan[];
+  users: TopologyUserPlan[];
+  packages: TopologyPackagePlan[];
+  vetting: TopologyVetCell[];
+  databases: string[];
+  memory: TopologyMemory;
+}
+
+export type TopologyChangeClass = "none" | "provision" | "restart" | "recreate";
+
+export interface TopologyChange {
+  class: TopologyChangeClass;
+  path: string;
+  before?: string;
+  after?: string;
+  reason: string;
+}
+
+export interface TopologyChanges {
+  instance: string;
+  class: TopologyChangeClass;
+  items: TopologyChange[];
+}
+
+export interface TopologyPlanResponse {
+  schema_version: number;
+  valid: boolean;
+  issues: TopologyIssue[];
+  plan?: TopologyPlan;
+  changes?: TopologyChanges;
+}
+
+export const planTopology = (req: TopologyPlanRequest) =>
+  apiFetch<TopologyPlanResponse>("/api/topology/plan", {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+
 export interface TokenRef {
   name: string;
   symbol: string;

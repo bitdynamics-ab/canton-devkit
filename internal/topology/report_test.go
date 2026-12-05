@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
 func checkLines(r types.TopologyValidateResponse) []string {
@@ -120,5 +121,50 @@ func TestBuiltinsReportCarriesTheInitFiles(t *testing.T) {
 		if b.Name != Builtins()[i] || b.YAML != string(want) {
 			t.Errorf("builtins[%d] = %+v", i, b)
 		}
+	}
+}
+
+const labTopology = "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n"
+
+func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {
+		t.Fatal(err)
+	}
+	same := PlanReport([]byte(labTopology), PlanOptions{})
+	if !same.Valid || same.SchemaVersion != types.SchemaVersion || same.Plan == nil || same.Plan.Instance != "lab" || same.Changes == nil || same.Changes.Class != ChangeNone {
+		t.Errorf("same = %+v", same)
+	}
+	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labTopology)), PlanOptions{Instance: "lab"})
+	if grown.Changes == nil || grown.Changes.Class != ChangeRestart || grown.Changes.Instance != "lab" || grown.Changes.Items[0].Path != "validators.trader" {
+		t.Errorf("grown = %+v", grown.Changes)
+	}
+	fresh := PlanReport([]byte(labTopology), PlanOptions{Instance: "fresh"})
+	if !fresh.Valid || fresh.Plan == nil || fresh.Plan.Instance != "fresh" || fresh.Changes != nil {
+		t.Errorf("fresh = %+v", fresh)
+	}
+}
+
+func TestPlanReportWarnsWhenTheInstanceStateIsUnreadable(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CANTON_DEVKIT_REGISTRY", root)
+	writeFile(t, filepath.Join(root, "lab", "state.json"), "{")
+	r := PlanReport([]byte(labTopology), PlanOptions{})
+	if !r.Valid || r.Plan == nil || r.Changes != nil || len(r.Issues) != 1 || r.Issues[0].Code != CodeInstance || r.Issues[0].Severity != string(SeverityWarning) || !strings.Contains(r.Issues[0].Message, "not compared with instance lab") {
+		t.Errorf("report = %+v", r)
+	}
+}
+
+func TestPlanReportStopsAtInvalidFiles(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	r := PlanReport([]byte("version: 1\nvalidators: [{name: a}, {name: a}]\n"), PlanOptions{})
+	if r.Valid || r.Plan != nil || len(r.Issues) == 0 {
+		t.Errorf("report = %+v", r)
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "gap", "multi-package.yaml"), "packages: [./missing]\n")
+	broken := PlanReport([]byte("version: 1\npackages: [{project: gap}]\n"), PlanOptions{Dirs: []string{dir}})
+	if broken.Valid || broken.Plan == nil || len(broken.Issues) != 1 || broken.Issues[0].Path != "packages[0].project" {
+		t.Errorf("broken = %+v", broken)
 	}
 }

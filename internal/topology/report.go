@@ -1,7 +1,12 @@
 package topology
 
 import (
+	"cmp"
+	"errors"
+	"fmt"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
 type CheckOptions struct {
@@ -25,16 +30,60 @@ func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
 		} else {
 			resp.Warnings++
 		}
-		resp.Issues = append(resp.Issues, types.TopologyIssue{
-			Path:     i.Path,
-			Line:     i.Line,
-			Column:   i.Column,
-			Severity: string(i.Severity),
-			Code:     i.Code,
-			Message:  i.Message,
-		})
+		resp.Issues = append(resp.Issues, apiIssue(i))
 	}
 	resp.Valid = resp.Errors == 0 && (!opts.Strict || resp.Warnings == 0)
+	return resp
+}
+
+func apiIssue(i Issue) types.TopologyIssue {
+	return types.TopologyIssue{
+		Path:     i.Path,
+		Line:     i.Line,
+		Column:   i.Column,
+		Severity: string(i.Severity),
+		Code:     i.Code,
+		Message:  i.Message,
+	}
+}
+
+type PlanOptions struct {
+	Instance string
+	Dirs     []string
+}
+
+func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
+	check := Check(data, CheckOptions{Dirs: opts.Dirs})
+	resp := types.TopologyPlanResponse{SchemaVersion: types.SchemaVersion, Valid: check.Valid, Issues: check.Issues}
+	if !check.Valid {
+		return resp
+	}
+	f, _ := Parse(data)
+	instance := cmp.Or(opts.Instance, f.Name)
+	var prior *types.TopologyPlan
+	if instance != "" {
+		state, err := registry.Read(instance)
+		switch {
+		case err == nil:
+			prior = ImplicitPlan(state)
+		case !errors.Is(err, registry.ErrNotFound):
+			resp.Issues = append(resp.Issues, apiIssue(Issue{
+				Severity: SeverityWarning,
+				Code:     CodeInstance,
+				Message:  fmt.Sprintf("the plan is not compared with instance %s, because its state cannot be read: %v", instance, err),
+			}))
+		}
+	}
+	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: prior})
+	for _, i := range issues {
+		resp.Issues = append(resp.Issues, apiIssue(i))
+	}
+	resp.Valid = !HasErrors(issues)
+	resp.Plan = plan
+	if prior != nil {
+		changes := Diff(instance, prior, plan)
+		resp.Changes = &changes
+	}
 	return resp
 }
 

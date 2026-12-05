@@ -32,6 +32,7 @@ const (
 	CodeIgnored          = "ignored"
 	CodeNotFound         = "not_found"
 	CodeUnused           = "unused"
+	CodeInstance         = "instance"
 )
 
 type Position struct {

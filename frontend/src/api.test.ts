@@ -15,6 +15,7 @@ import {
   planTransfer,
   removeInstance,
   setObservability,
+  planTopology,
   transferToken,
   validateTopology,
 } from "./api";
@@ -527,6 +528,80 @@ describe("validateTopology", () => {
     expect(init.method).toBe("POST");
     expect(init.headers["Content-Type"]).toBe("application/json");
     expect(JSON.parse(init.body)).toEqual({ yaml: "version: 1\n", strict: true });
+    expect(got).toEqual(report);
+  });
+});
+
+describe("planTopology", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("POSTs the YAML and instance as JSON and returns the plan", async () => {
+    const report = {
+      schema_version: SCHEMA_VERSION,
+      valid: true,
+      issues: [],
+      plan: {
+        instance: "lab",
+        splice_version: "0.10.2",
+        digest: "sha256:00",
+        upstream_roles: [{ name: "sv", on: true }],
+        upstream_equivalent: false,
+        nodes: [
+          {
+            name: "trader",
+            kind: "validator",
+            origin: "generated",
+            slot: 1,
+            synchronizers: [{ synchronizer: "global", priority: 0 }],
+            ports: { ledger: 20101, admin: 20102, json: 20175 },
+            host_ports: {},
+            databases: ["participant-trader", "validator-trader"],
+          },
+        ],
+        synchronizers: [],
+        parties: [],
+        users: [],
+        packages: [],
+        vetting: [],
+        databases: ["participant-trader", "validator-trader"],
+        memory: {
+          min_bytes: 8700000000,
+          recommended_bytes: 12700000000,
+          base_min_bytes: 8000000000,
+          base_recommended_bytes: 12000000000,
+          generated_validators: 1,
+          dedicated_synchronizers: 0,
+          upstream_roles_off: 0,
+        },
+      },
+      changes: {
+        instance: "lab",
+        class: "restart",
+        items: [
+          {
+            class: "restart",
+            path: "validators.trader",
+            after: "trader",
+            reason: "adds validator trader",
+          },
+        ],
+      },
+    };
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(report), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const got = await planTopology({ yaml: "version: 1\n", instance: "lab" });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/topology/plan");
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({ yaml: "version: 1\n", instance: "lab" });
     expect(got).toEqual(report);
   });
 });

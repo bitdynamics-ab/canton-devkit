@@ -145,15 +145,10 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 			synchronizers = append(synchronizers, AppSynchronizerAlias)
 		}
 		t.Participants = append(t.Participants, Participant{
-			Name:    b.name,
-			Kind:    b.kind,
-			Builtin: true,
-			InternalPorts: map[string]int{
-				"ledger":          b.prefix*1000 + 901,
-				"admin":           b.prefix*1000 + 902,
-				"json":            b.prefix*1000 + 975,
-				"validator_admin": b.prefix*1000 + 903,
-			},
+			Name:          b.name,
+			Kind:          b.kind,
+			Builtin:       true,
+			InternalPorts: builtinInternalPorts(b.prefix),
 			UIPortKey:     b.uiPortKey,
 			Synchronizers: synchronizers,
 		})
@@ -161,6 +156,24 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 	t.SyncBuiltinParticipants(ports, creds)
 	t.Fingerprint = TopologyFingerprint(spliceVersion, profiles, t)
 	return t
+}
+
+func builtinInternalPorts(prefix int) map[string]int {
+	return map[string]int{
+		PortLedger:         prefix*1000 + 901,
+		PortAdmin:          prefix*1000 + 902,
+		PortJSON:           prefix*1000 + 975,
+		PortValidatorAdmin: prefix*1000 + 903,
+	}
+}
+
+func BuiltinInternalPorts(name string) map[string]int {
+	for _, b := range builtinParticipants {
+		if b.name == name {
+			return builtinInternalPorts(b.prefix)
+		}
+	}
+	return nil
 }
 
 func (t *Topology) SyncBuiltinParticipants(ports map[string]int, creds map[string]Credential) {

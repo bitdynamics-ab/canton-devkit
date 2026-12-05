@@ -78,6 +78,8 @@ func schemaShapeRoots() []any {
 		TokenListResponse{},
 		TokenRef{},
 		TopologyBuiltinsResponse{},
+		TopologyPlanRequest{},
+		TopologyPlanResponse{},
 		TopologyValidateRequest{},
 		TopologyValidateResponse{},
 		TransactionsListResponse{},
@@ -688,6 +690,32 @@ types.TopologyBuiltinsResponse {
   builtins []types.TopologyBuiltin
 }
 
+types.TopologyChange {
+  class string
+  path string
+  before string
+  after string
+  reason string
+}
+
+types.TopologyChanges {
+  instance string
+  class string
+  items []types.TopologyChange
+}
+
+types.TopologyConnection {
+  synchronizer string
+  priority int
+}
+
+types.TopologyDAR {
+  name string
+  version string
+  path string
+  exists bool
+}
+
 types.TopologyIssue {
   path string
   line int
@@ -695,6 +723,121 @@ types.TopologyIssue {
   severity string
   code string
   message string
+}
+
+types.TopologyMemory {
+  min_bytes uint64
+  recommended_bytes uint64
+  base_min_bytes uint64
+  base_recommended_bytes uint64
+  generated_validators int
+  dedicated_synchronizers int
+  upstream_roles_off int
+}
+
+types.TopologyNode {
+  name string
+  kind string
+  origin string
+  slot int
+  synchronizers []types.TopologyConnection
+  ports types.TopologyNodePorts
+  host_ports types.TopologyNodePorts
+  databases []string
+}
+
+types.TopologyNodePorts {
+  ledger int
+  admin int
+  json int
+  validator_admin int
+  http_health int
+  grpc_health int
+}
+
+types.TopologyPackagePlan {
+  name string
+  source string
+  path string
+  dars []types.TopologyDAR
+  upload_to []string
+}
+
+types.TopologyPartyPlan {
+  node string
+  hint string
+  amulets string
+  synchronizers []string
+}
+
+types.TopologyPlan {
+  instance string
+  splice_version string
+  base_port int
+  digest string
+  upstream_roles []types.TopologyUpstreamRole
+  upstream_equivalent bool
+  nodes []types.TopologyNode
+  synchronizers []types.TopologySynchronizer
+  parties []types.TopologyPartyPlan
+  users []types.TopologyUserPlan
+  packages []types.TopologyPackagePlan
+  vetting []types.TopologyVetCell
+  databases []string
+  memory types.TopologyMemory
+}
+
+types.TopologyPlanRequest {
+  yaml string
+  base_dir string
+  instance string
+}
+
+types.TopologyPlanResponse {
+  schema_version int
+  valid bool
+  issues []types.TopologyIssue
+  plan *types.TopologyPlan
+  changes *types.TopologyChanges
+}
+
+types.TopologySyncPorts {
+  mediator_admin int
+  sequencer_public int
+  sequencer_admin int
+  bft_peer int
+  sequencer_health int
+  mediator_health int
+}
+
+types.TopologySynchronizer {
+  name string
+  alias string
+  origin string
+  slot int
+  sequencer string
+  mediator string
+  databases []string
+  ports *types.TopologySyncPorts
+  members []string
+}
+
+types.TopologyUpstreamRole {
+  name string
+  on bool
+}
+
+types.TopologyUserPartyPlan {
+  hint string
+  rights []string
+}
+
+types.TopologyUserPlan {
+  node string
+  id string
+  primary_party string
+  rights []string
+  parties []types.TopologyUserPartyPlan
 }
 
 types.TopologyValidateRequest {
@@ -710,6 +853,12 @@ types.TopologyValidateResponse {
   errors int
   warnings int
   issues []types.TopologyIssue
+}
+
+types.TopologyVetCell {
+  package string
+  node string
+  synchronizer string
 }
 
 types.TransactionEvent {
