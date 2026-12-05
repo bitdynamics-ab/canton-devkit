@@ -11,6 +11,8 @@ func New() *Adapter { return &Adapter{v06.New()} }
 
 func (*Adapter) MajorVersion() string { return "0.10" }
 
+func (*Adapter) SupportsMultiSync() bool { return true }
+
 const ephemeralHostPort = "0:"
 
 func (a *Adapter) OverlayEnv(p splice.InstanceParams) map[string]string {

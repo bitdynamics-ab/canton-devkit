@@ -27,6 +27,7 @@ var listProjectContainers = containers.List
 type composeRestarter interface {
 	Restart(ctx context.Context, services ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 // RestartOptions captures `localnet restart` flags.
@@ -147,15 +148,31 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		}
 	}
 
-	if err := runner.Restart(ctx, opts.Services...); err != nil {
-		if ctx.Err() != nil {
-			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
-			return ExitTimeout
+	multiSync := IsMultiSync(state.Profiles)
+	services := opts.Services
+	if multiSync {
+		if len(services) == 0 {
+			known, lerr := listProjectContainers(ctx, state.ComposeProject)
+			if lerr != nil {
+				_, _ = fmt.Fprintf(errw, "Failed to list containers for %q: %s\n", state.Name, lerr)
+				return ExitRuntimeFailure
+			}
+			services = serviceNames(known)
 		}
-		_, _ = fmt.Fprintf(errw,
-			"%s\nIf containers were removed, run `localnet up %s` instead.\n",
-			err, state.Name)
-		return ExitRuntimeFailure
+		services = excludeServices(services, MultiSyncOneShots())
+	}
+
+	if len(services) > 0 || !multiSync {
+		if err := runner.Restart(ctx, services...); err != nil {
+			if ctx.Err() != nil {
+				_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
+				return ExitTimeout
+			}
+			_, _ = fmt.Fprintf(errw,
+				"%s\nIf containers were removed, run `localnet up %s` instead.\n",
+				err, state.Name)
+			return ExitRuntimeFailure
+		}
 	}
 
 	if !opts.SkipWait {
@@ -175,6 +192,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
 			return ExitTimeout
+		}
+		if multiSync {
+			if code := rerunBootstrap(ctx, errw, runner, state); code != ExitSuccess {
+				return code
+			}
 		}
 	}
 

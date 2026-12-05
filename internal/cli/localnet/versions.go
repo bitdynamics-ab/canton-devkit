@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	"github.com/spf13/cobra"
 )
@@ -73,7 +74,7 @@ func versionsResponse(rows []splice.VersionStatus, fetched bool, warning string)
 	return types.SpliceVersionsResponse{
 		SchemaVersion:   types.SchemaVersion,
 		LatestAlias:     splice.LatestAlias,
-		Versions:        splice.VersionEntries(rows, true),
+		Versions:        localnet.VersionEntries(rows, true),
 		UpstreamFetched: fetched,
 		UpstreamWarning: warning,
 	}

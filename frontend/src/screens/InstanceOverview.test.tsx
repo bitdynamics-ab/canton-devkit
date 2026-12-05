@@ -13,6 +13,7 @@ function setupFetch(
     tx?: { status: number; body: unknown };
     instanceStatus?: string;
     containers?: unknown;
+    topology?: unknown;
   } = {},
 ) {
   const calls: { url: string; method: string }[] = [];
@@ -144,6 +145,7 @@ function setupFetch(
         container_prefix: "cdk-demo",
         project_dir: "/x",
         data_dir: "/x/data",
+        ...(cfg.topology ? { topology: cfg.topology } : {}),
         endpoints: [
           { key: "app_provider_grpc", label: "provider gRPC", url: "localhost:61246", scheme: "grpc" },
           { key: "validator_ui", label: "Validator UI", url: "localhost:61200", scheme: "http", reachability: "ok" },
@@ -171,6 +173,25 @@ describe("InstanceOverview — header + actions", () => {
     expect(screen.getByRole("heading", { name: "demo" })).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
     expect(screen.getByText(/ports 61200-61250/)).toBeInTheDocument();
+  });
+
+  it("lists the synchronizers of a multi-sync instance", async () => {
+    setupFetch({
+      topology: {
+        profile: "multi-sync",
+        participants: ["app-provider", "app-user", "sv"],
+        default_participant: "app-provider",
+        fingerprint: "sha256:x",
+        synchronizers: [
+          { alias: "global", kind: "global" },
+          { alias: "app-synchronizer", kind: "dedicated" },
+        ],
+      },
+    });
+    render(<InstanceOverview name="demo" statusHint="running" ports="61200-61250" />);
+    expect(
+      await screen.findByText(/synchronizers global, app-synchronizer/),
+    ).toBeInTheDocument();
   });
 
   it("Stop posts to /stop (not /down) on a running instance", async () => {

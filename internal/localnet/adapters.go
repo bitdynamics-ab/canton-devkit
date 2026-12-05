@@ -3,6 +3,7 @@ package localnet
 import (
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	v05 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v05"
 	v06 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v06"
@@ -60,4 +61,14 @@ func CoreServicesFor(spliceVersion string) []string {
 		return nil
 	}
 	return a.CoreServices()
+}
+
+func VersionEntries(rows []splice.VersionStatus, includeAlpha bool) []types.SpliceVersion {
+	entries := splice.VersionEntries(rows, includeAlpha)
+	for i := range entries {
+		if a, err := adapterFor(splice.Version{Tag: entries[i].Tag, Major: entries[i].Major}); err == nil {
+			entries[i].MultiSync = a.SupportsMultiSync()
+		}
+	}
+	return entries
 }

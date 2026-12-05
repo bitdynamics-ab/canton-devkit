@@ -402,6 +402,11 @@ func headerLine(inst types.Instance) string {
 	b.WriteString("   ")
 	b.WriteString(term.Dimc("Splice "))
 	b.WriteString(term.Brandc(inst.SpliceVersion))
+	if aliases := synchronizerAliases(inst.Topology); len(aliases) > 1 {
+		b.WriteString("   ")
+		b.WriteString(term.Dimc("Synchronizers "))
+		b.WriteString(term.Textc(strings.Join(aliases, ", ")))
+	}
 	if inst.Uptime != "" {
 		b.WriteString("   ")
 		b.WriteString(term.Dimc("Uptime "))
@@ -411,6 +416,17 @@ func headerLine(inst types.Instance) string {
 	b.WriteString(term.Dimc("State "))
 	b.WriteString(stateGlyph(inst.Status))
 	return b.String()
+}
+
+func synchronizerAliases(t *types.Topology) []string {
+	if t == nil {
+		return nil
+	}
+	aliases := make([]string, 0, len(t.Synchronizers))
+	for _, s := range t.Synchronizers {
+		aliases = append(aliases, s.Alias)
+	}
+	return aliases
 }
 
 func stateGlyph(state string) string {

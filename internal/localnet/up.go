@@ -44,7 +44,9 @@ func AsExitError(code int) error {
 
 type composeOps interface {
 	Up(ctx context.Context) error
+	UpExcept(ctx context.Context, excluded ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 type UpOptions struct {
@@ -171,6 +173,14 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		if opts.ObservabilityMode == "" && prior.ObservabilityMode != "" {
 			opts.ObservabilityMode = ObservabilityMode(prior.ObservabilityMode)
 		}
+	}
+
+	if IsMultiSync(opts.Profiles) && !adapter.SupportsMultiSync() {
+		prog.StartStep(StepPreflight, "")
+		prog.FailStep(StepPreflight, fmt.Sprintf(
+			"the %s profile needs Splice 0.8 or later; %q uses Splice %s",
+			MultiSyncProfileName, opts.Name, version.Tag), nil)
+		return ExitUserError
 	}
 
 	if !opts.SkipPreflight {
@@ -425,8 +435,13 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		runner = cr
 	}
 
+	multiSync := IsMultiSync(enabledProfiles)
+	startServices := runner.Up
+	if multiSync {
+		startServices = func(ctx context.Context) error { return runner.UpExcept(ctx, MultiSyncOneShots()...) }
+	}
 	prog.StartStep(StepStartServices, "")
-	if err := runner.Up(ctx); err != nil {
+	if err := startServices(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
 			prog.FailStep(StepStartServices, "Interrupted while starting services", nil)
@@ -455,6 +470,24 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		return ExitRuntimeFailure
 	}
 	prog.FinishStep(StepWaitHealthy, "")
+
+	if multiSync {
+		prog.StartStep(StepBootstrapSynchronizers, "")
+		if err := bootstrapSynchronizers(ctx, runner); err != nil {
+			markFailed(state, prog.Err())
+			if ctx.Err() != nil {
+				prog.FailStep(StepBootstrapSynchronizers, "Interrupted while bootstrapping the app-synchronizer", nil)
+				return ExitTimeout
+			}
+			prog.FailStep(StepBootstrapSynchronizers, "The app-synchronizer bootstrap failed",
+				WithCode(err, ErrCodeSynchronizerBootstrap))
+			if errors.Is(err, context.DeadlineExceeded) {
+				return ExitTimeout
+			}
+			return ExitRuntimeFailure
+		}
+		prog.FinishStep(StepBootstrapSynchronizers, "")
+	}
 
 	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port

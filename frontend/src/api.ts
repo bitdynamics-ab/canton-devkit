@@ -263,6 +263,7 @@ export interface SpliceVersionEntry {
   upstream_commit?: string;
   image_repo?: string;
   v2_capable?: boolean;
+  multi_sync?: boolean;
   note?: string;
 }
 
@@ -328,7 +329,8 @@ export type ErrorCode =
   | "DISK_LOW"
   | "PREFLIGHT_FAILED"
   | "CANTON_OOM"
-  | "CONTAINER_UNHEALTHY";
+  | "CONTAINER_UNHEALTHY"
+  | "SYNCHRONIZER_BOOTSTRAP_FAILED";
 
 export interface PreflightSection {
   title: string;
@@ -1205,6 +1207,7 @@ export type StepName =
   | "persist_state"
   | "start_services"
   | "wait_healthy"
+  | "bootstrap_synchronizers"
   | "capture_jwts";
 
 export const STEP_ORDER: StepName[] = [
@@ -1215,8 +1218,11 @@ export const STEP_ORDER: StepName[] = [
   "persist_state",
   "start_services",
   "wait_healthy",
+  "bootstrap_synchronizers",
   "capture_jwts",
 ];
+
+export const OPTIONAL_STEPS: StepName[] = ["bootstrap_synchronizers"];
 
 export const STEP_LABELS: Record<StepName, string> = {
   resolve_version: "Resolve version + adapter",
@@ -1226,6 +1232,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   persist_state: "Persist state + write overlay",
   start_services: "Starting services",
   wait_healthy: "Wait for services to become healthy",
+  bootstrap_synchronizers: "Bootstrap the app-synchronizer",
   capture_jwts: "Capture JWTs · register endpoints",
 };
 

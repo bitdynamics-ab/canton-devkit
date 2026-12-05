@@ -258,6 +258,7 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepPersistState,
 		StepStartServices,
 		StepWaitHealthy,
+		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 		StepStopServices,
 		StepQuiesce,

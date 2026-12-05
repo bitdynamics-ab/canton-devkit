@@ -518,6 +518,17 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 type composeRunnerStub struct {
 	upCalls, waitCalls int
 	firstCall          string
+	excluded           []string
+	bootstrapRecorder
+}
+
+func (s *composeRunnerStub) UpExcept(_ context.Context, excluded ...string) error {
+	s.upCalls++
+	s.excluded = excluded
+	if s.firstCall == "" {
+		s.firstCall = "UpExcept"
+	}
+	return nil
 }
 
 func (s *composeRunnerStub) Up(context.Context) error {

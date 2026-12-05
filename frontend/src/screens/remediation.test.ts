@@ -29,6 +29,7 @@ describe("remediationForCode", () => {
     "PREFLIGHT_FAILED",
     "CANTON_OOM",
     "CONTAINER_UNHEALTHY",
+    "SYNCHRONIZER_BOOTSTRAP_FAILED",
   ];
 
   // 7 codes that MUST render a panel — the remaining 2
@@ -43,6 +44,7 @@ describe("remediationForCode", () => {
     "DISK_LOW",
     "CANTON_OOM",
     "CONTAINER_UNHEALTHY",
+    "SYNCHRONIZER_BOOTSTRAP_FAILED",
   ];
 
   it("undefined code returns null (no panel rendered)", () => {

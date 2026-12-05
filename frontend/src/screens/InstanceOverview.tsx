@@ -479,6 +479,9 @@ function Header({
 }) {
   const meta: string[] = [];
   if (instance?.splice_version) meta.push(`Splice ${instance.splice_version}`);
+  const synchronizers = instance?.topology?.synchronizers ?? [];
+  if (synchronizers.length > 1)
+    meta.push(`synchronizers ${synchronizers.map((s) => s.alias).join(", ")}`);
   if (ports) meta.push(`ports ${ports}`);
   if (instance?.uptime) meta.push(`up ${instance.uptime}`);
   if (instance?.created_at) meta.push(`created ${instance.created_at}`);

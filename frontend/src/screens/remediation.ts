@@ -89,6 +89,15 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
           "Common causes: postgres connection limit, splice waiting on canton, ledger API not ready.",
         ],
       };
+    case "SYNCHRONIZER_BOOTSTRAP_FAILED":
+      return {
+        title: "The app-synchronizer bootstrap failed",
+        steps: [
+          "Read the bootstrap log: `dpm localnet logs <inst> --service multi-sync-startup --tail all`.",
+          "If it says the synchronizer was already initialised, remove the instance with `dpm localnet remove <inst>` and create it again.",
+          "Otherwise check the sequencer and mediator side: `dpm localnet logs <inst> --service canton`.",
+        ],
+      };
     case "PREFLIGHT_FAILED":
     case undefined:
       return null;

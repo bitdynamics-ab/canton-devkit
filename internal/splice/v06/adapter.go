@@ -116,6 +116,8 @@ func (*Adapter) EndpointServices() map[string]splice.ServicePort {
 
 func (*Adapter) SupportsAlphaProtocol() bool { return true }
 
+func (*Adapter) SupportsMultiSync() bool { return false }
+
 // CoreServices: services whose absence means
 // this instance can't serve a Ledger API call. Wallet/scan/ans web
 // UIs are excluded — losing them is "partial," not "failed."

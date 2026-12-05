@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,14 +86,112 @@ func (c *ComposeRunner) Up(ctx context.Context) error {
 	// --wait is omitted deliberately: compose's --wait surfaces transient
 	// "unhealthy" states as fatal during long Splice onboarding, so
 	// WaitForHealthy does its own polling with a Splice-sized timeout.
-	args := append(c.composeBase(), "up", "-d")
+	return c.runLogged(ctx, "docker compose up", "up", "-d")
+}
 
-	cmd := c.command(ctx, args...)
+func (c *ComposeRunner) UpExcept(ctx context.Context, excluded ...string) error {
+	services, err := c.Services(ctx)
+	if err != nil {
+		return err
+	}
+	var selected []string
+	for _, s := range services {
+		if !slices.Contains(excluded, s) {
+			selected = append(selected, s)
+		}
+	}
+	if len(selected) == 0 {
+		return fmt.Errorf("docker compose up: no services left after excluding %s", strings.Join(excluded, ", "))
+	}
+	return c.runLogged(ctx, "docker compose up", append([]string{"up", "-d"}, selected...)...)
+}
+
+func (c *ComposeRunner) Services(ctx context.Context) ([]string, error) {
+	args := append(c.composeBase(), "config", "--services")
+	out, err := c.command(ctx, args...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker compose config --services: %w", err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
+func (c *ComposeRunner) StartServices(ctx context.Context, services ...string) error {
+	return c.runLogged(ctx, "docker compose start", append([]string{"start"}, services...)...)
+}
+
+func (c *ComposeRunner) StartOneShot(ctx context.Context, service string) error {
+	err := c.runLogged(ctx, "docker compose up "+service, "up", "-d", "--no-recreate", "--build", service)
+	if err != nil {
+		return c.withFailedOneShotLogs(ctx, err)
+	}
+	return nil
+}
+
+func (c *ComposeRunner) WaitForOneShots(ctx context.Context, services ...string) error {
+	for {
+		args := append(c.composeBase(), "ps", "--all", "--format", psRowFormat)
+		out, err := c.command(ctx, args...).Output()
+		if err == nil {
+			done, failure := oneShotProgress(out, services)
+			if failure != nil {
+				return c.withOneShotLogs(ctx, failure)
+			}
+			if done {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("timed out waiting for %s to finish: %w", strings.Join(services, ", "), ctx.Err())
+		case <-time.After(readinessPollWait):
+		}
+	}
+}
+
+func oneShotProgress(raw []byte, services []string) (done bool, failure *OneShotFailure) {
+	rows := map[string]psRow{}
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	for scanner.Scan() {
+		if row, ok := parsePsRow(scanner.Text()); ok && row.Service != "" {
+			rows[row.Service] = row
+		}
+	}
+	done = true
+	for _, s := range services {
+		row, ok := rows[s]
+		if !ok || row.State != "exited" {
+			done = false
+			continue
+		}
+		if row.ExitCode != 0 {
+			return false, &OneShotFailure{Service: s, ExitCode: row.ExitCode}
+		}
+	}
+	return done, nil
+}
+
+func (c *ComposeRunner) withFailedOneShotLogs(ctx context.Context, cause error) error {
+	args := append(c.composeBase(), "ps", "--all", "--format", psRowFormat)
+	out, err := c.command(ctx, args...).Output()
+	if err != nil {
+		return cause
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(out))
+	for scanner.Scan() {
+		row, ok := parsePsRow(scanner.Text())
+		if ok && c.oneShotSet()[row.Service] && row.State == "exited" && row.ExitCode != 0 {
+			return c.withOneShotLogs(ctx, fmt.Errorf("%w: %w", cause, &OneShotFailure{Service: row.Service, ExitCode: row.ExitCode}))
+		}
+	}
+	return cause
+}
+
+func (c *ComposeRunner) runLogged(ctx context.Context, what string, args ...string) error {
+	cmd := c.command(ctx, append(c.composeBase(), args...)...)
 	cmd.Stdout = c.LogWriter
 	cmd.Stderr = c.LogWriter
-
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker compose up failed: %w", err)
+		return fmt.Errorf("%s failed: %w", what, err)
 	}
 	return nil
 }

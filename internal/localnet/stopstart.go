@@ -24,7 +24,9 @@ type composeStopper interface {
 // fast path drives. *docker.ComposeRunner satisfies it.
 type composeStarter interface {
 	Start(ctx context.Context) error
+	StartServices(ctx context.Context, services ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 // StopOptions captures `localnet stop` flags.
@@ -224,12 +226,12 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 		})
 	}
 
-	return fastStart(ctx, out, errw, opts, state)
+	return fastStart(ctx, out, errw, opts, state, existing)
 }
 
 // fastStart runs the cheap `docker compose start` path: the containers
 // already exist and only need their processes restarted.
-func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State) int {
+func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State, existing []containers.Info) int {
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
@@ -245,19 +247,36 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 
 	_, _ = fmt.Fprintf(out, "Starting Canton LocalNet %q...\n", state.Name)
 
+	multiSync := IsMultiSync(state.Profiles)
 	var runner composeStarter
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, state.ProjectDir, out)
 	} else {
-		runner = &docker.ComposeRunner{
+		cr := &docker.ComposeRunner{
 			ProjectName:     state.ComposeProject,
 			WorkDir:         state.ProjectDir,
 			LogWriter:       out,
 			OneShotServices: OneShotServicesFor(state),
 		}
+		if multiSync {
+			env, envFiles, ctxErr := composeContext(state)
+			if ctxErr != nil {
+				_, _ = fmt.Fprintf(errw, "Warning: could not reconstruct compose context: %s\n", ctxErr)
+			}
+			cr.ComposeFiles = state.ComposeFiles
+			cr.EnvFiles = envFiles
+			cr.Env = env
+			cr.Profiles = composeProfiles(state)
+		}
+		runner = cr
 	}
 
-	if err := runner.Start(ctx); err != nil {
+	start := runner.Start
+	if multiSync {
+		services := excludeServices(serviceNames(existing), MultiSyncOneShots())
+		start = func(ctx context.Context) error { return runner.StartServices(ctx, services...) }
+	}
+	if err := start(ctx); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose start — retry once the host is idle")
 			return ExitTimeout
@@ -281,6 +300,11 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
 			return ExitTimeout
+		}
+		if multiSync {
+			if code := rerunBootstrap(ctx, errw, runner, state); code != ExitSuccess {
+				return code
+			}
 		}
 	}
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
@@ -121,7 +122,7 @@ func handleSpliceVersions(w http.ResponseWriter, r *http.Request) {
 	resp := types.SpliceVersionsResponse{
 		SchemaVersion:   types.SchemaVersion,
 		LatestAlias:     splice.LatestAlias,
-		Versions:        splice.VersionEntries(rows, false),
+		Versions:        localnet.VersionEntries(rows, false),
 		UpstreamFetched: ok && err == nil,
 	}
 	if err != nil {
@@ -137,7 +138,7 @@ func buildCatalogueOnlyResponse(warning string) types.SpliceVersionsResponse {
 	return types.SpliceVersionsResponse{
 		SchemaVersion:   types.SchemaVersion,
 		LatestAlias:     splice.LatestAlias,
-		Versions:        splice.VersionEntries(splice.CatalogueRows(), false),
+		Versions:        localnet.VersionEntries(splice.CatalogueRows(), false),
 		UpstreamWarning: warning,
 	}
 }

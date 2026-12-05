@@ -9,6 +9,7 @@ type SpliceVersion struct {
 	UpstreamCommit string `json:"upstream_commit,omitempty"`
 	ImageRepo      string `json:"image_repo,omitempty"`
 	V2Capable      bool   `json:"v2_capable"`
+	MultiSync      bool   `json:"multi_sync"`
 	Note           string `json:"note,omitempty"`
 }
 

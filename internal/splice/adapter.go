@@ -77,6 +77,8 @@ type Adapter interface {
 	// env file should be wired through. False on 0.5.x; true on 0.6.x.
 	SupportsAlphaProtocol() bool
 
+	SupportsMultiSync() bool
+
 	// CoreServices returns the compose service names whose absence
 	// means "this instance can't serve a Ledger API call." The
 	// reconciler uses this to distinguish a partially-running stack

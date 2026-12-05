@@ -20,4 +20,6 @@ func New() *Adapter { return &Adapter{v06.New()} }
 
 func (*Adapter) MajorVersion() string { return "0.8" }
 
+func (*Adapter) SupportsMultiSync() bool { return true }
+
 var _ splice.Adapter = (*Adapter)(nil)

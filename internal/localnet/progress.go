@@ -49,6 +49,8 @@ const (
 	// sign dev-secret tokens for sv/app-provider/app-user, write
 	// running state.
 	StepCaptureJWTs Step = "capture_jwts"
+
+	StepBootstrapSynchronizers Step = "bootstrap_synchronizers"
 )
 
 const (
@@ -77,6 +79,7 @@ func UpSteps() []Step {
 		StepPersistState,
 		StepStartServices,
 		StepWaitHealthy,
+		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 	}
 }
@@ -165,6 +168,8 @@ var stepLabel = map[Step]string{
 	StepWaitHealthy:    "Waiting for services to become healthy",
 	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
 
+	StepBootstrapSynchronizers: "Bootstrapping the app-synchronizer",
+
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",
 	StepDumpDatabase:    "Dumping Postgres",
@@ -188,6 +193,8 @@ var textVisibleSteps = map[Step]bool{
 	StepPreflight:     true,
 	StepStartServices: true,
 	StepWaitHealthy:   true,
+
+	StepBootstrapSynchronizers: true,
 }
 
 // StartStep prints the step's header line — but ONLY for steps in

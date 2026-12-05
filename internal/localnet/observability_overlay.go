@@ -211,6 +211,7 @@ func KnownProfiles() []string {
 		PrometheusProfileName,
 		GrafanaProfileName,
 		TokensV2ProfileName,
+		MultiSyncProfileName,
 	}
 }
 

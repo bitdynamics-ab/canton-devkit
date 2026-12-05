@@ -97,11 +97,12 @@ type builtinParticipant struct {
 	prefix    int
 	uiPortKey string
 	ans       bool
+	appSync   bool
 }
 
 var builtinParticipants = []builtinParticipant{
-	{name: "app-provider", kind: ParticipantKindValidator, prefix: 3, uiPortKey: "app_provider_ui", ans: true},
-	{name: "app-user", kind: ParticipantKindValidator, prefix: 2, uiPortKey: "app_user_ui", ans: true},
+	{name: "app-provider", kind: ParticipantKindValidator, prefix: 3, uiPortKey: "app_provider_ui", ans: true, appSync: true},
+	{name: "app-user", kind: ParticipantKindValidator, prefix: 2, uiPortKey: "app_user_ui", ans: true, appSync: true},
 	{name: "sv", kind: ParticipantKindSV, prefix: 4, uiPortKey: "sv_ui"},
 }
 
@@ -133,11 +134,16 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 		DefaultParticipant: DefaultParticipant,
 		Synchronizers:      []Synchronizer{{Alias: GlobalSynchronizerAlias, Kind: SynchronizerKindGlobal}},
 	}
-	if slices.Contains(profiles, TopologyProfileMultiSync) {
+	multiSync := slices.Contains(profiles, TopologyProfileMultiSync)
+	if multiSync {
 		t.Profile = TopologyProfileMultiSync
 		t.Synchronizers = append(t.Synchronizers, Synchronizer{Alias: AppSynchronizerAlias, Kind: SynchronizerKindDedicated})
 	}
 	for _, b := range builtinParticipants {
+		synchronizers := []string{GlobalSynchronizerAlias}
+		if multiSync && b.appSync {
+			synchronizers = append(synchronizers, AppSynchronizerAlias)
+		}
 		t.Participants = append(t.Participants, Participant{
 			Name:    b.name,
 			Kind:    b.kind,
@@ -149,7 +155,7 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 				"validator_admin": b.prefix*1000 + 903,
 			},
 			UIPortKey:     b.uiPortKey,
-			Synchronizers: []string{GlobalSynchronizerAlias},
+			Synchronizers: synchronizers,
 		})
 	}
 	t.SyncBuiltinParticipants(ports, creds)

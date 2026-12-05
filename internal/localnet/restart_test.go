@@ -32,14 +32,21 @@ func stubProjectContainers(t *testing.T, services ...string) {
 // restarterFn adapts inline functions to composeRestarter so each
 // test can script the Restart + WaitForHealthy outcomes.
 type restarterFn struct {
-	restart func(context.Context, ...string) error
-	wait    func(context.Context) error
+	restart   func(context.Context, ...string) error
+	wait      func(context.Context) error
+	bootstrap *bootstrapRecorder
 }
 
 func (r restarterFn) Restart(ctx context.Context, services ...string) error {
 	return r.restart(ctx, services...)
 }
 func (r restarterFn) WaitForHealthy(ctx context.Context) error { return r.wait(ctx) }
+func (r restarterFn) StartOneShot(ctx context.Context, service string) error {
+	return r.bootstrap.StartOneShot(ctx, service)
+}
+func (r restarterFn) WaitForOneShots(ctx context.Context, services ...string) error {
+	return r.bootstrap.WaitForOneShots(ctx, services...)
+}
 
 func okRestarter(restartCalled *bool, gotServices *[]string) func(string, []string, []string, []string, string, io.Writer) composeRestarter {
 	return func(string, []string, []string, []string, string, io.Writer) composeRestarter {

@@ -104,4 +104,6 @@ const (
 	// from a bare wait_healthy timeout — the frontend can offer a
 	// generic "see logs" affordance instead of suggesting nothing.
 	ErrCodeContainerUnhealthy = "CONTAINER_UNHEALTHY"
+
+	ErrCodeSynchronizerBootstrap = "SYNCHRONIZER_BOOTSTRAP_FAILED"
 )

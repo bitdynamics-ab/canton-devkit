@@ -74,7 +74,10 @@ Supported Splice versions: %s
 			"independently to control each observability sidecar separately; "+
 			"`--profile observability` (legacy umbrella) activates both at once. "+
 			"Each adds ~250-350 MiB; host ports are allocated and persisted so "+
-			"re-up preserves bookmarked URLs. Repeatable for multiple profiles.")
+			"re-up preserves bookmarked URLs. "+
+			"`--profile multi-sync` (Splice 0.8 or later) bootstraps an app-synchronizer "+
+			"next to the Global Synchronizer and connects app-provider and app-user to it. "+
+			"Repeatable for multiple profiles.")
 	cmd.Flags().StringVar(&req.ObservabilityMode, "observability-mode", "",
 		"With an observability profile, choose the sidecar stack: `auto` (default) "+
 			"serves metrics from the host-shared Prometheus+Grafana and skips the "+

@@ -81,6 +81,23 @@ func TestStatus_TableRendersHeaderAndSections(t *testing.T) {
 	}
 }
 
+func TestHeaderLine_ListsSynchronizersOnlyWhenThereAreSeveral(t *testing.T) {
+	single := types.Instance{Name: "demo", SpliceVersion: "0.10.4", Topology: &types.Topology{
+		Synchronizers: []types.SynchronizerRef{{Alias: "global", Kind: "global"}},
+	}}
+	if strings.Contains(headerLine(single), "Synchronizers") {
+		t.Errorf("single-synchronizer header should not list synchronizers: %q", headerLine(single))
+	}
+	multi := single
+	multi.Topology = &types.Topology{Synchronizers: []types.SynchronizerRef{
+		{Alias: "global", Kind: "global"},
+		{Alias: "app-synchronizer", Kind: "dedicated"},
+	}}
+	if got := headerLine(multi); !strings.Contains(got, "Synchronizers") || !strings.Contains(got, "global, app-synchronizer") {
+		t.Errorf("multi-sync header = %q", got)
+	}
+}
+
 func TestStatus_SoftFailsOnProberError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusStopped)

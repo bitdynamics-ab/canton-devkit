@@ -578,6 +578,7 @@ types.SpliceVersion {
   upstream_commit string
   image_repo string
   v2_capable bool
+  multi_sync bool
   note string
 }
 

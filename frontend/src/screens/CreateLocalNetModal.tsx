@@ -3,7 +3,6 @@ import {
   ApiError,
   PreflightFailedError,
   STEP_LABELS,
-  STEP_ORDER,
   cancelInstanceUp,
   createInstance,
   fetchPreflight,
@@ -21,6 +20,7 @@ import {
   type ProgressState,
   type StepState,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 
 // Stages: form → submitting → progress (with done/failed/cancelled
@@ -46,6 +46,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
   const [allowUncurated, setAllowUncurated] = useState(false);
   const [prometheus, setPrometheus] = useState(false);
   const [grafana, setGrafana] = useState(false);
+  const [multiSync, setMultiSync] = useState(false);
   const [observabilityMode, setObservabilityMode] = useState("auto");
   const [portBase, setPortBase] = useState("");
   const [versions, setVersions] = useState<SpliceVersionEntry[]>([]);
@@ -74,6 +75,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
       setAllowUncurated(false);
       setPrometheus(false);
       setGrafana(false);
+      setMultiSync(false);
       setPortBase("");
       setStage({ kind: "form" });
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -169,6 +171,9 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
   // This is informational only: no alpha protocol/profile is required.
   const v2Capable =
     versions.find((v) => v.tag === version)?.v2_capable ?? false;
+  const multiSyncSupported =
+    versions.find((v) => v.tag === version)?.multi_sync ?? true;
+  const multiSyncOn = multiSync && multiSyncSupported;
 
   if (!open) return null;
 
@@ -190,6 +195,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
           const profiles = [
             ...(prometheus ? ["prometheus"] : []),
             ...(grafana ? ["grafana"] : []),
+            ...(multiSyncOn ? ["multi-sync"] : []),
           ];
           return profiles.length ? { profiles } : {};
         })(),
@@ -260,6 +266,9 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
               observabilityMode={observabilityMode}
               setObservabilityMode={setObservabilityMode}
               v2Capable={v2Capable}
+              multiSync={multiSyncOn}
+              setMultiSync={setMultiSync}
+              multiSyncSupported={multiSyncSupported}
               portBase={portBase}
               setPortBase={setPortBase}
               preflight={preflight}
@@ -416,6 +425,9 @@ interface FormBodyProps {
   observabilityMode: string;
   setObservabilityMode: (s: string) => void;
   v2Capable: boolean;
+  multiSync: boolean;
+  setMultiSync: (b: boolean) => void;
+  multiSyncSupported: boolean;
   portBase: string;
   setPortBase: (s: string) => void;
   preflight: PreflightState;
@@ -441,6 +453,9 @@ function FormBody({
   observabilityMode,
   setObservabilityMode,
   v2Capable,
+  multiSync,
+  setMultiSync,
+  multiSyncSupported,
   portBase,
   setPortBase,
   preflight,
@@ -608,6 +623,58 @@ function FormBody({
         </Field>
       )}
 
+      <label
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 10,
+          padding: "10px 12px",
+          background: W.surface2,
+          borderRadius: 4,
+          border: `1px solid ${multiSync ? W.brand : W.border}`,
+          cursor: multiSyncSupported ? "pointer" : "not-allowed",
+          opacity: multiSyncSupported ? 1 : 0.6,
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={multiSync}
+          disabled={!multiSyncSupported}
+          onChange={(e) => setMultiSync(e.target.checked)}
+          style={{ marginTop: 2 }}
+          aria-label="Add an app-synchronizer"
+        />
+        <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
+          <strong style={{ color: W.text }}>Add an app-synchronizer</strong>
+          <span
+            style={{
+              marginLeft: 8,
+              fontSize: fs.micro,
+              padding: "1px 6px",
+              borderRadius: 2,
+              background: `${tint(W.brand, 10)}`,
+              color: W.brand,
+              fontFamily: wMono,
+            }}
+          >
+            multi-sync
+          </span>
+          <div style={{ color: W.dim, fontSize: fs.label, marginTop: 3, lineHeight: 1.5 }}>
+            {multiSyncSupported ? (
+              <>
+                Bootstraps a second synchronizer next to the Global
+                Synchronizer and connects app-provider and app-user to it.
+                Needs Splice 0.8 or later. Equivalent to{" "}
+                <code style={{ fontFamily: wMono }}>--profile multi-sync</code>{" "}
+                on the CLI.
+              </>
+            ) : (
+              <>Splice {version} has no multi-sync profile. Pick Splice 0.8 or later.</>
+            )}
+          </div>
+        </div>
+      </label>
+
       {v2Capable && (
         <div
           role="status"
@@ -739,6 +806,7 @@ function FormBody({
           {version || "latest"}
           {prometheus ? " --profile prometheus" : ""}
           {grafana ? " --profile grafana" : ""}
+          {multiSync ? " --profile multi-sync" : ""}
           {portBase.trim() ? ` --port-base ${portBase.trim()}` : ""}
         </span>
       </div>
@@ -793,7 +861,7 @@ function ProgressBody({
         </div>
       ))}
       <div style={{ marginTop: 8 }}>
-        {STEP_ORDER.map((step) => (
+        {visibleSteps(progress.perStep).map((step) => (
           <StepRow
             key={step}
             label={STEP_LABELS[step]}

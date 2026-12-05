@@ -15,7 +15,29 @@ function Providers({ children }: { children: React.ReactNode }) {
   return <MemoryRouter>{children}</MemoryRouter>;
 }
 
-function stubFetch(captured: { lastPostBody?: unknown }) {
+const DEFAULT_VERSIONS = [
+  {
+    tag: "0.6.12",
+    major: "0.6",
+    commit: "17fd29aad170e8f20074aa64624c4506177ea7bd",
+    status: "latest",
+    v2_capable: true,
+    multi_sync: false,
+  },
+];
+
+const MULTI_SYNC_VERSIONS = [
+  {
+    tag: "0.10.4",
+    major: "0.10",
+    commit: "0000000000000000000000000000000000000000",
+    status: "latest",
+    v2_capable: true,
+    multi_sync: true,
+  },
+];
+
+function stubFetch(captured: { lastPostBody?: unknown }, versions: unknown[] = DEFAULT_VERSIONS) {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation((rawUrl: string, init?: RequestInit) => {
@@ -25,15 +47,7 @@ function stubFetch(captured: { lastPostBody?: unknown }) {
           new Response(
             JSON.stringify({
               schema_version: 2,
-              versions: [
-                {
-                  tag: "0.6.12",
-                  major: "0.6",
-                  commit: "17fd29aad170e8f20074aa64624c4506177ea7bd",
-                  status: "latest",
-                  v2_capable: true,
-                },
-              ],
+              versions,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
@@ -156,5 +170,60 @@ describe("CreateLocalNetModal observability toggles", () => {
     await waitFor(() => expect(captured.lastPostBody).toBeDefined());
     const body = captured.lastPostBody as { profiles?: string[] };
     expect(body.profiles ?? []).not.toContain("tokens-v2");
+  });
+});
+
+describe("CreateLocalNetModal multi-sync option", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("submits the multi-sync profile and shows it in the CLI line", async () => {
+    const captured: { lastPostBody?: unknown } = {};
+    stubFetch(captured, MULTI_SYNC_VERSIONS);
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    const option = (await screen.findByLabelText("Add an app-synchronizer")) as HTMLInputElement;
+    await waitFor(() => expect(option).not.toBeDisabled());
+    fireEvent.change(screen.getByPlaceholderText(/demo, pr-841/), {
+      target: { value: "demo" },
+    });
+    fireEvent.click(option);
+    expect(screen.getByText(/dpm localnet up --name demo/)).toHaveTextContent(
+      "--profile multi-sync",
+    );
+
+    const createBtn = screen.getByRole("button", { name: /create localnet/i });
+    await waitFor(() => expect(createBtn).not.toBeDisabled());
+    fireEvent.click(createBtn);
+    await waitFor(() => expect(captured.lastPostBody).toBeDefined());
+    const body = captured.lastPostBody as { profiles?: string[] };
+    expect(body.profiles).toEqual(["multi-sync"]);
+  });
+
+  it("disables the option on Splice versions without the profile", async () => {
+    const captured: { lastPostBody?: unknown } = {};
+    stubFetch(captured);
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    const option = (await screen.findByLabelText("Add an app-synchronizer")) as HTMLInputElement;
+    await waitFor(() => expect(option).toBeDisabled());
+    expect(screen.getByText(/has no multi-sync profile/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/demo, pr-841/), {
+      target: { value: "demo" },
+    });
+    const createBtn = screen.getByRole("button", { name: /create localnet/i });
+    await waitFor(() => expect(createBtn).not.toBeDisabled());
+    fireEvent.click(createBtn);
+    await waitFor(() => expect(captured.lastPostBody).toBeDefined());
+    const body = captured.lastPostBody as { profiles?: string[] };
+    expect(body.profiles ?? []).not.toContain("multi-sync");
   });
 });

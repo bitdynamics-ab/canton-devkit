@@ -57,6 +57,21 @@ func TestBuiltinTopology_MultiSyncProfileAddsAppSynchronizer(t *testing.T) {
 	if !reflect.DeepEqual(top.Synchronizers, want) {
 		t.Errorf("synchronizers = %+v", top.Synchronizers)
 	}
+	connected := map[string][]string{}
+	for _, p := range top.Participants {
+		connected[p.Name] = p.Synchronizers
+	}
+	wantConnected := map[string][]string{
+		"app-provider": {"global", "app-synchronizer"},
+		"app-user":     {"global", "app-synchronizer"},
+		"sv":           {"global"},
+	}
+	if !reflect.DeepEqual(connected, wantConnected) {
+		t.Errorf("participant synchronizers = %v", connected)
+	}
+	if top.Fingerprint == BuiltinTopology("0.10.2", baseProfiles, nil, nil).Fingerprint {
+		t.Error("the multi-sync profile must change the fingerprint")
+	}
 }
 
 func TestTopologyFingerprint_IgnoresRuntimeValuesAndSidecars(t *testing.T) {

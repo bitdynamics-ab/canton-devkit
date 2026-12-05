@@ -45,6 +45,7 @@ func TestUpProfileFlagParses(t *testing.T) {
 		{"both via comma", []string{"--name", "a", "--profile", "prometheus,grafana"},
 			[]string{"prometheus", "grafana"}},
 		{"legacy umbrella", []string{"--name", "a", "--profile", "observability"}, []string{"observability"}},
+		{"multi-sync", []string{"--name", "a", "--profile", "multi-sync"}, []string{"multi-sync"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

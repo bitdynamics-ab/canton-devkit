@@ -84,12 +84,23 @@ func TestRunStop_ComposeFailureMarksFailed(t *testing.T) {
 // --- RunStart -------------------------------------------------------------
 
 type starterFn struct {
-	start func(context.Context) error
-	wait  func(context.Context) error
+	start         func(context.Context) error
+	startServices func(context.Context, ...string) error
+	wait          func(context.Context) error
+	bootstrap     *bootstrapRecorder
 }
 
-func (s starterFn) Start(ctx context.Context) error          { return s.start(ctx) }
+func (s starterFn) Start(ctx context.Context) error { return s.start(ctx) }
+func (s starterFn) StartServices(ctx context.Context, services ...string) error {
+	return s.startServices(ctx, services...)
+}
 func (s starterFn) WaitForHealthy(ctx context.Context) error { return s.wait(ctx) }
+func (s starterFn) StartOneShot(ctx context.Context, service string) error {
+	return s.bootstrap.StartOneShot(ctx, service)
+}
+func (s starterFn) WaitForOneShots(ctx context.Context, services ...string) error {
+	return s.bootstrap.WaitForOneShots(ctx, services...)
+}
 
 func fakeStarter(s starterFn) func(string, string, io.Writer) composeStarter {
 	return func(string, string, io.Writer) composeStarter { return s }

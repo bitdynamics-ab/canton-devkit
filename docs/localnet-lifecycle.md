@@ -86,6 +86,41 @@ canton-devkit localnet doctor --port-base 20000   # are 20000..20000+services fr
 The same control is available in the Web UI's **New instance** dialog
 under *Advanced → Fixed port base*.
 
+## A second synchronizer (`--profile multi-sync`)
+
+Splice 0.8 and later ship a `multi-sync` Compose profile that adds an
+`app-synchronizer` next to the Global Synchronizer. DevKit enables it with
+the profile flag, or with **Add an app-synchronizer** in the Web UI's
+**New instance** dialog:
+
+```bash
+canton-devkit localnet up --name multi --version 0.10.2 --profile multi-sync
+```
+
+`up` starts every service except the profile's two one-shot containers
+(`multi-sync-startup`, `multi-sync-ready`), waits for those services to
+be healthy, then runs the one-shots. They bootstrap the app-synchronizer and connect
+`app-provider` and `app-user` to it; `sv` stays on the Global
+Synchronizer only. The extra step shows as `bootstrap_synchronizers` in
+`--progress json` output and in the Web UI. `status` lists the
+instance's synchronizers in its header line.
+
+`localnet start` and `localnet restart` run the bootstrap again once the
+services are healthy, and leave an already bootstrapped synchronizer as it
+is. With `--no-wait`, and from the Web UI's **Start** button, which does
+not wait, the bootstrap step is skipped.
+
+If the bootstrap fails, `up` exits with the error code
+`SYNCHRONIZER_BOOTSTRAP_FAILED` and the last lines of the one-shot's log.
+Read the full log with:
+
+```bash
+canton-devkit localnet logs multi --service multi-sync-startup --tail all
+```
+
+Splice versions before 0.8 have no `multi-sync` profile; `up` refuses the
+flag on them before any container starts.
+
 ## Pause, stop, or tear down
 
 DevKit gives you three ways to make an instance stop doing work, each
@@ -150,7 +185,7 @@ The steps for each operation:
 
 | Operation | Steps |
 | --- | --- |
-| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts` |
+| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `bootstrap_synchronizers` (only with `--profile multi-sync`), `capture_jwts` |
 | `down` | `preflight`, `stop_services` |
 | `snapshot` | `preflight`, `quiesce`, `dump_database`, `write_archive` |
 | `restore` | `preflight`, `validate_archive`, `restore_database` |
