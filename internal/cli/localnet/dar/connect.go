@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -33,10 +34,7 @@ type connectFlags struct {
 	// the command surfaces a clear error pointing the user at
 	// --admin-host.
 	Instance string
-	// Role selects which participant within the named instance to
-	// target. Splice LocalNet runs three participants (sv,
-	// app-provider, app-user). Defaults to "app-provider".
-	Role string
+	Role     string
 }
 
 // register adds the connection flags to a cobra command. Centralised
@@ -71,13 +69,6 @@ func (f *connectFlags) register(cmd *cobra.Command) {
 // --admin-host is set explicitly it wins. Otherwise we look up
 // --instance in the registry. Returns a Config ready to pass to
 // admin.Connect.
-//
-// Instance resolution caveats:
-//   - The registry must contain a "participant_admin_<role>" port for
-//     us to derive a host. When the registry only persists UI ports,
-//     we error with a clear hint.
-//   - The JWT comes from --token, falling back to the per-role
-//     credential captured in the instance state.
 func (f *connectFlags) resolve() (admin.Config, error) {
 	if f.AdminHost != "" {
 		return admin.Config{
@@ -99,22 +90,21 @@ func (f *connectFlags) resolve() (admin.Config, error) {
 		return admin.Config{}, fmt.Errorf("read instance state: %w", err)
 	}
 
-	portKey := "participant_admin_" + f.Role
-	port, ok := state.Ports[portKey]
-	if !ok {
-		// Surface a clear next step rather than guess at a port.
+	p, err := participants.Resolve(state, f.Role)
+	if err != nil {
+		return admin.Config{}, err
+	}
+	port := p.Ports[registry.PortAdmin]
+	if port == 0 {
 		return admin.Config{}, fmt.Errorf("instance %q has no recorded port for %q. "+
 			"Pass --admin-host=localhost:<port> directly. "+
-			"For Splice LocalNet on default ports, app-user is :2902, app-provider :3902, sv :4902",
-			f.Instance, portKey)
+			"For Splice LocalNet on default ports, %s is :%d",
+			f.Instance, registry.ParticipantPortKey(registry.PortAdmin, p.Name), p.Name, p.InternalPorts[registry.PortAdmin])
 	}
 
-	// Token preference: explicit --token > captured creds from state.
 	token := f.Token
 	if token == "" {
-		if cred, ok := state.Credentials[f.Role]; ok {
-			token = cred.JWT
-		}
+		token = p.Auth.JWT
 	}
 
 	return admin.Config{

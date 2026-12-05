@@ -17,6 +17,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -198,7 +199,7 @@ func TestProbeUIEndpoints_MarksOnlyBrowserUIPorts(t *testing.T) {
 			"postgres":    5432,
 		},
 	}
-	endpoints := endpointsFromPorts(s.Name, s.Ports)
+	endpoints := endpointsFromPorts(s.Name, s.Ports, participants.List(s))
 	probeUIEndpoints(context.Background(), s, endpoints)
 
 	byPort := map[int]types.Endpoint{}
@@ -240,7 +241,7 @@ func TestProbeUIEndpoints_StaleOverlayEnrichesDetail(t *testing.T) {
 		t.Fatalf("write overlay: %v", err)
 	}
 	s := &registry.State{Name: "demo", DataDir: dataDir, Ports: map[string]int{"app_user_ui": 4485}}
-	endpoints := endpointsFromPorts(s.Name, s.Ports)
+	endpoints := endpointsFromPorts(s.Name, s.Ports, participants.List(s))
 	probeUIEndpoints(context.Background(), s, endpoints)
 
 	if !strings.Contains(endpoints[0].ReachabilityDetail, "stale loopback-ports.yaml") {

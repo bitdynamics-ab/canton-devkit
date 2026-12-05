@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -285,7 +286,7 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 
 	// Re-capture Canton's ephemeral gRPC ports — Docker may re-assign
 	// them on start. Best-effort merge (empty result is a no-op).
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
+	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
 	}
 	state.Status = registry.StatusRunning

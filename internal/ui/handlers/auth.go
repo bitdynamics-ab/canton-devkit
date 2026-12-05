@@ -11,6 +11,7 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
@@ -48,13 +49,6 @@ func MountAuth(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/instances/{name}/app-config", handleAppConfig)
 }
 
-// jwtRequest is the POST body the dashboard's Developer setup card
-// sends. The handler validates the role against splice.AllRoles()
-// and falls back to RoleAppProvider (the dashboard's default) if
-// absent. ttl_seconds is read from the request but currently NOT
-// propagated into SignToken (which doesn't yet take an expiry);
-// marked as TODO so a future signer change picks it up without a
-// request-shape break.
 type jwtRequest struct {
 	Role       string `json:"role,omitempty"`
 	TTLSeconds int    `json:"ttl_seconds,omitempty"`
@@ -111,34 +105,27 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
-	role := splice.Role(req.Role)
-	if role == "" {
-		role = splice.RoleAppProvider
-	}
-	if !roleAllowed(role) {
-		writeError(w, http.StatusBadRequest,
-			fmt.Sprintf("unknown role %q", req.Role), nil)
+	p, err := participants.Resolve(s, req.Role)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
+	role := p.Name
 
 	audience := req.Audience
 	if audience == "" {
 		audience = "https://canton.network.global" // splice's default
 	}
 
-	// Lookup the user (party ID) from per-role credentials in
-	// state.json. Falls back to the role name as the subject if
-	// no recorded credential exists — keeps the handler usable
-	// before `up` populates credentials.
-	user := string(role)
-	if cred, ok := s.Credentials[string(role)]; ok && cred.User != "" {
-		user = cred.User
+	user := role
+	if p.Auth.User != "" {
+		user = p.Auth.User
 	}
 
 	token, err := splice.SignToken(splice.CredentialInputs{
-		Role:     role,
-		User:     user,
-		Audience: audience,
+		Participant: role,
+		User:        user,
+		Audience:    audience,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "sign token", err)
@@ -148,14 +135,14 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 	// JWT issuance is a security-relevant event — every issue gets
 	// an audit line with the role, party, and audience. The raw token
 	// is intentionally excluded from logs.
-	auditJWTIssued(name, string(role), user, audience)
+	auditJWTIssued(name, role, user, audience)
 
 	writeJSON(w, http.StatusOK, jwtResponse{
 		SchemaVersion: SchemaVersion,
 		Token:         token,
 		Party:         user,
 		Audience:      audience,
-		Role:          string(role),
+		Role:          role,
 		WarningDev:    splice.DevSecretWarning,
 		ExpiresInSec:  req.TTLSeconds, // TODO: plumb into SignToken
 	})
@@ -168,19 +155,6 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 func auditJWTIssued(instance, role, party, audience string) {
 	log.Printf("audit: jwt_issued instance=%q role=%q party=%q audience=%q",
 		instance, role, party, audience)
-}
-
-// roleAllowed checks against the canonical role set. Adding a new
-// role anywhere (splice.AllRoles, here, the dashboard dropdown)
-// is the right friction — the three places stay in sync via the
-// human review that lands the change.
-func roleAllowed(r splice.Role) bool {
-	for _, ok := range splice.AllRoles() {
-		if r == ok {
-			return true
-		}
-	}
-	return false
 }
 
 // appConfigFormat is the query-param `format=` whitelist.

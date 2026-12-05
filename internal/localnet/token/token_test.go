@@ -3,6 +3,7 @@ package token
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,17 +168,24 @@ func TestListTokens_EmptyReturnsEmptySlice(t *testing.T) {
 	}
 }
 
-// TestIsRoleName pins the role-name check that gates issuer resolution:
-// only the identity roles match; a party id or arbitrary alias does not.
-func TestIsRoleName(t *testing.T) {
-	for _, r := range Roles() {
-		if !isRoleName(r) {
-			t.Errorf("isRoleName(%q) = false, want true", r)
-		}
+func TestIdentities(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	builtin := []string{"app-provider", "app-user", "sv"}
+	if got := Identities(""); !slices.Equal(got, builtin) {
+		t.Errorf("Identities(\"\") = %v, want %v", got, builtin)
 	}
-	for _, s := range []string{"", "alice", "app_user_x::1220ab", "app-users"} {
-		if isRoleName(s) {
-			t.Errorf("isRoleName(%q) = true, want false", s)
-		}
+	if got := Identities("not-registered"); !slices.Equal(got, builtin) {
+		t.Errorf("Identities(unregistered) = %v, want %v", got, builtin)
+	}
+	s := registry.NewState("demo", "0.10.4")
+	s.Topology = &registry.Topology{
+		DefaultParticipant: "alpha",
+		Participants:       []registry.Participant{{Name: "alpha"}, {Name: "beta"}},
+	}
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	if got := Identities("demo"); !slices.Equal(got, []string{"alpha", "beta"}) {
+		t.Errorf("Identities(demo) = %v, want [alpha beta]", got)
 	}
 }

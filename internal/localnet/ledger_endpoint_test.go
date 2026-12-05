@@ -192,3 +192,39 @@ func TestResolveLedgerEndpoint_UnknownInstance(t *testing.T) {
 		t.Errorf("error = %v, want 'not registered'", err)
 	}
 }
+
+func TestResolveLedgerEndpoint_UnknownParticipantListsTheInstanceParticipants(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedLedgerInstance(t, "dev", map[string]int{"participant_ledger_app-user": 2901}, nil)
+
+	_, err := ResolveLedgerEndpoint("dev", "observer")
+	want := `unknown participant "observer" on instance "dev" (participants: app-provider, app-user, sv)`
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+func TestResolveLedgerEndpoint_GeneratedParticipantAndTopologyDefault(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("gen", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	s.Topology = &registry.Topology{
+		DefaultParticipant: "beta",
+		Participants: []registry.Participant{
+			{Name: "alpha", Ports: map[string]int{registry.PortLedger: 5101}, Auth: registry.ParticipantAuth{JWT: "jwt-alpha"}},
+			{Name: "beta", Ports: map[string]int{registry.PortLedger: 5201}, Auth: registry.ParticipantAuth{User: "beta-user", Audience: "aud"}},
+		},
+	}
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ResolveLedgerEndpoint("gen", "alpha")
+	if err != nil || got.Endpoint != "localhost:5101" || got.Token != "jwt-alpha" || got.Role != "alpha" {
+		t.Errorf("alpha = %+v, %v", got, err)
+	}
+	def, err := ResolveLedgerEndpoint("gen", "")
+	if err != nil || def.Endpoint != "localhost:5201" || def.Role != "beta" || def.Token == "" {
+		t.Errorf("default = %+v, %v", def, err)
+	}
+}

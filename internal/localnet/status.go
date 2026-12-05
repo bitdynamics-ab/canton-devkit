@@ -15,6 +15,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
 )
@@ -83,8 +84,8 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 		ContainerPrefix: s.ContainerPrefix,
 		ProjectDir:      s.ProjectDir,
 		DataDir:         s.DataDir,
-		Endpoints:       endpointsFromPorts(s.Name, s.Ports),
-		Credentials:     credentialsFor(s.Credentials),
+		Endpoints:       endpointsFromPorts(s.Name, s.Ports, participants.List(s)),
+		Credentials:     credentialsFor(capturedCredentials(s)),
 		Topology:        topologyFor(s.Topology),
 		DevKitVersion:   s.DevKitVersion,
 	}
@@ -198,25 +199,22 @@ func collapseState(state, health string) string {
 	}
 }
 
-func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint {
+func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Participant) []types.Endpoint {
 	if len(ports) == 0 {
 		return nil
 	}
 	type meta struct{ label, scheme string }
 	known := map[string]meta{
-		"app_user_ui":     {"Wallet · app-user", "http"},
-		"app_provider_ui": {"Wallet · app-provider", "http"},
-		// The wallet URLs are the role-scoped vhost
-		// (wallet.<role>.<instance>.localhost) served by the DevKit
-		// nginx-vhost overlay (see WriteNginxVhostOverlay); the Scan /
-		// name-service / ledger-API UIs sit behind their own
-		// <service>[.<role>].<instance>.localhost vhosts on the same ports.
-		"sv_ui":               {"Wallet · sv", "http"},
 		"swagger_ui":          {"Swagger · JSON API", "http"},
 		"postgres":            {"Postgres", "postgresql"},
 		"app_user_ledger":     {"Ledger API · app-user", "grpc"},
 		"app_provider_ledger": {"Ledger API · app-provider", "grpc"},
 		"sv_ledger":           {"Ledger API · sv", "grpc"},
+	}
+	for _, p := range ps {
+		if p.UIPortKey != "" {
+			known[p.UIPortKey] = meta{"Wallet · " + p.Name, "http"}
+		}
 	}
 	logicalNames := make([]string, 0, len(ports))
 	for k := range ports {
@@ -251,13 +249,13 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 	return out
 }
 
-func credentialsFor(in map[string]registry.Credential) map[string]types.Credential {
+func credentialsFor(in []registry.Credential) map[string]types.Credential {
 	if len(in) == 0 {
 		return nil
 	}
 	out := make(map[string]types.Credential, len(in))
-	for k, v := range in {
-		out[k] = types.Credential{Role: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
+	for _, v := range in {
+		out[v.Role] = types.Credential{Role: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
 	}
 	return out
 }

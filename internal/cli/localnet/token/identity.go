@@ -3,6 +3,7 @@ package token
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
@@ -10,11 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildIdentity is the `token identity` verb: list the act-as identities
-// the instance's token commands can run under and echo the one --role
-// selects. CLI counterpart of the Web UI identity switcher (both render
-// token.Roles()). Identity is switched per-verb via --role; this only
-// enumerates the choices.
 func buildIdentity() *cobra.Command {
 	var instance, role, format string
 	cmd := &cobra.Command{
@@ -28,8 +24,9 @@ Switching identity is done per command with --role; this verb enumerates
 the available choices and (with --role) marks the active one.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if role != "" && !token.ValidRole(role) {
-				return fmt.Errorf("--role must be one of %v (got %q)", token.Roles(), role)
+			identities := token.Identities(instance)
+			if role != "" && !slices.Contains(identities, role) {
+				return fmt.Errorf("--role must be one of %v (got %q)", identities, role)
 			}
 			if role == "" {
 				role = token.DefaultRole
@@ -41,13 +38,13 @@ the available choices and (with --role) marks the active one.`,
 				return enc.Encode(types.TokenIdentityResponse{
 					SchemaVersion:  types.SchemaVersion,
 					Instance:       instance,
-					AvailableRoles: token.Roles(),
+					AvailableRoles: identities,
 					CurrentRole:    role,
 				})
 			}
 			cols := []term.Column{{Label: "ROLE"}, {Label: "ACTIVE"}}
-			body := make([][]string, 0, len(token.Roles()))
-			for _, r := range token.Roles() {
+			body := make([][]string, 0, len(identities))
+			for _, r := range identities {
 				active := ""
 				if r == role {
 					active = "*"
@@ -58,7 +55,7 @@ the available choices and (with --role) marks the active one.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&instance, "instance", "", "Instance name (echoed in --format json).")
+	cmd.Flags().StringVar(&instance, "instance", "", "Instance whose participants to list (default: the built-in participants).")
 	cmd.Flags().StringVar(&role, "role", "", "Active identity to mark (default app-provider).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	return cmd

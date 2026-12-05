@@ -93,22 +93,11 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 			"package id must be 64 hex chars")
 		return
 	}
-	role, ok := resolveRoleParam(w, r)
+	state, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
 	if !ok {
 		return
 	}
-
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
-		return
-	}
+	role := p.Name
 	cfg, ok := requireParticipantAccess(w, state, name, role)
 	if !ok {
 		return
@@ -230,24 +219,6 @@ func looksLikePackageID(s string) bool {
 	return true
 }
 
-// resolveRoleParam reads ?role= with the same defaulting + validation
-// as handleDARList. Returns ("", false) after writing the error
-// response if the role is invalid.
-func resolveRoleParam(w http.ResponseWriter, r *http.Request) (string, bool) {
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return "", false
-	}
-	return role, true
-}
-
 // requireParticipantAccess resolves the per-role admin config via the
 // shared darops.ResolveParticipant (the single port/JWT lookup both
 // surfaces use) and maps its typed errors onto the DAR endpoints'
@@ -302,20 +273,11 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 			"a and b refer to the same package id; diff is trivially empty")
 		return
 	}
-	role, ok := resolveRoleParam(w, r)
+	state, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
 	if !ok {
 		return
 	}
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
-		return
-	}
+	role := p.Name
 	cfg, ok := requireParticipantAccess(w, state, name, role)
 	if !ok {
 		return
@@ -656,13 +618,6 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PathValue("role")
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return
-	}
 
 	// Body parse — capped + strict.
 	r.Body = http.MaxBytesReader(w, r.Body, vettingPostMax)
@@ -689,8 +644,16 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	defer releaseLock()
 
 	state, err := registry.Read(name)
+	if errors.Is(err, registry.ErrNotFound) {
+		writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
+			"instance "+name+" not registered")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "read state", err)
+		return
+	}
+	if _, ok := requireParticipant(w, state, role); !ok {
 		return
 	}
 	cfg, ok := requireParticipantAccess(w, state, name, role)

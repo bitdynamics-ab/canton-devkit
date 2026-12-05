@@ -152,10 +152,6 @@ func handlePartiesRemove(w http.ResponseWriter, r *http.Request) {
 
 // --- read paths ------------------------------------------------------
 
-// handleTokenIdentity serves the act-as identity picker (token.Roles()
-// plus the request's role), backing the Web UI switcher and the CLI
-// `token identity` verb. Read-only, no ledger dial, so it answers even
-// when the instance is down.
 func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
@@ -165,7 +161,7 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, types.TokenIdentityResponse{
 		SchemaVersion:  types.SchemaVersion,
 		Instance:       instance,
-		AvailableRoles: token.Roles(),
+		AvailableRoles: token.Identities(instance),
 		CurrentRole:    roleFromQuery(r),
 	})
 }

@@ -17,12 +17,12 @@ func TestCachedCaptureCantonPorts_ServesFromCache(t *testing.T) {
 	calls := 0
 	origCapture := captureCantonPorts
 	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(context.Context, string) map[string]int {
+	captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
 		calls++
 		return map[string]int{"participant_admin_app-user": 61252}
 	}
 	for i := 0; i < 5; i++ {
-		got := cachedCaptureCantonPorts(context.Background(), "p")
+		got := cachedCaptureCantonPorts(context.Background(), &registry.State{ComposeProject: "p"})
 		if got["participant_admin_app-user"] != 61252 {
 			t.Fatalf("iter %d: got %v", i, got)
 		}
@@ -42,7 +42,7 @@ func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 	calls := 0
 	origCapture := captureCantonPorts
 	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(context.Context, string) map[string]int {
+	captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
 		calls++
 		if calls == 1 {
 			return nil // first call fails
@@ -50,11 +50,11 @@ func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 		return map[string]int{"participant_admin_app-user": 61252}
 	}
 	// First call: probe failure, not cached.
-	if got := cachedCaptureCantonPorts(context.Background(), "p"); len(got) != 0 {
+	if got := cachedCaptureCantonPorts(context.Background(), &registry.State{ComposeProject: "p"}); len(got) != 0 {
 		t.Errorf("first call: want empty (probe failure), got %v", got)
 	}
 	// Second call: must re-probe (no cached entry from failure).
-	got := cachedCaptureCantonPorts(context.Background(), "p")
+	got := cachedCaptureCantonPorts(context.Background(), &registry.State{ComposeProject: "p"})
 	if got["participant_admin_app-user"] != 61252 {
 		t.Errorf("second call: want fresh probe, got %v", got)
 	}
@@ -124,7 +124,7 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 	// stale snapshot clobbers it back to "OLD".
 	origCapture := captureCantonPorts
 	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(_ context.Context, project string) map[string]int {
+	captureCantonPorts = func(_ context.Context, project string, _ []registry.Participant) map[string]int {
 		// Concurrent-writer simulation: rewrite Credentials on
 		// disk. The writer-side is intentionally lock-free here
 		// because the only thing we're testing is that the
@@ -302,7 +302,7 @@ func TestRefreshCantonPorts(t *testing.T) {
 
 		origCapture := captureCantonPorts
 		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(_ context.Context, project string) map[string]int {
+		captureCantonPorts = func(_ context.Context, project string, _ []registry.Participant) map[string]int {
 			if project != "canton-v2" {
 				t.Errorf("captureCantonPorts got project %q, want canton-v2", project)
 			}
@@ -344,7 +344,7 @@ func TestRefreshCantonPorts(t *testing.T) {
 		}
 		origCapture := captureCantonPorts
 		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string) map[string]int {
+		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
 			return map[string]int{
 				"participant_admin_app-user":  61252,
 				"participant_ledger_app-user": 61247,
@@ -364,7 +364,7 @@ func TestRefreshCantonPorts(t *testing.T) {
 		}
 		origCapture := captureCantonPorts
 		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string) map[string]int { return nil }
+		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int { return nil }
 		if refreshCantonPorts(context.Background(), state, "v2") {
 			t.Error("refreshCantonPorts returned true on empty live capture")
 		}
@@ -383,7 +383,7 @@ func TestRefreshCantonPorts(t *testing.T) {
 		}
 		origCapture := captureCantonPorts
 		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string) map[string]int {
+		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
 			// Only admin probe succeeded — the contract from
 			// canton_ports.go is "missing key = I don't know,
 			// leave cached value alone."

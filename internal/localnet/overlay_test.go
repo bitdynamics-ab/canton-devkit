@@ -149,9 +149,6 @@ func TestWriteLoopbackPortsOverlay_DeterministicOrder(t *testing.T) {
 	}
 }
 
-// TestWriteLoopbackPortsOverlay_CoversAllCantonPorts ensures the
-// overlay covers every port in CantonPortInternal. If Splice adds a
-// new participant port, this test catches the omission.
 func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 	path, err := WriteLoopbackPortsOverlay(t.TempDir())
 	if err != nil {
@@ -162,7 +159,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	for key, port := range CantonPortInternal {
+	for key, port := range cantonParticipantPorts(builtinParticipants()) {
 		want := fmt.Sprintf("127.0.0.1:0:%d", port)
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing canton port %d (key %q)", port, key)

@@ -9,7 +9,8 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/spf13/cobra"
 )
 
@@ -154,13 +155,6 @@ func uploadOnce(
 	return 0
 }
 
-// targetRoles returns the list of roles to iterate over. When
-// --all-participants is set, returns the full Splice LocalNet topology
-// (sv, app-provider, app-user). Otherwise returns a single empty
-// string sentinel meaning "use whatever conn already targets".
-//
-// Surfaces a clear error if --all-participants is set without
-// --instance, since fan-out only makes sense in registry mode.
 func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
 	if !allPpt {
 		return []string{""}, nil
@@ -168,7 +162,11 @@ func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
 	if conn.Instance == "" {
 		return nil, fmt.Errorf("--all-participants requires --instance")
 	}
-	return splice.AllRoleNames(), nil
+	state, err := registry.Read(conn.Instance)
+	if err != nil {
+		return nil, fmt.Errorf("read instance %q: %w", conn.Instance, err)
+	}
+	return participants.Names(state), nil
 }
 
 // optString returns a *string for proto3 `optional string` fields.

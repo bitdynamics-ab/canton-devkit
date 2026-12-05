@@ -287,6 +287,65 @@ func TestBuildEnvExport_LedgerAPIAliases(t *testing.T) {
 	}
 }
 
+func TestBuildEnvExport_ParticipantListAndDefault(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedEnvState(t, "demo")
+
+	ex, err := BuildEnvExport("demo")
+	if err != nil {
+		t.Fatalf("BuildEnvExport: %v", err)
+	}
+	if got := ex.Vars["CANTON_PARTICIPANTS"]; got != "app-provider,app-user,sv" {
+		t.Errorf("CANTON_PARTICIPANTS = %q", got)
+	}
+	if got := ex.Vars["CANTON_DEFAULT_PARTICIPANT"]; got != "app-provider" {
+		t.Errorf("CANTON_DEFAULT_PARTICIPANT = %q", got)
+	}
+}
+
+func TestBuildEnvExport_FollowsTheTopologyParticipants(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("gen", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	s.DataDir = "/test/gen"
+	s.Status = registry.StatusRunning
+	s.Ports = map[string]int{"alpha_ui": 4600, "beta_ui": 4700}
+	s.Topology = &registry.Topology{
+		DefaultParticipant: "beta",
+		Participants: []registry.Participant{
+			{Name: "alpha", UIPortKey: "alpha_ui", Auth: registry.ParticipantAuth{User: "alpha-user", Audience: "aud", JWT: "eyJ.alpha.sig"}},
+			{Name: "beta", UIPortKey: "beta_ui"},
+		},
+	}
+	if err := registry.Write(s); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	ex, err := BuildEnvExport("gen")
+	if err != nil {
+		t.Fatalf("BuildEnvExport: %v", err)
+	}
+	want := map[string]string{
+		"CANTON_PARTICIPANTS":              "alpha,beta",
+		"CANTON_DEFAULT_PARTICIPANT":       "beta",
+		"CANTON_ALPHA_JSON_LEDGER_API_URL": "http://json-ledger-api.alpha.gen.localhost:4600",
+		"CANTON_BETA_GRPC_LEDGER_API_URL":  "grpc-ledger-api.beta.gen.localhost:4700",
+		"CANTON_JSON_LEDGER_API_URL":       "http://json-ledger-api.beta.gen.localhost:4700",
+		"CANTON_GRPC_LEDGER_API_URL":       "grpc-ledger-api.beta.gen.localhost:4700",
+		"CANTON_ALPHA_JWT":                 "eyJ.alpha.sig",
+		"CANTON_ALPHA_USER":                "alpha-user",
+		"CANTON_ALPHA_AUDIENCE":            "aud",
+	}
+	for k, v := range want {
+		if got := ex.Vars[k]; got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if _, ok := ex.Vars["CANTON_BETA_JWT"]; ok {
+		t.Error("CANTON_BETA_JWT should be absent: beta has no captured JWT")
+	}
+}
+
 // TestBuildEnvExport_NoScanUIWhenPortMissing — the scan URL is only
 // emitted when sv_ui was actually captured; an instance that came up
 // without the SV profile must not get a dangling CANTON_SCAN_UI_URL.

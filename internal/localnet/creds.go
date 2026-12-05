@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -24,22 +23,10 @@ func ValidateCredsOptions(opts *CredsOptions) error {
 	if err := ValidateFormat(opts.Format, "table", "env", "json", "raw"); err != nil {
 		return err
 	}
-	if opts.Role != "" && !validCredsRole(opts.Role) {
-		return fmt.Errorf("--role must be one of [sv app-provider app-user] (got %q)", opts.Role)
-	}
 	if opts.Format == "raw" && opts.Role == "" {
 		return fmt.Errorf("--format raw requires --role")
 	}
 	return nil
-}
-
-func validCredsRole(role string) bool {
-	switch role {
-	case "sv", "app-provider", "app-user":
-		return true
-	default:
-		return false
-	}
 }
 
 // RunCreds prints captured JWTs for the named instance. Exit codes:
@@ -55,13 +42,20 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
 		return ExitRuntimeFailure
 	}
-	if len(state.Credentials) == 0 {
+	if opts.Role != "" {
+		if err := participants.Validate(state, opts.Role); err != nil {
+			_, _ = fmt.Fprintln(errw, err)
+			return ExitUserError
+		}
+	}
+	captured := capturedCredentials(state)
+	if len(captured) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials captured for instance %q.\n", opts.Name)
 		_, _ = fmt.Fprintln(errw, "(JWT capture runs at `localnet up` time — re-run if the instance pre-dates this feature.)")
 		return ExitUserError
 	}
 
-	selected := filterCredentials(state.Credentials, opts.Role)
+	selected := filterCredentials(captured, opts.Role)
 	if len(selected) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials for role %q on instance %q.\n", opts.Role, opts.Name)
 		return ExitUserError
@@ -83,17 +77,27 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 	return ExitSuccess
 }
 
-// filterCredentials returns the slice of creds matching role (or all if
-// role == ""), sorted by role for deterministic output.
-func filterCredentials(in map[string]registry.Credential, role string) []registry.Credential {
-	out := make([]registry.Credential, 0, len(in))
-	for k, c := range in {
-		if role == "" || role == k {
-			out = append(out, c)
+func capturedCredentials(state *registry.State) []registry.Credential {
+	var out []registry.Credential
+	for _, p := range participants.List(state) {
+		if p.Auth.JWT == "" {
+			continue
+		}
+		out = append(out, registry.Credential{Role: p.Name, User: p.Auth.User, Audience: p.Auth.Audience, JWT: p.Auth.JWT})
+	}
+	return out
+}
+
+func filterCredentials(in []registry.Credential, name string) []registry.Credential {
+	if name == "" {
+		return in
+	}
+	for _, c := range in {
+		if c.Role == name {
+			return []registry.Credential{c}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Role < out[j].Role })
-	return out
+	return nil
 }
 
 func printCredsTable(out io.Writer, creds []registry.Credential) {
@@ -110,7 +114,7 @@ func printCredsEnv(out io.Writer, creds []registry.Credential) {
 		// Stable env var name: AUTH_<UPPER_ROLE>_TOKEN, with hyphens
 		// becoming underscores. Matches Splice's own console
 		// entrypoint naming.
-		envName := "AUTH_" + strings.ReplaceAll(strings.ToUpper(c.Role), "-", "_") + "_TOKEN"
+		envName := "AUTH_" + participants.EnvSegment(c.Role) + "_TOKEN"
 		_, _ = fmt.Fprintf(out, "export %s=%q\n", envName, c.JWT)
 	}
 }

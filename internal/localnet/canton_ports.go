@@ -8,48 +8,22 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
-// Records the participant gRPC + JSON API ports the Canton container
-// exposes, so consumers can dial them without a manual
-// `--admin-host=localhost:<port>` flag.
-//
-// The Canton container in Splice LocalNet exposes 9 ports — 3 APIs
-// (Ledger gRPC, Admin gRPC, JSON Ledger HTTP) × 3 party roles
-// (app_user, app_provider, sv), all assigned dynamically by Docker at
-// compose-up time, so they must be captured after the services come up.
-//
-// Key naming convention: `participant_<api>_<role>`. Once shipped,
-// never renamed — frontends and CLI consumers branch on these literal
-// keys.
-
-// CantonPortInternal lists the canonical internal ports of the Canton
-// container's participant APIs, keyed by the persistence key used in
-// state.json's Ports map. Role keys use hyphens to match the
-// state.Credentials keys ("app-user", "app-provider", "sv") and the
-// CLI's --role flag — the same string indexes both the credential and
-// the per-role port. (Other registry keys like "app_user_ui" use
-// underscores; the inconsistency is inherited.)
-var CantonPortInternal = map[string]int{
-	// Ledger gRPC API per role
-	"participant_ledger_app-user":     2901,
-	"participant_ledger_app-provider": 3901,
-	"participant_ledger_sv":           4901,
-
-	// Admin gRPC API per role
-	"participant_admin_app-user":     2902,
-	"participant_admin_app-provider": 3902,
-	"participant_admin_sv":           4902,
-
-	// JSON Ledger HTTP API per role
-	"participant_json_app-user":     2975,
-	"participant_json_app-provider": 3975,
-	"participant_json_sv":           4975,
+func cantonParticipantPorts(ps []registry.Participant) map[string]int {
+	out := make(map[string]int, len(ps)*len(registry.PublishedParticipantAPIs()))
+	for _, p := range ps {
+		for _, api := range registry.PublishedParticipantAPIs() {
+			if internal := p.InternalPorts[api]; internal > 0 {
+				out[registry.ParticipantPortKey(api, p.Name)] = internal
+			}
+		}
+	}
+	return out
 }
 
-// captureCantonPortsTimeout caps the docker subprocess time per port
-// query: 2 s × 9 ports = 18 s worst case, well under the surrounding
-// job timeout but generous enough to ride out a busy daemon.
 const captureCantonPortsTimeout = 2 * time.Second
 
 // composePortCmd is the test seam — production routes through
@@ -60,16 +34,10 @@ var composePortCmd = func(ctx context.Context, project, service string, internal
 	return cmd.Output()
 }
 
-// CaptureCantonPorts runs `docker compose -p <project> port canton <internal>`
-// for each canonical Canton port and returns a map suitable for merging
-// into state.Ports. Best-effort: on any failure (container not started,
-// daemon hiccup, port not published in this Splice version) the key is
-// omitted rather than written as 0 — "key missing" means "unknown", not
-// "the API isn't there". Persisting 0 would confuse later consumers,
-// and failing the bring-up over a port-capture glitch would be worse.
-func CaptureCantonPorts(ctx context.Context, project string) map[string]int {
-	out := make(map[string]int, len(CantonPortInternal))
-	for key, internal := range CantonPortInternal {
+func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Participant) map[string]int {
+	internalPorts := cantonParticipantPorts(ps)
+	out := make(map[string]int, len(internalPorts))
+	for key, internal := range internalPorts {
 		subCtx, cancel := context.WithTimeout(ctx, captureCantonPortsTimeout)
 		raw, err := composePortCmd(subCtx, project, "canton", internal)
 		cancel()

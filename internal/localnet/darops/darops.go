@@ -9,88 +9,47 @@ package darops
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"google.golang.org/grpc"
 )
 
-// Roles is the Splice LocalNet participant topology, in the stable
-// order both surfaces iterate. Exported so callers don't re-spell
-// the literals and drift.
-var Roles = []string{"app-user", "app-provider", "sv"}
-
-// validRole is the membership set behind ValidateRole.
-var validRole = func() map[string]bool {
-	m := make(map[string]bool, len(Roles))
-	for _, r := range Roles {
-		m[r] = true
-	}
-	return m
-}()
-
-// ValidateRole rejects any role outside the Splice LocalNet topology.
-// Both surfaces call this so the guard can't drift.
-func ValidateRole(role string) error {
-	if !validRole[role] {
-		return fmt.Errorf("invalid role %q: must be one of app-user, app-provider, sv", role)
-	}
-	return nil
-}
-
-// ErrPortNotRecorded is returned by ResolveParticipant when the
-// instance state lacks the per-role participant admin port — the
-// instance was brought up before that capture landed and needs a
-// down→up. Callers map it to their surface's "re-up to capture ports"
-// remediation (the CLI prints a hint; the UI returns 503
-// PARTICIPANT_PORT_NOT_RECORDED).
 type ErrPortNotRecorded struct {
-	Role string
+	Participant string
 }
 
 func (e *ErrPortNotRecorded) Error() string {
-	return "participant_admin port not recorded for role " + e.Role +
+	return "participant_admin port not recorded for participant " + e.Participant +
 		" — restart the instance to capture Canton API ports"
 }
 
-// ErrNoCredential is returned when state has a port for the role but
-// no captured JWT. For a healthy instance captureCredentials fills
-// every recorded role, so this signals genuine state corruption.
 type ErrNoCredential struct {
-	Role string
+	Participant string
 }
 
 func (e *ErrNoCredential) Error() string {
-	return "no JWT recorded for role " + e.Role
+	return "no JWT recorded for participant " + e.Participant
 }
 
-// ResolveParticipant derives the admin.Config (host + bearer JWT) for
-// one participant role from registry state — the single port/JWT
-// lookup shared by both surfaces.
-//
-// insecure is passed through to the returned Config; Splice LocalNet
-// is plaintext so callers pass true. A non-empty token argument
-// overrides the captured JWT (the CLI's --token escape hatch); pass ""
-// to use the registry credential.
-func ResolveParticipant(state *registry.State, role, token string, insecure bool) (admin.Config, error) {
-	if err := ValidateRole(role); err != nil {
+func ResolveParticipant(state *registry.State, name, token string, insecure bool) (admin.Config, error) {
+	p, err := participants.Resolve(state, name)
+	if err != nil {
 		return admin.Config{}, err
 	}
-	portKey := "participant_admin_" + role
-	port, ok := state.Ports[portKey]
-	if !ok || port == 0 {
-		return admin.Config{}, &ErrPortNotRecorded{Role: role}
+	port := p.Ports[registry.PortAdmin]
+	if port == 0 {
+		return admin.Config{}, &ErrPortNotRecorded{Participant: p.Name}
 	}
 	if token == "" {
-		cred, ok := state.Credentials[role]
-		if !ok {
-			return admin.Config{}, &ErrNoCredential{Role: role}
+		if p.Auth.JWT == "" {
+			return admin.Config{}, &ErrNoCredential{Participant: p.Name}
 		}
-		token = cred.JWT
+		token = p.Auth.JWT
 	}
 	return admin.Config{
 		Host:     "localhost:" + strconv.Itoa(port),
@@ -141,16 +100,10 @@ func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 	return false
 }
 
-// ListVetting probes every participant role for whether the given DAR
-// (by main package id) is vetted. Per-role failures are recorded in
-// the row's Error field rather than aborting — a 2-of-3 answer is
-// more useful than none.
-//
-// Roles are probed in the stable Roles order so output is
-// deterministic regardless of map iteration.
 func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID string) []types.DARVettingRow {
-	rows := make([]types.DARVettingRow, 0, len(Roles))
-	for _, role := range Roles {
+	names := participants.Names(state)
+	rows := make([]types.DARVettingRow, 0, len(names))
+	for _, role := range names {
 		row := types.DARVettingRow{Role: role}
 		cfg, err := ResolveParticipant(state, role, "", true)
 		if err != nil {

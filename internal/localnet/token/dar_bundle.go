@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
@@ -70,8 +71,6 @@ var dialTokenDARAdmin darops.AdminDialer = darops.DialPackageAdmin
 // daml/dars/ tree.
 func darFileName(d darops.DARRef) string { return d.String() + ".dar" }
 
-func tokenDARRoles() []string { return splice.AllRoleNames() }
-
 // ensureTokenDARs vets the test-token bundle on every LocalNet
 // participant and returns the roles it vetted. Any unreachable
 // participant or upload failure fails create — skipping a role leaves
@@ -113,7 +112,7 @@ func ensureTokenDARs(ctx context.Context, opts CreateOptions, out io.Writer) ([]
 
 	vetted, err := darops.EnsureVetted(ctx, dialTokenDARAdmin, darops.VetRequest{
 		State:       state,
-		Roles:       tokenDARRoles(),
+		Roles:       participants.Names(state),
 		DARs:        tokenBundleDARs,
 		Load:        load,
 		Description: darUploadDescription,

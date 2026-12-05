@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -29,31 +30,6 @@ import (
 // need an explicit Host header (HTTP) / :authority pseudo-header (gRPC)
 // or an /etc/hosts entry.
 
-// BuildEnvExport assembles the shared apitypes.EnvExport for an
-// instance from its registry state. It is the single builder behind
-// both the CLI `env` command and the Web UI app-config handler.
-//
-// Sources, in the order they populate Vars:
-//
-//  1. A small set of stable convenience keys (CANTON_INSTANCE,
-//     CANTON_SPLICE_VERSION, CANTON_AUTH_FILE) so scripts can branch
-//     without re-reading state.json.
-//  2. state.Ports -> CANTON_<UPPER>_PORT for every logical name,
-//     including the participant_ledger/admin/json_<role> ports captured
-//     by CaptureCantonPorts and the sv_ui (scan UI) port — exactly the
-//     endpoints an external dApp needs.
-//  3. A derived CANTON_SCAN_UI_URL when the sv_ui port is recorded
-//     (single-service scan.<instance>.localhost vhost), plus per-role
-//     CANTON_<ROLE>_{JSON,GRPC}_LEDGER_API_URL and unqualified
-//     CANTON_{JSON,GRPC}_LEDGER_API_URL aliases, each carrying the
-//     matching role-scoped <service>.<role>.<instance>.localhost vhost.
-//  4. state.Credentials -> CANTON_<ROLE>_JWT plus the user/audience
-//     pair that signed it.
-//  5. state.Parties -> CANTON_<ROLE>_PARTY for the role parties
-//     (app-user/app-provider/sv), carrying the REAL on-ledger party
-//     ids — distinct from the ledger-api user name in Credentials.
-//     Empty until `up`/token tooling has scanned the participants, so
-//     a key is only emitted when a party id is actually recorded.
 func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 	state, err := registry.Read(name)
 	if err != nil {
@@ -75,7 +51,7 @@ func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 	// instance. The var is always emitted (it documents the conventional
 	// location) regardless of whether the write succeeded.
 	authFile := filepath.Join(state.DataDir, "auth.json")
-	writeAuthFile(authFile, state.Credentials)
+	writeAuthFile(authFile, capturedCredentials(state))
 	out.Vars["CANTON_AUTH_FILE"] = authFile
 
 	for logical, port := range state.Ports {
@@ -91,46 +67,37 @@ func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 			instanceVHost(VHostServiceScan, name), port)
 	}
 
-	// The JSON and gRPC Ledger APIs are reachable on each role's UI port
-	// behind the role-scoped json-ledger-api.<role>.<instance>.localhost /
-	// grpc-ledger-api.<role>.<instance>.localhost vhosts. Emit a per-role
-	// URL var for every recorded role UI port, plus unqualified
-	// CANTON_{JSON,GRPC}_LEDGER_API_URL aliases pointing at the
-	// app-provider participant (the common dApp target). gRPC URLs carry
-	// no scheme — the host:port is what a gRPC client dials, with the
-	// vhost as the :authority pseudo-header.
-	ledgerRolePortKeys := map[string]string{
-		"app-user":     "app_user_ui",
-		"app-provider": "app_provider_ui",
-		"sv":           "sv_ui",
-	}
-	for role, portKey := range ledgerRolePortKeys {
-		port, ok := state.Ports[portKey]
-		if !ok || port <= 0 {
+	ps := participants.List(state)
+	defaultName := participants.Default(state)
+	out.Vars["CANTON_PARTICIPANTS"] = strings.Join(participants.Names(state), ",")
+	out.Vars["CANTON_DEFAULT_PARTICIPANT"] = defaultName
+	for _, p := range ps {
+		port := state.Ports[p.UIPortKey]
+		if p.UIPortKey == "" || port <= 0 {
 			continue
 		}
-		prefix := CredEnvKeyPrefix(role)
-		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			instanceVHostRole(VHostServiceJSONLedger, role, name), port)
-		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			instanceVHostRole(VHostServiceGRPCLedger, role, name), port)
-	}
-	// Unqualified aliases default to the app-provider participant.
-	if port, ok := state.Ports["app_provider_ui"]; ok && port > 0 {
-		out.Vars["CANTON_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			instanceVHostRole(VHostServiceJSONLedger, "app-provider", name), port)
-		out.Vars["CANTON_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			instanceVHostRole(VHostServiceGRPCLedger, "app-provider", name), port)
+		jsonURL := fmt.Sprintf("http://%s:%d", instanceVHostRole(VHostServiceJSONLedger, p.Name, name), port)
+		grpcURL := fmt.Sprintf("%s:%d", instanceVHostRole(VHostServiceGRPCLedger, p.Name, name), port)
+		prefix := CredEnvKeyPrefix(p.Name)
+		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = jsonURL
+		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = grpcURL
+		if p.Name == defaultName {
+			out.Vars["CANTON_JSON_LEDGER_API_URL"] = jsonURL
+			out.Vars["CANTON_GRPC_LEDGER_API_URL"] = grpcURL
+		}
 	}
 
-	for role, cred := range state.Credentials {
-		base := CredEnvKeyPrefix(role)
-		out.Vars[base+"_JWT"] = cred.JWT
-		if cred.User != "" {
-			out.Vars[base+"_USER"] = cred.User
+	for _, p := range ps {
+		if p.Auth.JWT == "" {
+			continue
 		}
-		if cred.Audience != "" {
-			out.Vars[base+"_AUDIENCE"] = cred.Audience
+		base := CredEnvKeyPrefix(p.Name)
+		out.Vars[base+"_JWT"] = p.Auth.JWT
+		if p.Auth.User != "" {
+			out.Vars[base+"_USER"] = p.Auth.User
+		}
+		if p.Auth.Audience != "" {
+			out.Vars[base+"_AUDIENCE"] = p.Auth.Audience
 		}
 	}
 
@@ -162,13 +129,8 @@ func PortEnvKey(logical string) string {
 	return "CANTON_" + normalizeEnvSegment(logical) + "_PORT"
 }
 
-// CredEnvKeyPrefix turns a role/alias label ("sv", "app-user") into the
-// shared prefix for that role's CANTON_ env vars. Mirrors PortEnvKey's
-// normalisation rules so a downstream consumer sees a consistent
-// CANTON_APP_USER_* set whether the role is hyphenated or underscored
-// upstream.
 func CredEnvKeyPrefix(role string) string {
-	return "CANTON_" + normalizeEnvSegment(role)
+	return "CANTON_" + participants.EnvSegment(role)
 }
 
 // normalizeEnvSegment upper-cases a logical name and replaces hyphens
@@ -202,7 +164,7 @@ type authFileEntry struct {
 // export so a pre-existing world-readable auth.json is re-tightened to
 // 0600 (umask-independent), and the atomic rename never leaves partial
 // JSON behind on a crash.
-func writeAuthFile(path string, creds map[string]registry.Credential) {
+func writeAuthFile(path string, creds []registry.Credential) {
 	if len(creds) == 0 {
 		return
 	}
@@ -211,8 +173,8 @@ func writeAuthFile(path string, creds map[string]registry.Credential) {
 		return // data dir absent — don't create a tree for a stale instance
 	}
 	entries := make(map[string]authFileEntry, len(creds))
-	for role, c := range creds {
-		entries[role] = authFileEntry{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT}
+	for _, c := range creds {
+		entries[c.Role] = authFileEntry{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT}
 	}
 	body, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {

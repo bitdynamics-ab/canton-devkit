@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -30,14 +31,15 @@ var (
 	cantonPortsCache   = map[string]cantonPortsCacheEntry{}
 )
 
-func cachedCaptureCantonPorts(ctx context.Context, project string) map[string]int {
+func cachedCaptureCantonPorts(ctx context.Context, state *registry.State) map[string]int {
+	project := state.ComposeProject
 	cantonPortsCacheMu.Lock()
 	entry, ok := cantonPortsCache[project]
 	cantonPortsCacheMu.Unlock()
 	if ok && time.Since(entry.at) < cantonPortsCacheTTL {
 		return entry.ports
 	}
-	fresh := captureCantonPorts(ctx, project)
+	fresh := captureCantonPorts(ctx, project, participants.List(state))
 	if len(fresh) == 0 {
 		return fresh
 	}
@@ -118,7 +120,7 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	var livePorts map[string]int
 	if state.ComposeProject != "" &&
 		(newStatus == registry.StatusRunning || newStatus == registry.StatusPartial) {
-		livePorts = cachedCaptureCantonPorts(ctx, state.ComposeProject)
+		livePorts = cachedCaptureCantonPorts(ctx, state)
 	}
 
 	if newStatus == state.Status && !portMapDiffers(state.Ports, livePorts) {
@@ -195,7 +197,7 @@ func applyPortDelta(fresh *registry.State, live map[string]int, name string) boo
 }
 
 func refreshCantonPorts(ctx context.Context, state *registry.State, name string) bool {
-	live := captureCantonPorts(ctx, state.ComposeProject)
+	live := captureCantonPorts(ctx, state.ComposeProject, participants.List(state))
 	return applyPortDelta(state, live, name)
 }
 

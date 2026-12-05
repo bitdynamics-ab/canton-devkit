@@ -65,17 +65,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return
-	}
 	limit := transactionsDefaultLimit
 	if s := r.URL.Query().Get("limit"); s != "" {
 		if n, err := strconv.Atoi(s); err == nil && n > 0 {
@@ -112,31 +101,12 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	if !ok {
 		return
 	}
-	portKey := "participant_ledger_" + role
-	ledgerPort, hasPort := state.Ports[portKey]
-	if !hasPort || ledgerPort == 0 {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
-			"PARTICIPANT_PORT_NOT_RECORDED",
-			"instance "+name+" was started before participant ports were recorded",
-			"restart the instance to capture all Canton API ports")
-		return
-	}
-	cred, hasCred := state.Credentials[role]
-	if !hasCred {
-		writeError(w, http.StatusInternalServerError,
-			"no JWT recorded for role "+role,
-			fmt.Errorf("missing credential for role %q", role))
+	endpoint, tok, ok := ledgerAccess(w, name, p)
+	if !ok {
 		return
 	}
 
@@ -144,8 +114,8 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	client, err := ledger.Dial(ctx, ledger.DialOptions{
-		Endpoint:  "localhost:" + strconv.Itoa(ledgerPort),
-		Token:     ledger.StaticToken(cred.JWT),
+		Endpoint:  endpoint,
+		Token:     tok,
 		PlainText: true,
 	})
 	if err != nil {
@@ -342,7 +312,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apitypes.TransactionsListResponse{
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
-		Role:            role,
+		Role:            p.Name,
 		LedgerEnd:       endInc,
 		Transactions:    rows,
 		Count:           len(rows),

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -17,9 +18,9 @@ import (
 // `localnet creds` doesn't silently start emitting invalid JWTs.
 func TestSignTokenContract(t *testing.T) {
 	tok, err := SignToken(CredentialInputs{
-		Role:     RoleSV,
-		User:     "ledger-api-user",
-		Audience: "https://canton.network.global",
+		Participant: "sv",
+		User:        "ledger-api-user",
+		Audience:    "https://canton.network.global",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -85,31 +86,43 @@ AUTH_APP_USER_VALIDATOR_USER_NAME=app-user-user`,
 		}
 	}
 
-	got, err := LoadCredentialInputs(tmp)
+	got, err := LoadCredentialInputs(tmp, []string{"app-provider", "app-user", "sv"})
 	if err != nil {
 		t.Fatalf("LoadCredentialInputs: %v", err)
 	}
-	if len(got) != 3 {
-		t.Fatalf("want 3 inputs, got %d", len(got))
+	want := []CredentialInputs{
+		{Participant: "app-provider", User: "app-provider-user", Audience: "https://example.com"},
+		{Participant: "app-user", User: "app-user-user", Audience: "https://example.com"},
+		{Participant: "sv", User: "sv-user", Audience: "https://example.com"},
 	}
-	want := map[Role]string{
-		RoleSV:          "sv-user",
-		RoleAppProvider: "app-provider-user",
-		RoleAppUser:     "app-user-user",
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("LoadCredentialInputs = %+v, want %+v", got, want)
 	}
-	for _, in := range got {
-		if want[in.Role] != in.User {
-			t.Errorf("role %s: User = %q, want %q", in.Role, in.User, want[in.Role])
-		}
-		if in.Audience != "https://example.com" {
-			t.Errorf("role %s: bad audience %q", in.Role, in.Audience)
-		}
+
+	only, err := LoadCredentialInputs(tmp, []string{"sv"})
+	if err != nil || len(only) != 1 || only[0].Participant != "sv" {
+		t.Errorf("LoadCredentialInputs(sv) = %+v, %v", only, err)
 	}
 }
 
 func TestLoadCredentialInputs_MissingFile(t *testing.T) {
-	_, err := LoadCredentialInputs(t.TempDir())
+	_, err := LoadCredentialInputs(t.TempDir(), []string{"app-provider"})
 	if err == nil {
 		t.Error("expected error for empty project dir")
+	}
+}
+
+func TestLoadCredentialInputs_MissingKeyNamesTheParticipantKeys(t *testing.T) {
+	tmp := t.TempDir()
+	envDir := filepath.Join(tmp, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(envDir, "app-user-auth-on.env"), []byte("AUTH_APP_USER_AUDIENCE=a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadCredentialInputs(tmp, []string{"app-user"})
+	if err == nil || !strings.Contains(err.Error(), "AUTH_APP_USER_VALIDATOR_USER_NAME") {
+		t.Errorf("err = %v, want it to name AUTH_APP_USER_VALIDATOR_USER_NAME", err)
 	}
 }

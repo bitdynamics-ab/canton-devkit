@@ -106,17 +106,11 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	if !ok {
 		return
 	}
+	role := p.Name
 	limit := contractsDefaultLimit
 	if s := r.URL.Query().Get("limit"); s != "" {
 		if n, err := strconv.Atoi(s); err == nil && n > 0 {
@@ -127,7 +121,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := ledgerAccess(w, name, p)
 	if !ok {
 		return
 	}
@@ -276,44 +270,6 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// resolveLedgerForRole replicates the registry → port → JWT lookup
-// the snapshot and stream paths share. Returns the participant
-// endpoint, a TokenSource ready for ledger.Dial, and a true ok on
-// success. On failure it has already written a structured error
-// envelope to w; the caller just returns.
-func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint string, tok ledger.TokenSource, ok bool) {
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return "", nil, false
-		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
-		return "", nil, false
-	}
-	portKey := "participant_ledger_" + role
-	ledgerPort, hasPort := state.Ports[portKey]
-	if !hasPort || ledgerPort == 0 {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
-			"PARTICIPANT_PORT_NOT_RECORDED",
-			"instance "+name+" was started before participant ports were recorded",
-			"restart the instance with `dpm localnet down "+name+
-				"` followed by `dpm localnet up "+name+
-				"` — the new up flow captures all Canton API ports")
-		return "", nil, false
-	}
-	cred, hasCred := state.Credentials[role]
-	if !hasCred {
-		writeError(w, http.StatusInternalServerError,
-			"no JWT recorded for role "+role,
-			fmt.Errorf("missing credential for role %q", role))
-		return "", nil, false
-	}
-	return "localhost:" + strconv.Itoa(ledgerPort), ledger.StaticToken(cred.JWT), true
-}
-
 // streamEventFrame is the JSON shape we publish for each
 // create/archive over /contracts/stream. Mirrors the snapshot's
 // contractRow projection so the frontend can apply the same de-dup
@@ -350,17 +306,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return
-	}
 	// Parse `since` BEFORE we do any work that could fail with 5xx —
 	// it's pure input validation and should reject 400 before we dial
 	// the participant or look up credentials.
@@ -376,6 +321,10 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		sinceParsed = v
 		sincePresent = true
 	}
+	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	if !ok {
+		return
+	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -384,7 +333,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := ledgerAccess(w, name, p)
 	if !ok {
 		return
 	}
@@ -635,19 +584,13 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 			"contract_id is required")
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	if !ok {
 		return
 	}
+	role := p.Name
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := ledgerAccess(w, name, p)
 	if !ok {
 		return
 	}

@@ -64,57 +64,27 @@ const DevSecretWarning = "warning: signing JWTs with Splice LocalNet's hardcoded
 	`"unsafe" dev secret. Tokens are valid ONLY against a LocalNet ` +
 	"instance — never reuse this signer for production. See internal/splice/jwt.go."
 
-// Role identifies one of the JWT-issuing logical accounts in the
-// Splice LocalNet topology. Names mirror what's documented in
-// docker/console/entrypoint.sh.
-type Role string
-
-const (
-	RoleSV          Role = "sv"
-	RoleAppProvider Role = "app-provider"
-	RoleAppUser     Role = "app-user"
-)
-
-// AllRoles returns the roles a single LocalNet bring-up issues tokens for.
-func AllRoles() []Role { return []Role{RoleSV, RoleAppProvider, RoleAppUser} }
-
-// AllRoleNames exists so the participant fan-out paths (`dar upload
-// --all-participants`, `token create`) cannot drift in which roles they
-// target, or in what order.
-func AllRoleNames() []string {
-	roles := AllRoles()
-	out := make([]string, len(roles))
-	for i, r := range roles {
-		out[i] = string(r)
-	}
-	return out
-}
-
-// CredentialInputs is the per-role data needed to construct a JWT:
-// the subject (`AUTH_<ROLE>_VALIDATOR_USER_NAME`) and the audience
-// (`AUTH_<ROLE>_AUDIENCE`). Both come from `env/<role>-auth-on.env`.
 type CredentialInputs struct {
-	Role     Role
-	User     string
-	Audience string
+	Participant string
+	User        string
+	Audience    string
 }
 
-// LoadCredentialInputs reads `env/<role>-auth-on.env` from the cached
-// project and returns the per-role token claims for every role.
-func LoadCredentialInputs(projectDir string) ([]CredentialInputs, error) {
-	var out []CredentialInputs
-	for _, r := range AllRoles() {
-		envFile := filepath.Join(projectDir, "env", string(r)+"-auth-on.env")
+func LoadCredentialInputs(projectDir string, participants []string) ([]CredentialInputs, error) {
+	out := make([]CredentialInputs, 0, len(participants))
+	for _, name := range participants {
+		envFile := filepath.Join(projectDir, "env", name+"-auth-on.env")
 		raw, err := readEnvMap(envFile)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", envFile, err)
 		}
-		user := authVar(raw, r, "VALIDATOR_USER_NAME")
-		aud := authVar(raw, r, "AUDIENCE")
+		user := authVar(raw, name, "VALIDATOR_USER_NAME")
+		aud := authVar(raw, name, "AUDIENCE")
 		if user == "" || aud == "" {
-			return nil, fmt.Errorf("%s: missing AUTH_<role>_VALIDATOR_USER_NAME or AUTH_<role>_AUDIENCE", envFile)
+			return nil, fmt.Errorf("%s: missing %s or %s", envFile,
+				authKey(name, "VALIDATOR_USER_NAME"), authKey(name, "AUDIENCE"))
 		}
-		out = append(out, CredentialInputs{Role: r, User: user, Audience: aud})
+		out = append(out, CredentialInputs{Participant: name, User: user, Audience: aud})
 	}
 	return out, nil
 }
@@ -147,12 +117,12 @@ func SignToken(in CredentialInputs) (string, error) {
 	return signingInput + "." + sig, nil
 }
 
-// authVar looks up AUTH_<UPPER_ROLE>_<SUFFIX> in the env map. Roles
-// with hyphens (e.g. "app-provider") become underscores in the env
-// var names (`AUTH_APP_PROVIDER_*`).
-func authVar(m map[string]string, role Role, suffix string) string {
-	key := "AUTH_" + strings.ReplaceAll(strings.ToUpper(string(role)), "-", "_") + "_" + suffix
-	return m[key]
+func authVar(m map[string]string, participant, suffix string) string {
+	return m[authKey(participant, suffix)]
+}
+
+func authKey(participant, suffix string) string {
+	return "AUTH_" + strings.ReplaceAll(strings.ToUpper(participant), "-", "_") + "_" + suffix
 }
 
 // readEnvMap parses a Splice-style .env file into a key→value map with

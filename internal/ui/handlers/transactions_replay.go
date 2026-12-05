@@ -39,15 +39,8 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 			ErrCodeInvalidRequest, "update_id is required")
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := readInstanceParticipant(w, name, r.URL.Query().Get("role"))
+	if !ok {
 		return
 	}
 	// Explicit ?party overrides the JWT-derived projection so a user
@@ -55,7 +48,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	// point of replay. Comma + repeat semantics match the list handler.
 	reqParties := splitCSV(r.URL.Query()["party"])
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := ledgerAccess(w, name, p)
 	if !ok {
 		return
 	}

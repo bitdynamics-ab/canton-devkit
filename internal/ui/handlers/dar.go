@@ -32,6 +32,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -71,20 +72,6 @@ func MountDAR(mux *http.ServeMux, hub watchHub) {
 // attacks. Same shape as snapshot upload.
 const darUploadMax = 64 << 20
 
-// validRole pins the per-role string to the literal set Splice
-// LocalNet ships. Hyphens match the state.Credentials keys + the
-// CLI's --role flag default. Rejects anything else before we
-// touch the registry — clearer 400 than "no port for that role".
-// Derived from darops.Roles so the UI membership check and the shared
-// darops.ValidateRole guard (used by the CLI) cannot drift.
-var validRole = func() map[string]bool {
-	m := make(map[string]bool, len(darops.Roles))
-	for _, r := range darops.Roles {
-		m[r] = true
-	}
-	return m
-}()
-
 func handleDARList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -92,16 +79,6 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app_user, app_provider, sv")
-		return
-	}
 
 	state, err := registry.Read(name)
 	if err != nil {
@@ -114,6 +91,15 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
+	p, err := participants.Resolve(state, role)
+	if err != nil {
+		writeErrorWithCode(w, http.StatusBadRequest,
+			ErrCodeInvalidRequest,
+			"invalid role: "+role,
+			err.Error())
+		return
+	}
+	role = p.Name
 
 	// Resolve the per-role admin port + JWT via the shared darops
 	// lookup. Older instances brought up before per-role port capture
@@ -174,7 +160,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 //
 //	POST /api/instances/{name}/dar
 //	multipart fields:
-//	  roles — REPEATED; one or more of "app-user", "app-provider", "sv".
+//	  roles — REPEATED; one or more participant names.
 //	          If omitted, falls back to single `role` (back-compat with
 //	          the original single-target endpoint).
 //	  role  — single role; only honoured when `roles` is absent.
@@ -218,12 +204,9 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	// back to single `role`. Validate + de-dup.
 	rawRoles := r.MultipartForm.Value["roles"]
 	if len(rawRoles) == 0 {
-		if single := strings.TrimSpace(r.FormValue("role")); single != "" {
-			rawRoles = []string{single}
-		} else {
-			rawRoles = []string{"app-provider"}
-		}
+		rawRoles = []string{strings.TrimSpace(r.FormValue("role"))}
 	}
+	useDefault := len(rawRoles) == 1 && rawRoles[0] == ""
 	seen := map[string]bool{}
 	roles := make([]string, 0, len(rawRoles))
 	for _, raw := range rawRoles {
@@ -232,25 +215,17 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 			if v == "" || seen[v] {
 				continue
 			}
-			if !validRole[v] {
-				writeErrorWithCode(w, http.StatusBadRequest,
-					ErrCodeInvalidRequest,
-					"invalid role: "+v,
-					"roles must be a subset of app-user, app-provider, sv")
-				return
-			}
 			seen[v] = true
 			roles = append(roles, v)
 		}
 	}
-	if len(roles) == 0 {
+	if len(roles) == 0 && !useDefault {
 		writeErrorWithCode(w, http.StatusBadRequest,
 			ErrCodeInvalidRequest,
 			"no target participants selected",
-			"pass `roles` (repeated) or `role` with one of app-user, app-provider, sv")
+			"pass `roles` (repeated) or `role` with a participant name")
 		return
 	}
-	sort.Strings(roles)
 
 	files := r.MultipartForm.File["file"]
 	if len(files) == 0 {
@@ -269,6 +244,19 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
+	if useDefault {
+		roles = []string{participants.Default(state)}
+	}
+	for _, v := range roles {
+		if err := participants.Validate(state, v); err != nil {
+			writeErrorWithCode(w, http.StatusBadRequest,
+				ErrCodeInvalidRequest,
+				"invalid role: "+v,
+				err.Error())
+			return
+		}
+	}
+	sort.Strings(roles)
 
 	// Read each uploaded file into memory ONCE. The same byte slice
 	// is shared across the per-role goroutines below — proto's

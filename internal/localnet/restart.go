@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
@@ -180,7 +181,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 	// Re-capture Canton's ephemeral gRPC ports (see godoc). Best-
 	// effort: an empty result (docker unavailable in tests) is a
 	// no-op merge that leaves the cached ports untouched.
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
+	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
 	}
 	state.Status = registry.StatusRunning

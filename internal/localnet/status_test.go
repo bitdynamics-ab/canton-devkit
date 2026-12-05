@@ -356,7 +356,7 @@ func TestCollapseState(t *testing.T) {
 }
 
 func TestEndpointsFromPorts(t *testing.T) {
-	got := endpointsFromPorts("localnet-2", map[string]int{"app_user_ui": 4485, "weird_service": 9999})
+	got := endpointsFromPorts("localnet-2", map[string]int{"app_user_ui": 4485, "weird_service": 9999}, builtinParticipants())
 	if len(got) != 2 {
 		t.Fatalf("got %d endpoints, want 2", len(got))
 	}
@@ -376,7 +376,7 @@ func TestEndpointsFromPorts_WalletKeysStablePerRole(t *testing.T) {
 		"app_user_ui":     4485,
 		"app_provider_ui": 4486,
 		"sv_ui":           4487,
-	})
+	}, builtinParticipants())
 	byKey := map[string]types.Endpoint{}
 	for _, e := range got {
 		byKey[e.Key] = e
@@ -401,8 +401,23 @@ func TestEndpointsFromPorts_WalletKeysStablePerRole(t *testing.T) {
 	}
 }
 
+func TestEndpointsFromPorts_LabelsWalletsFromTheParticipants(t *testing.T) {
+	ps := []registry.Participant{{Name: "alpha", UIPortKey: "alpha_ui"}}
+	got := endpointsFromPorts("localnet-2", map[string]int{"alpha_ui": 4600, "app_user_ui": 4485}, ps)
+	byKey := map[string]types.Endpoint{}
+	for _, e := range got {
+		byKey[e.Key] = e
+	}
+	if byKey["alpha_ui"].Label != "Wallet · alpha" || byKey["alpha_ui"].Scheme != "http" {
+		t.Errorf("alpha_ui = %+v, want the Wallet · alpha http endpoint", byKey["alpha_ui"])
+	}
+	if byKey["app_user_ui"].Label != "app_user_ui" {
+		t.Errorf("app_user_ui = %+v, want a plain label when no participant owns the key", byKey["app_user_ui"])
+	}
+}
+
 func TestEndpointsFromPorts_SkipsZeroPorts(t *testing.T) {
-	got := endpointsFromPorts("localnet-2", map[string]int{"app_user_ui": 0, "postgres": 5432})
+	got := endpointsFromPorts("localnet-2", map[string]int{"app_user_ui": 0, "postgres": 5432}, builtinParticipants())
 	if len(got) != 1 || got[0].Label != "Postgres" {
 		t.Errorf("zero ports should be skipped, got %+v", got)
 	}

@@ -86,13 +86,9 @@ func TestDARDiff_RejectsInvalidIDs(t *testing.T) {
 	}
 }
 
-// TestDARVettingToggle_RejectsInvalidRole pins the role-enum check
-// on the toggle endpoint. The role is a path segment that flows
-// into the registry lookup; an unknown role must return 400 before
-// the lookup so the error envelope is consistent with the list
-// endpoint.
 func TestDARVettingToggle_RejectsInvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedDARInstance(t, "demo", map[string]int{"app-user": 2902})
 	srv, _ := darMux(t)
 	id := strings.Repeat("a", 64)
 	body := bytes.NewReader([]byte(`{"vetted":true}`))

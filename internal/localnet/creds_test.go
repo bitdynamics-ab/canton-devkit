@@ -26,11 +26,6 @@ func TestValidateCredsOptions(t *testing.T) {
 			wantErr: "--format must be one of",
 		},
 		{
-			name:    "invalid role",
-			opts:    CredsOptions{Format: "raw", Role: "appuser"},
-			wantErr: "--role must be one of",
-		},
-		{
 			name: "valid raw role",
 			opts: CredsOptions{Format: "raw", Role: "app-user"},
 		},
@@ -141,6 +136,22 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 	}
 }
 
+func TestRunCreds_UnknownParticipantListsTheInstanceParticipants(t *testing.T) {
+	seedCredsInstance(t, "creds-unknown")
+	var out, errw bytes.Buffer
+	code := RunCreds(&out, &errw, &CredsOptions{Name: "creds-unknown", Role: "appuser", Format: "raw"})
+	if code != ExitUserError {
+		t.Fatalf("exit = %d, want %d", code, ExitUserError)
+	}
+	want := `unknown participant "appuser" on instance "creds-unknown" (participants: app-provider, app-user, sv)`
+	if !strings.Contains(errw.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", errw.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", out.String())
+	}
+}
+
 func seedCredsInstance(t *testing.T, name string) {
 	t.Helper()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
@@ -154,5 +165,46 @@ func seedCredsInstance(t *testing.T, name string) {
 	}
 	if err := registry.Write(state); err != nil {
 		t.Fatalf("registry.Write: %v", err)
+	}
+}
+
+func TestCaptureCredentials_SignsEveryParticipant(t *testing.T) {
+	s := registry.NewState("cap", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	writeAuthEnv(t, s.ProjectDir)
+	s.Topology = registry.BuiltinTopology("0.10.4", nil, nil, nil)
+	s.Topology.Participants = append(s.Topology.Participants, registry.Participant{
+		Name: "alpha",
+		Auth: registry.ParticipantAuth{User: "alpha-ledger-api-user", Audience: "https://canton.network.global"},
+	})
+
+	var errw bytes.Buffer
+	got := captureCredentials(s, &errw)
+
+	if len(got) != 4 {
+		t.Fatalf("captured %d credentials, want 4: %v", len(got), got)
+	}
+	if c := got["app-user"]; c.User != "app-user-user" || c.Audience != "https://example.com" || c.JWT == "" {
+		t.Errorf("app-user = %+v", c)
+	}
+	if c := got["alpha"]; c.Role != "alpha" || c.User != "alpha-ledger-api-user" || c.JWT == "" {
+		t.Errorf("alpha = %+v", c)
+	}
+	if strings.Count(errw.String(), "unsafe") != 1 {
+		t.Errorf("stderr = %q, want the dev-secret warning once", errw.String())
+	}
+}
+
+func TestCaptureCredentials_MissingEnvFileCapturesNothing(t *testing.T) {
+	s := registry.NewState("cap", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	s.Topology = registry.BuiltinTopology("0.10.4", nil, nil, nil)
+
+	var errw bytes.Buffer
+	if got := captureCredentials(s, &errw); got != nil {
+		t.Errorf("captureCredentials = %v, want nil", got)
+	}
+	if !strings.Contains(errw.String(), "could not read auth env files") {
+		t.Errorf("stderr = %q", errw.String())
 	}
 }

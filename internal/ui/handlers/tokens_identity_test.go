@@ -8,9 +8,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 )
 
-// TestTokenIdentity_ListsRolesAndEchoesCurrent covers the identity
-// endpoint: it returns the full role set (token.Roles()) and echoes the
-// ?role= the request used, defaulting to app-provider.
 func TestTokenIdentity_ListsRolesAndEchoesCurrent(t *testing.T) {
 	seedForTokens(t, "demo")
 	srv := tokensSrv(t)
@@ -25,7 +22,7 @@ func TestTokenIdentity_ListsRolesAndEchoesCurrent(t *testing.T) {
 		{"explicit app-provider", "&role=app-provider", "app-provider"},
 		{"explicit sv", "&role=sv", "sv"},
 	}
-	wantRoles := token.Roles()
+	wantRoles := token.Identities("demo")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resp, err := http.Get(srv.URL + "/api/tokens/identity?instance=demo" + tc.query)

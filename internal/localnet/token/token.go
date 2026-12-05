@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -81,17 +82,6 @@ func (r *CreateResult) Response() types.TokenCreateResponse {
 // instrument ID, persists a TokenRef into state.json under the
 // per-instance flock, and returns the new entry. On a duplicate
 // symbol it returns ErrSymbolInUse without mutating anything.
-// isRoleName reports whether s is one of the token identity role names
-// (app-user / app-provider / sv).
-func isRoleName(s string) bool {
-	for _, r := range Roles() {
-		if s == r {
-			return true
-		}
-	}
-	return false
-}
-
 // firstLocalPartyForRole dials the selected role's participant and returns
 // its alphabetically first local party. Issuer-role mismatches are rejected
 // before this helper, so discovery and TokenRules creation use one endpoint
@@ -130,10 +120,11 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 		return issuer, nil
 	}
 	role := roleOrDefault(opts.Role)
+	identities := Identities(opts.Instance)
 	switch {
 	case issuer == "":
 		return firstLocalPartyForRole(opts, role)
-	case isRoleName(issuer):
+	case slices.Contains(identities, issuer):
 		if issuer != role {
 			return "", fmt.Errorf("issuer role %q must match --role %q; rerun with --role %s",
 				issuer, role, issuer)
@@ -142,7 +133,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 	default:
 		return "", fmt.Errorf(
 			"unknown issuer %q: pass a party id, a role name (%s), or a registered alias",
-			issuer, strings.Join(Roles(), ", "))
+			issuer, strings.Join(identities, ", "))
 	}
 }
 

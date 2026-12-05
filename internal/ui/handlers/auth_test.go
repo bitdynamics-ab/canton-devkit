@@ -166,6 +166,10 @@ func TestJWT_UnknownRoleReturns400(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", resp.StatusCode)
 	}
+	raw, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(raw), "app-provider, app-user, sv") {
+		t.Errorf("body = %s, want it to list the instance's participants", raw)
+	}
 }
 
 // TestJWT_MissingInstanceReturns404 — same 404 vs 400 distinction

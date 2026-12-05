@@ -6,6 +6,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"google.golang.org/grpc"
 )
@@ -73,7 +74,6 @@ type VetEvent struct {
 // VetRequest is the input to EnsureVetted.
 type VetRequest struct {
 	State *registry.State
-	// Roles to vet on, in the caller's preferred order. Empty means Roles.
 	Roles []string
 	// DARs is the set every role must end up carrying.
 	DARs []DARRef
@@ -99,7 +99,7 @@ type VetRequest struct {
 func EnsureVetted(ctx context.Context, dial AdminDialer, req VetRequest) ([]string, error) {
 	roles := req.Roles
 	if len(roles) == 0 {
-		roles = Roles
+		roles = participants.Names(req.State)
 	}
 	done := make([]string, 0, len(roles))
 	for _, role := range roles {

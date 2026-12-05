@@ -2,6 +2,7 @@ package registry
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -90,5 +91,17 @@ func TestSyncBuiltinParticipants_LeavesGeneratedParticipantsAlone(t *testing.T) 
 	gen := top.Participants[3]
 	if gen.Ports["ledger"] != 5901 || gen.Auth.User != "provider-ledger-api-user" {
 		t.Errorf("generated participant was overwritten: %+v", gen)
+	}
+}
+
+func TestParticipantPortKeys(t *testing.T) {
+	if got := ParticipantPortKey(PortAdmin, "alpha"); got != "participant_admin_alpha" {
+		t.Errorf("ParticipantPortKey(admin, alpha) = %q", got)
+	}
+	if got := PublishedParticipantAPIs(); !slices.Equal(got, []string{PortLedger, PortAdmin, PortJSON}) {
+		t.Errorf("PublishedParticipantAPIs = %v", got)
+	}
+	if got := BuiltinParticipantNames(); !slices.Equal(got, []string{"app-provider", "app-user", "sv"}) {
+		t.Errorf("BuiltinParticipantNames = %v", got)
 	}
 }

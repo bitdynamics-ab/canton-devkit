@@ -1,31 +1,17 @@
 package token
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/splice"
+import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+)
 
-// DefaultRole is the act-as identity every token surface falls back to
-// when no role is chosen. Matches the CLI's --role default and the Web
-// UI's roleFromQuery / DEFAULT_ROLE, so live-ledger endpoint discovery
-// and JWT minting pick the same participant.
-const DefaultRole = string(splice.RoleAppProvider)
+const DefaultRole = registry.DefaultParticipant
 
-// Roles returns the act-as identities a LocalNet issues tokens for, in
-// UI order with the default (app-provider) first. Shared by the CLI
-// `token identity` verb and the Web UI switcher so both list the same
-// set in the same order. Reorders splice.AllRoles() (which leads with sv).
-func Roles() []string {
-	return []string{
-		string(splice.RoleAppProvider),
-		string(splice.RoleAppUser),
-		string(splice.RoleSV),
-	}
-}
-
-// ValidRole reports whether role is one of the known act-as identities.
-func ValidRole(role string) bool {
-	for _, r := range Roles() {
-		if r == role {
-			return true
+func Identities(instance string) []string {
+	if instance != "" {
+		if state, err := registry.Read(instance); err == nil {
+			return participants.Names(state)
 		}
 	}
-	return false
+	return registry.BuiltinParticipantNames()
 }

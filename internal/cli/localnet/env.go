@@ -41,7 +41,8 @@ func buildEnv() *cobra.Command {
 		Long: `Prints an exported KEY=value block summarising the named LocalNet
 instance -- every host port from the Ports map (Ledger / JSON /
 admin APIs per role, wallet UIs, scan UI, postgres) plus the
-user/audience for each captured credential and the real on-ledger
+user/audience for each captured credential, the participant names
+(CANTON_PARTICIPANTS, CANTON_DEFAULT_PARTICIPANT) and the real on-ledger
 party ids. Use with:
 
   eval "$(dpm localnet env hubble)"
