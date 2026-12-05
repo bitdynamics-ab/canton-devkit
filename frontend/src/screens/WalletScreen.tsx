@@ -1,41 +1,42 @@
 import { useEffect, useState } from "react";
-import { ApiError, fetchInstance, type Instance, type Role } from "../api";
+import { ApiError, fetchInstance, type Instance, type ParticipantName, type Role } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
-import { ROLE_COLOR, W, wMono, tint, R, FAST, fs } from "../tokens";
+import { choose, useParticipants, type ParticipantsState } from "../shell/useParticipants";
+import { participantColor, W, wMono, tint, R, FAST, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { Dot, IcAlert, IcRefresh } from "../components/icons";
 
 // Embeds Splice's per-role Wallet UI (the `<role>_ui` host port from
 // state.json) in an iframe. Splice 0.6.4 sends no X-Frame-Options, so it
 // loads directly; the "Open in new tab" fallback covers a future SAMEORIGIN.
-const ROLES: Role[] = ["app-provider", "app-user", "sv"];
 
-// Hardcoded AUTH_<ROLE>_WALLET_ADMIN_USER_NAME values from env/<role>-auth-on.env.
-// Password is ignored: LocalNet auth is dev-only HS-256 with the secret "unsafe".
-const LOGIN_USER_FOR: Record<Role, string> = {
-  "app-user": "app-user",
-  "app-provider": "app-provider",
-  sv: "sv",
-};
+interface WalletParticipant {
+  name: ParticipantName;
+  uiPortKey: string;
+}
 
-// Logical port names from state.json; endpoints match by key, labels are display-only.
-const WALLET_ENDPOINT_KEY: Record<Role, string> = {
-  "app-user": "app_user_ui",
-  "app-provider": "app_provider_ui",
-  sv: "sv_ui",
-};
+export function walletParticipants(state: ParticipantsState): WalletParticipant[] {
+  if (state.participants.length === 0) {
+    return state.names.map((name) => ({ name, uiPortKey: `${name.replaceAll("-", "_")}_ui` }));
+  }
+  return state.participants
+    .filter((p) => p.has_wallet_ui && p.ui_port_key)
+    .map((p) => ({ name: p.name, uiPortKey: p.ui_port_key ?? "" }));
+}
 
-// Returns the whole endpoint so callers get both URL and reachability verdict.
-function walletEndpointFor(role: Role, endpoints: Instance["endpoints"]) {
-  if (!endpoints) return null;
-  const want = WALLET_ENDPOINT_KEY[role];
-  return endpoints.find((e) => e.key === want) ?? null;
+function walletEndpointFor(uiPortKey: string | undefined, endpoints: Instance["endpoints"]) {
+  if (!endpoints || !uiPortKey) return null;
+  return endpoints.find((e) => e.key === uiPortKey) ?? null;
 }
 
 export function WalletScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const [role, setRole] = useState<Role>("app-provider");
+  const participants = useParticipants(name);
+  const wallets = walletParticipants(participants);
+  const walletNames = wallets.map((w) => w.name);
+  const [picked, setRole] = useState<Role | null>(null);
+  const role = choose({ names: walletNames, defaultParticipant: participants.defaultParticipant }, picked);
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; instance: Instance }
@@ -90,7 +91,10 @@ export function WalletScreen() {
     );
   }
 
-  const walletEndpoint = walletEndpointFor(role, state.instance.endpoints);
+  const walletEndpoint = walletEndpointFor(
+    wallets.find((w) => w.name === role)?.uiPortKey,
+    state.instance.endpoints,
+  );
   const walletURL = walletEndpoint?.url ?? null;
   // Own the failure state rather than let an iframe render the browser's
   // gray error page on a dead port.
@@ -132,7 +136,7 @@ export function WalletScreen() {
           </div>
         </div>
         <span style={{ marginLeft: "auto" }} />
-        <RoleSwitcher role={role} onChange={setRole} />
+        <RoleSwitcher role={role} roles={walletNames} onChange={setRole} />
       </header>
 
       {/* Login help — dev-mode credentials inline, no env-file digging. */}
@@ -161,7 +165,7 @@ export function WalletScreen() {
               borderRadius: 2,
             }}
           >
-            {LOGIN_USER_FOR[role]}
+            {role}
           </code>
           . Password is unused. LocalNet auth is dev-mode HS-256 with the
           shared secret <code style={{ fontFamily: wMono }}>"unsafe"</code>.
@@ -181,7 +185,7 @@ export function WalletScreen() {
           gridTemplateColumns: "auto 1fr auto",
         }}
       >
-        <RoleAvatar role={role} />
+        <RoleAvatar role={role} order={walletNames} />
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ fontWeight: 600, fontSize: fs.body, color: W.text }}>
@@ -322,9 +326,11 @@ export function WalletScreen() {
 
 function RoleSwitcher({
   role,
+  roles,
   onChange,
 }: {
   role: Role;
+  roles: readonly Role[];
   onChange: (r: Role) => void;
 }) {
   return (
@@ -338,7 +344,7 @@ function RoleSwitcher({
         borderRadius: 2,
       }}
     >
-      {ROLES.map((id) => {
+      {roles.map((id) => {
         const active = id === role;
         return (
           <button
@@ -360,7 +366,7 @@ function RoleSwitcher({
               transition: `background-color ${FAST}`,
             }}
           >
-            <RoleAvatarMini role={id} />
+            <RoleAvatarMini role={id} order={roles} />
             {id}
           </button>
         );
@@ -369,8 +375,8 @@ function RoleSwitcher({
   );
 }
 
-function RoleAvatar({ role }: { role: Role }) {
-  const color = ROLE_COLOR[role];
+function RoleAvatar({ role, order }: { role: Role; order: readonly Role[] }) {
+  const color = participantColor(role, order);
   return (
     <div
       style={{
@@ -391,8 +397,8 @@ function RoleAvatar({ role }: { role: Role }) {
   );
 }
 
-function RoleAvatarMini({ role }: { role: Role }) {
-  const color = ROLE_COLOR[role];
+function RoleAvatarMini({ role, order }: { role: Role; order: readonly Role[] }) {
+  const color = participantColor(role, order);
   return (
     <span
       style={{

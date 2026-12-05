@@ -164,6 +164,37 @@ describe("DARScreen", () => {
     expect(screen.queryByText("loading…")).not.toBeInTheDocument();
   });
 
+  it("offers the instance's participants for viewing and vetting", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    stubFetch({
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
+      "/api/instances": {
+        schema_version: 2,
+        instances: [{ name: "demo", status: "running" }],
+      },
+      "/api/instances/demo/participants": {
+        schema_version: 2,
+        instance: "demo",
+        default_participant: "app-provider",
+        participants: [
+          { name: "app-provider", kind: "validator", builtin: true, default: true, ports: {}, has_wallet_ui: true, has_ans: true },
+          { name: "alpha", kind: "validator", builtin: false, default: false, ports: {}, has_wallet_ui: false, has_ans: false },
+        ],
+      },
+      "/api/instances/demo/dar": fakeDAR,
+    });
+
+    render(withProviders(<DARScreen />));
+
+    const viewing = await screen.findByRole("group", { name: "Viewing participant" });
+    await waitFor(() => expect(viewing).toHaveTextContent("alpha"));
+    expect(viewing).not.toHaveTextContent("app-user");
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "vet on upload — alpha" })).toHaveAttribute("aria-checked", "true"),
+    );
+    expect(screen.queryByRole("checkbox", { name: "vet on upload — sv" })).not.toBeInTheDocument();
+  });
+
   it("renders the watch-mode indicator with the Idle badge by default", async () => {
     // Replace EventSource before the screen mounts so its useEffect
     // picks up the stub.

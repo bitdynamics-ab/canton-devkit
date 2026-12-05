@@ -14,6 +14,7 @@ import {
   type TransactionsListResponse,
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
+import { choose, useParticipants } from "../shell/useParticipants";
 import { Button } from "../components/Button";
 import { Dot, IcRefresh } from "../components/icons";
 import { MonoId } from "../components/MonoId";
@@ -23,9 +24,6 @@ import { TX_KIND_COLOR, W, wMono, tableCaps, wideCaps, tint, R, FAST, fs } from 
 import { ContractDetailDrawer } from "./ContractDetailDrawer";
 import { TxReplayDrawer } from "./TxReplayDrawer";
 
-// Default (app-provider) first — matches CLI Explorer / shared
-// ResolveLedgerEndpoint empty-role fallback.
-const ROLES: Role[] = ["app-provider", "app-user", "sv"];
 // Template/party dot palette, ordered so neighbouring indices differ in
 // hue; no red (reserved for errors).
 const PALETTE = [
@@ -44,7 +42,9 @@ const prefersReducedMotion =
 export function ExplorerScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const [role, setRole] = useState<Role>("app-provider");
+  const participants = useParticipants(name);
+  const [picked, setRole] = useState<Role | null>(null);
+  const role = choose(participants, picked);
   const [view, setView] = useState<View>("contracts");
   const [state, setState] = useState<
     | { kind: "loading" }
@@ -312,6 +312,7 @@ export function ExplorerScreen() {
       <ProjectionBar
         instance={name}
         role={role}
+        roles={participants.names}
         onRoleChange={setRole}
         view={view}
         onViewChange={setView}
@@ -640,6 +641,7 @@ export function ExplorerScreen() {
 function ProjectionBar({
   instance,
   role,
+  roles,
   onRoleChange,
   view,
   onViewChange,
@@ -649,6 +651,7 @@ function ProjectionBar({
 }: {
   instance: string;
   role: Role;
+  roles: readonly Role[];
   onRoleChange: (r: Role) => void;
   view: View;
   onViewChange: (v: View) => void;
@@ -710,7 +713,7 @@ function ProjectionBar({
             cursor: "pointer",
           }}
         >
-          {ROLES.map((r) => (
+          {roles.map((r) => (
             <option key={r} value={r}>
               {r}
             </option>

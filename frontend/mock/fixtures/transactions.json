@@ -2,6 +2,7 @@
   "schema_version": 2,
   "instance": "demo",
   "role": "app-user",
+  "participant": "app-user",
   "ledger_end": 4939,
   "transactions": [
     {

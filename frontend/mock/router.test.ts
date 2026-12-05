@@ -93,6 +93,25 @@ describe("mock router", () => {
     expect(body.current_role).toBe("app-provider");
   });
 
+  it("GET /api/instances/{name}/participants returns the participant topology", () => {
+    const router = createMockRouter();
+    const res = mockRes();
+    router.handle(mockReq("GET"), res, "/api/instances/localnet-1/participants");
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.instance).toBe("localnet-1");
+    expect(body.default_participant).toBe("app-provider");
+    expect(body.participants.map((p: { name: string }) => p.name)).toEqual(["app-provider", "app-user", "sv"]);
+    expect(body.participants[2]).toMatchObject({ ui_port_key: "sv_ui", has_wallet_ui: true, has_ans: false });
+  });
+
+  it("GET /api/tokens/identity honours ?participant=", () => {
+    const router = createMockRouter();
+    const res = mockRes();
+    router.handle(mockReq("GET"), res, "/api/tokens/identity?instance=demo&participant=sv");
+    expect(JSON.parse(res.body).current_role).toBe("sv");
+  });
+
   it("GET /api/tokens/allocations returns the seeded list", () => {
     const router = createMockRouter();
     const res = mockRes();

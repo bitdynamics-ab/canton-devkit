@@ -14,6 +14,7 @@ import {
   type Role,
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
+import { choose, useParticipants } from "../shell/useParticipants";
 import { W, wMono, tableCaps, wideCaps, R, tint, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { MonoId } from "../components/MonoId";
@@ -35,10 +36,6 @@ import { DARDiff } from "./DARDiff";
 // inline filter/search/refresh header and a watch-mode footer), and a
 // right detail rail that only exists once a package is selected.
 // Vetting is live per-participant end-to-end.
-
-// Default (app-provider) first — matches CLI dar --role and handler
-// empty-role fallback.
-const ROLES: Role[] = ["app-provider", "app-user", "sv"];
 
 // Package table column template — shared by the header band and rows.
 const COLS = "1.6fr 0.55fr 1.1fr 1.15fr";
@@ -62,17 +59,13 @@ type UploadState =
 export function DARScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const [role, setRole] = useState<Role>("app-provider");
+  const participants = useParticipants(name);
+  const [picked, setRole] = useState<Role | null>(null);
+  const role = choose(participants, picked);
   // Participants an upload fans out to (parallel, backend-side).
   // Orthogonal to `role`, which drives only the package LIST.
-  const [vetTargets, setVetTargets] = useState<Record<Role, boolean>>({
-    "app-user": true,
-    "app-provider": true,
-    sv: true,
-  });
-  const selectedRoles = (Object.entries(vetTargets) as Array<[Role, boolean]>)
-    .filter(([, on]) => on)
-    .map(([r]) => r);
+  const [skipVet, setSkipVet] = useState<ReadonlySet<Role>>(() => new Set());
+  const selectedRoles = participants.names.filter((r) => !skipVet.has(r));
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: DARListResponse }
@@ -321,7 +314,7 @@ export function DARScreen() {
             ariaLabel="Viewing participant"
             value={role}
             onChange={(v) => setRole(v as Role)}
-            options={ROLES.map((r) => ({ label: r, value: r }))}
+            options={participants.names.map((r) => ({ label: r, value: r }))}
           />
         </div>
       </header>
@@ -340,10 +333,15 @@ export function DARScreen() {
           <UploadBar
             dragOver={dragOver}
             uploading={upload.kind === "uploading" ? upload : null}
-            vetTargets={vetTargets}
-            selectedCount={selectedRoles.length}
+            targets={participants.names}
+            selected={selectedRoles}
             onToggleTarget={(r, v) =>
-              setVetTargets((s) => ({ ...s, [r]: v }))
+              setSkipVet((s) => {
+                const next = new Set(s);
+                if (v) next.delete(r);
+                else next.add(r);
+                return next;
+              })
             }
             onBrowse={() => fileInputRef.current?.click()}
             onDragOver={() => setDragOver(true)}
@@ -531,8 +529,8 @@ export function DARScreen() {
 function UploadBar({
   dragOver,
   uploading,
-  vetTargets,
-  selectedCount,
+  targets,
+  selected,
   onToggleTarget,
   onBrowse,
   onDragOver,
@@ -541,8 +539,8 @@ function UploadBar({
 }: {
   dragOver: boolean;
   uploading: Extract<UploadState, { kind: "uploading" }> | null;
-  vetTargets: Record<Role, boolean>;
-  selectedCount: number;
+  targets: readonly Role[];
+  selected: readonly Role[];
   onToggleTarget: (r: Role, v: boolean) => void;
   onBrowse: () => void;
   onDragOver: () => void;
@@ -612,16 +610,16 @@ function UploadBar({
           />
           <span style={{ fontSize: fs.meta, color: W.dim }}>Vet on upload</span>
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-            {(["sv", "app-provider", "app-user"] as Role[]).map((r) => (
+            {targets.map((r) => (
               <VetCheckbox
                 key={r}
-                on={vetTargets[r]}
+                on={selected.includes(r)}
                 label={r}
                 onChange={(v) => onToggleTarget(r, v)}
               />
             ))}
           </div>
-          {selectedCount === 0 ? (
+          {selected.length === 0 ? (
             <span
               style={{
                 marginLeft: "auto",
@@ -833,7 +831,7 @@ type VetState =
   | { kind: "err" };
 
 function roleAbbr(role: Role): string {
-  return role === "app-user" ? "user" : role === "app-provider" ? "prov" : "sv";
+  return role === "app-user" ? "user" : role === "app-provider" ? "prov" : role;
 }
 
 function PkgRow({
