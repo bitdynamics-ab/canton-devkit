@@ -272,6 +272,23 @@ func TestChecks_ReportWhatDiffersFromTheDeclaration(t *testing.T) {
 	}
 }
 
+func TestChecks_AnotherPrimaryPartyWarnsAndTheRightsAreStillChecked(t *testing.T) {
+	c := healthy()
+	issuer := "issuer::" + ns
+	c.ledger.users["issuer-app"] = &adminv2.User{Id: "issuer-app", PrimaryParty: "treasury::" + ns}
+
+	o := run(t, c, Options{})["declared.user.alpha.issuer-app"]
+	if want := "primary party is treasury::" + ns + ", want " + issuer + "; provisioning keeps an existing user's primary party"; o.Status != types.CheckWarn || o.Message != want {
+		t.Errorf("= %s %q, want warn %q", o.Status, o.Message, want)
+	}
+
+	c.ledger.rights["issuer-app"] = []string{"CanActAs " + issuer}
+	o = run(t, c, Options{})["declared.user.alpha.issuer-app"]
+	if o.Status != types.CheckFail || o.Message != "1 declared right is missing" || o.Detail != "CanReadAs "+issuer {
+		t.Errorf("with a missing right = %s %q (%s)", o.Status, o.Message, o.Detail)
+	}
+}
+
 func TestChecks_MissingThingsAndUnreachableNodes(t *testing.T) {
 	c := healthy()
 	c.ledger.syncs = c.ledger.syncs[:1]

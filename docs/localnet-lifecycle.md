@@ -294,7 +294,7 @@ canton-devkit localnet topology status lab
 | `declared.validator.<validator>` | The validator app is ready and its participant answers. |
 | `declared.connection.<validator>.<synchronizer>` | The participant is connected to the synchronizer. |
 | `declared.party.<validator>.<hint>` | The party is hosted on the participant, on every synchronizer the topology connects the validator to. |
-| `declared.user.<validator>.<user>` | The user exists with its declared primary party and at least its declared rights. |
+| `declared.user.<validator>.<user>` | The user exists with at least its declared rights. Another primary party is a warning, because provisioning keeps an existing user's primary party. |
 | `declared.wallet.<validator>.<user>` | The validator lists the user as a wallet user. |
 | `declared.balance.<validator>.<hint>` | The party holds at least its declared `amulets`. Less is a warning; `--strict-balances` makes it a failure. |
 | `declared.package.<package>.<validator>` | Every DAR of the package is uploaded to the participant. |

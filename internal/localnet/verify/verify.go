@@ -283,9 +283,6 @@ func (p *Provider) user(ctx context.Context, u types.TopologyUserPlan) check.Out
 		return check.Fail("user %s not found", u.ID).WithDetail(err.Error())
 	}
 	partyID := func(hint string) string { return hint + "::" + n.namespace }
-	if u.PrimaryParty != "" && got.GetPrimaryParty() != partyID(u.PrimaryParty) {
-		return check.Fail("primary party is %s, want %s", orNone(got.GetPrimaryParty()), partyID(u.PrimaryParty))
-	}
 	want, err := provision.DeclaredRights(u, partyID)
 	if err != nil {
 		return check.Fail("the declared rights are invalid").WithDetail(err.Error())
@@ -302,6 +299,9 @@ func (p *Provider) user(ctx context.Context, u types.TopologyUserPlan) check.Out
 	}
 	if len(missing) > 0 {
 		return check.Fail("%d declared %s missing", len(missing), plural(len(missing), "right is", "rights are")).WithDetail(strings.Join(missing, "\n"))
+	}
+	if u.PrimaryParty != "" && got.GetPrimaryParty() != partyID(u.PrimaryParty) {
+		return check.Warn("primary party is %s, want %s; provisioning keeps an existing user's primary party", orNone(got.GetPrimaryParty()), partyID(u.PrimaryParty))
 	}
 	return check.Pass("%d %s", len(want), plural(len(want), "right", "rights"))
 }
