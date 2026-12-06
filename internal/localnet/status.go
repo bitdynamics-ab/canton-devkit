@@ -474,6 +474,8 @@ func topologyFor(t *registry.Topology) *types.Topology {
 		Participants:       t.ParticipantNames(),
 		DefaultParticipant: t.DefaultParticipant,
 		Fingerprint:        t.Fingerprint,
+		Source:             t.Source,
+		Digest:             t.Digest,
 	}
 	for _, s := range t.Synchronizers {
 		out.Synchronizers = append(out.Synchronizers, types.SynchronizerRef{Alias: s.Alias, ID: s.ID, Kind: s.Kind})

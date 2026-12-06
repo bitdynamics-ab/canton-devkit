@@ -79,6 +79,20 @@ export function createMockRouter(fixtureDir?: string) {
         if (handleInstanceRoute(req, res, store, name, rest, method, url)) return true;
       }
 
+      if (path === "/api/topology/builtins" && method === "GET") {
+        jsonResponse(res, 200, store.topologyBuiltins);
+        return true;
+      }
+
+      if (path === "/api/topology/plan" && method === "POST") {
+        void readRequestBody(req).then((raw) => {
+          const body = parseJsonBody<{ yaml?: string }>(raw);
+          const unsupported = /^spliceVersion:\s*0\.8\./m.test(body?.yaml ?? "");
+          jsonResponse(res, 200, unsupported ? store.topologyPlanInvalid : store.topologyPlan);
+        });
+        return true;
+      }
+
       if (path === "/api/doctor" && method === "GET") {
         jsonResponse(res, 200, store.doctor);
         return true;
@@ -286,6 +300,20 @@ function handleInstanceRoute(
   const restartMatch = rest.match(/^\/containers\/([^/]+)\/restart$/);
   if (restartMatch && method === "POST") {
     noContent(res);
+    return true;
+  }
+
+  if (rest === "/topology" && method === "GET") {
+    const body = structuredClone(store.topologyStatus);
+    body.instance = name;
+    jsonResponse(res, 200, body);
+    return true;
+  }
+
+  if (rest === "/topology/verify" && method === "POST") {
+    const body = structuredClone(store.topologyVerify);
+    body.target = { kind: "local", name };
+    jsonResponse(res, 200, body);
     return true;
   }
 

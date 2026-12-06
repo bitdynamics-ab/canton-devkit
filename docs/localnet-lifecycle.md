@@ -292,6 +292,16 @@ instance running so you can look at it and run `topology verify` again.
 `--skip-verify` leaves the step out, and so does `--skip-provision` when
 the topology declares parties, users or packages.
 
+In the Web UI, **Create LocalNet → From a topology file** starts from a
+built-in topology, a file you open or YAML you paste, shows the plan or
+the file's problems as you type, and creates the instance as
+`up --topology` does. The project folder is the absolute path that
+relative package paths resolve against. An instance created from a
+topology file has a **Topology** tab: while the instance runs, it
+verifies it and marks each connection, party, user, package and vetting
+cell with its result. Its two **Fail on** options are `--strict-balances`
+and `--strict-vetting`.
+
 The Web UI reads the topology and the last verify from
 `GET /api/instances/{name}/topology` and runs the checks with
 `POST /api/instances/{name}/topology/verify`, whose optional body is

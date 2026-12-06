@@ -1,0 +1,195 @@
+{
+  "schema_version": 2,
+  "target": {
+    "kind": "local",
+    "name": "demo"
+  },
+  "devkit_version": "dev",
+  "splice_version": "0.10.4",
+  "fingerprint": "sha256:fc1e7a8105913a436c04cd2e4d87fe6d4c48f3cba9e6d14e7fc8b7ca13f5024d",
+  "started_at": "2026-12-06T05:52:11Z",
+  "duration_ms": 681,
+  "overall": "unhealthy",
+  "summary": {
+    "passed": 17,
+    "failed": 1,
+    "warned": 0,
+    "skipped": 0
+  },
+  "results": [
+    {
+      "id": "registry.state",
+      "suite": "registry",
+      "name": "Instance record",
+      "status": "pass",
+      "duration_ms": 0,
+      "message": "running, schema 2"
+    },
+    {
+      "id": "declared.validator.alpha",
+      "suite": "declared",
+      "name": "alpha validator",
+      "status": "pass",
+      "duration_ms": 239,
+      "message": "ready, participant participant::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0",
+      "evidence": {
+        "participant_id": "participant::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0"
+      }
+    },
+    {
+      "id": "declared.connection.alpha.global",
+      "suite": "declared",
+      "name": "alpha on global",
+      "status": "pass",
+      "duration_ms": 0,
+      "message": "connected to global",
+      "evidence": {
+        "synchronizer_id": "global-domain::12206682c4964d5ed3d10e91480d0e236fcfa85f55addb659a466ef1f3f5709cd22e"
+      }
+    },
+    {
+      "id": "declared.connection.alpha.settlement",
+      "suite": "declared",
+      "name": "alpha on settlement",
+      "status": "pass",
+      "duration_ms": 0,
+      "message": "connected to settlement",
+      "evidence": {
+        "synchronizer_id": "settlement::12205f99096f23270005832d0defdb2f0125b93b495bb951ce7caeeb4afef03bba0d"
+      }
+    },
+    {
+      "id": "declared.validator.beta",
+      "suite": "declared",
+      "name": "beta validator",
+      "status": "pass",
+      "duration_ms": 358,
+      "message": "ready, participant participant::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff",
+      "evidence": {
+        "participant_id": "participant::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff"
+      }
+    },
+    {
+      "id": "declared.connection.beta.global",
+      "suite": "declared",
+      "name": "beta on global",
+      "status": "pass",
+      "duration_ms": 0,
+      "message": "connected to global",
+      "evidence": {
+        "synchronizer_id": "global-domain::12206682c4964d5ed3d10e91480d0e236fcfa85f55addb659a466ef1f3f5709cd22e"
+      }
+    },
+    {
+      "id": "declared.party.alpha.issuer",
+      "suite": "declared",
+      "name": "issuer on alpha",
+      "status": "pass",
+      "duration_ms": 7,
+      "message": "issuer::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0 on global, settlement",
+      "evidence": {
+        "party": "issuer::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0"
+      }
+    },
+    {
+      "id": "declared.party.beta.alice",
+      "suite": "declared",
+      "name": "alice on beta",
+      "status": "pass",
+      "duration_ms": 8,
+      "message": "alice::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff on global",
+      "evidence": {
+        "party": "alice::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff"
+      }
+    },
+    {
+      "id": "declared.user.alpha.issuer-app",
+      "suite": "declared",
+      "name": "issuer-app on alpha",
+      "status": "pass",
+      "duration_ms": 10,
+      "message": "2 rights"
+    },
+    {
+      "id": "declared.wallet.alpha.issuer-app",
+      "suite": "declared",
+      "name": "issuer-app wallet on alpha",
+      "status": "pass",
+      "duration_ms": 7,
+      "message": "onboarded for issuer"
+    },
+    {
+      "id": "declared.wallet.beta.alice",
+      "suite": "declared",
+      "name": "alice wallet on beta",
+      "status": "pass",
+      "duration_ms": 6,
+      "message": "onboarded for alice"
+    },
+    {
+      "id": "declared.balance.alpha.issuer",
+      "suite": "declared",
+      "name": "issuer balance on alpha",
+      "status": "pass",
+      "duration_ms": 7,
+      "message": "holds 1000.01141554, at least 1000",
+      "evidence": {
+        "balance": "1000.01141554"
+      }
+    },
+    {
+      "id": "declared.balance.beta.alice",
+      "suite": "declared",
+      "name": "alice balance on beta",
+      "status": "pass",
+      "duration_ms": 8,
+      "message": "holds 250.51141554, at least 250.5",
+      "evidence": {
+        "balance": "250.51141554"
+      }
+    },
+    {
+      "id": "declared.package.gate-assets.alpha",
+      "suite": "declared",
+      "name": "gate-assets on alpha",
+      "status": "pass",
+      "duration_ms": 15,
+      "message": "1 DAR uploaded"
+    },
+    {
+      "id": "declared.package.gate-assets.beta",
+      "suite": "declared",
+      "name": "gate-assets on beta",
+      "status": "pass",
+      "duration_ms": 1,
+      "message": "1 DAR uploaded"
+    },
+    {
+      "id": "declared.vetting.gate-assets.alpha.global",
+      "suite": "declared",
+      "name": "gate-assets vetted by alpha on global",
+      "status": "pass",
+      "duration_ms": 7,
+      "message": "30 packages vetted on global"
+    },
+    {
+      "id": "declared.vetting.gate-assets.beta.global",
+      "suite": "declared",
+      "name": "gate-assets vetted by beta on global",
+      "status": "pass",
+      "duration_ms": 4,
+      "message": "30 packages vetted on global"
+    },
+    {
+      "id": "declared.vetting.gate-assets.alpha.settlement",
+      "suite": "declared",
+      "name": "gate-assets vetted by alpha on settlement",
+      "status": "fail",
+      "duration_ms": 0,
+      "message": "1 of 30 packages are not vetted on settlement",
+      "remediation": [
+        "canton-devkit localnet dar vet 15b8bce13804e14e8145be044d1284455f71bcbe3ed1548c147b4ddb14d114e7 --instance demo --participant alpha --synchronizer settlement"
+      ]
+    }
+  ]
+}

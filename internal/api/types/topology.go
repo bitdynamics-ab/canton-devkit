@@ -6,6 +6,8 @@ type Topology struct {
 	DefaultParticipant string            `json:"default_participant"`
 	Synchronizers      []SynchronizerRef `json:"synchronizers"`
 	Fingerprint        string            `json:"fingerprint"`
+	Source             string            `json:"source,omitempty"`
+	Digest             string            `json:"digest,omitempty"`
 }
 
 type SynchronizerRef struct {

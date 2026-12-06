@@ -116,6 +116,23 @@ describe("mock router", () => {
     expect(body.results.some((r: { status: string }) => r.status === "warn")).toBe(true);
   });
 
+  it("serves an instance's topology and its verify report", () => {
+    const router = createMockRouter();
+    const status = mockRes();
+    router.handle(mockReq("GET"), status, "/api/instances/demo/topology");
+    expect(status.status).toBe(200);
+    const body = JSON.parse(status.body);
+    expect(body.instance).toBe("demo");
+    expect(body.plan.synchronizers.map((s: { alias: string }) => s.alias)).toEqual(["global", "settlement"]);
+    expect(body.last_verify.overall).toBe("healthy");
+
+    const verify = mockRes();
+    router.handle(mockReq("POST"), verify, "/api/instances/demo/topology/verify");
+    const report = JSON.parse(verify.body);
+    expect(report.overall).toBe("unhealthy");
+    expect(report.results.find((r: { status: string }) => r.status === "fail").id).toBe("declared.vetting.gate-assets.alpha.settlement");
+  });
+
   it("GET /api/tokens/identity honours ?participant=", () => {
     const router = createMockRouter();
     const res = mockRes();

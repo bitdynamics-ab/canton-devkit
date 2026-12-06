@@ -194,6 +194,39 @@ describe("InstanceOverview — header + actions", () => {
     ).toBeInTheDocument();
   });
 
+  it("adds a Topology tab only for an instance created from a topology file", async () => {
+    const { calls } = setupFetch({
+      topology: {
+        profile: "custom",
+        participants: ["sv", "alpha"],
+        default_participant: "alpha",
+        fingerprint: "sha256:x",
+        synchronizers: [{ alias: "global", kind: "global" }],
+        source: "/Users/dev/lab/localnet.yaml",
+        digest: "sha256:abc",
+      },
+    });
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Topology" }));
+    await waitFor(() => expect(urls(calls)).toContain("/api/instances/demo/topology"));
+  });
+
+  it("has no Topology tab for a plain instance", async () => {
+    setupFetch({
+      topology: {
+        profile: "default",
+        participants: ["sv", "app-provider", "app-user"],
+        default_participant: "app-provider",
+        fingerprint: "sha256:x",
+        synchronizers: [{ alias: "global", kind: "global" }],
+      },
+    });
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    await screen.findByText(/Splice 0.6.4/);
+    expect(screen.getByRole("button", { name: "Activity" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Topology" })).toBeNull();
+  });
+
   it("Stop posts to /stop (not /down) on a running instance", async () => {
     const { calls } = setupFetch();
     const onChanged = vi.fn();

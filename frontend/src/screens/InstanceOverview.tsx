@@ -51,13 +51,14 @@ import { Q, scopeQ, deltaFromSeries } from "./MetricsScreen";
 import { ContainerLogsModal } from "./ContainerLogsModal";
 import { BackupRestore } from "./BackupRestore";
 import { HealthPanel } from "./HealthPanel";
+import { TopologyPanel } from "./TopologyPanel";
 
 // The per-instance Overview. One tabbed surface a developer can wire an
 // app against without leaving: throughput (only when monitoring is on),
 // the endpoints + containers pair, and the JWT + app-config generators.
 // Activity and Snapshots ride along as sibling tabs.
 
-type Tab = "overview" | "activity" | "snapshots";
+type Tab = "overview" | "topology" | "activity" | "snapshots";
 type Monitoring = "unknown" | "on" | "off";
 
 interface Props {
@@ -345,7 +346,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
         }
       />
 
-      <TabBar tab={tab} onChange={setTab} />
+      <TabBar tab={tab} onChange={setTab} topology={Boolean(instance?.topology?.digest)} />
 
       {actionErr && (
         <div
@@ -446,6 +447,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
           </Panel>
         ))}
 
+      {tab === "topology" && <TopologyPanel name={name} running={running} />}
       {tab === "snapshots" && <BackupRestore instanceName={name} />}
     </section>
   );
@@ -717,9 +719,10 @@ function ActionBar({
   return null;
 }
 
-function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
+function TabBar({ tab, onChange, topology }: { tab: Tab; onChange: (t: Tab) => void; topology: boolean }) {
   const tabs: Array<[Tab, string]> = [
     ["overview", "Overview"],
+    ...(topology ? ([["topology", "Topology"]] as Array<[Tab, string]>) : []),
     ["activity", "Activity"],
     ["snapshots", "Snapshots"],
   ];

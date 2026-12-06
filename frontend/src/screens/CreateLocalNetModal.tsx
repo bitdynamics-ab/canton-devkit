@@ -17,6 +17,14 @@ import { Button } from "../components/Button";
 import { Dot, IcAlert, IcCheck, IcStop, IcX } from "../components/icons";
 import { remediationForCode } from "./remediation";
 import {
+  type TopologyCheck,
+  type TopologyDraft,
+  TopologyFields,
+  emptyTopologyDraft,
+  topologyCliFlags,
+  useTopologyCheck,
+} from "./TopologyFields";
+import {
   type ProgressState,
   type StepState,
   useCreateProgress,
@@ -49,6 +57,8 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
   const [multiSync, setMultiSync] = useState(false);
   const [observabilityMode, setObservabilityMode] = useState("auto");
   const [portBase, setPortBase] = useState("");
+  const [mode, setMode] = useState<CreateMode>("standard");
+  const [topology, setTopology] = useState<TopologyDraft>(emptyTopologyDraft);
   const [versions, setVersions] = useState<SpliceVersionEntry[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
@@ -62,6 +72,12 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     | { kind: "err"; message: string }
   >({ kind: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const topologyCheck = useTopologyCheck(topology, open && mode === "topology");
+  const topologyVersion = topologyCheck.kind === "ok" ? topologyCheck.plan.splice_version : "";
+  const checkedVersion = mode === "topology" ? topologyVersion : version;
+  const skipPreflight =
+    mode === "topology" ? !versions.some((v) => v.tag === topologyVersion && isCurated(v.status)) : allowUncurated;
 
   const progress = useCreateProgress(
     stage.kind === "progress" ? stage.accepted.events_url : null,
@@ -77,6 +93,8 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
       setGrafana(false);
       setMultiSync(false);
       setPortBase("");
+      setMode("standard");
+      setTopology(emptyTopologyDraft);
       setStage({ kind: "form" });
       requestAnimationFrame(() => inputRef.current?.focus());
       setVersionsLoading(true);
@@ -137,13 +155,13 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
   // user flips versions quickly.
   useEffect(() => {
     if (!open || stage.kind !== "form") return;
-    if (!version || allowUncurated) {
+    if (!checkedVersion || skipPreflight) {
       setPreflight({ kind: "idle" });
       return;
     }
     let cancelled = false;
     setPreflight({ kind: "loading" });
-    fetchPreflight(version)
+    fetchPreflight(checkedVersion)
       .then((report) => {
         if (cancelled) return;
         setPreflight(
@@ -165,7 +183,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, stage.kind, version, allowUncurated]);
+  }, [open, stage.kind, checkedVersion, skipPreflight]);
 
   // Stable Splice releases include Token Standard V2 from 0.6.11 onward.
   // This is informational only: no alpha protocol/profile is required.
@@ -179,30 +197,40 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
 
   const nameValid = NAME_RE.test(name);
   const preflightBlocks = preflight.kind === "blocked";
+  const topologyReady = mode === "standard" || topologyCheck.kind === "ok";
   const canSubmit =
-    nameValid && stage.kind === "form" && !preflightBlocks;
+    nameValid && stage.kind === "form" && !preflightBlocks && topologyReady;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
     setStage({ kind: "submitting" });
     try {
+      const fromTopology = mode === "topology";
       const accepted = await createInstance({
         name,
-        ...(version ? { version } : {}),
-        ...(allowUncurated ? { allow_uncurated: true } : {}),
+        ...(!fromTopology && version ? { version } : {}),
+        ...(!fromTopology && allowUncurated ? { allow_uncurated: true } : {}),
         ...(() => {
           const profiles = [
             ...(prometheus ? ["prometheus"] : []),
             ...(grafana ? ["grafana"] : []),
-            ...(multiSyncOn ? ["multi-sync"] : []),
+            ...(!fromTopology && multiSyncOn ? ["multi-sync"] : []),
           ];
           return profiles.length ? { profiles } : {};
         })(),
         ...((prometheus || grafana) && observabilityMode !== "auto"
           ? { observability_mode: observabilityMode }
           : {}),
-        ...(portBase.trim() ? { port_base: Number(portBase.trim()) } : {}),
+        ...(!fromTopology && portBase.trim() ? { port_base: Number(portBase.trim()) } : {}),
+        ...(fromTopology
+          ? {
+              topology_yaml: topology.yaml,
+              ...(topology.baseDir.trim() ? { topology_base_dir: topology.baseDir.trim() } : {}),
+              ...(topology.provision ? {} : { skip_provision: true }),
+              ...(topology.verify ? {} : { skip_verify: true }),
+            }
+          : {}),
       });
       setStage({ kind: "progress", accepted });
     } catch (e) {
@@ -271,6 +299,11 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
               multiSyncSupported={multiSyncSupported}
               portBase={portBase}
               setPortBase={setPortBase}
+              mode={mode}
+              setMode={setMode}
+              topology={topology}
+              setTopology={setTopology}
+              topologyCheck={topologyCheck}
               preflight={preflight}
               onSubmit={submit}
             />
@@ -399,6 +432,8 @@ function ModalFooter({
   );
 }
 
+type CreateMode = "standard" | "topology";
+
 type PreflightState =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -430,6 +465,11 @@ interface FormBodyProps {
   multiSyncSupported: boolean;
   portBase: string;
   setPortBase: (s: string) => void;
+  mode: CreateMode;
+  setMode: (m: CreateMode) => void;
+  topology: TopologyDraft;
+  setTopology: (d: TopologyDraft) => void;
+  topologyCheck: TopologyCheck;
   preflight: PreflightState;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -458,9 +498,15 @@ function FormBody({
   multiSyncSupported,
   portBase,
   setPortBase,
+  mode,
+  setMode,
+  topology,
+  setTopology,
+  topologyCheck,
   preflight,
   onSubmit,
 }: FormBodyProps) {
+  const fromTopology = mode === "topology";
   return (
     <form onSubmit={onSubmit} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
       <Field
@@ -483,15 +529,24 @@ function FormBody({
         />
       </Field>
 
-      <Field label="Splice version" hint="choose from the curated catalogue">
-        <VersionPicker
-          versions={versions}
-          selected={version}
-          onSelect={setVersion}
-          loading={versionsLoading}
-          error={versionsError}
-        />
-      </Field>
+      <ModeSwitch mode={mode} onChange={setMode} />
+
+      {fromTopology ? (
+        <div>
+          <div style={{ color: W.dim, fontSize: fs.meta, fontWeight: 500, marginBottom: 4 }}>Topology</div>
+          <TopologyFields draft={topology} onChange={setTopology} check={topologyCheck} />
+        </div>
+      ) : (
+        <Field label="Splice version" hint="choose from the curated catalogue">
+          <VersionPicker
+            versions={versions}
+            selected={version}
+            onSelect={setVersion}
+            loading={versionsLoading}
+            error={versionsError}
+          />
+        </Field>
+      )}
 
       <PreflightPanel state={preflight} />
 
@@ -623,57 +678,59 @@ function FormBody({
         </Field>
       )}
 
-      <label
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          padding: "10px 12px",
-          background: W.surface2,
-          borderRadius: 4,
-          border: `1px solid ${multiSync ? W.brand : W.border}`,
-          cursor: multiSyncSupported ? "pointer" : "not-allowed",
-          opacity: multiSyncSupported ? 1 : 0.6,
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={multiSync}
-          disabled={!multiSyncSupported}
-          onChange={(e) => setMultiSync(e.target.checked)}
-          style={{ marginTop: 2 }}
-          aria-label="Add an app-synchronizer"
-        />
-        <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
-          <strong style={{ color: W.text }}>Add an app-synchronizer</strong>
-          <span
-            style={{
-              marginLeft: 8,
-              fontSize: fs.micro,
-              padding: "1px 6px",
-              borderRadius: 2,
-              background: `${tint(W.brand, 10)}`,
-              color: W.brand,
-              fontFamily: wMono,
-            }}
-          >
-            multi-sync
-          </span>
-          <div style={{ color: W.dim, fontSize: fs.label, marginTop: 3, lineHeight: 1.5 }}>
-            {multiSyncSupported ? (
-              <>
-                Bootstraps a second synchronizer next to the Global
-                Synchronizer and connects app-provider and app-user to it.
-                Needs Splice 0.8 or later. Equivalent to{" "}
-                <code style={{ fontFamily: wMono }}>--profile multi-sync</code>{" "}
-                on the CLI.
-              </>
-            ) : (
-              <>Splice {version} has no multi-sync profile. Pick Splice 0.8 or later.</>
-            )}
+      {!fromTopology && (
+        <label
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 10,
+            padding: "10px 12px",
+            background: W.surface2,
+            borderRadius: 4,
+            border: `1px solid ${multiSync ? W.brand : W.border}`,
+            cursor: multiSyncSupported ? "pointer" : "not-allowed",
+            opacity: multiSyncSupported ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={multiSync}
+            disabled={!multiSyncSupported}
+            onChange={(e) => setMultiSync(e.target.checked)}
+            style={{ marginTop: 2 }}
+            aria-label="Add an app-synchronizer"
+          />
+          <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
+            <strong style={{ color: W.text }}>Add an app-synchronizer</strong>
+            <span
+              style={{
+                marginLeft: 8,
+                fontSize: fs.micro,
+                padding: "1px 6px",
+                borderRadius: 2,
+                background: `${tint(W.brand, 10)}`,
+                color: W.brand,
+                fontFamily: wMono,
+              }}
+            >
+              multi-sync
+            </span>
+            <div style={{ color: W.dim, fontSize: fs.label, marginTop: 3, lineHeight: 1.5 }}>
+              {multiSyncSupported ? (
+                <>
+                  Bootstraps a second synchronizer next to the Global
+                  Synchronizer and connects app-provider and app-user to it.
+                  Needs Splice 0.8 or later. Equivalent to{" "}
+                  <code style={{ fontFamily: wMono }}>--profile multi-sync</code>{" "}
+                  on the CLI.
+                </>
+              ) : (
+                <>Splice {version} has no multi-sync profile. Pick Splice 0.8 or later.</>
+              )}
+            </div>
           </div>
-        </div>
-      </label>
+        </label>
+      )}
 
       {v2Capable && (
         <div
@@ -712,82 +769,84 @@ function FormBody({
         </div>
       )}
 
-      <details style={{ marginTop: 4 }}>
-        <summary
-          style={{
-            cursor: "pointer",
-            color: W.text2,
-            fontSize: fs.meta,
-            fontWeight: 600,
-            padding: "6px 0",
-          }}
-        >
-          Advanced · uncurated versions
-        </summary>
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginTop: 8,
-            padding: "8px 12px",
-            background: W.surface2,
-            borderRadius: 4,
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={allowUncurated}
-            onChange={(e) => setAllowUncurated(e.target.checked)}
-          />
-          <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
-            <strong>Allow uncurated Splice tags</strong>
-            <div style={{ color: W.dim, fontSize: fs.label, marginTop: 2 }}>
-              Resolve <code style={{ fontFamily: wMono }}>--version</code>{" "}
-              upstream when not in the catalogue. DevKit hasn't reviewed
-              those bits. Experiments only.
-            </div>
-          </div>
-        </label>
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginTop: 8,
-            padding: "8px 12px",
-            background: W.surface2,
-            borderRadius: 4,
-          }}
-        >
-          <input
-            type="number"
-            min={1024}
-            placeholder="auto"
-            value={portBase}
-            onChange={(e) => setPortBase(e.target.value)}
+      {!fromTopology && (
+        <details style={{ marginTop: 4 }}>
+          <summary
             style={{
-              width: 88,
-              fontFamily: wMono,
-              fontVariantNumeric: "tabular-nums",
+              cursor: "pointer",
+              color: W.text2,
               fontSize: fs.meta,
-              padding: "4px 6px",
-              background: W.surface,
-              color: W.text,
-              border: `1px solid ${W.border}`,
-              borderRadius: R.control,
+              fontWeight: 600,
+              padding: "6px 0",
             }}
-          />
-          <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
-            <strong>Fixed port base</strong>
-            <div style={{ color: W.dim, fontSize: fs.label, marginTop: 2 }}>
-              Pin deterministic host ports from this base (
-              <code style={{ fontFamily: wMono }}>--port-base</code>) for
-              reproducible multi-instance / CI layouts. Empty = auto-allocate.
+          >
+            Advanced · uncurated versions
+          </summary>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 8,
+              padding: "8px 12px",
+              background: W.surface2,
+              borderRadius: 4,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={allowUncurated}
+              onChange={(e) => setAllowUncurated(e.target.checked)}
+            />
+            <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
+              <strong>Allow uncurated Splice tags</strong>
+              <div style={{ color: W.dim, fontSize: fs.label, marginTop: 2 }}>
+                Resolve <code style={{ fontFamily: wMono }}>--version</code>{" "}
+                upstream when not in the catalogue. DevKit hasn't reviewed
+                those bits. Experiments only.
+              </div>
             </div>
-          </div>
-        </label>
-      </details>
+          </label>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 8,
+              padding: "8px 12px",
+              background: W.surface2,
+              borderRadius: 4,
+            }}
+          >
+            <input
+              type="number"
+              min={1024}
+              placeholder="auto"
+              value={portBase}
+              onChange={(e) => setPortBase(e.target.value)}
+              style={{
+                width: 88,
+                fontFamily: wMono,
+                fontVariantNumeric: "tabular-nums",
+                fontSize: fs.meta,
+                padding: "4px 6px",
+                background: W.surface,
+                color: W.text,
+                border: `1px solid ${W.border}`,
+                borderRadius: R.control,
+              }}
+            />
+            <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
+              <strong>Fixed port base</strong>
+              <div style={{ color: W.dim, fontSize: fs.label, marginTop: 2 }}>
+                Pin deterministic host ports from this base (
+                <code style={{ fontFamily: wMono }}>--port-base</code>) for
+                reproducible multi-instance / CI layouts. Empty = auto-allocate.
+              </div>
+            </div>
+          </label>
+        </details>
+      )}
 
       <div
         style={{
@@ -802,15 +861,53 @@ function FormBody({
       >
         CLI equivalent:{" "}
         <span style={{ color: W.brand }}>
-          dpm localnet up --name {name || "<name>"} --version{" "}
-          {version || "latest"}
+          dpm localnet up --name {name || "<name>"}
+          {fromTopology ? topologyCliFlags(topology) : ` --version ${version || "latest"}`}
           {prometheus ? " --profile prometheus" : ""}
           {grafana ? " --profile grafana" : ""}
-          {multiSync ? " --profile multi-sync" : ""}
-          {portBase.trim() ? ` --port-base ${portBase.trim()}` : ""}
+          {!fromTopology && multiSync ? " --profile multi-sync" : ""}
+          {!fromTopology && portBase.trim() ? ` --port-base ${portBase.trim()}` : ""}
         </span>
       </div>
     </form>
+  );
+}
+
+function ModeSwitch({ mode, onChange }: { mode: CreateMode; onChange: (m: CreateMode) => void }) {
+  const options: Array<[CreateMode, string]> = [
+    ["standard", "Standard LocalNet"],
+    ["topology", "From a topology file"],
+  ];
+  return (
+    <div role="radiogroup" aria-label="What to create" style={{ display: "flex", gap: 0, alignSelf: "flex-start" }}>
+      {options.map(([key, label], i) => {
+        const on = key === mode;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(key)}
+            style={{
+              appearance: "none",
+              padding: "5px 12px",
+              fontFamily: "inherit",
+              fontSize: fs.meta,
+              fontWeight: on ? 600 : 400,
+              color: on ? W.text : W.dim,
+              background: on ? W.brandSoft : W.surface2,
+              border: `1px solid ${on ? W.brand : W.border}`,
+              borderRadius: i === 0 ? `${R.control}px 0 0 ${R.control}px` : `0 ${R.control}px ${R.control}px 0`,
+              marginLeft: i === 0 ? 0 : -1,
+              cursor: "pointer",
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

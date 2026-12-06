@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "builtins": [
+    {
+      "name": "default",
+      "yaml": "# yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json\nversion: 1\nspliceVersion: 0.10.2\nvalidators:\n  - name: app-provider\n  - name: app-user\n"
+    },
+    {
+      "name": "multi-sync",
+      "yaml": "# yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json\nversion: 1\nspliceVersion: 0.10.2\ndedicatedSynchronizers:\n  app-synchronizer: {}\nvalidators:\n  - name: app-provider\n    synchronizers: [{name: app-synchronizer}]\n  - name: app-user\n    synchronizers: [{name: app-synchronizer}]\n"
+    }
+  ]
+}

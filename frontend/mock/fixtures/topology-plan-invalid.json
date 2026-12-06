@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "issues": [
+    {
+      "path": "spliceVersion",
+      "line": 2,
+      "column": 1,
+      "severity": "error",
+      "code": "unsupported",
+      "message": "0.8.3 cannot be used with topology files (supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"
+    },
+    {
+      "path": "validators[0].name",
+      "line": 4,
+      "column": 5,
+      "severity": "error",
+      "code": "invalid",
+      "message": "\"Alpha\" must be lowercase; use \"alpha\""
+    }
+  ]
+}

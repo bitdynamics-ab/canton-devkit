@@ -722,6 +722,8 @@ types.Topology {
   default_participant string
   synchronizers []types.SynchronizerRef
   fingerprint string
+  source string
+  digest string
 }
 
 types.TopologyBuiltin {

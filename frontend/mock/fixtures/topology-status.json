@@ -1,0 +1,410 @@
+{
+  "schema_version": 2,
+  "instance": "demo",
+  "status": "running",
+  "source": "/Users/dev/lab/lab.yaml",
+  "plan": {
+    "instance": "demo",
+    "splice_version": "0.10.4",
+    "digest": "sha256:837a45d643571c777036106f7f6933a4c1b9fb0ffeafc1a30b7ae50414658da3",
+    "upstream_roles": [
+      {
+        "name": "sv",
+        "on": true
+      },
+      {
+        "name": "app-provider",
+        "on": false
+      },
+      {
+        "name": "app-user",
+        "on": false
+      }
+    ],
+    "upstream_equivalent": false,
+    "nodes": [
+      {
+        "name": "sv",
+        "kind": "sv",
+        "origin": "upstream",
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 4901,
+          "admin": 4902,
+          "json": 4975,
+          "validator_admin": 4903
+        },
+        "host_ports": {}
+      },
+      {
+        "name": "alpha",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 1,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          },
+          {
+            "synchronizer": "settlement",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 20101,
+          "admin": 20102,
+          "json": 20175,
+          "validator_admin": 20103,
+          "http_health": 20100,
+          "grpc_health": 20161
+        },
+        "host_ports": {},
+        "databases": [
+          "participant-alpha",
+          "validator-alpha"
+        ]
+      },
+      {
+        "name": "beta",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 2,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 20201,
+          "admin": 20202,
+          "json": 20275,
+          "validator_admin": 20203,
+          "http_health": 20200,
+          "grpc_health": 20261
+        },
+        "host_ports": {},
+        "databases": [
+          "participant-beta",
+          "validator-beta"
+        ]
+      }
+    ],
+    "synchronizers": [
+      {
+        "name": "global",
+        "alias": "global",
+        "origin": "upstream",
+        "members": [
+          "sv",
+          "alpha",
+          "beta"
+        ]
+      },
+      {
+        "name": "settlement",
+        "alias": "settlement",
+        "origin": "generated",
+        "slot": 1,
+        "sequencer": "settlement-sequencer",
+        "mediator": "settlement-mediator",
+        "databases": [
+          "devkit-sequencer-settlement",
+          "devkit-mediator-settlement"
+        ],
+        "ports": {
+          "mediator_admin": 15107,
+          "sequencer_public": 15108,
+          "sequencer_admin": 15109,
+          "bft_peer": 15110,
+          "sequencer_health": 15162,
+          "mediator_health": 15163
+        },
+        "members": [
+          "alpha"
+        ]
+      }
+    ],
+    "parties": [
+      {
+        "node": "alpha",
+        "hint": "issuer",
+        "amulets": "1000",
+        "synchronizers": [
+          "global",
+          "settlement"
+        ]
+      },
+      {
+        "node": "beta",
+        "hint": "alice",
+        "amulets": "250.5",
+        "synchronizers": [
+          "global"
+        ]
+      }
+    ],
+    "users": [
+      {
+        "node": "alpha",
+        "id": "issuer-app",
+        "primary_party": "issuer",
+        "rights": [
+          "CanReadAs"
+        ],
+        "parties": []
+      }
+    ],
+    "packages": [
+      {
+        "name": "gate-assets",
+        "source": "project",
+        "path": "/Users/dev/lab/gate-assets",
+        "dars": [
+          {
+            "name": "gate-assets",
+            "version": "1.0.0",
+            "path": "/Users/dev/lab/gate-assets/.daml/dist/gate-assets-1.0.0.dar",
+            "exists": true
+          }
+        ],
+        "upload_to": [
+          "alpha",
+          "beta"
+        ]
+      }
+    ],
+    "vetting": [
+      {
+        "package": "gate-assets",
+        "node": "alpha",
+        "synchronizer": "global"
+      },
+      {
+        "package": "gate-assets",
+        "node": "beta",
+        "synchronizer": "global"
+      },
+      {
+        "package": "gate-assets",
+        "node": "alpha",
+        "synchronizer": "settlement"
+      }
+    ],
+    "databases": [
+      "devkit-mediator-settlement",
+      "devkit-sequencer-settlement",
+      "participant-alpha",
+      "participant-beta",
+      "validator-alpha",
+      "validator-beta"
+    ],
+    "memory": {
+      "min_bytes": 8600000000,
+      "recommended_bytes": 12600000000,
+      "base_min_bytes": 8000000000,
+      "base_recommended_bytes": 12000000000,
+      "generated_validators": 2,
+      "dedicated_synchronizers": 1,
+      "upstream_roles_off": 2
+    }
+  },
+  "last_verify": {
+    "schema_version": 2,
+    "target": {
+      "kind": "local",
+      "name": "demo"
+    },
+    "devkit_version": "dev",
+    "splice_version": "0.10.4",
+    "fingerprint": "sha256:fc1e7a8105913a436c04cd2e4d87fe6d4c48f3cba9e6d14e7fc8b7ca13f5024d",
+    "started_at": "2026-12-06T05:52:11Z",
+    "duration_ms": 681,
+    "overall": "healthy",
+    "summary": {
+      "passed": 18,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0
+    },
+    "results": [
+      {
+        "id": "registry.state",
+        "suite": "registry",
+        "name": "Instance record",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "running, schema 2"
+      },
+      {
+        "id": "declared.validator.alpha",
+        "suite": "declared",
+        "name": "alpha validator",
+        "status": "pass",
+        "duration_ms": 239,
+        "message": "ready, participant participant::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0",
+        "evidence": {
+          "participant_id": "participant::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0"
+        }
+      },
+      {
+        "id": "declared.connection.alpha.global",
+        "suite": "declared",
+        "name": "alpha on global",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to global",
+        "evidence": {
+          "synchronizer_id": "global-domain::12206682c4964d5ed3d10e91480d0e236fcfa85f55addb659a466ef1f3f5709cd22e"
+        }
+      },
+      {
+        "id": "declared.connection.alpha.settlement",
+        "suite": "declared",
+        "name": "alpha on settlement",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to settlement",
+        "evidence": {
+          "synchronizer_id": "settlement::12205f99096f23270005832d0defdb2f0125b93b495bb951ce7caeeb4afef03bba0d"
+        }
+      },
+      {
+        "id": "declared.validator.beta",
+        "suite": "declared",
+        "name": "beta validator",
+        "status": "pass",
+        "duration_ms": 358,
+        "message": "ready, participant participant::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff",
+        "evidence": {
+          "participant_id": "participant::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff"
+        }
+      },
+      {
+        "id": "declared.connection.beta.global",
+        "suite": "declared",
+        "name": "beta on global",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to global",
+        "evidence": {
+          "synchronizer_id": "global-domain::12206682c4964d5ed3d10e91480d0e236fcfa85f55addb659a466ef1f3f5709cd22e"
+        }
+      },
+      {
+        "id": "declared.party.alpha.issuer",
+        "suite": "declared",
+        "name": "issuer on alpha",
+        "status": "pass",
+        "duration_ms": 7,
+        "message": "issuer::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0 on global, settlement",
+        "evidence": {
+          "party": "issuer::1220cef5346030285ba503c741fc57b4b4f46b3fcc1977dbe76e80632652f0f80db0"
+        }
+      },
+      {
+        "id": "declared.party.beta.alice",
+        "suite": "declared",
+        "name": "alice on beta",
+        "status": "pass",
+        "duration_ms": 8,
+        "message": "alice::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff on global",
+        "evidence": {
+          "party": "alice::12202578b074b741c7648a52cca3e6236fe0a9968e7093de5aa21849043ecbe1edff"
+        }
+      },
+      {
+        "id": "declared.user.alpha.issuer-app",
+        "suite": "declared",
+        "name": "issuer-app on alpha",
+        "status": "pass",
+        "duration_ms": 10,
+        "message": "2 rights"
+      },
+      {
+        "id": "declared.wallet.alpha.issuer-app",
+        "suite": "declared",
+        "name": "issuer-app wallet on alpha",
+        "status": "pass",
+        "duration_ms": 7,
+        "message": "onboarded for issuer"
+      },
+      {
+        "id": "declared.wallet.beta.alice",
+        "suite": "declared",
+        "name": "alice wallet on beta",
+        "status": "pass",
+        "duration_ms": 6,
+        "message": "onboarded for alice"
+      },
+      {
+        "id": "declared.balance.alpha.issuer",
+        "suite": "declared",
+        "name": "issuer balance on alpha",
+        "status": "pass",
+        "duration_ms": 7,
+        "message": "holds 1000.01141554, at least 1000",
+        "evidence": {
+          "balance": "1000.01141554"
+        }
+      },
+      {
+        "id": "declared.balance.beta.alice",
+        "suite": "declared",
+        "name": "alice balance on beta",
+        "status": "pass",
+        "duration_ms": 8,
+        "message": "holds 250.51141554, at least 250.5",
+        "evidence": {
+          "balance": "250.51141554"
+        }
+      },
+      {
+        "id": "declared.package.gate-assets.alpha",
+        "suite": "declared",
+        "name": "gate-assets on alpha",
+        "status": "pass",
+        "duration_ms": 15,
+        "message": "1 DAR uploaded"
+      },
+      {
+        "id": "declared.package.gate-assets.beta",
+        "suite": "declared",
+        "name": "gate-assets on beta",
+        "status": "pass",
+        "duration_ms": 1,
+        "message": "1 DAR uploaded"
+      },
+      {
+        "id": "declared.vetting.gate-assets.alpha.global",
+        "suite": "declared",
+        "name": "gate-assets vetted by alpha on global",
+        "status": "pass",
+        "duration_ms": 7,
+        "message": "30 packages vetted on global"
+      },
+      {
+        "id": "declared.vetting.gate-assets.beta.global",
+        "suite": "declared",
+        "name": "gate-assets vetted by beta on global",
+        "status": "pass",
+        "duration_ms": 4,
+        "message": "30 packages vetted on global"
+      },
+      {
+        "id": "declared.vetting.gate-assets.alpha.settlement",
+        "suite": "declared",
+        "name": "gate-assets vetted by alpha on settlement",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "30 packages vetted on settlement"
+      }
+    ]
+  }
+}

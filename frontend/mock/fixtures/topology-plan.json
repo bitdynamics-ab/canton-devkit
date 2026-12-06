@@ -1,0 +1,225 @@
+{
+  "schema_version": 2,
+  "valid": true,
+  "issues": [
+    {
+      "path": "spliceVersion",
+      "line": 2,
+      "column": 1,
+      "severity": "warning",
+      "code": "unqualified",
+      "message": "0.10.4 has not passed the topology acceptance run yet (qualified: none yet)"
+    }
+  ],
+  "plan": {
+    "splice_version": "0.10.4",
+    "digest": "sha256:4f2c207aed6429c2be51971531a44d9fb11f76f1bcf989645c96e5ba64e0cbb7",
+    "upstream_roles": [
+      {
+        "name": "sv",
+        "on": true
+      },
+      {
+        "name": "app-provider",
+        "on": false
+      },
+      {
+        "name": "app-user",
+        "on": false
+      }
+    ],
+    "upstream_equivalent": false,
+    "nodes": [
+      {
+        "name": "sv",
+        "kind": "sv",
+        "origin": "upstream",
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 4901,
+          "admin": 4902,
+          "json": 4975,
+          "validator_admin": 4903
+        },
+        "host_ports": {}
+      },
+      {
+        "name": "alpha",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 1,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          },
+          {
+            "synchronizer": "settlement",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 20101,
+          "admin": 20102,
+          "json": 20175,
+          "validator_admin": 20103,
+          "http_health": 20100,
+          "grpc_health": 20161
+        },
+        "host_ports": {},
+        "databases": [
+          "participant-alpha",
+          "validator-alpha"
+        ]
+      },
+      {
+        "name": "beta",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 2,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 20201,
+          "admin": 20202,
+          "json": 20275,
+          "validator_admin": 20203,
+          "http_health": 20200,
+          "grpc_health": 20261
+        },
+        "host_ports": {},
+        "databases": [
+          "participant-beta",
+          "validator-beta"
+        ]
+      }
+    ],
+    "synchronizers": [
+      {
+        "name": "global",
+        "alias": "global",
+        "origin": "upstream",
+        "members": [
+          "sv",
+          "alpha",
+          "beta"
+        ]
+      },
+      {
+        "name": "settlement",
+        "alias": "settlement",
+        "origin": "generated",
+        "slot": 1,
+        "sequencer": "settlement-sequencer",
+        "mediator": "settlement-mediator",
+        "databases": [
+          "devkit-sequencer-settlement",
+          "devkit-mediator-settlement"
+        ],
+        "ports": {
+          "mediator_admin": 15107,
+          "sequencer_public": 15108,
+          "sequencer_admin": 15109,
+          "bft_peer": 15110,
+          "sequencer_health": 15162,
+          "mediator_health": 15163
+        },
+        "members": [
+          "alpha"
+        ]
+      }
+    ],
+    "parties": [
+      {
+        "node": "alpha",
+        "hint": "issuer",
+        "amulets": "1000",
+        "synchronizers": [
+          "global",
+          "settlement"
+        ]
+      },
+      {
+        "node": "beta",
+        "hint": "alice",
+        "amulets": "250.5",
+        "synchronizers": [
+          "global"
+        ]
+      }
+    ],
+    "users": [
+      {
+        "node": "alpha",
+        "id": "issuer-app",
+        "primary_party": "issuer",
+        "rights": [
+          "CanReadAs"
+        ],
+        "parties": []
+      }
+    ],
+    "packages": [
+      {
+        "name": "gate-assets",
+        "source": "project",
+        "path": "/Users/dev/lab/gate-assets",
+        "dars": [
+          {
+            "name": "gate-assets",
+            "version": "1.0.0",
+            "path": "/Users/dev/lab/gate-assets/.daml/dist/gate-assets-1.0.0.dar",
+            "exists": true
+          }
+        ],
+        "upload_to": [
+          "alpha",
+          "beta"
+        ]
+      }
+    ],
+    "vetting": [
+      {
+        "package": "gate-assets",
+        "node": "alpha",
+        "synchronizer": "global"
+      },
+      {
+        "package": "gate-assets",
+        "node": "beta",
+        "synchronizer": "global"
+      },
+      {
+        "package": "gate-assets",
+        "node": "alpha",
+        "synchronizer": "settlement"
+      }
+    ],
+    "databases": [
+      "devkit-mediator-settlement",
+      "devkit-sequencer-settlement",
+      "participant-alpha",
+      "participant-beta",
+      "validator-alpha",
+      "validator-beta"
+    ],
+    "memory": {
+      "min_bytes": 8600000000,
+      "recommended_bytes": 12600000000,
+      "base_min_bytes": 8000000000,
+      "base_recommended_bytes": 12000000000,
+      "generated_validators": 2,
+      "dedicated_synchronizers": 1,
+      "upstream_roles_off": 2
+    }
+  }
+}

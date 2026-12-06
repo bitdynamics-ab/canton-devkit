@@ -175,6 +175,9 @@ func TestRunUp_TopologyCreatesTheInstanceAndSavesItsFirstBaseline(t *testing.T) 
 	if got := state.Topology.ParticipantNames(); !slices.Equal(got, []string{"sv", "app-provider", "alpha", "beta"}) {
 		t.Errorf("participants = %v", got)
 	}
+	if api := topologyFor(state.Topology); api.Source != "/lab/localnet.yaml" || api.Digest != plan.Digest {
+		t.Errorf("API topology = %+v", api)
+	}
 	if slices.Contains(state.Profiles, "app-user") || !slices.Contains(state.Profiles, "app-provider") {
 		t.Errorf("profiles = %v", state.Profiles)
 	}

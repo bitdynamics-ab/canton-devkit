@@ -227,3 +227,125 @@ describe("CreateLocalNetModal multi-sync option", () => {
     expect(body.profiles ?? []).not.toContain("multi-sync");
   });
 });
+
+const BUILTIN_YAML = "version: 1\nspliceVersion: 0.10.4\nvalidators:\n  - name: app-provider\n  - name: app-user\n";
+
+function topologyPlan(splice = "0.10.4") {
+  return {
+    splice_version: splice,
+    digest: "sha256:abc",
+    upstream_roles: [],
+    upstream_equivalent: true,
+    nodes: [
+      { name: "sv", kind: "sv", origin: "upstream", synchronizers: [], ports: {}, host_ports: {} },
+      { name: "app-provider", kind: "validator", origin: "upstream", synchronizers: [], ports: {}, host_ports: {} },
+      { name: "app-user", kind: "validator", origin: "upstream", synchronizers: [], ports: {}, host_ports: {} },
+    ],
+    synchronizers: [{ name: "global", alias: "global", origin: "upstream", members: [] }],
+    parties: [],
+    users: [],
+    packages: [],
+    vetting: [],
+    databases: [],
+    memory: { min_bytes: 8 * 1024 ** 3, recommended_bytes: 12 * 1024 ** 3, base_min_bytes: 0, base_recommended_bytes: 0, generated_validators: 0, dedicated_synchronizers: 0, upstream_roles_off: 0 },
+  };
+}
+
+interface TopologyCapture {
+  lastPostBody?: Record<string, unknown>;
+  plans: Array<{ yaml: string; base_dir?: string }>;
+  preflight: string[];
+}
+
+function stubTopologyFetch(captured: TopologyCapture, invalid = false) {
+  const json = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/splice/versions")) return json({ schema_version: 2, versions: MULTI_SYNC_VERSIONS });
+      if (url.startsWith("/api/preflight")) {
+        captured.preflight.push(url);
+        return json({ schema_version: 2, ok: true, sections: [] });
+      }
+      if (url === "/api/topology/builtins") return json({ schema_version: 2, builtins: [{ name: "default", yaml: BUILTIN_YAML }] });
+      if (url === "/api/topology/plan") {
+        captured.plans.push(JSON.parse(String(init?.body)));
+        if (invalid) {
+          return json({
+            schema_version: 2,
+            valid: false,
+            issues: [{ path: "validators[0].name", line: 4, column: 5, severity: "error", code: "invalid", message: '"Alpha" must be lowercase; use "alpha"' }],
+          });
+        }
+        return json({ schema_version: 2, valid: true, issues: [], plan: topologyPlan() });
+      }
+      if (url === "/api/instances" && init?.method === "POST") {
+        captured.lastPostBody = JSON.parse(String(init.body));
+        return json({ schema_version: 2, instance: "lab", events_url: "/api/instances/lab/events" }, 202);
+      }
+      return Promise.resolve(new Response("nope", { status: 404 }));
+    }),
+  );
+}
+
+describe("CreateLocalNetModal from a topology file", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("plans the file, then creates the instance from it", async () => {
+    const captured: TopologyCapture = { plans: [], preflight: [] };
+    stubTopologyFetch(captured);
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    fireEvent.change(screen.getByPlaceholderText(/demo, pr-841/), { target: { value: "lab" } });
+    fireEvent.click(screen.getByRole("radio", { name: "From a topology file" }));
+    expect(screen.queryByLabelText("Add an app-synchronizer")).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: "default" }));
+    expect((screen.getByLabelText("Topology YAML") as HTMLTextAreaElement).value).toBe(BUILTIN_YAML);
+    expect(await screen.findByText(/Splice 0\.10\.4 · 2 validators \(app-provider, app-user\)/, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.getByText(/needs 8\.0 GB of Docker memory, 12\.0 GB recommended/)).toBeInTheDocument();
+    await waitFor(() => expect(captured.preflight.some((u) => u.includes("0.10.4"))).toBe(true));
+
+    fireEvent.change(screen.getByPlaceholderText(/folder\/of\/localnet\.yaml/), { target: { value: "relative/dir" } });
+    expect(await screen.findByText("The project folder must be an absolute path.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create localnet/i })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/folder\/of\/localnet\.yaml/), { target: { value: "/Users/dev/lab" } });
+    fireEvent.click(screen.getByLabelText(/Verify the running instance/));
+
+    expect(screen.getByText(/dpm localnet up --name lab/)).toHaveTextContent("--topology default --skip-verify");
+    const createBtn = screen.getByRole("button", { name: /create localnet/i });
+    await waitFor(() => expect(createBtn).not.toBeDisabled(), { timeout: 2000 });
+    expect(captured.plans.at(-1)).toEqual({ yaml: BUILTIN_YAML, base_dir: "/Users/dev/lab" });
+    fireEvent.click(createBtn);
+    await waitFor(() => expect(captured.lastPostBody).toBeDefined());
+    expect(captured.lastPostBody).toEqual({
+      name: "lab",
+      topology_yaml: BUILTIN_YAML,
+      topology_base_dir: "/Users/dev/lab",
+      skip_verify: true,
+    });
+  });
+
+  it("lists the file's problems and keeps Create disabled", async () => {
+    const captured: TopologyCapture = { plans: [], preflight: [] };
+    stubTopologyFetch(captured, true);
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    fireEvent.change(screen.getByPlaceholderText(/demo, pr-841/), { target: { value: "lab" } });
+    fireEvent.click(screen.getByRole("radio", { name: "From a topology file" }));
+    fireEvent.change(screen.getByLabelText("Topology YAML"), { target: { value: "version: 1\nvalidators:\n  - name: Alpha\n" } });
+    expect(await screen.findByText("Fix the file before creating the instance", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.getByText(/validators\[0\]\.name: "Alpha" must be lowercase/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create localnet/i })).toBeDisabled();
+    expect(captured.preflight).toEqual([]);
+  });
+});

@@ -30,6 +30,11 @@ export interface MockStore {
   darVetting: JsonRecord;
   participants: JsonRecord;
   check: JsonRecord;
+  topologyStatus: JsonRecord;
+  topologyBuiltins: JsonRecord;
+  topologyPlan: JsonRecord;
+  topologyPlanInvalid: JsonRecord;
+  topologyVerify: JsonRecord;
   metricsSummary: JsonRecord;
   metricsRange: JsonRecord;
   tokens: JsonRecord;
@@ -111,6 +116,16 @@ export function createStore(fixtureDir = FIXTURES_DIR): MockStore {
     }),
     darInspect: load("dar-inspect.json", { schema_version: SCHEMA_VERSION, packages: [] }),
     darVetting: load("dar-vetting.json", { schema_version: SCHEMA_VERSION, roles: [] }),
+    topologyStatus: load("topology-status.json", { schema_version: SCHEMA_VERSION, plan: null }),
+    topologyBuiltins: load("topology-builtins.json", { schema_version: SCHEMA_VERSION, builtins: [] }),
+    topologyPlan: load("topology-plan.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
+    topologyPlanInvalid: load("topology-plan-invalid.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
+    topologyVerify: load("topology-verify.json", {
+      schema_version: SCHEMA_VERSION,
+      overall: "healthy",
+      summary: { passed: 0, failed: 0, warned: 0, skipped: 0 },
+      results: [],
+    }),
     check: load("check.json", {
       schema_version: SCHEMA_VERSION,
       overall: "healthy",

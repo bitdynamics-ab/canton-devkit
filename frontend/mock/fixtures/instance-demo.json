@@ -223,5 +223,27 @@
       "audience": "https://canton.network.global",
       "jwt": "mock.sv.jwt"
     }
+  },
+  "topology": {
+    "profile": "custom",
+    "participants": [
+      "sv",
+      "alpha",
+      "beta"
+    ],
+    "default_participant": "alpha",
+    "synchronizers": [
+      {
+        "alias": "global",
+        "kind": "global"
+      },
+      {
+        "alias": "settlement",
+        "kind": "dedicated"
+      }
+    ],
+    "fingerprint": "sha256:fc1e7a8105913a436c04cd2e4d87fe6d4c48f3cba9e6d14e7fc8b7ca13f5024d",
+    "source": "/Users/dev/lab/lab.yaml",
+    "digest": "sha256:837a45d643571c777036106f7f6933a4c1b9fb0ffeafc1a30b7ae50414658da3"
   }
 }

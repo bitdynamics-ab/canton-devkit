@@ -108,6 +108,8 @@ export interface Topology {
   default_participant: string;
   synchronizers: SynchronizerRef[];
   fingerprint: string;
+  source?: string;
+  digest?: string;
 }
 
 export interface HostBinding {
