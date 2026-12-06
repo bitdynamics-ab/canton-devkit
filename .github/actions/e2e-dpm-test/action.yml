@@ -1,8 +1,8 @@
 name: Run dpm localnet bats E2E test
 description: Build the binary, install the DPM CLI, and run one dpm localnet bats e2e file.
 
-# Keep dpm-version / dpm-linux-sha256 defaults in sync with release.yml
-# and e2e-test-dpm-installation.yml.
+# Keep dpm-version / dpm-linux-sha256 defaults in sync with release.yml,
+# e2e-test-dpm-installation.yml and e2e-topology.yml.
 inputs:
   bats-file:
     description: Bats file under e2e-tests/ (for example dpm-dar-001.bats)
