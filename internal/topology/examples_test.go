@@ -7,9 +7,13 @@ import (
 )
 
 func TestExamplesHaveNoErrors(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "examples", "*", "localnet.yaml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no example topology files: %v", err)
+	var files []string
+	for _, pattern := range []string{"*", filepath.Join("topology", "*")} {
+		found, err := filepath.Glob(filepath.Join("..", "..", "examples", pattern, "localnet.yaml"))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no example topology files in examples/%s: %v", pattern, err)
+		}
+		files = append(files, found...)
 	}
 	for _, path := range files {
 		data, err := os.ReadFile(path)

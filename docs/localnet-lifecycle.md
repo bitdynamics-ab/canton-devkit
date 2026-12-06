@@ -260,6 +260,7 @@ canton-devkit localnet topology plan lab.yaml
 canton-devkit localnet up -f lab.yaml
 ```
 
+[Topology files](topology.md) describes the file and its examples.
 Without a name argument or `--name`, `up -f` names the instance after the
 file's `name`. A file with a `remote` block is valid and plans as usual,
 with a warning, but `up` refuses it with exit 1 and error code

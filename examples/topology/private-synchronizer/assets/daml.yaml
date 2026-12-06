@@ -1,0 +1,8 @@
+name: assets
+source: daml
+version: 1.0.0
+dependencies:
+  - daml-prim
+  - daml-stdlib
+components:
+  - damlc:3.5.2
