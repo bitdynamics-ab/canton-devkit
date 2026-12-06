@@ -1,28 +1,21 @@
 name: Integration
 
-# Long-running end-to-end test: brings up a real Splice LocalNet,
-# verifies status/creds/down. Takes 5-30 minutes.
-# Deliberately kept off the every-PR path:
-#
-#   - schedule: nightly at 03:00 UTC against main.
-#   - workflow_dispatch: manual trigger for ad-hoc validation.
-#   - pull_request: only when the PR carries the `run-integration`
-#     label (apply via PR review UI), and only when the PR touches
-#     non-doc paths (docs/website/Markdown are ignored so
-#     label/synchronize on doc-only PRs does not queue jobs).
-#
-# Tagged build tag: integration. Unit tests are unaffected (`go test
-# ./...` continues to skip this file).
-#
-# Platform: Linux only (self-hosted Proxmox e2e runner).
-# Windows is disabled — GitHub-hosted runners lack reliable Docker.
-# macOS is also excluded; GitHub's macos-latest runners do not ship
-# Docker. Local macOS dev validates via `scripts/run-integration.sh`.
-
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 3 * * 1-6"
+    - cron: "0 3 * * 0"
   workflow_dispatch:
+    inputs:
+      lane:
+        description: Splice versions to run
+        type: choice
+        options: [nightly, weekly]
+        default: nightly
+  workflow_call:
+    inputs:
+      lane:
+        type: string
+        default: nightly
   pull_request:
     types: [labeled, synchronize]
     paths-ignore:
@@ -34,34 +27,63 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-integration')) && 'e2e-runner' || format('integration-skip-{0}', github.run_id) }}
-  cancel-in-progress: false
+  group: integration-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 
 jobs:
-  integration:
-    name: integration
-    # Only run when the trigger is the scheduled cron / manual /
-    # explicitly-labeled PR. Synchronize fires on every push to a
-    # labeled PR; we still gate on the label being present.
+  versions:
+    name: versions
     if: |
-      github.event_name == 'schedule' ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-       contains(github.event.pull_request.labels.*.name, 'run-integration'))
-    runs-on: [self-hosted, Linux, X64, proxmox, e2e]
-    timeout-minutes: 45
-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-integration') ||
+      contains(github.event.pull_request.labels.*.name, 'run-matrix')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      splice: ${{ steps.matrix.outputs.splice }}
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
 
       - name: Set up Go
-        # actions/setup-go@v6
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
           go-version-file: go.mod
-          cache: false
+
+      - name: Select Splice versions
+        id: matrix
+        env:
+          LANE: ${{ inputs.lane || ((github.event.schedule == '0 3 * * 0' || contains(github.event.pull_request.labels.*.name, 'run-matrix')) && 'weekly' || 'nightly') }}
+        run: |
+          splice="$(go run ./scripts/ci/matrix "$LANE")"
+          echo "$LANE: $splice"
+          echo "splice=$splice" >> "$GITHUB_OUTPUT"
+
+  integration:
+    name: integration (Splice ${{ matrix.splice }})
+    needs: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        splice: ${{ fromJSON(needs.versions.outputs.splice) }}
+    env:
+      DO_NOT_TRACK: "1"
+      DEVKIT_IT_SPLICE: ${{ matrix.splice }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Check out repository
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+
+      - name: Set up Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: go.mod
 
       - name: Verify Docker daemon
         run: |
@@ -69,10 +91,17 @@ jobs:
           docker compose version
 
       - name: Run integration tests
-        run: go test -tags=integration -timeout=40m -v ./internal/localnet/...
+        run: >-
+          go run gotest.tools/gotestsum@v1.13.0
+          --format standard-verbose
+          --junitfile "integration-${DEVKIT_IT_SPLICE}.xml"
+          -- -tags=integration -timeout=50m ./internal/localnet/...
 
-      - name: Dump container + compose state on failure
-        if: failure()
-        run: |
-          docker ps -a
-          docker compose ls
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: integration-${{ matrix.splice }}
+          path: integration-*.xml
+          if-no-files-found: ignore
+          retention-days: 14

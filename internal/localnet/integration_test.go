@@ -4,17 +4,83 @@ package localnet
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
-const runIDSuffixLen = 6
+const (
+	runIDSuffixLen   = 6
+	spliceImageRepo  = "ghcr.io/digital-asset/decentralized-canton-sync/docker/"
+	spliceVersionEnv = "DEVKIT_IT_SPLICE"
+)
+
+func spliceUnderTest() string {
+	return cmp.Or(os.Getenv(spliceVersionEnv), splice.LatestAlias)
+}
+
+func spliceImageMismatches(digests map[string]string, tag string) []string {
+	var bad []string
+	found := map[string]bool{}
+	for ref := range digests {
+		image, ok := strings.CutPrefix(ref, spliceImageRepo)
+		if !ok {
+			continue
+		}
+		name, got, _ := strings.Cut(image, ":")
+		found[name] = true
+		if got != tag {
+			bad = append(bad, ref)
+		}
+	}
+	for _, name := range []string{"canton", "splice-app"} {
+		if !found[name] {
+			bad = append(bad, spliceImageRepo+name+" is not running")
+		}
+	}
+	slices.Sort(bad)
+	return bad
+}
+
+func TestSpliceImageMismatches(t *testing.T) {
+	running := map[string]string{
+		spliceImageRepo + "canton:0.10.2":     "sha256:a",
+		spliceImageRepo + "splice-app:0.10.2": "sha256:b",
+		"postgres:17":                         "sha256:c",
+	}
+	if bad := spliceImageMismatches(running, "0.10.2"); len(bad) != 0 {
+		t.Errorf("matching images reported %v", bad)
+	}
+	if bad := spliceImageMismatches(running, "0.9.4"); !slices.Equal(bad, []string{spliceImageRepo + "canton:0.10.2", spliceImageRepo + "splice-app:0.10.2"}) {
+		t.Errorf("other tag reported %v", bad)
+	}
+	if bad := spliceImageMismatches(map[string]string{"postgres:17": "sha256:c"}, "0.10.2"); len(bad) != 2 {
+		t.Errorf("missing Splice images reported %v", bad)
+	}
+}
+
+func logComposeTail(t *testing.T, name string) {
+	t.Helper()
+	st, err := registry.Read(name)
+	if err != nil || st.ComposeProject == "" {
+		t.Logf("no compose project for %s: %v", name, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, "docker", "compose", "-p", st.ComposeProject, "logs", "--no-color", "--tail", "200").CombinedOutput()
+	t.Logf("docker compose -p %s logs --tail 200:\n%s", st.ComposeProject, out)
+}
 
 func instanceName() string {
 	return ciInstanceName(os.Getenv("GITHUB_RUN_ID"), os.Getenv("GITHUB_RUN_ATTEMPT"))
@@ -59,18 +125,35 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	}
 
 	name := instanceName()
+	tag := spliceUnderTest()
 	_ = runDown(t, name)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	t.Logf("Bringing up instance %q (this can take 3-5 min)...", name)
-	if code := RunUp(ctx, NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name}); code != ExitSuccess {
-		t.Fatalf("up: exit %d", code)
-	}
 	defer func() {
+		if t.Failed() {
+			logComposeTail(t, name)
+		}
 		t.Logf("Tearing down instance %q...", name)
 		_ = runDown(t, name)
 	}()
+	t.Logf("Bringing up instance %q on Splice %s (this can take 3-5 min)...", name, tag)
+	if code := RunUp(ctx, NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name, Version: tag}); code != ExitSuccess {
+		t.Fatalf("up: exit %d", code)
+	}
+
+	t.Run("SpliceVersion", func(t *testing.T) {
+		st, err := registry.Read(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.SpliceVersion != tag {
+			t.Errorf("state records Splice %q, want %q", st.SpliceVersion, tag)
+		}
+		if bad := spliceImageMismatches(st.ImageDigests, tag); len(bad) != 0 {
+			t.Errorf("containers do not run Splice %s: %v", tag, bad)
+		}
+	})
 
 	var statusOut bytes.Buffer
 	if code := RunStatus(context.Background(), &statusOut, os.Stderr, &StatusOptions{Name: name, Format: "json"}); code != ExitSuccess {
