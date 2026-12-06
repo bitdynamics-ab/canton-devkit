@@ -173,11 +173,12 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		startBringUp(w, name, state.SpliceVersion, state.Profiles, hub)
+		startBringUp(w, &localnet.UpOptions{Name: name, Version: state.SpliceVersion, SkipVerify: true}, hub)
 	}
 }
 
-func startBringUp(w http.ResponseWriter, name, version string, profiles []string, hub *stream.Hub) {
+func startBringUp(w http.ResponseWriter, opts *localnet.UpOptions, hub *stream.Hub) {
+	name := opts.Name
 	jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 	if !jobs.Register(name, cancelJob) {
 		cancelJob()
@@ -191,7 +192,6 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles []string
 	topic := progress.TopicFor(name)
 	hub.EnableBuffering(topic, progressBufferCap)
 
-	opts := &localnet.UpOptions{Name: name, Version: version, Profiles: profiles}
 	go func() {
 		defer cancelJob()
 		defer hub.ClearBuffer(topic)

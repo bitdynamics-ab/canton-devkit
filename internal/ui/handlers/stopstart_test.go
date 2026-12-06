@@ -167,8 +167,8 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 		if opts.Name != "pebble" || opts.Version != "0.6.4" {
 			t.Errorf("bring-up opts = %q/%q, want pebble/0.6.4", opts.Name, opts.Version)
 		}
-		if len(opts.Profiles) != 5 {
-			t.Errorf("bring-up profiles = %v, want the 5 seeded", opts.Profiles)
+		if len(opts.Profiles) != 0 || !opts.SkipVerify {
+			t.Errorf("bring-up opts = %+v, want no profiles so up restores the opt-ins, and no verify", opts)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("bring-up never ran")

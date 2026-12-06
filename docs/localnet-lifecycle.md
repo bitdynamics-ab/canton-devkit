@@ -292,6 +292,14 @@ instance running so you can look at it and run `topology verify` again.
 `--skip-verify` leaves the step out, and so does `--skip-provision` when
 the topology declares parties, users or packages.
 
+`localnet start` does not verify unless you pass `--verify`. When the
+containers were removed, `start` runs `up` from the instance's saved copy
+of the topology file, which provisions the declared items again;
+`start --verify` then runs the same checks as `topology verify`, without
+`--strict-balances`, and exits 5 when one fails. `--verify` needs an
+instance created from a topology file and cannot be combined with
+`--no-wait`.
+
 In the Web UI, **Create LocalNet → From a topology file** starts from a
 built-in topology, a file you open or YAML you paste, shows the plan or
 the file's problems as you type, and creates the instance as

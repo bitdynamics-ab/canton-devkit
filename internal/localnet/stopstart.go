@@ -45,6 +45,7 @@ type StartOptions struct {
 	// compose-start path. Ignored on the `up` fallback path (RunUp
 	// always waits).
 	SkipWait bool
+	Verify   bool
 
 	// NewRunner is a test-only seam for the fast compose-start path.
 	// When nil, the real *docker.ComposeRunner is built.
@@ -173,6 +174,11 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 		return ExitUserError
 	}
 
+	if opts.Verify && opts.SkipWait {
+		_, _ = fmt.Fprintln(errw, "--verify waits for the services to be ready; drop --no-wait")
+		return ExitUserError
+	}
+
 	runUp := opts.runUp
 	if runUp == nil {
 		runUp = RunUp
@@ -182,6 +188,10 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 	// `start <new-name>` just works. Take no lock here — RunUp acquires
 	// its own.
 	state, err := registry.Read(opts.Name)
+	if err == registry.ErrNotFound && opts.Verify {
+		_, _ = fmt.Fprintf(errw, "No instance named %q, so there is no topology to verify; create it with `canton-devkit localnet up %s -f <file>`\n", opts.Name, opts.Name)
+		return ExitUserError
+	}
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(out,
 			"No instance named %q yet — running localnet up...\n", opts.Name)
@@ -192,8 +202,16 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 		return ExitRuntimeFailure
 	}
 
+	if opts.Verify && (state.Topology == nil || state.Topology.Digest == "") {
+		_, _ = fmt.Fprintf(errw, "%s: %s, so there is nothing to verify; drop --verify\n", state.Name, ErrNoTopology)
+		return ExitUserError
+	}
+
 	if state.Status == registry.StatusRunning {
 		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already running.\n", state.Name)
+		if opts.Verify {
+			return verifyAfterUp(ctx, prog, state.Name, CheckRequest{})
+		}
 		return ExitSuccess
 	}
 	if state.Status == registry.StatusPaused {
@@ -221,12 +239,16 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 		// internal names such as "sv", which are deliberately rejected by
 		// RunUp's user-facing --profile validator.
 		return runUp(ctx, prog, &UpOptions{
-			Name:    state.Name,
-			Version: state.SpliceVersion,
+			Name:       state.Name,
+			Version:    state.SpliceVersion,
+			SkipVerify: !opts.Verify,
 		})
 	}
 
-	return fastStart(ctx, out, errw, opts, state, existing)
+	if code := fastStart(ctx, out, errw, opts, state, existing); code != ExitSuccess || !opts.Verify {
+		return code
+	}
+	return verifyAfterUp(ctx, prog, state.Name, CheckRequest{})
 }
 
 // fastStart runs the cheap `docker compose start` path: the containers

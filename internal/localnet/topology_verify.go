@@ -131,9 +131,9 @@ func RunTopologyVerify(ctx context.Context, out, errw io.Writer, opts TopologyVe
 	return ExitSuccess
 }
 
-func verifyAfterUp(ctx context.Context, prog Progress, name string) int {
+func verifyAfterUp(ctx context.Context, prog Progress, name string, req CheckRequest) int {
 	prog.StartStep(StepVerify, "")
-	report, err := VerifyTopology(ctx, name, CheckRequest{StrictBalances: true})
+	report, err := VerifyTopology(ctx, name, req)
 	var unknown *check.UnknownSelectorError
 	switch {
 	case errors.As(err, &unknown):

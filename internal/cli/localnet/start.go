@@ -21,6 +21,10 @@ current status:
   - already running: no action
   - paused: use 'localnet resume' instead
 
+An instance created from a topology file is recreated from its saved
+copy of that file. Pass --verify to check it against the file once it
+is running, as 'localnet topology verify' does.
+
 Use 'localnet up' directly when you need to choose a version or profiles.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
@@ -42,5 +46,6 @@ Use 'localnet up' directly when you need to choose a version or profiles.`,
 	}
 	cmd.Flags().StringVar(&opts.Name, "name", "", "Name of the instance to start. Can also be passed as a positional argument.")
 	cmd.Flags().BoolVar(&opts.SkipWait, "no-wait", false, "Skip the post-start readiness wait when starting existing services.")
+	cmd.Flags().BoolVar(&opts.Verify, "verify", false, "Verify the instance against its topology file once it is running. Exits 5 when a declared check fails.")
 	return cmd
 }

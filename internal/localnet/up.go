@@ -629,7 +629,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	}
 
 	if run != nil && !opts.SkipVerify && !skippedDeclared {
-		if code := verifyAfterUp(ctx, prog, opts.Name); code != ExitSuccess {
+		if code := verifyAfterUp(ctx, prog, opts.Name, CheckRequest{StrictBalances: true}); code != ExitSuccess {
 			return code
 		}
 	}
