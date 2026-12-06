@@ -107,15 +107,19 @@ func (r *run) fund(ctx context.Context, p types.TopologyPartyPlan) error {
 			return r.fail(it, fmt.Errorf("tap %s USD for %s: %w", usd, user, err))
 		}
 		tapped = append(tapped, usd)
-		balance, err = r.awaitBalance(ctx, w, target)
-		if err == nil {
+		shown, err := r.awaitTap(ctx, w, target, balance)
+		if err != nil {
+			if ctx.Err() != nil {
+				return r.fail(it, err)
+			}
+			return r.fail(it, fmt.Errorf("the balance of %s still reads %s after a tap of %s USD (%w); DevKit taps again only after a tap shows in the balance, so run the provisioning again once it does", user, formatAmulets(shown), usd, err))
+		}
+		balance = shown
+		if reached(balance, target) {
 			it.Action = ActionUpdated
 			it.Detail = fmt.Sprintf("balance %s → %s (tapped %s USD)", formatAmulets(before), formatAmulets(balance), strings.Join(tapped, " + "))
 			r.record(it)
 			return nil
-		}
-		if ctx.Err() != nil {
-			return r.fail(it, err)
 		}
 	}
 	return r.fail(it, fmt.Errorf("balance of %s is %s after %d taps, want at least %s", user, formatAmulets(balance), fundingTries, p.Amulets))
@@ -143,8 +147,12 @@ func (r *run) balance(ctx context.Context, w Wallet) (*big.Rat, error) {
 	return out, err
 }
 
-func (r *run) awaitBalance(ctx context.Context, w Wallet, target *big.Rat) (*big.Rat, error) {
-	var last *big.Rat
+func reached(balance, target *big.Rat) bool {
+	return new(big.Rat).Add(balance, balanceSlack).Cmp(target) >= 0
+}
+
+func (r *run) awaitTap(ctx context.Context, w Wallet, target, beforeTap *big.Rat) (*big.Rat, error) {
+	last := beforeTap
 	policy := r.opts.Retry
 	policy.Budget = min(policy.Budget, time.Minute)
 	err := policy.Do(ctx, func(ctx context.Context) error {
@@ -153,14 +161,11 @@ func (r *run) awaitBalance(ctx context.Context, w Wallet, target *big.Rat) (*big
 			return err
 		}
 		last = b
-		if new(big.Rat).Add(b, balanceSlack).Cmp(target) < 0 {
-			return pending("balance %s is below %s", formatAmulets(b), target.FloatString(amuletDecimals))
+		if !reached(b, target) && new(big.Rat).Sub(b, beforeTap).Cmp(balanceSlack) <= 0 {
+			return pending("the tap does not show yet")
 		}
 		return nil
 	})
-	if last == nil {
-		last = new(big.Rat)
-	}
 	return last, err
 }
 

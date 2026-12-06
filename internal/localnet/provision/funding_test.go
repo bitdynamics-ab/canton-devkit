@@ -111,6 +111,46 @@ func TestProvision_WaitsForTheBalanceToCatchUp(t *testing.T) {
 	}
 }
 
+func TestProvision_DoesNotTapAgainBeforeATapShowsInTheBalance(t *testing.T) {
+	c := labClients()
+	plan := fundedLab()
+	plan.Parties = plan.Parties[:1]
+	c["alpha"].lag = 1_000_000
+	_, err := Provision(context.Background(), plan, c, Options{Instance: "lab", RunID: "r", Retry: fastRetry})
+	if err == nil || !strings.Contains(err.Error(), "the balance of issuer-app still reads 0 after a tap of 5.0000000000 USD") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := c["alpha"].balances["issuer-app"]; len(c["alpha"].taps) != 1 || got.Cmp(rat("1000")) != 0 {
+		t.Fatalf("taps %v, balance %s: a tap that has not shown yet must not be followed by another", c["alpha"].taps, got.FloatString(10))
+	}
+
+	c["alpha"].lag = 0
+	report, err := Provision(context.Background(), plan, c, Options{Instance: "lab", RunID: "r2", Retry: fastRetry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acts := actions(report); acts["funding funding alpha/issuer"] != ActionExists || len(c["alpha"].taps) != 1 {
+		t.Fatalf("once the tap shows, a new run must find the balance: %v, taps %v", acts, c["alpha"].taps)
+	}
+}
+
+func TestProvision_TopsUpWhenATapCreditsLessThanAsked(t *testing.T) {
+	c := labClients()
+	plan := fundedLab()
+	plan.Parties = plan.Parties[:1]
+	c["alpha"].tapPrices = []string{"0.01"}
+	report, err := Provision(context.Background(), plan, c, Options{Instance: "lab", RunID: "r", Retry: fastRetry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c["alpha"].balances["issuer-app"]; len(c["alpha"].taps) != 2 || got.Cmp(rat("1000")) != 0 {
+		t.Fatalf("taps %v, balance %s", c["alpha"].taps, got.FloatString(10))
+	}
+	if d := report.Phases[3].Items[0].Detail; d != "balance 0 → 1000 (tapped 5.0000000000 + 2.5000000000 USD)" {
+		t.Fatalf("detail %q", d)
+	}
+}
+
 func TestProvision_FundingFailsOnAPermanentTapError(t *testing.T) {
 	c := labClients()
 	c["alpha"].failures["Tap"] = []error{&HTTPError{Status: 400, Body: "bad amount"}}

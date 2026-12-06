@@ -35,6 +35,7 @@ type fakeParticipant struct {
 	calls      map[string]int
 	connectAt  int
 	price      string
+	tapPrices  []string
 	balances   map[string]*big.Rat
 	taps       []string
 	lag        int
@@ -367,7 +368,11 @@ func (w fakeWallet) Tap(_ context.Context, usd, id string) error {
 	}
 	w.f.taps = append(w.f.taps, w.user+" "+id)
 	amount, _ := new(big.Rat).SetString(usd)
-	price, _ := new(big.Rat).SetString(w.f.price)
+	charged := w.f.price
+	if len(w.f.tapPrices) > 0 {
+		charged, w.f.tapPrices = w.f.tapPrices[0], w.f.tapPrices[1:]
+	}
+	price, _ := new(big.Rat).SetString(charged)
 	prev := w.f.balances[w.user]
 	if prev == nil {
 		prev = new(big.Rat)
