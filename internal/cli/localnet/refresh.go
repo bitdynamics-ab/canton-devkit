@@ -37,7 +37,7 @@ func buildRefresh() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := ValidateFormat(format, "text", "json"); err != nil {
+			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)

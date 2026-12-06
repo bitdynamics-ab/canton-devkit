@@ -42,6 +42,7 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/instances/demo/tokens":           "tokens",
 		"/api/instances/demo/snapshots":        "backup",
 		"/api/instances/demo/participants":     "participants",
+		"/api/instances/demo/check":            "health",
 		// Genuine instance-lifecycle endpoints stay "instances".
 		"/api/instances/demo":              "instances",
 		"/api/instances/demo/down":         "instances",

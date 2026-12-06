@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
@@ -42,7 +41,7 @@ Format flags: --format=text (default) or --format=json.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := ValidateFormat(format, "text", "json"); err != nil {
+			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			out := cmd.OutOrStdout()
@@ -111,17 +110,4 @@ func short(sha string) string {
 		return sha[:12]
 	}
 	return sha
-}
-
-// ValidateFormat checks that got is one of allowed. Exported so the
-// dar subcommands (internal/cli/localnet/dar) share the same
-// validation as the in-package subcommands — keeps the error wording
-// identical across every CLI surface that takes a --format flag.
-func ValidateFormat(got string, allowed ...string) error {
-	for _, a := range allowed {
-		if got == a {
-			return nil
-		}
-	}
-	return fmt.Errorf("--format must be one of %s (got %q)", strings.Join(allowed, ","), got)
 }

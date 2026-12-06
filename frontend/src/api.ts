@@ -568,6 +568,39 @@ export interface ParticipantsResponse {
 export const fetchParticipants = (name: string) =>
   apiFetch<ParticipantsResponse>(`/api/instances/${encodeURIComponent(name)}/participants`);
 
+export type CheckStatus = "pass" | "fail" | "warn" | "skip";
+export type CheckOverall = "healthy" | "degraded" | "unhealthy";
+
+export interface CheckResult {
+  id: string;
+  suite: string;
+  name: string;
+  status: CheckStatus;
+  duration_ms: number;
+  message: string;
+  detail?: string;
+  remediation?: string[];
+  evidence?: Record<string, string>;
+}
+
+export interface CheckReport {
+  schema_version: number;
+  target: { kind: string; name: string };
+  devkit_version: string;
+  splice_version: string;
+  fingerprint?: string;
+  started_at: string;
+  duration_ms: number;
+  overall: CheckOverall;
+  summary: { passed: number; failed: number; warned: number; skipped: number };
+  results: CheckResult[];
+}
+
+export const fetchCheck = (name: string, only: string[] = []) => {
+  const query = only.length > 0 ? `?only=${encodeURIComponent(only.join(","))}` : "";
+  return apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/check${query}`);
+};
+
 export interface DARRow {
   main: string;
   name: string;

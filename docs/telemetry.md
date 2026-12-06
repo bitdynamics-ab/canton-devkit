@@ -45,7 +45,7 @@ bucket and nothing else:
 | `dpm/command` | the localnet verb (`up`, `down`, `dar`, `token`, …) |
 | `dpm/command_exit` | `<verb>/ok` or `<verb>/fail` |
 | `dpm/token_action` | the token subcommand (`create` `mint` `transfer` `burn` `balance` …) — CIP-0112 flow visibility |
-| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `instances`; reserved: `participants` `health` `diagnostics` `networks` `pqs` `topology`) |
+| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `instances` `participants` `health`; reserved: `diagnostics` `networks` `pqs` `topology`) |
 | `dpm/channel` | `stable` `nightly` `dev` |
 | `dpm/os` | `linux` `darwin` `windows` |
 | `dpm/arch` | `amd64` `arm64` |
@@ -58,11 +58,11 @@ bucket and nothing else:
 | `dpm/ci_provider` | `github_actions` `gitlab` `other` `none` |
 | `dpm/profile` | `default` `multi-sync` `yaml` `pqs` |
 | `dpm/network_kind` | `devnet` `testnet` `mainnet` `other` |
-| `dpm/check_fail` | failing `localnet check` ids (only on `check` failure) |
+| `dpm/check_fail` | failing `localnet check` IDs with participant, package and synchronizer names left out, for example `participant.ledger` or `containers.healthy` (only on `check` failure) |
 
-The last five counters, and the `check`, `diagnose`, `participants` and
-`network` verbs, are on the allow-list ahead of the features that record
-them. This release does not record them yet.
+`dpm/invoker`, `dpm/ci_provider`, `dpm/profile` and `dpm/network_kind`,
+and the `diagnose` and `network` verbs, are on the allow-list ahead of the
+features that record them. This release does not record them yet.
 
 A period file is literally:
 

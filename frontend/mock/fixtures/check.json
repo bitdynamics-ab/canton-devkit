@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "target": { "kind": "local", "name": "localnet-1" },
+  "devkit_version": "dev",
+  "splice_version": "0.10.4",
+  "started_at": "2026-12-06T10:00:00Z",
+  "duration_ms": 412,
+  "overall": "degraded",
+  "summary": { "passed": 6, "failed": 0, "warned": 1, "skipped": 0 },
+  "results": [
+    { "id": "host.docker", "suite": "host", "name": "Docker", "status": "pass", "duration_ms": 40, "message": "Docker 29.2.1 is running" },
+    { "id": "registry.state", "suite": "registry", "name": "Instance record", "status": "pass", "duration_ms": 1, "message": "running, schema 2" },
+    { "id": "containers.present", "suite": "containers", "name": "Containers present", "status": "pass", "duration_ms": 180, "message": "12 services, each with a container" },
+    { "id": "containers.healthy", "suite": "containers", "name": "Containers healthy", "status": "pass", "duration_ms": 90, "message": "12 containers ready or completed" },
+    { "id": "ports.published", "suite": "ports", "name": "Published ports", "status": "pass", "duration_ms": 6, "message": "14 ports accept connections on 127.0.0.1" },
+    { "id": "participant.app-provider.ledger", "suite": "participant", "name": "app-provider Ledger API", "status": "pass", "duration_ms": 12, "message": "Ledger API 3.7.5" },
+    {
+      "id": "ui.app_user_ui",
+      "suite": "ui",
+      "name": "Wallet · app-user",
+      "status": "warn",
+      "duration_ms": 2000,
+      "message": "http://wallet.app-user.localnet-1.localhost:2000 does not answer",
+      "detail": "connection accepted but no HTTP response"
+    }
+  ]
+}

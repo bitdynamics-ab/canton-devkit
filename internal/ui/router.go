@@ -43,6 +43,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountInstances(mux, hub)
 	handlers.MountAuth(mux)
 	handlers.MountParticipants(mux)
+	handlers.MountCheck(mux)
 	handlers.MountSpliceVersions(mux)
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
@@ -174,6 +175,8 @@ func featureForPath(path string) string {
 			return "skills"
 		case "participants":
 			return "participants"
+		case "check":
+			return "health"
 		case "snapshots", "backup":
 			return "backup"
 		}

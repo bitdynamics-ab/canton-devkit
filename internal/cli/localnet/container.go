@@ -73,7 +73,7 @@ func buildContainerList() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := ValidateFormat(format, "text", "json"); err != nil {
+			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			state, err := resolveInstance(args[0])

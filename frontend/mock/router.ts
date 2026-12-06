@@ -289,6 +289,13 @@ function handleInstanceRoute(
     return true;
   }
 
+  if (rest === "/check" && method === "GET") {
+    const body = structuredClone(store.check);
+    body.target = { kind: "local", name };
+    jsonResponse(res, 200, body);
+    return true;
+  }
+
   if (rest === "/participants" && method === "GET") {
     const body = structuredClone(store.participants);
     body.instance = name;

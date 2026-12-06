@@ -50,6 +50,7 @@ import { decodePrometheusRange, type Series } from "../components/charts/types";
 import { Q, scopeQ, deltaFromSeries } from "./MetricsScreen";
 import { ContainerLogsModal } from "./ContainerLogsModal";
 import { BackupRestore } from "./BackupRestore";
+import { HealthPanel } from "./HealthPanel";
 
 // The per-instance Overview. One tabbed surface a developer can wire an
 // app against without leaving: throughput (only when monitoring is on),
@@ -395,6 +396,8 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
               }
             />
           )}
+
+          {running && <HealthPanel name={name} command="dpm localnet check" />}
 
           <div
             style={{

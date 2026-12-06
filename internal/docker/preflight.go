@@ -141,7 +141,7 @@ func RunPreflight(ctx context.Context, opts Options) *Report {
 		return report
 	}
 
-	daemonResult, dockerVersion := checkDockerDaemon(ctx)
+	daemonResult, dockerVersion := CheckDaemon(ctx)
 	report.Results = append(report.Results, daemonResult)
 	report.DockerVersion = dockerVersion
 

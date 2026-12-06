@@ -115,6 +115,7 @@ func helpCategories() []helpCategory {
 				{"participants", "list participants and their API and wallet UI ports"},
 				{"list", "discover devkit-managed LocalNets on this host"},
 				{"doctor", "check docker, ports, resources, host prereqs"},
+				{"check", "check a running LocalNet end to end: containers, ports, APIs, synchronizers"},
 				{"refresh", "refresh saved instance status from running services"},
 			},
 		},

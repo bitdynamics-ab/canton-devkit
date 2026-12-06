@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { CheckReport } from "../api";
+import { HealthPanel } from "./HealthPanel";
+
+function report(overrides: Partial<CheckReport> = {}): CheckReport {
+  return {
+    schema_version: 2,
+    target: { kind: "local", name: "lab" },
+    devkit_version: "dev",
+    splice_version: "0.10.4",
+    started_at: "2026-12-06T10:00:00Z",
+    duration_ms: 400,
+    overall: "unhealthy",
+    summary: { passed: 1, failed: 1, warned: 0, skipped: 1 },
+    results: [
+      { id: "host.docker", suite: "host", name: "Docker", status: "pass", duration_ms: 3, message: "Docker 29.2.1 is running" },
+      {
+        id: "containers.healthy",
+        suite: "containers",
+        name: "Containers healthy",
+        status: "fail",
+        duration_ms: 40,
+        message: "1 of 10 containers are not healthy",
+        detail: "nginx: failed (exited, exit 0)",
+        remediation: ["canton-devkit localnet logs lab --service nginx"],
+      },
+      { id: "participant.alpha.auth", suite: "participant", name: "alpha authentication", status: "skip", duration_ms: 0, message: "skipped because participant.alpha.ledger did not pass" },
+    ],
+    ...overrides,
+  };
+}
+
+function stubFetch(bodies: CheckReport[]): string[] {
+  const urls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async (url: string) => {
+      urls.push(url);
+      const body = bodies[Math.min(urls.length - 1, bodies.length - 1)];
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }),
+  );
+  return urls;
+}
+
+describe("HealthPanel", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads with what failed and how to fix it", async () => {
+    const urls = stubFetch([report()]);
+    render(<HealthPanel name="lab" command="dpm localnet check" />);
+    expect(await screen.findByText("1 of 10 containers are not healthy")).toBeInTheDocument();
+    expect(screen.getByText("unhealthy")).toBeInTheDocument();
+    expect(screen.getByText("nginx: failed (exited, exit 0)")).toBeInTheDocument();
+    expect(screen.getByText("→ canton-devkit localnet logs lab --service nginx")).toBeInTheDocument();
+    expect(screen.queryByTestId("check-host.docker")).toBeNull();
+    expect(screen.getByText("dpm localnet check lab")).toBeInTheDocument();
+    expect(urls[0]).toBe("/api/instances/lab/check");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show 2 passing or skipped" }));
+    expect(screen.getByTestId("check-host.docker")).toHaveTextContent("Docker 29.2.1 is running");
+  });
+
+  it("runs again on demand and can be scoped to some checks", async () => {
+    const healthy = report({
+      overall: "healthy",
+      summary: { passed: 1, failed: 0, warned: 0, skipped: 0 },
+      results: [report().results[0]],
+    });
+    const urls = stubFetch([report(), healthy]);
+    render(<HealthPanel name="lab" only={["declared.*"]} title="Verify" />);
+    await screen.findByText("1 of 10 containers are not healthy");
+    await userEvent.click(screen.getByRole("button", { name: /Run checks/ }));
+    await waitFor(() => expect(screen.getByText("Every check passed.")).toBeInTheDocument());
+    expect(urls).toEqual(["/api/instances/lab/check?only=declared.*", "/api/instances/lab/check?only=declared.*"]);
+    expect(screen.getByRole("region", { name: "Verify" })).toBeInTheDocument();
+  });
+
+  it("says when the checks cannot run", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "run the checks: boom" }), { status: 500, headers: { "Content-Type": "application/json" } })),
+    );
+    render(<HealthPanel name="lab" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The checks could not run");
+  });
+});

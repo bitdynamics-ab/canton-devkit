@@ -204,6 +204,54 @@ Notes:
 - Freeing the machine or resetting the containers → `down` / `up`.
 - Throwing the instance away entirely → `remove`.
 
+## Check a running instance (`localnet check`)
+
+`localnet doctor` checks the host before `up`. `localnet check` checks a
+running instance end to end:
+
+```bash
+canton-devkit localnet check ci
+canton-devkit localnet check ci --format json
+canton-devkit localnet check ci --wait 10m      # retry every 5s until it passes
+canton-devkit localnet check ci --only participant.app-provider,containers
+```
+
+| Check ID | Passes when |
+| --- | --- |
+| `host.docker` | The Docker daemon answers. |
+| `registry.state` | The instance record reads and the instance is running. A generated file changed since `up` is a warning. |
+| `containers.present` | Every service in the instance's compose model has a container. |
+| `containers.healthy` | Every container is running and healthy, or is a one-shot that exited 0. |
+| `ports.published` | Every captured host port accepts a TCP connection. |
+| `participant.<name>.ledger` | `GET /v2/version` on the participant's JSON Ledger API answers with the instance's token. |
+| `participant.<name>.auth` | `GET /v2/authenticated-user` accepts the token. |
+| `participant.<name>.synchronizers` | `GET /v2/state/connected-synchronizers` lists every synchronizer the participant should be on. |
+| `validator.<name>.readyz` | The validator app's `/api/validator/readyz` answers. |
+| `ui.<key>` | The wallet UI answers HTTP. A UI that does not answer is a warning. |
+
+A check whose prerequisite failed is skipped: when the instance is
+stopped, only `host.docker` and `registry.state` run. `--only` and
+`--skip` take IDs, prefixes such as `participant.app-provider`, or
+patterns ending in `*`, and can be repeated or comma-separated.
+
+The table lists each check with `✓`, `✗`, `!` or `–`, then the detail and
+the suggested command for each failure and warning. The JSON report
+carries `overall` (`healthy`, `degraded` or `unhealthy`), a `summary`
+count and one entry per check with its `id`, `status`, `message`,
+`detail` and `remediation`.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Every check passed. Warnings are allowed unless `--strict` is set. |
+| 5 | At least one check failed. |
+| 3 | `--wait` ran out with a check still failing. |
+| 1 | Unknown instance or check ID. |
+| 4 | The checks could not run. |
+
+The Web UI shows the same report in the Health card on the instance
+Overview, from `GET /api/instances/{name}/check` (`?only=` and `?skip=`
+work as in the CLI).
+
 ## Progress output for scripts and CI (`--progress`)
 
 `up`, `down`, `snapshot`, and `restore` accept `--progress`:
