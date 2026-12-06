@@ -15,6 +15,7 @@ import (
 
 type node struct {
 	name      string
+	id        string
 	plan      *types.TopologyNode
 	ledger    Ledger
 	namespace string
@@ -47,6 +48,7 @@ func (r *run) node(ctx context.Context, name string) (*node, error) {
 		if !ok || ns == "" {
 			return fmt.Errorf("unexpected participant id %q", id.GetParticipantId())
 		}
+		n.id = id.GetParticipantId()
 		n.namespace = ns
 		connected, err := l.ConnectedSynchronizersAll(ctx)
 		if err != nil {

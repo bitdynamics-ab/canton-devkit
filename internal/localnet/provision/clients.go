@@ -19,6 +19,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
@@ -32,6 +33,10 @@ type Ledger interface {
 	CreateUser(ctx context.Context, user *adminv2.User, rights []*adminv2.Right) (*adminv2.User, error)
 	GrantUserRights(ctx context.Context, id string, rights []*adminv2.Right) ([]*adminv2.Right, error)
 	GrantActAsAnyParty(ctx context.Context, user string) error
+	GetPackageStatus(ctx context.Context, packageID string) (*lapiv2.GetPackageStatusResponse, error)
+	UploadDarFile(ctx context.Context, req *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error)
+	ListVettedPackages(ctx context.Context, filter ledger.VettedPackagesFilter) ([]*lapiv2.VettedPackages, error)
+	UpdateVettedPackages(ctx context.Context, u ledger.VettingUpdate) (*adminv2.UpdateVettedPackagesResponse, error)
 }
 
 type Validator interface {

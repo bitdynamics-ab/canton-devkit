@@ -14,6 +14,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -99,6 +100,22 @@ func (n *fakeNode) Balance(context.Context) (string, error) { return n.balance, 
 func (n *fakeNode) Tap(_ context.Context, amount, _ string) error {
 	n.balance = amount
 	return nil
+}
+
+func (n *fakeNode) GetPackageStatus(context.Context, string) (*lapiv2.GetPackageStatusResponse, error) {
+	return &lapiv2.GetPackageStatusResponse{}, nil
+}
+
+func (n *fakeNode) UploadDarFile(context.Context, *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error) {
+	return &adminv2.UploadDarFileResponse{}, nil
+}
+
+func (n *fakeNode) ListVettedPackages(context.Context, ledger.VettedPackagesFilter) ([]*lapiv2.VettedPackages, error) {
+	return nil, nil
+}
+
+func (n *fakeNode) UpdateVettedPackages(context.Context, ledger.VettingUpdate) (*adminv2.UpdateVettedPackagesResponse, error) {
+	return &adminv2.UpdateVettedPackagesResponse{}, nil
 }
 
 type fakeProvisionClients struct {
@@ -200,7 +217,7 @@ func TestRunUp_ProvisionsTheTopologyAfterTheEndpoints(t *testing.T) {
 		t.Fatalf("baseline users %+v", got)
 	}
 	report := readProvisionReport(t, "prov")
-	if report.RunID == "" || report.FinishedAt == "" || report.Error != "" || len(report.Phases) != 4 {
+	if report.RunID == "" || report.FinishedAt == "" || report.Error != "" || len(report.Phases) != 6 {
 		t.Fatalf("report %+v", report)
 	}
 	if stub.RunID != report.RunID || stub.FinishedAt != "" {

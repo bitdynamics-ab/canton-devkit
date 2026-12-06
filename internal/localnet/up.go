@@ -590,7 +590,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	}
 	provisioning := run != nil && run.provisions(opts)
 	if run != nil && opts.SkipProvision && provision.Declares(run.plan) {
-		prog.Warn("skipped provisioning the topology's parties, users, wallets and funding (--skip-provision)")
+		prog.Warn("skipped provisioning the topology's parties, users, wallets, funding and packages (--skip-provision)")
 	}
 	if !provisioning {
 		markRunning(state, run, prog)

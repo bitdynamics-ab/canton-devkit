@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/dar/darbuild"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
@@ -74,7 +76,7 @@ Exit codes:
 					"dar watch: no daml.yaml in %s — pass --project\n", proj)
 				return localnet.AsExitError(localnet.ExitUserError)
 			}
-			tool, err := pickBuilder(builder)
+			tool, err := darbuild.Tool(builder)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
@@ -286,7 +288,7 @@ func buildAndUploadWithPublish(
 func runBuildCtx(ctx context.Context, tool, project string, stderr io.Writer) (string, error) {
 	c := exec.CommandContext(ctx, tool, "build")
 	c.Dir = project
-	c.Env = buildEnv()
+	c.Env = darbuild.Env()
 	c.Stderr = stderr
 	if err := c.Run(); err != nil {
 		return "", err

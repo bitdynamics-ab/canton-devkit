@@ -33,8 +33,9 @@ A later up without --topology replays the instance's saved topology. On an
 existing instance, up applies a changed topology only when the change needs no
 restart and no new instance; it refuses other changes and lists them.
 After the services are healthy, up provisions the topology's parties, users
-and wallets, and taps Amulet until each party holds its declared amulets;
---skip-provision leaves all of that out.
+and wallets, taps Amulet until each party holds its declared amulets, and
+builds, uploads and vets its packages; --skip-provision leaves all of that
+out.
 
 Exit codes:
   0  Success
@@ -115,7 +116,7 @@ Supported Splice versions: %s
 			"The topology sets the validators, synchronizers and basePort, so it cannot be combined "+
 			"with --port-base or --profile multi-sync.")
 	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
-		"Start the topology's nodes without allocating its parties and users, onboarding their wallets or funding them.")
+		"Start the topology's nodes without provisioning its parties, users, wallets, funding or packages.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
 }

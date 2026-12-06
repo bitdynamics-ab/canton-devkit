@@ -177,7 +177,7 @@ var stepLabel = map[Step]string{
 	StepBootstrapSynchronizers: "Bootstrapping dedicated synchronizers",
 	StepLoadTopology:           "Loading the topology",
 	StepPlan:                   "Planning the topology",
-	StepProvision:              "Provisioning parties, users and wallets",
+	StepProvision:              "Provisioning parties, users, wallets and packages",
 
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",

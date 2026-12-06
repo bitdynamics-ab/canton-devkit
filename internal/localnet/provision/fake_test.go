@@ -6,11 +6,13 @@ import (
 	"math/big"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
+	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,23 +22,29 @@ import (
 var fastRetry = RetryPolicy{Initial: time.Millisecond, Max: 2 * time.Millisecond, Budget: time.Second, Call: time.Second}
 
 type fakeParticipant struct {
-	mu        sync.Mutex
-	name      string
-	syncs     map[string]string
-	hosted    map[string][]string
-	users     map[string]*adminv2.User
-	rights    map[string][]*adminv2.Right
-	anyParty  map[string]bool
-	wallets   []string
-	onboarded map[string]string
-	failures  map[string][]error
-	calls     map[string]int
-	connectAt int
-	price     string
-	balances  map[string]*big.Rat
-	taps      []string
-	lag       int
-	reads     int
+	mu         sync.Mutex
+	name       string
+	syncs      map[string]string
+	hosted     map[string][]string
+	users      map[string]*adminv2.User
+	rights     map[string][]*adminv2.Right
+	anyParty   map[string]bool
+	wallets    []string
+	onboarded  map[string]string
+	failures   map[string][]error
+	calls      map[string]int
+	connectAt  int
+	price      string
+	balances   map[string]*big.Rat
+	taps       []string
+	lag        int
+	reads      int
+	known      map[string]bool
+	uploads    []*adminv2.UploadDarFileRequest
+	vetted     map[string]map[string]bool
+	vetUpdates []ledger.VettingUpdate
+	vetLag     int
+	recent     []string
 }
 
 func newFakeParticipant(name string, aliases ...string) *fakeParticipant {
@@ -52,6 +60,8 @@ func newFakeParticipant(name string, aliases ...string) *fakeParticipant {
 		calls:     map[string]int{},
 		price:     "0.005",
 		balances:  map[string]*big.Rat{},
+		known:     map[string]bool{},
+		vetted:    map[string]map[string]bool{},
 	}
 	for _, a := range aliases {
 		f.syncs[a] = a + "::sync"
@@ -229,6 +239,79 @@ func (f *fakeParticipant) OpenRounds(context.Context) ([]MiningRound, error) {
 		{Number: 8, AmuletPrice: f.price, OpensAt: now.Add(-time.Minute)},
 		{Number: 9, AmuletPrice: "2", OpensAt: now.Add(time.Hour)},
 	}, nil
+}
+
+func (f *fakeParticipant) GetPackageStatus(_ context.Context, id string) (*lapiv2.GetPackageStatusResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("GetPackageStatus"); err != nil {
+		return nil, err
+	}
+	if f.known[id] {
+		return &lapiv2.GetPackageStatusResponse{PackageStatus: lapiv2.PackageStatus_PACKAGE_STATUS_REGISTERED}, nil
+	}
+	return &lapiv2.GetPackageStatusResponse{}, nil
+}
+
+func (f *fakeParticipant) UploadDarFile(_ context.Context, req *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("UploadDarFile"); err != nil {
+		return nil, err
+	}
+	f.uploads = append(f.uploads, req)
+	for _, id := range strings.Split(string(req.GetDarFile()), ",") {
+		f.known[id] = true
+	}
+	return &adminv2.UploadDarFileResponse{}, nil
+}
+
+func (f *fakeParticipant) ListVettedPackages(_ context.Context, filter ledger.VettedPackagesFilter) ([]*lapiv2.VettedPackages, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("ListVettedPackages"); err != nil {
+		return nil, err
+	}
+	hidden := map[string]bool{}
+	if f.vetLag > 0 {
+		f.vetLag--
+		for _, id := range f.recent {
+			hidden[id] = true
+		}
+	}
+	var out []*lapiv2.VettedPackages
+	for _, sync := range filter.SynchronizerIDs {
+		row := &lapiv2.VettedPackages{ParticipantId: "participant::" + f.name + "-ns", SynchronizerId: sync}
+		for _, id := range filter.PackageIDs {
+			if f.vetted[sync][id] && !hidden[id] {
+				row.Packages = append(row.Packages, &lapiv2.VettedPackage{PackageId: id})
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (f *fakeParticipant) UpdateVettedPackages(_ context.Context, u ledger.VettingUpdate) (*adminv2.UpdateVettedPackagesResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("UpdateVettedPackages"); err != nil {
+		return nil, err
+	}
+	f.vetUpdates = append(f.vetUpdates, u)
+	for _, id := range u.Vet {
+		if !f.known[id] {
+			return nil, status.Error(codes.InvalidArgument, "PACKAGE_MISSING "+id)
+		}
+	}
+	if f.vetted[u.SynchronizerID] == nil {
+		f.vetted[u.SynchronizerID] = map[string]bool{}
+	}
+	for _, id := range u.Vet {
+		f.vetted[u.SynchronizerID][id] = true
+	}
+	f.recent = slices.Clone(u.Vet)
+	return &adminv2.UpdateVettedPackagesResponse{}, nil
 }
 
 type fakeWallet struct {

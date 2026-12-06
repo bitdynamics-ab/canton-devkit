@@ -1275,7 +1275,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   wait_healthy: "Wait for services to become healthy",
   bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
-  provision: "Provision parties, users and wallets",
+  provision: "Provision parties, users, wallets and packages",
 };
 
 export type OperationStepName =

@@ -13,10 +13,12 @@ import (
 type Phase string
 
 const (
-	PhaseParties Phase = "parties"
-	PhaseUsers   Phase = "users"
-	PhaseWallets Phase = "wallets"
-	PhaseFunding Phase = "funding"
+	PhaseParties  Phase = "parties"
+	PhaseUsers    Phase = "users"
+	PhaseWallets  Phase = "wallets"
+	PhaseFunding  Phase = "funding"
+	PhasePackages Phase = "packages"
+	PhaseVetting  Phase = "vetting"
 )
 
 type Action string
@@ -79,10 +81,12 @@ type Options struct {
 	Retry    RetryPolicy
 	Update   func(detail string, pct int)
 	Now      func() time.Time
+	Build    BuildFunc
+	OpenDAR  func(path string) (DAR, error)
 }
 
 func Declares(plan *types.TopologyPlan) bool {
-	return len(plan.Parties) > 0 || len(plan.Users) > 0
+	return len(plan.Parties) > 0 || len(plan.Users) > 0 || len(plan.Packages) > 0
 }
 
 func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Options) (*Report, error) {
@@ -92,18 +96,25 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Build == nil {
+		o.Build = BuildWithDPM
+	}
+	if o.OpenDAR == nil {
+		o.OpenDAR = OpenDAR
+	}
 	r := &run{
 		plan:    plan,
 		clients: c,
 		opts:    o,
 		nodes:   map[string]*node{},
 		aliases: map[string]string{},
+		dars:    map[string][]DAR{},
 		report:  &Report{Instance: o.Instance, RunID: o.RunID, StartedAt: o.Now().UTC().Format(time.RFC3339), Phases: []PhaseReport{}},
 	}
 	for _, s := range plan.Synchronizers {
 		r.aliases[s.Name] = s.Alias
 	}
-	r.total = len(plan.Parties) + len(plan.Users) + len(walletUsers(plan)) + len(fundedParties(plan))
+	r.total = len(plan.Parties) + len(plan.Users) + len(walletUsers(plan)) + len(fundedParties(plan)) + packageSteps(plan)
 	for _, step := range []struct {
 		phase Phase
 		fn    func(context.Context) error
@@ -112,6 +123,8 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 		{PhaseUsers, r.users},
 		{PhaseWallets, r.wallets},
 		{PhaseFunding, r.funding},
+		{PhasePackages, r.packages},
+		{PhaseVetting, r.vetting},
 	} {
 		r.report.Phases = append(r.report.Phases, PhaseReport{Name: step.phase, Items: []Item{}})
 		r.phase = &r.report.Phases[len(r.report.Phases)-1]
@@ -132,6 +145,7 @@ type run struct {
 	phase   *PhaseReport
 	nodes   map[string]*node
 	aliases map[string]string
+	dars    map[string][]DAR
 	total   int
 	done    int
 }
@@ -160,6 +174,9 @@ func (r *run) fail(it Item, err error) error {
 	it.Action = ActionFailed
 	it.Detail = err.Error()
 	r.record(it)
+	if it.Node == "" {
+		return fmt.Errorf("%s %s: %w", it.Kind, it.Subject, err)
+	}
 	return fmt.Errorf("%s %s on %s: %w", it.Kind, it.Subject, it.Node, err)
 }
 
