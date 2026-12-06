@@ -41,7 +41,7 @@ jobs:
       DEVKIT_E2E_TOPOLOGY_TAGS: ${{ inputs.tags }}
       LANE: ${{ github.event_name == 'workflow_dispatch' && 'release' || (github.event.schedule == '0 6 * * 6' && 'weekly' || 'nightly') }}
       NIGHTLY: TestUpTopologyGates|TestProvisionGates|TestAcceptanceGates|TestMultiSyncUpstreamProfile
-      WEEKLY: TestMultiSyncGates|TestMemoryCalibration|TestGeneratedValidatorWithUpstreamRolesOff|TestMultiSyncTwoPhaseStartAndPartyOnSecondSynchronizer|TestMultiSyncInterruptedBootstrapRecovers|TestRenderedBlocksMatchUpstream|TestRenderedOverlayMergesIntoUpstreamCompose|TestRenderedTopologyBootsOnLocalNet
+      WEEKLY: TestMultiSyncGates|TestMemoryCalibration|TestGeneratedValidatorWithUpstreamRolesOff|TestMultiSyncTwoPhaseStartAndPartyOnSecondSynchronizer|TestMultiSyncInterruptedBootstrapRecovers|TestRenderedBlocksMatchUpstream|TestRenderedOverlayMergesIntoUpstreamCompose|TestRenderedTopologyBootsOnLocalNet|TestSpliceBumpOnKeptData
       RELEASE: ${{ inputs.tests }}
     steps:
       - name: Check out repository

@@ -227,7 +227,9 @@ runs the tests in `e2e-tests/topology` on the self-hosted e2e runner.
 Each test runs once per Splice version: by default every qualification
 target of topology files (`topology.QualificationTargets` in
 `internal/topology/validate.go`), or the comma-separated list in
-`DEVKIT_E2E_TOPOLOGY_TAGS`.
+`DEVKIT_E2E_TOPOLOGY_TAGS`. `TestSpliceBumpOnKeptData` always moves
+instances from Splice 0.9.2 to 0.9.4: a `multi-sync` instance keeps its
+synchronizers, and a topology instance moves only with `--recreate`.
 
 | Lane | Tests | Runs |
 |---|---|---|

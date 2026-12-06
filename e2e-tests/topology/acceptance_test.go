@@ -172,11 +172,12 @@ func requireNoDuplicateConfig(t *testing.T, in *instance, when string) {
 
 type failedStep struct {
 	localnet.Progress
-	step localnet.Step
+	step  localnet.Step
+	cause error
 }
 
 func (f *failedStep) FailStep(step localnet.Step, summary string, cause error) {
-	f.step = step
+	f.step, f.cause = step, cause
 	f.Progress.FailStep(step, summary, cause)
 }
 
@@ -257,10 +258,8 @@ func TestAcceptanceGates(t *testing.T) {
 			writeDamlProject(t, filepath.Join(dir, "broken"), "broken-assets", "Asset", gateAssetsModule, "--target=2.dev")
 			broken := topologyUp(name, file+"   - project: broken\n     uploadTo: [validator-2]\n")
 			broken.Topology.Dirs = []string{dir}
-			broken.Name, broken.AllowUncurated = name, true
 			in.down()
-			rec := &failedStep{Progress: progressFor(t)}
-			if code := localnet.RunUp(ctx, rec, &broken); code != localnet.ExitRuntimeFailure || rec.step != localnet.StepProvision {
+			if rec, code := in.failingUp(broken); code != localnet.ExitRuntimeFailure || rec.step != localnet.StepProvision {
 				t.Fatalf("up with a DAR the participant rejects exited %d at %q, want %d at %q", code, rec.step, localnet.ExitRuntimeFailure, localnet.StepProvision)
 			}
 			settle(t)

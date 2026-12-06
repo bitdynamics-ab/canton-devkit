@@ -130,6 +130,25 @@ func (in *instance) up(opts localnet.UpOptions) int {
 	return code
 }
 
+func (in *instance) failingUp(opts localnet.UpOptions) (*failedStep, int) {
+	in.t.Helper()
+	opts.Name, opts.AllowUncurated = in.name, true
+	ctx, cancel := lifecycleContext()
+	defer cancel()
+	rec := &failedStep{Progress: progressFor(in.t)}
+	return rec, localnet.RunUp(ctx, rec, &opts)
+}
+
+func (in *instance) retarget(tag string) {
+	in.t.Helper()
+	s, _, err := stackFor(in.t, in.name, tag)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	s.mem = in.mem
+	in.tag, in.s = tag, s
+}
+
 func (in *instance) mustUp(opts localnet.UpOptions) *registry.State {
 	in.t.Helper()
 	if code := in.up(opts); code != localnet.ExitSuccess {
