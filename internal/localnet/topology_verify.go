@@ -62,7 +62,7 @@ func VerifyTopology(ctx context.Context, name string, req CheckRequest) (types.C
 	if err != nil {
 		return report, err
 	}
-	if werr := writeVerifyReport(topologyDir(name), report); werr != nil {
+	if werr := writeVerifyReport(TopologyDir(name), report); werr != nil {
 		return report, fmt.Errorf("save the verify report: %w", werr)
 	}
 	return report, nil
@@ -82,7 +82,7 @@ func writeVerifyReport(dir string, report types.CheckReport) error {
 }
 
 func LastVerifyReport(name string) (*types.CheckReport, error) {
-	data, err := os.ReadFile(filepath.Join(topologyDir(name), TopologyVerifyFile))
+	data, err := os.ReadFile(filepath.Join(TopologyDir(name), TopologyVerifyFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

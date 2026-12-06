@@ -38,7 +38,13 @@ type upRecorder struct {
 	summary  string
 	cause    string
 	warnings []string
+	out      strings.Builder
+	done     string
 }
+
+func (r *upRecorder) Out() io.Writer { return &r.out }
+
+func (r *upRecorder) Done(detail string) { r.done = detail }
 
 func (r *upRecorder) StartStep(s Step, _ string) { r.started = append(r.started, s) }
 
@@ -158,7 +164,7 @@ func TestRunUp_TopologyCreatesTheInstanceAndSavesItsFirstBaseline(t *testing.T) 
 	u := newTopologyUp(t)
 	state := u.mustUp("lab", labTopology)
 
-	dir := topologyDir("lab")
+	dir := TopologyDir("lab")
 	if got := u.composeFiles[len(u.composeFiles)-1]; got != filepath.Join(dir, render.ComposeFile) {
 		t.Errorf("last compose file = %s, want the topology overlay", got)
 	}
@@ -223,7 +229,7 @@ func TestRunUp_WithoutATopologySkipsTheTopologySteps(t *testing.T) {
 	if slices.Contains(rec.started, StepLoadTopology) || slices.Contains(rec.started, StepPlan) {
 		t.Errorf("steps = %v", rec.started)
 	}
-	if _, err := os.Stat(topologyDir("plain")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(TopologyDir("plain")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a plain up wrote topology files: %v", err)
 	}
 }
@@ -239,7 +245,7 @@ func TestRunUp_ReplaysTheSavedTopologyWhenNoneIsPassed(t *testing.T) {
 	if again.Topology.Digest != first.Topology.Digest || again.Topology.Source != first.Topology.Source {
 		t.Errorf("replayed topology = %+v, want %+v", again.Topology, first.Topology)
 	}
-	if !slices.Contains(u.composeFiles, filepath.Join(topologyDir("replay"), render.ComposeFile)) {
+	if !slices.Contains(u.composeFiles, filepath.Join(TopologyDir("replay"), render.ComposeFile)) {
 		t.Errorf("replay dropped the topology overlay: %v", u.composeFiles)
 	}
 	if rec.finished[StepPlan] != "2 generated validators · 0 dedicated synchronizers · changes: none" {
@@ -318,7 +324,7 @@ func TestRunUp_RefusesChangesUpCannotApply(t *testing.T) {
 	if code != ExitUserError || rec.failed != StepPlan {
 		t.Fatalf("RunUp = %d at %s, want a refusal in the plan step", code, rec.failed)
 	}
-	for _, want := range []string{"up does not apply restart changes", "validators.gamma", "localnet remove grow"} {
+	for _, want := range []string{"only with --apply-restart", "validators.gamma", "localnet remove grow"} {
 		if !strings.Contains(rec.cause, want) {
 			t.Errorf("refusal %q lacks %q", rec.cause, want)
 		}
@@ -329,7 +335,7 @@ func TestRunUp_RefusesChangesUpCannotApply(t *testing.T) {
 	if after := savedPlanFor(t, "grow"); after.Digest != before.Digest {
 		t.Error("a refused change advanced the baseline")
 	}
-	if copied, _ := os.ReadFile(filepath.Join(topologyDir("grow"), TopologyInputFile)); string(copied) != labTopology {
+	if copied, _ := os.ReadFile(filepath.Join(TopologyDir("grow"), TopologyInputFile)); string(copied) != labTopology {
 		t.Error("a refused change replaced the saved topology")
 	}
 }
@@ -355,7 +361,7 @@ func TestRunUp_RefusesToChangeAnInstanceWithoutASavedPlan(t *testing.T) {
 	if !strings.Contains(rec.cause, "instance plain was not created from a topology") {
 		t.Errorf("refusal = %q", rec.cause)
 	}
-	if _, err := os.Stat(topologyDir("plain")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(TopologyDir("plain")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a refused up rendered topology files")
 	}
 }
@@ -465,7 +471,7 @@ func TestReplayNeedsTheSavedCopy(t *testing.T) {
 
 func TestReadSavedPlanRejectsOtherSchemas(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	dir := topologyDir("schema")
+	dir := TopologyDir("schema")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

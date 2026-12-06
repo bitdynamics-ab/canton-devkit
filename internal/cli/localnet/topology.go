@@ -47,6 +47,8 @@ instance against it and status shows it with the last verify result.`,
 	cmd.AddCommand(buildTopologyInit())
 	cmd.AddCommand(buildTopologyVerify())
 	cmd.AddCommand(buildTopologyStatus())
+	cmd.AddCommand(buildTopologyApply())
+	cmd.AddCommand(buildTopologyExport())
 	return cmd
 }
 

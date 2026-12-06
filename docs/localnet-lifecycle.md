@@ -265,7 +265,8 @@ file's `name`. A file with a `remote` block is valid and plans as usual,
 with a warning, but `up` refuses it with exit 1 and error code
 `REMOTE_TOPOLOGY_UNSUPPORTED`: `up` runs a LocalNet on this machine only.
 The `remote` block marks a file for the walkthrough in
-`docs/remote-vps-walkthrough.md`.
+`docs/remote-vps-walkthrough.md`. On the remote host itself,
+`up --ignore-remote` starts the file there with a warning.
 
 Once the instance is up and its declared items are provisioned, `up`
 saves the plan it applied as `plan.json` in the instance's topology
@@ -328,16 +329,95 @@ In the Web UI, **Create LocalNet → From a topology file** starts from a
 built-in topology, a file you open or YAML you paste, shows the plan or
 the file's problems as you type, and creates the instance as
 `up --topology` does. The project folder is the absolute path that
-relative package paths resolve against. An instance created from a
-topology file has a **Topology** tab: while the instance runs, it
-verifies it and marks each connection, party, user, package and vetting
-cell with its result. Its two **Fail on** options are `--strict-balances`
-and `--strict-vetting`.
+relative package paths resolve against. On the **Topology** tab of an
+instance created from a topology file, a running instance is verified
+and each connection, party, user, package and vetting cell is marked
+with its result. Its two **Fail on** options are `--strict-balances` and
+`--strict-vetting`.
 
 The Web UI reads the topology and the last verify from
 `GET /api/instances/{name}/topology` and runs the checks with
 `POST /api/instances/{name}/topology/verify`, whose optional body is
 `{"strict_balances": true, "strict_vetting": true}`.
+
+## Change a topology instance (`topology apply`)
+
+`topology plan --name <instance>` shows what a changed file would change,
+and each change has a class that decides how it is applied:
+
+| Class | Examples | Applied by |
+| --- | --- | --- |
+| `none` | A dropped right, or another primary party for an existing user; the existing grants stay | Nothing to apply |
+| `provision` | A new party, user, right, package, upload target or vetting cell; more amulets for a party | `topology apply` while the instance runs, or `up` while it is stopped |
+| `restart` | A new validator, synchronizer or connection; another connection priority | `up -f <file> --apply-restart`, which keeps the ledger data |
+| `recreate` | A removed validator, synchronizer, connection, party, user, package or vetting cell; fewer amulets; another `spliceVersion`, `basePort` or synchronizer alias | `up -f <file> --recreate`, which deletes the ledger data |
+
+```bash
+canton-devkit localnet topology plan --name lab lab.yaml
+canton-devkit localnet topology apply lab -f lab.yaml
+canton-devkit localnet up lab -f lab.yaml --apply-restart
+canton-devkit localnet up lab -f lab.yaml --recreate
+```
+
+`topology apply` needs a running instance created from a topology file.
+It provisions the changes, saves the file and its plan as the instance's
+new baseline, and verifies the instance as `topology verify
+--strict-balances` does. Without `-f` it applies the saved copy again.
+It refuses `restart` and `recreate` changes with exit 1 and prints the
+`up` command that applies them. Exit codes: 0 applied and verified, 1
+refused or invalid, 4 provisioning failed, 5 applied but a declared check
+is not met.
+
+`--phase` runs one provisioning phase of the applied topology again, for
+example `funding` after the parties spent their amulets: `parties`,
+`users`, `wallets`, `funding`, `packages` or `vetting` (`vetting` runs
+`packages` first). It is refused when the file changes the topology;
+apply the changes without `--phase` first.
+
+```bash
+canton-devkit localnet topology apply lab --phase funding
+```
+
+`up --apply-restart` stops a running instance's containers, keeps its
+volumes, and starts it again from the file. `up --recreate` removes the
+containers and volumes first, so the instance starts with an empty
+ledger. The two flags exclude each other and need a topology: the file
+given with `-f`, or the saved copy of an instance created from one.
+
+`topology export` writes the instance's topology file: the saved copy
+for an instance created from a topology file, or, for any other
+instance, the built-in topology it runs (`default` or `multi-sync`) with
+its name and `spliceVersion`. To manage a plain instance with a topology
+file from now on, export it, change it, and apply it with
+`up -f <file> --apply-restart`.
+
+```bash
+canton-devkit localnet topology export lab --out lab.yaml
+```
+
+A `localnet snapshot` of an instance created from a topology file
+carries the file and its saved plan; `localnet restore` puts them back,
+so `start` or `up` after a restore runs the instance from the same file
+and compares a changed file with the same baseline.
+
+In the Web UI, the **Topology** tab of every instance has a **Topology
+file** card. **Download YAML** saves the exported file. **Change the
+topology…** opens it for editing and lists the changes against the
+instance as you type. The button that applies them follows their class:
+**Apply** for `provision` changes on a running instance, or **Apply and
+restart** and **Recreate**, each after you confirm what happens to the
+containers and the ledger data. When the file of an instance created
+from a topology has no changes, **Provisioning** picks one phase to run
+again. The card shows the
+equivalent CLI command.
+
+The Web UI exports the file with
+`GET /api/instances/{name}/topology/export` and applies it with
+`POST /api/instances/{name}/topology/apply`, whose body is
+`{"yaml": "...", "base_dir": "/abs/path", "phase": "funding",
+"apply_restart": true, "recreate": true}`, every field optional. Without
+`apply_restart` or `recreate` the instance must be running. The call
+answers `202` with the progress stream's `events_url`.
 
 ## Progress output for scripts and CI (`--progress`)
 

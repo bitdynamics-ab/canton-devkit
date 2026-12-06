@@ -230,3 +230,30 @@ func mapsEqual[K comparable, V comparable](a, b map[K]V) bool {
 	}
 	return true
 }
+
+func TestProvision_RunsOnlyTheRequestedPhase(t *testing.T) {
+	phases := func(r *Report) []Phase {
+		var out []Phase
+		for _, ph := range r.Phases {
+			out = append(out, ph.Name)
+		}
+		return out
+	}
+	c := labClients()
+	report, err := Provision(context.Background(), labPlan(), c, Options{Instance: "lab", RunID: "r1", Retry: fastRetry, Only: PhaseUsers})
+	if err != nil || !slices.Equal(phases(report), []Phase{PhaseUsers}) {
+		t.Fatalf("users only: %v, %v", phases(report), err)
+	}
+	if c["alpha"].users["issuer-app"] == nil || c["alpha"].onboarded["issuer-app"] != "" {
+		t.Fatalf("users phase: users %v onboarded %v", c["alpha"].users, c["alpha"].onboarded)
+	}
+
+	report, err = Provision(context.Background(), labPlan(), labClients(), Options{Instance: "lab", RunID: "r2", Retry: fastRetry, Only: PhaseVetting})
+	if err != nil || !slices.Equal(phases(report), []Phase{PhasePackages, PhaseVetting}) {
+		t.Fatalf("vetting needs the packages phase first: %v, %v", phases(report), err)
+	}
+
+	if _, err := Provision(context.Background(), labPlan(), labClients(), Options{Only: "minting"}); err == nil || !strings.Contains(err.Error(), "parties, users, wallets, funding, packages, vetting") {
+		t.Fatalf("unknown phase err = %v", err)
+	}
+}

@@ -212,6 +212,21 @@ type TopologyStatusResponse struct {
 	LastVerify    *CheckReport  `json:"last_verify,omitempty"`
 }
 
+type TopologyApplyRequest struct {
+	YAML         string `json:"yaml,omitempty"`
+	BaseDir      string `json:"base_dir,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	ApplyRestart bool   `json:"apply_restart,omitempty"`
+	Recreate     bool   `json:"recreate,omitempty"`
+}
+
+type TopologyExportResponse struct {
+	SchemaVersion int    `json:"schema_version"`
+	Instance      string `json:"instance"`
+	Basis         string `json:"basis"`
+	YAML          string `json:"yaml"`
+}
+
 type TopologyVerifyRequest struct {
 	StrictBalances bool `json:"strict_balances,omitempty"`
 	StrictVetting  bool `json:"strict_vetting,omitempty"`

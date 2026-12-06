@@ -92,6 +92,7 @@ describe("TopologyPanel", () => {
 
     expect(await screen.findByText("/Users/dev/lab/lab.yaml")).toBeInTheDocument();
     expect(screen.getByText("plan 837a45d64357")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Topology file" })).toBeInTheDocument();
     await screen.findByText("1 of 30 packages are not vetted on settlement", { selector: "span" });
 
     expect(within(screen.getByTestId("vetting-gate-assets-alpha-settlement")).getByLabelText("not met")).toBeInTheDocument();
@@ -125,10 +126,23 @@ describe("TopologyPanel", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: "read the topology" }), { status: 500, headers: { "Content-Type": "application/json" } }),
+      ),
+    );
+    render(<TopologyPanel name="lab" running />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The topology could not be read: read the topology");
+  });
+
+  it("offers a plain instance its topology file", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ error: "lab was not created from a topology file" }), { status: 409, headers: { "Content-Type": "application/json" } }),
       ),
     );
     render(<TopologyPanel name="lab" running />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("The topology could not be read: lab was not created from a topology file");
+    expect(await screen.findByText(/lab was not created from a topology file\. Download the file that describes it/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download YAML" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

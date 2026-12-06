@@ -18,7 +18,7 @@ import (
 func instanceTopologyServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	MountInstanceTopology(mux)
+	MountInstanceTopology(mux, nil)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv

@@ -130,7 +130,7 @@ func TestLastVerifyReport(t *testing.T) {
 	if r, err := LastVerifyReport("lab"); r != nil || err != nil {
 		t.Fatalf("no report yet = %v, %v", r, err)
 	}
-	dir := topologyDir("lab")
+	dir := TopologyDir("lab")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -162,10 +162,10 @@ func TestTopologyStatus_ReportsWhetherEachDARIsBuiltNow(t *testing.T) {
 		{Name: "gone", Path: filepath.Join(t.TempDir(), "gone.dar"), Exists: true},
 	}}}}
 	data, _ := json.Marshal(savedPlan{SchemaVersion: savedPlanSchema, Plan: &plan})
-	if err := os.MkdirAll(topologyDir("lab"), 0o755); err != nil {
+	if err := os.MkdirAll(TopologyDir("lab"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(topologyDir("lab"), TopologyPlanFile), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(TopologyDir("lab"), TopologyPlanFile), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	st, err := TopologyStatus("")

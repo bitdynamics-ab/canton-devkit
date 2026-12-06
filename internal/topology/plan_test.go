@@ -338,3 +338,20 @@ func TestImplicitPlanFollowsTheInstanceProfile(t *testing.T) {
 		t.Errorf("multi-sync = %+v", multi.Synchronizers)
 	}
 }
+
+func TestImplicitYAMLPlansLikeTheImplicitPlan(t *testing.T) {
+	for _, s := range []*registry.State{
+		{Name: "demo", SpliceVersion: "0.10.2"},
+		{Name: "ms", SpliceVersion: "0.10.4", Topology: &registry.Topology{Profile: registry.TopologyProfileMultiSync}},
+	} {
+		data := ImplicitYAML(s)
+		f, issues := Parse(data)
+		if f == nil || HasErrors(issues) || f.Name != s.Name || f.SpliceVersion != s.SpliceVersion {
+			t.Fatalf("%s: %q parses to %+v, %v", s.Name, data, f, issues)
+		}
+		plan, issues := NewPlan(f, PlanInput{Instance: s.Name})
+		if HasErrors(issues) || plan.Digest != ImplicitPlan(s).Digest {
+			t.Errorf("%s: exported YAML plans to %s, implicit plan is %s", s.Name, plan.Digest, ImplicitPlan(s).Digest)
+		}
+	}
+}

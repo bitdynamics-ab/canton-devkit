@@ -71,6 +71,12 @@ type UpOptions struct {
 
 	SkipVerify bool
 
+	ApplyRestart bool
+
+	Recreate bool
+
+	IgnoreRemote bool
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -132,6 +138,11 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	run, code := loadTopology(prog, opts, existing)
 	if code != ExitSuccess {
 		return code
+	}
+	if err := topologyFlags(opts, run); err != nil {
+		prog.StartStep(StepPlan, "")
+		prog.FailStep(StepPlan, "Invalid up request", err)
+		return ExitUserError
 	}
 
 	prog.StartStep(StepResolveVersion, "")
@@ -209,7 +220,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	}
 
 	if run != nil {
-		if code := run.planFor(prog, opts.Name, prior); code != ExitSuccess {
+		if code := run.planFor(prog, opts, prior); code != ExitSuccess {
 			return code
 		}
 	}
@@ -264,7 +275,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	var priorPorts map[string]int
 	var priorImageDigests map[string]string
 	if prior != nil {
-		if prior.Status == registry.StatusRunning {
+		if prior.Status == registry.StatusRunning && !opts.ApplyRestart && !opts.Recreate {
 			live, probeErr := LiveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
 			if probeErr != nil || live {
 				prog.FailStep(StepPersistState, fmt.Sprintf(
@@ -278,9 +289,19 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 					"for project %s; treating it as stopped",
 				opts.Name, prior.ComposeProject))
 		}
-		if unfinished(prior.Status) {
+		if opts.Recreate {
+			prog.Warn(fmt.Sprintf("--recreate: removing the containers and volumes of %q, including its ledger data", opts.Name))
+			if err := removeProject(ctx, prior.ComposeProject); err != nil {
+				prog.FailStep(StepPersistState, fmt.Sprintf("Failed to remove the containers and volumes of %q", opts.Name), err)
+				return ExitRuntimeFailure
+			}
+		} else if opts.ApplyRestart || unfinished(prior.Status) {
 			if live, _ := LiveContainersExist(ctx, prior.ComposeProject, listProjectContainers); live {
-				prog.Warn(fmt.Sprintf("the last operation on %q did not finish; stopping its containers before starting again (volumes are kept)", opts.Name))
+				why := fmt.Sprintf("the last operation on %q did not finish", opts.Name)
+				if opts.ApplyRestart {
+					why = "--apply-restart recreates the containers"
+				}
+				prog.Warn(why + "; stopping them before starting again (volumes are kept)")
 				if err := stopProjectContainers(ctx, prior.ComposeProject); err != nil {
 					prog.FailStep(StepPersistState, fmt.Sprintf("Failed to stop the containers left by the last operation on %q", opts.Name), err)
 					return ExitRuntimeFailure
@@ -616,7 +637,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 
 	if provisioning {
 		prog.StartStep(StepProvision, "")
-		report, err := run.provision(ctx, prog, state)
+		report, err := run.provision(ctx, prog, state, "")
 		if err != nil {
 			markFailed(state, prog.Err())
 			if ctx.Err() != nil {
@@ -871,6 +892,10 @@ func LiveContainersExist(ctx context.Context, project string, list ContainerList
 
 var stopProjectContainers = func(ctx context.Context, project string) error {
 	return (&docker.ComposeRunner{ProjectName: project}).Stop(ctx, false)
+}
+
+var removeProject = func(ctx context.Context, project string) error {
+	return (&docker.ComposeRunner{ProjectName: project}).Stop(ctx, true)
 }
 
 func unfinished(s registry.Status) bool {

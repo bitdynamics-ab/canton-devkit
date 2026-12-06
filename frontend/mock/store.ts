@@ -35,6 +35,7 @@ export interface MockStore {
   topologyPlan: JsonRecord;
   topologyPlanInvalid: JsonRecord;
   topologyVerify: JsonRecord;
+  topologyExport: JsonRecord;
   metricsSummary: JsonRecord;
   metricsRange: JsonRecord;
   tokens: JsonRecord;
@@ -120,6 +121,7 @@ export function createStore(fixtureDir = FIXTURES_DIR): MockStore {
     topologyBuiltins: load("topology-builtins.json", { schema_version: SCHEMA_VERSION, builtins: [] }),
     topologyPlan: load("topology-plan.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
     topologyPlanInvalid: load("topology-plan-invalid.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
+    topologyExport: load("topology-export.json", { schema_version: SCHEMA_VERSION, basis: "saved", yaml: "version: 1\n" }),
     topologyVerify: load("topology-verify.json", {
       schema_version: SCHEMA_VERSION,
       overall: "healthy",

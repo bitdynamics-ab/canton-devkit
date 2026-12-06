@@ -10,10 +10,12 @@ import {
 } from "../api";
 import { W, wMono, R, fs, tint } from "../tokens";
 import { HealthPanel } from "./HealthPanel";
+import { TopologyChange } from "./TopologyChange";
 
 type Load =
   | { kind: "loading" }
   | { kind: "ok"; status: TopologyStatusResponse }
+  | { kind: "plain" }
   | { kind: "err"; error: string };
 
 type Results = Map<string, CheckResult>;
@@ -23,10 +25,13 @@ export function TopologyPanel({ name, running }: { name: string; running: boolea
   const [report, setReport] = useState<CheckReport | undefined>();
   const [strictBalances, setStrictBalances] = useState(false);
   const [strictVetting, setStrictVetting] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const reload = useCallback(() => setGeneration((g) => g + 1), []);
+
+  useEffect(() => setLoad({ kind: "loading" }), [name]);
 
   useEffect(() => {
     let cancelled = false;
-    setLoad({ kind: "loading" });
     fetchInstanceTopology(name).then(
       (status) => {
         if (cancelled) return;
@@ -34,13 +39,15 @@ export function TopologyPanel({ name, running }: { name: string; running: boolea
         setReport(status.last_verify);
       },
       (e: unknown) => {
-        if (!cancelled) setLoad({ kind: "err", error: e instanceof ApiError ? e.message : String(e) });
+        if (cancelled) return;
+        if (e instanceof ApiError && e.status === 409) setLoad({ kind: "plain" });
+        else setLoad({ kind: "err", error: e instanceof ApiError ? e.message : String(e) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [name]);
+  }, [name, generation]);
 
   const run = useCallback(
     async (instance: string) => {
@@ -66,6 +73,17 @@ export function TopologyPanel({ name, running }: { name: string; running: boolea
       </div>
     );
   }
+  if (load.kind === "plain") {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ color: W.text2, fontSize: fs.meta }}>
+          {name} was not created from a topology file. Download the file that describes it, or change that file to manage {name} with
+          a topology file from now on.
+        </div>
+        <TopologyChange name={name} running={running} onApplied={reload} />
+      </div>
+    );
+  }
   const { status } = load;
   const plan = status.plan;
   if (!plan) {
@@ -75,6 +93,7 @@ export function TopologyPanel({ name, running }: { name: string; running: boolea
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Summary status={status} plan={plan} />
+      <TopologyChange name={name} running={running} source={status.source} onApplied={reload} topology />
       {running ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", gap: 16, fontSize: fs.meta, color: W.text2 }}>

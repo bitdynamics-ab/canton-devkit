@@ -178,7 +178,12 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 }
 
 func startBringUp(w http.ResponseWriter, opts *localnet.UpOptions, hub *stream.Hub) {
-	name := opts.Name
+	startJob(w, hub, opts.Name, types.OperationUp, "start (bring-up)", func(ctx context.Context, prog localnet.Progress) int {
+		return runUp(ctx, prog, opts)
+	})
+}
+
+func startJob(w http.ResponseWriter, hub *stream.Hub, name string, op types.Operation, label string, run func(context.Context, localnet.Progress) int) {
 	jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 	if !jobs.Register(name, cancelJob) {
 		cancelJob()
@@ -196,9 +201,8 @@ func startBringUp(w http.ResponseWriter, opts *localnet.UpOptions, hub *stream.H
 		defer cancelJob()
 		defer hub.ClearBuffer(topic)
 		defer jobs.Unregister(name)
-		prog := progress.New(hub, name)
-		exitCode := runUp(jobCtx, prog, opts)
-		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)
+		exitCode := run(jobCtx, progress.NewOperation(hub, name, op))
+		log.Printf("%s instance %q: exit_code=%d", label, name, exitCode)
 	}()
 
 	writeJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{

@@ -30,7 +30,7 @@ func (r *topologyRun) provisions(opts *UpOptions) bool {
 	return !opts.SkipProvision && provision.Declares(r.plan)
 }
 
-func (r *topologyRun) provision(ctx context.Context, prog Progress, state *registry.State) (*provision.Report, error) {
+func (r *topologyRun) provision(ctx context.Context, prog Progress, state *registry.State, only provision.Phase) (*provision.Report, error) {
 	runID := provisionRunID(r.output.Dir)
 	if err := writeProvisionReport(r.output.Dir, &provision.Report{Instance: state.Name, RunID: runID, Phases: []provision.PhaseReport{}}); err != nil {
 		return nil, fmt.Errorf("record the provisioning run: %w", err)
@@ -42,6 +42,7 @@ func (r *topologyRun) provision(ctx context.Context, prog Progress, state *regis
 		RunID:    runID,
 		Retry:    provisionRetry,
 		Update:   func(detail string, pct int) { prog.UpdateStep(StepProvision, detail, pct) },
+		Only:     only,
 	})
 	if werr := writeProvisionReport(r.output.Dir, report); werr != nil {
 		prog.Warn(fmt.Sprintf("could not save the provisioning report: %s", werr))

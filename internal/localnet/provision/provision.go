@@ -83,6 +83,15 @@ type Options struct {
 	Now      func() time.Time
 	Build    BuildFunc
 	OpenDAR  func(path string) (DAR, error)
+	Only     Phase
+}
+
+func Phases() []Phase {
+	return []Phase{PhaseParties, PhaseUsers, PhaseWallets, PhaseFunding, PhasePackages, PhaseVetting}
+}
+
+func (o Options) runs(p Phase) bool {
+	return o.Only == "" || o.Only == p || o.Only == PhaseVetting && p == PhasePackages
 }
 
 func Declares(plan *types.TopologyPlan) bool {
@@ -114,7 +123,14 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 	for _, s := range plan.Synchronizers {
 		r.aliases[s.Name] = s.Alias
 	}
-	r.total = len(plan.Parties) + len(plan.Users) + len(walletUsers(plan)) + len(fundedParties(plan)) + packageSteps(plan)
+	if o.Only != "" && !slices.Contains(Phases(), o.Only) {
+		return r.report, fmt.Errorf("unknown provisioning phase %q; use one of %s", o.Only, PhaseNames())
+	}
+	for p, n := range map[Phase]int{PhaseParties: len(plan.Parties), PhaseUsers: len(plan.Users), PhaseWallets: len(walletUsers(plan)), PhaseFunding: len(fundedParties(plan)), PhasePackages: packageSteps(plan)} {
+		if o.runs(p) {
+			r.total += n
+		}
+	}
 	for _, step := range []struct {
 		phase Phase
 		fn    func(context.Context) error
@@ -126,6 +142,9 @@ func Provision(ctx context.Context, plan *types.TopologyPlan, c Clients, o Optio
 		{PhasePackages, r.packages},
 		{PhaseVetting, r.vetting},
 	} {
+		if !o.runs(step.phase) {
+			continue
+		}
 		r.report.Phases = append(r.report.Phases, PhaseReport{Name: step.phase, Items: []Item{}})
 		r.phase = &r.report.Phases[len(r.report.Phases)-1]
 		if err := step.fn(ctx); err != nil {
@@ -194,4 +213,12 @@ func (r *run) aliasesOf(n *types.TopologyNode) []string {
 		out = append(out, r.aliases[c.Synchronizer])
 	}
 	return out
+}
+
+func PhaseNames() string {
+	names := make([]string, 0, len(Phases()))
+	for _, p := range Phases() {
+		names = append(names, string(p))
+	}
+	return strings.Join(names, ", ")
 }

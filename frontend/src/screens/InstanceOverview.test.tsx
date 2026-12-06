@@ -194,7 +194,7 @@ describe("InstanceOverview — header + actions", () => {
     ).toBeInTheDocument();
   });
 
-  it("adds a Topology tab only for an instance created from a topology file", async () => {
+  it("opens the Topology tab of an instance created from a topology file", async () => {
     const { calls } = setupFetch({
       topology: {
         profile: "custom",
@@ -211,7 +211,7 @@ describe("InstanceOverview — header + actions", () => {
     await waitFor(() => expect(urls(calls)).toContain("/api/instances/demo/topology"));
   });
 
-  it("has no Topology tab for a plain instance", async () => {
+  it("has a Topology tab for a plain instance too", async () => {
     setupFetch({
       topology: {
         profile: "default",
@@ -223,8 +223,7 @@ describe("InstanceOverview — header + actions", () => {
     });
     render(<InstanceOverview name="demo" statusHint="running" />);
     await screen.findByText(/Splice 0.6.4/);
-    expect(screen.getByRole("button", { name: "Activity" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Topology" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Topology" })).toBeInTheDocument();
   });
 
   it("Stop posts to /stop (not /down) on a running instance", async () => {

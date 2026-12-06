@@ -58,7 +58,8 @@ import (
 //	snapshot.tgz
 //	├── snapshot.json        (types.Snapshot header, FIRST)
 //	├── state.json           (registry.State, SECOND)
-//	└── database/dumpall.sql (pg_dumpall --clean --if-exists, THIRD)
+//	├── database/dumpall.sql (pg_dumpall --clean --if-exists, THIRD)
+//	└── topology/            (localnet.yaml and plan.json of a topology instance, last)
 
 const (
 	// snapshotSchemaVersion is 2: v1 was the volume-tar format. A v1
@@ -325,6 +326,9 @@ func RunSnapshotWithProgress(ctx context.Context, prog localnet.Progress, name, 
 	if err := streamTarEntry(tw, archiveDumpName, dumpPath, written); err != nil {
 		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("write dump: %w", err))
 	}
+	if err := writeTopologyEntries(tw, state); err != nil {
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("write the topology files: %w", err))
+	}
 
 	if err := tw.Close(); err != nil {
 		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("close tar: %w", err))
@@ -565,6 +569,13 @@ func RunRestoreWithProgress(ctx context.Context, prog localnet.Progress, name, s
 		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf(
 			"dump SHA mismatch: archive reports %s, computed %s — restore may be incomplete",
 			meta.Database.ContentSHA, got))
+	}
+	saved, err := readTopologyEntries(tr)
+	if err != nil {
+		return steps.Exit(localnet.ExitRuntimeFailure, err)
+	}
+	if err := restoreTopologyFiles(name, saved); err != nil {
+		return steps.Exit(localnet.ExitRuntimeFailure, fmt.Errorf("restore the topology files: %w", err))
 	}
 
 	// Commit the registry only after a successful load.

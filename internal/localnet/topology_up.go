@@ -47,7 +47,7 @@ type topologyRun struct {
 	output  *render.Output
 }
 
-func topologyDir(name string) string {
+func TopologyDir(name string) string {
 	return filepath.Join(registry.DataDirFor(name), render.DirName)
 }
 
@@ -59,7 +59,7 @@ func savedTopologyInput(name string, existing *registry.State) (*TopologyInput, 
 	if existing == nil || existing.Topology == nil || existing.Topology.Digest == "" {
 		return nil, nil
 	}
-	path := filepath.Join(topologyDir(name), TopologyInputFile)
+	path := filepath.Join(TopologyDir(name), TopologyInputFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("instance %s was created from a topology, but its copy cannot be read (%w); pass the topology again", name, err)
@@ -136,7 +136,10 @@ func loadTopology(prog Progress, opts *UpOptions, existing *registry.State) (*to
 		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s is not valid", in.label()), failed)
 		return nil, ExitUserError
 	}
-	if f.Remote != nil {
+	if f.Remote != nil && opts.IgnoreRemote {
+		prog.Warn(fmt.Sprintf("ignoring the remote block for %s: starting the topology on this machine (--ignore-remote)", f.Remote.Host))
+	}
+	if f.Remote != nil && !opts.IgnoreRemote {
 		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s targets a remote host", in.label()), WithCode(errors.New(topology.RemoteUnsupported(f.Remote)), ErrCodeRemoteTopology))
 		return nil, ExitUserError
 	}
@@ -171,7 +174,7 @@ func (r *topologyRun) versionRequest(opts *UpOptions, existing *registry.State) 
 }
 
 func readSavedPlan(name string) (*types.TopologyPlan, error) {
-	data, err := os.ReadFile(filepath.Join(topologyDir(name), TopologyPlanFile))
+	data, err := os.ReadFile(filepath.Join(TopologyDir(name), TopologyPlanFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -200,7 +203,7 @@ func baseline(name string, existing *registry.State) (*types.TopologyPlan, strin
 	case existing == nil:
 		return nil, "", nil
 	case existing.Topology != nil && existing.Topology.Applied != "":
-		return nil, "", fmt.Errorf("instance %s was created from a topology, but %w (%s), so DevKit cannot tell what a changed file would change; restore the instance from a snapshot, or remove it with `localnet remove %s` and create it again", name, ErrLostBaseline, filepath.Join(topologyDir(name), TopologyPlanFile), name)
+		return nil, "", fmt.Errorf("instance %s was created from a topology, but %w (%s), so DevKit cannot tell what a changed file would change; restore the instance from a snapshot, or remove it with `localnet remove %s` and create it again", name, ErrLostBaseline, filepath.Join(TopologyDir(name), TopologyPlanFile), name)
 	case existing.Topology != nil && existing.Topology.Digest != "":
 		return nil, "", nil
 	default:
@@ -235,31 +238,56 @@ func TopologyName(data []byte) string {
 	return f.Name
 }
 
-func refuseChanges(name string, c types.TopologyChanges) error {
+func topologyFlags(opts *UpOptions, run *topologyRun) error {
+	switch {
+	case opts.ApplyRestart && opts.Recreate:
+		return errors.New("--apply-restart and --recreate exclude each other: --recreate already starts the instance from scratch")
+	case run == nil && (opts.ApplyRestart || opts.Recreate):
+		return errors.New("--apply-restart and --recreate apply a topology; pass the file with --topology")
+	}
+	return nil
+}
+
+func refuseChanges(opts *UpOptions, c types.TopologyChanges) error {
 	var why string
 	switch {
-	case c.Class == topology.ChangeNone:
+	case c.Class == topology.ChangeNone, opts.Recreate:
+		return nil
+	case c.Basis == topology.BasisInferred && opts.ApplyRestart && c.Class != topology.ChangeRecreate:
 		return nil
 	case c.Basis == topology.BasisInferred:
-		why = fmt.Sprintf("instance %s was not created from a topology, so up does not change it", name)
+		why = fmt.Sprintf("instance %s was not created from a topology, so up changes it only with --apply-restart or --recreate", opts.Name)
 	case c.Class == topology.ChangeProvision:
 		return nil
+	case c.Class == topology.ChangeRestart && opts.ApplyRestart:
+		return nil
+	case c.Class == topology.ChangeRestart:
+		why = "these changes recreate the instance's containers, so up applies them only with --apply-restart, which keeps the ledger data"
 	default:
-		why = fmt.Sprintf("up does not apply %s changes to an existing instance", c.Class)
+		why = "these changes need a new instance, so up applies them only with --recreate, which deletes the ledger data"
 	}
-	lines := []string{why + ":"}
+	lines := append([]string{why + ":"}, changeLines(c)...)
+	lines = append(lines, fmt.Sprintf("Or remove the instance with `localnet remove %s`, then create it again from the topology.", opts.Name))
+	return errors.New(strings.Join(lines, "\n"))
+}
+
+func changeLines(c types.TopologyChanges) []string {
+	var lines []string
 	for _, it := range c.Items {
 		if it.Class != topology.ChangeNone {
 			lines = append(lines, "  "+it.Class+"  "+it.Path+": "+it.Reason)
 		}
 	}
-	lines = append(lines, fmt.Sprintf("Remove the instance with `localnet remove %s`, then create it again from the topology.", name))
-	return errors.New(strings.Join(lines, "\n"))
+	return lines
 }
 
-func (r *topologyRun) planFor(prog Progress, name string, existing *registry.State) int {
+func (r *topologyRun) planFor(prog Progress, opts *UpOptions, existing *registry.State) int {
+	name := opts.Name
 	prog.StartStep(StepPlan, "")
 	prior, basis, err := baseline(name, existing)
+	if errors.Is(err, ErrLostBaseline) && opts.Recreate {
+		prior, err = nil, nil
+	}
 	if errors.Is(err, ErrLostBaseline) {
 		prog.FailStep(StepPlan, "The topology changes cannot be checked", err)
 		return ExitUserError
@@ -277,7 +305,7 @@ func (r *topologyRun) planFor(prog Progress, name string, existing *registry.Sta
 	if prior != nil {
 		changes := topology.Diff(name, basis, prior, plan)
 		r.changes = &changes
-		if err := refuseChanges(name, changes); err != nil {
+		if err := refuseChanges(opts, changes); err != nil {
 			prog.FailStep(StepPlan, "The topology changes cannot be applied", err)
 			return ExitUserError
 		}

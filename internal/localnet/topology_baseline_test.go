@@ -43,7 +43,7 @@ func TestTopologyPlanReport_ComparesWithTheBaselineUpSaved(t *testing.T) {
 func TestRunUp_RefusesWhenTheSavedPlanIsLost(t *testing.T) {
 	u := newTopologyUp(t)
 	u.mustUp("lab", labTopology)
-	if err := os.Remove(filepath.Join(topologyDir("lab"), TopologyPlanFile)); err != nil {
+	if err := os.Remove(filepath.Join(TopologyDir("lab"), TopologyPlanFile)); err != nil {
 		t.Fatal(err)
 	}
 	for _, yaml := range []string{labTopology, labTopology + "  - name: gamma\n"} {
@@ -73,7 +73,7 @@ func TestRunUp_AnInterruptedFirstUpHasNoBaselineToKeep(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(topologyDir("lab"), TopologyPlanFile)); err != nil {
+	if err := os.Remove(filepath.Join(TopologyDir("lab"), TopologyPlanFile)); err != nil {
 		t.Fatal(err)
 	}
 	u.mustUp("lab", labTopology+"  - name: gamma\n")
@@ -86,7 +86,7 @@ func TestRunUp_AnInterruptedFirstUpHasNoBaselineToKeep(t *testing.T) {
 func TestRunUp_FailsWhenThePlanCannotBeSaved(t *testing.T) {
 	u := newTopologyUp(t)
 	u.prov.node("beta").seen = func() {
-		if err := os.MkdirAll(filepath.Join(topologyDir("prov"), TopologyPlanFile+".tmp", "blocker"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(TopologyDir("prov"), TopologyPlanFile+".tmp", "blocker"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

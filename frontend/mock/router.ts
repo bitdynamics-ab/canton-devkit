@@ -16,6 +16,7 @@ import {
   removeInstance,
   setInstanceStatus,
   upsertInstanceSummary,
+  type JsonRecord,
   type MockStore,
 } from "./store.ts";
 import {
@@ -86,9 +87,13 @@ export function createMockRouter(fixtureDir?: string) {
 
       if (path === "/api/topology/plan" && method === "POST") {
         void readRequestBody(req).then((raw) => {
-          const body = parseJsonBody<{ yaml?: string }>(raw);
+          const body = parseJsonBody<{ yaml?: string; instance?: string }>(raw);
           const unsupported = /^spliceVersion:\s*0\.8\./m.test(body?.yaml ?? "");
-          jsonResponse(res, 200, unsupported ? store.topologyPlanInvalid : store.topologyPlan);
+          if (unsupported || !body?.instance) {
+            jsonResponse(res, 200, unsupported ? store.topologyPlanInvalid : store.topologyPlan);
+            return;
+          }
+          jsonResponse(res, 200, { ...store.topologyPlan, changes: mockTopologyChanges(store, body.instance, body.yaml ?? "") });
         });
         return true;
       }
@@ -307,6 +312,21 @@ function handleInstanceRoute(
     const body = structuredClone(store.topologyStatus);
     body.instance = name;
     jsonResponse(res, 200, body);
+    return true;
+  }
+
+  if (rest === "/topology/export" && method === "GET") {
+    jsonResponse(res, 200, { ...structuredClone(store.topologyExport), instance: name });
+    return true;
+  }
+
+  if (rest === "/topology/apply" && method === "POST") {
+    queueCreateProgress(store, name);
+    jsonResponse(res, 202, {
+      schema_version: SCHEMA_VERSION,
+      instance: name,
+      events_url: `/api/instances/${encodeURIComponent(name)}/events`,
+    });
     return true;
   }
 
@@ -747,3 +767,13 @@ function handlePartiesRoute(
 }
 
 export { instanceNames };
+
+function mockTopologyChanges(store: MockStore, instance: string, yaml: string): JsonRecord {
+  const unchanged = yaml === store.topologyExport.yaml;
+  return {
+    instance,
+    basis: "saved",
+    class: unchanged ? "none" : "provision",
+    items: unchanged ? [] : [{ class: "provision", path: "validators", reason: "changes the declared parties, users or packages" }],
+  };
+}

@@ -1,6 +1,7 @@
 package topology
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -329,13 +330,25 @@ func PlanDigest(plan *types.TopologyPlan) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-func ImplicitPlan(state *registry.State) *types.TopologyPlan {
-	profile := registry.TopologyProfileDefault
+func implicitProfile(state *registry.State) string {
 	if state.Topology != nil && state.Topology.Profile == registry.TopologyProfileMultiSync {
-		profile = registry.TopologyProfileMultiSync
+		return registry.TopologyProfileMultiSync
 	}
-	f, _ := Builtin(profile)
+	return registry.TopologyProfileDefault
+}
+
+func ImplicitPlan(state *registry.State) *types.TopologyPlan {
+	f, _ := Builtin(implicitProfile(state))
 	f.SpliceVersion = state.SpliceVersion
 	plan, _ := NewPlan(f, PlanInput{Instance: state.Name})
 	return plan
+}
+
+func ImplicitYAML(state *registry.State) []byte {
+	data, _ := BuiltinYAML(implicitProfile(state))
+	head := "version: 1\nname: " + state.Name + "\n"
+	if state.SpliceVersion != "" {
+		head += "spliceVersion: " + state.SpliceVersion + "\n"
+	}
+	return bytes.Replace(data, []byte("version: 1\n"), []byte(head), 1)
 }

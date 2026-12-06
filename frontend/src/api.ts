@@ -1649,6 +1649,30 @@ export const verifyTopology = (name: string, req: TopologyVerifyRequest = {}) =>
     body: JSON.stringify(req),
   });
 
+export interface TopologyApplyRequest {
+  yaml?: string;
+  base_dir?: string;
+  phase?: string;
+  apply_restart?: boolean;
+  recreate?: boolean;
+}
+
+export interface TopologyExportResponse {
+  schema_version: number;
+  instance: string;
+  basis: TopologyChangeBasis;
+  yaml: string;
+}
+
+export const applyTopology = (name: string, req: TopologyApplyRequest) =>
+  apiFetch<CreateInstanceAcceptedResponse>(`/api/instances/${encodeURIComponent(name)}/topology/apply`, {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+
+export const exportTopology = (name: string) =>
+  apiFetch<TopologyExportResponse>(`/api/instances/${encodeURIComponent(name)}/topology/export`);
+
 export interface TokenRef {
   name: string;
   symbol: string;

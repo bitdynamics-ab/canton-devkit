@@ -133,6 +133,30 @@ describe("mock router", () => {
     expect(report.results.find((r: { status: string }) => r.status === "fail").id).toBe("declared.vetting.gate-assets.alpha.settlement");
   });
 
+  it("exports an instance's topology file and applies a changed one", async () => {
+    const router = createMockRouter();
+    const exported = mockRes();
+    router.handle(mockReq("GET"), exported, "/api/instances/demo/topology/export");
+    expect(exported.status).toBe(200);
+    const file = JSON.parse(exported.body);
+    expect(file).toMatchObject({ instance: "demo", basis: "saved" });
+    expect(file.yaml).toContain("name: demo");
+
+    const plan = async (yaml: string) => {
+      const res = mockRes();
+      router.handle(mockReq("POST", JSON.stringify({ yaml, instance: "demo" })), res, "/api/topology/plan");
+      await new Promise((r) => setTimeout(r, 10));
+      return JSON.parse(res.body).changes;
+    };
+    expect(await plan(file.yaml)).toMatchObject({ instance: "demo", class: "none", items: [] });
+    expect((await plan(file.yaml + "  - name: gamma\n")).class).toBe("provision");
+
+    const applied = mockRes();
+    router.handle(mockReq("POST"), applied, "/api/instances/demo/topology/apply");
+    expect(applied.status).toBe(202);
+    expect(JSON.parse(applied.body).events_url).toBe("/api/instances/demo/events");
+  });
+
   it("GET /api/tokens/identity honours ?participant=", () => {
     const router = createMockRouter();
     const res = mockRes();

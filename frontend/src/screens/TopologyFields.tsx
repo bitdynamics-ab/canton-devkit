@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ApiError,
   type TopologyBuiltin,
+  type TopologyChanges,
   type TopologyIssue,
   type TopologyPlan,
   fetchTopologyBuiltins,
@@ -22,13 +23,13 @@ export const emptyTopologyDraft: TopologyDraft = { yaml: "", fileName: "", baseD
 export type TopologyCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "ok"; plan: TopologyPlan; warnings: TopologyIssue[] }
+  | { kind: "ok"; plan: TopologyPlan; warnings: TopologyIssue[]; changes?: TopologyChanges }
   | { kind: "invalid"; issues: TopologyIssue[] }
   | { kind: "err"; message: string };
 
 const ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/;
 
-export function useTopologyCheck(draft: TopologyDraft, enabled: boolean, delayMs = 400): TopologyCheck {
+export function useTopologyCheck(draft: TopologyDraft, enabled: boolean, delayMs = 400, instance?: string): TopologyCheck {
   const [check, setCheck] = useState<TopologyCheck>({ kind: "idle" });
   useEffect(() => {
     if (!enabled || draft.yaml.trim() === "") {
@@ -43,11 +44,11 @@ export function useTopologyCheck(draft: TopologyDraft, enabled: boolean, delayMs
     let cancelled = false;
     setCheck({ kind: "checking" });
     const timer = setTimeout(() => {
-      planTopology({ yaml: draft.yaml, ...(baseDir ? { base_dir: baseDir } : {}) }).then(
+      planTopology({ yaml: draft.yaml, ...(baseDir ? { base_dir: baseDir } : {}), ...(instance ? { instance } : {}) }).then(
         (r) => {
           if (cancelled) return;
           if (r.valid && r.plan) {
-            setCheck({ kind: "ok", plan: r.plan, warnings: r.issues.filter((i) => i.severity !== "error") });
+            setCheck({ kind: "ok", plan: r.plan, warnings: r.issues.filter((i) => i.severity !== "error"), ...(r.changes ? { changes: r.changes } : {}) });
           } else {
             setCheck({ kind: "invalid", issues: r.issues });
           }
@@ -61,7 +62,7 @@ export function useTopologyCheck(draft: TopologyDraft, enabled: boolean, delayMs
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [draft.yaml, draft.baseDir, enabled, delayMs]);
+  }, [draft.yaml, draft.baseDir, enabled, delayMs, instance]);
   return check;
 }
 
@@ -189,7 +190,7 @@ function CheckResult({ check }: { check: TopologyCheck }) {
   }
 }
 
-function IssueList({ issues }: { issues: TopologyIssue[] }) {
+export function IssueList({ issues }: { issues: TopologyIssue[] }) {
   return (
     <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
       {issues.map((i) => (

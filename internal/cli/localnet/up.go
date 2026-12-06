@@ -21,6 +21,9 @@ func buildUp() *cobra.Command {
 		req          types.CreateInstanceRequest
 		progressMode string
 		topologyArg  string
+		applyRestart bool
+		recreate     bool
+		ignoreRemote bool
 	)
 	cmd := &cobra.Command{
 		Use:   "up [name]",
@@ -34,6 +37,9 @@ file with a remote block is refused: up runs a LocalNet on this machine only.
 A later up without --topology replays the instance's saved topology. On an
 existing instance, up applies a changed topology only when the change needs no
 restart and no new instance; it refuses other changes and lists them.
+--apply-restart applies changes that recreate the containers, such as a new
+validator, and keeps the ledger data; --recreate deletes the instance's
+containers and volumes first, for changes such as a removed validator.
 After the services are healthy, up provisions the topology's parties, users
 and wallets, taps Amulet until each party holds its declared amulets, and
 builds, uploads and vets its packages; --skip-provision leaves all of that
@@ -74,6 +80,7 @@ Supported Splice versions: %s
 			req.Name = name
 			opts := localnet.UpOptionsFromRequest(req)
 			opts.Topology = in
+			opts.ApplyRestart, opts.Recreate, opts.IgnoreRemote = applyRestart, recreate, ignoreRemote
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
@@ -129,6 +136,14 @@ Supported Splice versions: %s
 		"Start the topology's nodes without provisioning its parties, users, wallets, funding or packages.")
 	cmd.Flags().BoolVar(&req.SkipVerify, "skip-verify", false,
 		"Do not verify the topology against the running instance after up.")
+	cmd.Flags().BoolVar(&applyRestart, "apply-restart", false,
+		"Apply topology changes that recreate the containers, such as a new validator or synchronizer. "+
+			"A running instance is stopped first; its volumes and ledger data are kept.")
+	cmd.Flags().BoolVar(&recreate, "recreate", false,
+		"Remove the instance's containers and volumes, including its ledger data, then create it again from the topology. "+
+			"Needed for changes such as a removed validator or another spliceVersion.")
+	cmd.Flags().BoolVar(&ignoreRemote, "ignore-remote", false,
+		"Start a topology that has a remote block on this machine. Use it on the remote host itself.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
 }

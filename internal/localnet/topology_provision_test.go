@@ -201,7 +201,7 @@ const provisionedLab = labTopology + `    parties: [{hint: issuer}]
 
 func readProvisionReport(t *testing.T, name string) provision.Report {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(topologyDir(name), TopologyProvisionFile))
+	data, err := os.ReadFile(filepath.Join(TopologyDir(name), TopologyProvisionFile))
 	if err != nil {
 		t.Fatal(err)
 	}

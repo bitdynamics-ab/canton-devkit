@@ -3,6 +3,7 @@ package localnet
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -110,5 +111,187 @@ func TestRunStart_VerifyNeedsATopologyAndTheWait(t *testing.T) {
 		if code := RunStart(context.Background(), NewTextProgress(&out, &errw), &out, &errw, &opts); code != ExitUserError || !strings.Contains(errw.String(), tc.want) {
 			t.Errorf("%+v: exit %d, %q", tc.opts, code, errw.String())
 		}
+	}
+}
+
+func (u *topologyUp) apply(opts *TopologyApplyOptions) (int, *upRecorder) {
+	u.t.Helper()
+	rec := &upRecorder{}
+	return RunTopologyApply(context.Background(), rec, opts), rec
+}
+
+func labInput(yaml string) *TopologyInput {
+	return &TopologyInput{YAML: []byte(yaml), Source: "/lab/localnet.yaml"}
+}
+
+func TestRunTopologyApply_ProvisionsTheChangesOfARunningInstance(t *testing.T) {
+	u := newTopologyUp(t)
+	u.mustUp("prov", labTopology)
+	composeRuns := u.stub.upCalls
+	changed := labTopology + "    parties: [{hint: bob}]\n"
+
+	code, rec := u.apply(&TopologyApplyOptions{Name: "prov", Topology: labInput(changed)})
+	if code != ExitSuccess {
+		t.Fatalf("apply = %d at %s: %s: %s", code, rec.failed, rec.summary, rec.cause)
+	}
+	if !slices.Equal(rec.started, []Step{StepAcquireLock, StepLoadTopology, StepPlan, StepProvision, StepVerify}) || rec.finished[StepPlan] != "changes: provision" {
+		t.Fatalf("steps %v, plan %q", rec.started, rec.finished[StepPlan])
+	}
+	if out := rec.out.String(); !strings.Contains(out, "Applying 1 change to prov:\n  provision  validators.beta.parties.bob: adds party bob\n") || !strings.Contains(out, "Provisioned the topology: ") || rec.done != "Applied the topology to prov and verified it" {
+		t.Fatalf("output %q, done %q", out, rec.done)
+	}
+	if !u.prov.node("beta").parties["bob::beta"] || u.stub.upCalls != composeRuns {
+		t.Fatalf("bob on beta: %v; compose runs %d, want %d", u.prov.node("beta").parties, u.stub.upCalls, composeRuns)
+	}
+	saved := savedPlanFor(t, "prov")
+	state, _ := registry.Read("prov")
+	if len(saved.Parties) != 1 || state.Topology.Digest != saved.Digest || state.Topology.Applied != saved.Digest || state.Status != registry.StatusRunning {
+		t.Fatalf("baseline %+v, registry %+v", saved.Parties, state.Topology)
+	}
+	if export, err := ExportTopology("prov"); err != nil || export.YAML != changed || export.Basis != "saved" {
+		t.Fatalf("export %+v, %v", export, err)
+	}
+
+	code, rec = u.apply(&TopologyApplyOptions{Name: "prov", Phase: "funding"})
+	if code != ExitSuccess || rec.finished[StepPlan] != "changes: none" {
+		t.Fatalf("re-apply the saved file, funding only = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if !strings.HasPrefix(rec.out.String(), "Running the funding phase of the topology applied to prov again.\n") || rec.done != "Ran the funding phase on prov and verified it against the topology" {
+		t.Fatalf("output %q, done %q", rec.out.String(), rec.done)
+	}
+	if got := readProvisionReport(t, "prov").Phases; len(got) != 1 || got[0].Name != "funding" {
+		t.Fatalf("phases %+v", got)
+	}
+}
+
+func TestRunTopologyApply_RefusesWhatItCannotApply(t *testing.T) {
+	u := newTopologyUp(t)
+	u.mustUp("lab", labTopology)
+	plain := registry.NewState("plain", "0.10.2")
+	plain.Status = registry.StatusRunning
+	if err := registry.Write(plain); err != nil {
+		t.Fatal(err)
+	}
+	before := savedPlanFor(t, "lab").Digest
+	for _, tc := range []struct {
+		name string
+		opts TopologyApplyOptions
+		step Step
+		says []string
+	}{
+		{"restart", TopologyApplyOptions{Name: "lab", Topology: labInput(labTopology + "  - name: gamma\n")}, StepPlan, []string{"restart  validators.gamma", "localnet up lab -f /lab/localnet.yaml --apply-restart"}},
+		{"recreate", TopologyApplyOptions{Name: "lab", Topology: labInput(strings.Replace(labTopology, "  - name: beta\n", "", 1))}, StepPlan, []string{"recreate  validators.beta", "--recreate`, which deletes its ledger data"}},
+		{"phase with changes", TopologyApplyOptions{Name: "lab", Phase: "funding", Topology: labInput(labTopology + "    parties: [{hint: bob}]\n")}, StepPlan, []string{"--phase re-runs one phase", "without --phase first"}},
+		{"unknown phase", TopologyApplyOptions{Name: "lab", Phase: "minting"}, StepLoadTopology, []string{"parties, users, wallets, funding, packages, vetting"}},
+		{"plain", TopologyApplyOptions{Name: "plain"}, StepLoadTopology, []string{"localnet up plain -f <file>"}},
+		{"missing", TopologyApplyOptions{Name: "nope"}, StepLoadTopology, []string{"localnet up nope -f <file>"}},
+	} {
+		code, rec := u.apply(&tc.opts)
+		if code != ExitUserError || rec.failed != tc.step {
+			t.Errorf("%s: apply = %d at %s: %s", tc.name, code, rec.failed, rec.cause)
+			continue
+		}
+		for _, want := range tc.says {
+			if !strings.Contains(rec.summary+" "+rec.cause, want) {
+				t.Errorf("%s: %q %q lacks %q", tc.name, rec.summary, rec.cause, want)
+			}
+		}
+	}
+	if savedPlanFor(t, "lab").Digest != before {
+		t.Fatal("a refused apply advanced the baseline")
+	}
+
+	stopped(t, "lab")
+	if code, rec := u.apply(&TopologyApplyOptions{Name: "lab"}); code != ExitUserError || !strings.Contains(rec.cause, "localnet start lab") {
+		t.Fatalf("apply to a stopped instance = %d: %s", code, rec.cause)
+	}
+}
+
+func TestRunUp_ApplyRestartRecreatesTheContainersAndKeepsTheVolumes(t *testing.T) {
+	u := newTopologyUp(t)
+	state := u.mustUp("grow", labTopology)
+	alphaSlot := nodeNamed(savedPlanFor(t, "grow"), "alpha").Slot
+	stubProjectContainers(t, "canton")
+	var stopped, removed []string
+	prevStop, prevRemove := stopProjectContainers, removeProject
+	t.Cleanup(func() { stopProjectContainers, removeProject = prevStop, prevRemove })
+	stopProjectContainers = func(_ context.Context, p string) error { stopped = append(stopped, p); return nil }
+	removeProject = func(_ context.Context, p string) error { removed = append(removed, p); return nil }
+
+	grown := labTopology + "  - name: gamma\n"
+	if code, rec := u.up("grow", grown); code != ExitUserError || !strings.Contains(rec.cause, "only with --apply-restart") {
+		t.Fatalf("restart-class change without the flag = %d: %s", code, rec.cause)
+	}
+
+	rec := &upRecorder{}
+	code := u.run(rec, &UpOptions{Name: "grow", ApplyRestart: true, Topology: labInput(grown)})
+	if code != ExitSuccess {
+		t.Fatalf("--apply-restart = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if !slices.Equal(stopped, []string{state.ComposeProject}) || removed != nil || u.stub.upCalls != 1 {
+		t.Fatalf("stopped %v removed %v compose ups %d", stopped, removed, u.stub.upCalls)
+	}
+	if nodeNamed(savedPlanFor(t, "grow"), "gamma").Name != "gamma" || nodeNamed(savedPlanFor(t, "grow"), "alpha").Slot != alphaSlot {
+		t.Fatal("gamma is not in the applied plan, or alpha moved to another slot")
+	}
+}
+
+func TestRunUp_RecreateRemovesTheVolumesFirst(t *testing.T) {
+	u := newTopologyUp(t)
+	state := u.mustUp("shrink", labTopology)
+	var removed []string
+	prev := removeProject
+	t.Cleanup(func() { removeProject = prev })
+	removeProject = func(_ context.Context, p string) error { removed = append(removed, p); return nil }
+
+	shrunk := strings.Replace(labTopology, "  - name: beta\n", "", 1)
+	if code, rec := u.up("shrink", shrunk); code != ExitUserError || !strings.Contains(rec.cause, "only with --recreate") {
+		t.Fatalf("recreate-class change without the flag = %d: %s", code, rec.cause)
+	}
+	if removed != nil {
+		t.Fatal("removed the volumes without --recreate")
+	}
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "shrink", Recreate: true, Topology: labInput(shrunk)}); code != ExitSuccess {
+		t.Fatalf("--recreate = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if !slices.Equal(removed, []string{state.ComposeProject}) || !slices.ContainsFunc(rec.warnings, func(w string) bool { return strings.Contains(w, "including its ledger data") }) {
+		t.Fatalf("removed %v, warnings %v", removed, rec.warnings)
+	}
+	if nodeNamed(savedPlanFor(t, "shrink"), "beta").Name != "" {
+		t.Fatal("beta is still in the applied plan")
+	}
+
+	for _, opts := range []*UpOptions{
+		{Name: "shrink", Recreate: true, ApplyRestart: true},
+		{Name: "fresh", Recreate: true},
+	} {
+		rec := &upRecorder{}
+		if code := u.run(rec, opts); code != ExitUserError || !strings.Contains(rec.cause, "--apply-restart and --recreate") {
+			t.Errorf("%+v: %d %s", opts, code, rec.cause)
+		}
+	}
+}
+
+func TestRunUp_IgnoreRemoteStartsTheFileHere(t *testing.T) {
+	u := newTopologyUp(t)
+	remote := "version: 1\nremote: {host: vps.example.com, user: ops}\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: alpha}]\n"
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "host", IgnoreRemote: true, Topology: labInput(remote)}); code != ExitSuccess {
+		t.Fatalf("--ignore-remote = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if !slices.ContainsFunc(rec.warnings, func(w string) bool { return strings.Contains(w, "ignoring the remote block for vps.example.com") }) {
+		t.Fatalf("warnings %v", rec.warnings)
+	}
+}
+
+func TestExportTopology_WritesTheImplicitFileOfAPlainInstance(t *testing.T) {
+	seedRunningInstance(t, "demo")
+	export, err := ExportTopology("demo")
+	if err != nil || export.Basis != "inferred" || !strings.HasPrefix(export.YAML, "version: 1\nname: demo\nspliceVersion: 0.6.4\n") {
+		t.Fatalf("export %+v, %v", export, err)
+	}
+	if _, err := ExportTopology("nope"); !errors.Is(err, registry.ErrNotFound) {
+		t.Fatalf("missing instance err %v", err)
 	}
 }

@@ -39,7 +39,7 @@ func NewProgress(mode string, op types.Operation, instance string, out, errw io.
 	case ProgressModeGitHub:
 		return NewGitHubProgress(out, errw)
 	}
-	if op == types.OperationUp {
+	if op == types.OperationUp || op == types.OperationApply {
 		return NewTextProgress(out, errw)
 	}
 	return NewOperationTextProgress(out, errw)

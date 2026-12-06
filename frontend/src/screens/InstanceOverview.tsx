@@ -346,7 +346,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
         }
       />
 
-      <TabBar tab={tab} onChange={setTab} topology={Boolean(instance?.topology?.digest)} />
+      <TabBar tab={tab} onChange={setTab} />
 
       {actionErr && (
         <div
@@ -719,10 +719,10 @@ function ActionBar({
   return null;
 }
 
-function TabBar({ tab, onChange, topology }: { tab: Tab; onChange: (t: Tab) => void; topology: boolean }) {
+function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
   const tabs: Array<[Tab, string]> = [
     ["overview", "Overview"],
-    ...(topology ? ([["topology", "Topology"]] as Array<[Tab, string]>) : []),
+    ["topology", "Topology"],
     ["activity", "Activity"],
     ["snapshots", "Snapshots"],
   ];
