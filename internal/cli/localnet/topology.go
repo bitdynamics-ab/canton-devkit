@@ -29,7 +29,8 @@ func buildTopology() *cobra.Command {
 		Long: `A topology file declares a LocalNet in YAML: validators, dedicated
 synchronizers, parties, users and packages. These commands check a file,
 show what it plans, write a starter file and print the JSON Schema that
-editors use.`,
+editors use. For an instance created from a file, verify checks the running
+instance against it and status shows it with the last verify result.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -44,6 +45,8 @@ editors use.`,
 	cmd.AddCommand(buildTopologyPlan())
 	cmd.AddCommand(buildTopologySchema())
 	cmd.AddCommand(buildTopologyInit())
+	cmd.AddCommand(buildTopologyVerify())
+	cmd.AddCommand(buildTopologyStatus())
 	return cmd
 }
 

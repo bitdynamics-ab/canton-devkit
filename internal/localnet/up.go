@@ -69,6 +69,8 @@ type UpOptions struct {
 
 	SkipProvision bool
 
+	SkipVerify bool
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -84,6 +86,7 @@ func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 		SkipProvision:     req.SkipProvision,
+		SkipVerify:        req.SkipVerify,
 	}
 	if req.TopologyYAML != "" {
 		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML)}
@@ -590,8 +593,9 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 	}
 	provisioning := run != nil && run.provisions(opts)
-	if run != nil && opts.SkipProvision && provision.Declares(run.plan) {
-		prog.Warn("skipped provisioning the topology's parties, users, wallets, funding and packages (--skip-provision)")
+	skippedDeclared := run != nil && opts.SkipProvision && provision.Declares(run.plan)
+	if skippedDeclared {
+		prog.Warn("skipped provisioning and verifying the topology's parties, users, wallets, funding and packages (--skip-provision)")
 	}
 	if !provisioning {
 		markRunning(state, run, prog)
@@ -622,6 +626,12 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 		prog.FinishStep(StepProvision, report.Summary())
 		_, _ = fmt.Fprintf(prog.Out(), "Provisioned the topology: %s. Report: %s\n", report.Summary(), filepath.Join(run.output.Dir, TopologyProvisionFile))
+	}
+
+	if run != nil && !opts.SkipVerify && !skippedDeclared {
+		if code := verifyAfterUp(ctx, prog, opts.Name); code != ExitSuccess {
+			return code
+		}
 	}
 
 	if hasObservabilityProfile {

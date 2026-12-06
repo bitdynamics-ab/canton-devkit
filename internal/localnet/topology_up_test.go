@@ -197,7 +197,7 @@ func TestRunUp_TopologyEmitsItsStepsInOrder(t *testing.T) {
 	if code := u.run(rec, &UpOptions{Name: "steps", Topology: &TopologyInput{YAML: []byte(labTopology)}}); code != ExitSuccess {
 		t.Fatalf("RunUp = %d: %s: %s", code, rec.summary, rec.cause)
 	}
-	want := []Step{StepLoadTopology, StepResolveVersion, StepAcquireLock, StepPlan, StepFetchSplice, StepPersistState, StepStartServices, StepWaitHealthy, StepCaptureJWTs}
+	want := []Step{StepLoadTopology, StepResolveVersion, StepAcquireLock, StepPlan, StepFetchSplice, StepPersistState, StepStartServices, StepWaitHealthy, StepCaptureJWTs, StepVerify}
 	if !slices.Equal(rec.started, want) {
 		t.Errorf("steps = %v, want %v", rec.started, want)
 	}

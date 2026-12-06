@@ -288,6 +288,7 @@ export interface CreateInstanceRequest {
   topology_yaml?: string;
   topology_base_dir?: string;
   skip_provision?: boolean;
+  skip_verify?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -1277,7 +1278,8 @@ export type StepName =
   | "wait_healthy"
   | "bootstrap_synchronizers"
   | "capture_jwts"
-  | "provision";
+  | "provision"
+  | "verify";
 
 export const STEP_ORDER: StepName[] = [
   "load_topology",
@@ -1292,9 +1294,10 @@ export const STEP_ORDER: StepName[] = [
   "bootstrap_synchronizers",
   "capture_jwts",
   "provision",
+  "verify",
 ];
 
-export const OPTIONAL_STEPS: StepName[] = ["load_topology", "plan", "bootstrap_synchronizers", "provision"];
+export const OPTIONAL_STEPS: StepName[] = ["load_topology", "plan", "bootstrap_synchronizers", "provision", "verify"];
 
 export const STEP_LABELS: Record<StepName, string> = {
   load_topology: "Load the topology",
@@ -1309,6 +1312,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
   provision: "Provision parties, users, wallets and packages",
+  verify: "Verify the topology",
 };
 
 export type OperationStepName =
@@ -1616,6 +1620,29 @@ export interface TopologyPlanResponse {
 
 export const planTopology = (req: TopologyPlanRequest) =>
   apiFetch<TopologyPlanResponse>("/api/topology/plan", {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+
+export interface TopologyStatusResponse {
+  schema_version: number;
+  instance: string;
+  status: string;
+  source?: string;
+  plan: TopologyPlan | null;
+  last_verify?: CheckReport;
+}
+
+export interface TopologyVerifyRequest {
+  strict_balances?: boolean;
+  strict_vetting?: boolean;
+}
+
+export const fetchInstanceTopology = (name: string) =>
+  apiFetch<TopologyStatusResponse>(`/api/instances/${encodeURIComponent(name)}/topology`);
+
+export const verifyTopology = (name: string, req: TopologyVerifyRequest = {}) =>
+  apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/topology/verify`, {
     method: "POST",
     body: JSON.stringify(req),
   });

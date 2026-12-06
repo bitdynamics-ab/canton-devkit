@@ -35,7 +35,11 @@ restart and no new instance; it refuses other changes and lists them.
 After the services are healthy, up provisions the topology's parties, users
 and wallets, taps Amulet until each party holds its declared amulets, and
 builds, uploads and vets its packages; --skip-provision leaves all of that
-out.
+out. Then up verifies the topology against the running instance, as
+localnet topology verify does, and fails when a declared item is missing or
+a party holds less than its declared amulets. The instance keeps running so
+you can look at it; --skip-verify leaves the verify step out, and so does
+--skip-provision when the topology declares parties, users or packages.
 
 Exit codes:
   0  Success
@@ -43,6 +47,7 @@ Exit codes:
   2  Docker preflight failure
   3  Timeout / interrupted
   4  Runtime failure (fetch, compose-up, health check)
+  5  The topology does not verify
 
 Supported Splice versions: %s
 "latest" resolves to %s.`,
@@ -117,6 +122,8 @@ Supported Splice versions: %s
 			"with --port-base or --profile multi-sync.")
 	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
 		"Start the topology's nodes without provisioning its parties, users, wallets, funding or packages.")
+	cmd.Flags().BoolVar(&req.SkipVerify, "skip-verify", false,
+		"Do not verify the topology against the running instance after up.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
 }

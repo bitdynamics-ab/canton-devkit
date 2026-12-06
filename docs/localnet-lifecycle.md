@@ -228,6 +228,7 @@ canton-devkit localnet check ci --only participant.app-provider,containers
 | `participant.<name>.synchronizers` | `GET /v2/state/connected-synchronizers` lists every synchronizer the participant should be on. |
 | `validator.<name>.readyz` | The validator app's `/api/validator/readyz` answers. |
 | `ui.<key>` | The wallet UI answers HTTP. A UI that does not answer is a warning. |
+| `declared.*` | Only for an instance created from a topology file: the checks [`topology verify`](#verify-against-the-topology-file-topology-verify) runs. |
 
 A check whose prerequisite failed is skipped: when the instance is
 stopped, only `host.docker` and `registry.state` run. `--only` and
@@ -251,6 +252,50 @@ count and one entry per check with its `id`, `status`, `message`,
 The Web UI shows the same report in the Health card on the instance
 Overview, from `GET /api/instances/{name}/check` (`?only=` and `?skip=`
 work as in the CLI).
+
+## Verify against the topology file (`topology verify`)
+
+For an instance created with `up --topology <file>`, `topology verify`
+checks the running instance against what the file declares:
+
+```bash
+canton-devkit localnet topology verify lab
+canton-devkit localnet topology verify lab --format json --strict-vetting
+canton-devkit localnet topology status lab
+```
+
+| Check ID | Passes when |
+| --- | --- |
+| `declared.validator.<validator>` | The validator app is ready and its participant answers. |
+| `declared.connection.<validator>.<synchronizer>` | The participant is connected to the synchronizer. |
+| `declared.party.<validator>.<hint>` | The party is hosted on the participant, on every synchronizer the topology connects the validator to. |
+| `declared.user.<validator>.<user>` | The user exists with its declared primary party and at least its declared rights. |
+| `declared.wallet.<validator>.<user>` | The validator lists the user as a wallet user. |
+| `declared.balance.<validator>.<hint>` | The party holds at least its declared `amulets`. Less is a warning; `--strict-balances` makes it a failure. |
+| `declared.package.<package>.<validator>` | Every DAR of the package is uploaded to the participant. |
+| `declared.vetting.<package>.<validator>.<synchronizer>` | For a declared vetting cell, every package in the DARs is vetted on that synchronizer now. For a synchronizer the topology does not declare, vetting there is a warning; `--strict-vetting` makes it a failure. |
+
+`registry.state` runs first, so on a stopped instance the declared checks
+are skipped and the report says to start it. The exit codes are those of
+`localnet check`; an instance created without a topology file exits 1.
+`localnet check` runs the same `declared.*` checks with the others.
+
+Each run saves its report as `verify.json` in the instance's topology
+directory. `topology status` shows the topology as `up` planned it (the
+validators and their ports, synchronizers, parties, users, packages and
+vetting) and the result of the last verify; `--format json` prints both.
+
+`up` runs the same checks for a topology instance as its last step, `verify`, with
+`--strict-balances` on. When a declared item is missing, `up` prints the
+report and exits 5 with error code `VERIFY_FAILED`, and leaves the
+instance running so you can look at it and run `topology verify` again.
+`--skip-verify` leaves the step out, and so does `--skip-provision` when
+the topology declares parties, users or packages.
+
+The Web UI reads the topology and the last verify from
+`GET /api/instances/{name}/topology` and runs the checks with
+`POST /api/instances/{name}/topology/verify`, whose optional body is
+`{"strict_balances": true, "strict_vetting": true}`.
 
 ## Progress output for scripts and CI (`--progress`)
 
@@ -283,7 +328,7 @@ The steps for each operation:
 
 | Operation | Steps |
 | --- | --- |
-| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `bootstrap_synchronizers` (only with `--profile multi-sync`), `capture_jwts` |
+| `up` | `load_topology`, `resolve_version`, `acquire_lock`, `plan`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `bootstrap_synchronizers`, `capture_jwts`, `provision`, `verify`. `load_topology`, `plan`, `provision` and `verify` run only for an instance created from a topology file; `bootstrap_synchronizers` only with `--profile multi-sync` or a topology with dedicated synchronizers. |
 | `down` | `preflight`, `stop_services` |
 | `snapshot` | `preflight`, `quiesce`, `dump_database`, `write_archive` |
 | `restore` | `preflight`, `validate_archive`, `restore_database` |

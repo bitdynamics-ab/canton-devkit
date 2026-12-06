@@ -2,7 +2,6 @@ package localnet
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/check"
@@ -36,18 +35,9 @@ card reads the same report from GET /api/instances/{name}/check.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-				if cmd.Flags().Changed("name") {
-					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "provide the instance name as an argument OR --name, not both")
-					return localnet.AsExitError(localnet.ExitUserError)
-				}
-				opts.Name = args[0]
-			}
-			if opts.Name != "" {
-				if err := localnet.ValidateName(opts.Name); err != nil {
-					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-					return localnet.AsExitError(localnet.ExitUserError)
-				}
+			if err := instanceArg(cmd, args, &opts.Name); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return localnet.AsExitError(localnet.ExitUserError)
 			}
 			if err := localnet.ValidateFormat(opts.Format, check.Formats()...); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)

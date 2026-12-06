@@ -54,6 +54,7 @@ const (
 	StepLoadTopology           Step = "load_topology"
 	StepPlan                   Step = "plan"
 	StepProvision              Step = "provision"
+	StepVerify                 Step = "verify"
 )
 
 const (
@@ -87,6 +88,7 @@ func UpSteps() []Step {
 		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 		StepProvision,
+		StepVerify,
 	}
 }
 
@@ -178,6 +180,7 @@ var stepLabel = map[Step]string{
 	StepLoadTopology:           "Loading the topology",
 	StepPlan:                   "Planning the topology",
 	StepProvision:              "Provisioning parties, users, wallets and packages",
+	StepVerify:                 "Verifying the topology",
 
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",
@@ -205,6 +208,7 @@ var textVisibleSteps = map[Step]bool{
 
 	StepBootstrapSynchronizers: true,
 	StepProvision:              true,
+	StepVerify:                 true,
 }
 
 // StartStep prints the step's header line — but ONLY for steps in

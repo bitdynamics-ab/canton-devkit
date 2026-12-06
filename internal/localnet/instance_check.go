@@ -27,11 +27,17 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
 )
 
+type CheckRequest struct {
+	Only           []string
+	Skip           []string
+	StrictBalances bool
+	StrictVetting  bool
+}
+
 type CheckOptions struct {
+	CheckRequest
 	Name   string
 	Format string
-	Only   []string
-	Skip   []string
 	Wait   time.Duration
 	Strict bool
 }
@@ -115,11 +121,16 @@ func dialTCP(ctx context.Context, addr string) error {
 	return conn.Close()
 }
 
-func CollectCheck(ctx context.Context, name string, o check.Options) (types.CheckReport, error) {
+func CollectCheck(ctx context.Context, name string, req CheckRequest) (types.CheckReport, error) {
 	s, err := registry.Read(name)
 	if errors.Is(err, registry.ErrNotFound) {
 		return types.CheckReport{}, err
 	}
+	providers, done, perr := declaredProviders(s, req)
+	if perr != nil {
+		return types.CheckReport{}, perr
+	}
+	defer done()
 	report := types.CheckReport{
 		Target:        types.CheckTarget{Kind: registry.HostKindLocal, Name: name},
 		DevKitVersion: buildinfo.Version(),
@@ -130,7 +141,11 @@ func CollectCheck(ctx context.Context, name string, o check.Options) (types.Chec
 			report.Fingerprint = s.Topology.Fingerprint
 		}
 	}
-	return check.Run(ctx, report, instanceChecks(s, err, checkProbes), o)
+	checks, cerr := check.Collect(ctx, instanceChecks(s, err, checkProbes), providers...)
+	if cerr != nil {
+		return report, cerr
+	}
+	return check.Run(ctx, report, checks, check.Options{Only: req.Only, Skip: req.Skip})
 }
 
 func instanceChecks(s *registry.State, readErr error, p instanceProbes) []check.Check {
@@ -462,9 +477,8 @@ func RunCheck(ctx context.Context, out, errw io.Writer, opts CheckOptions) int {
 		return ExitUserError
 	}
 	deadline := time.Now().Add(opts.Wait)
-	o := check.Options{Only: opts.Only, Skip: opts.Skip}
 	for {
-		report, err := CollectCheck(ctx, name, o)
+		report, err := CollectCheck(ctx, name, opts.CheckRequest)
 		var unknown *check.UnknownSelectorError
 		switch {
 		case errors.Is(err, registry.ErrNotFound):

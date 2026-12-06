@@ -263,6 +263,7 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepLoadTopology,
 		StepPlan,
 		StepProvision,
+		StepVerify,
 		StepStopServices,
 		StepQuiesce,
 		StepDumpDatabase,

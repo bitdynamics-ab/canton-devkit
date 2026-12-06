@@ -201,6 +201,23 @@ func (f *fakeParticipant) GrantActAsAnyParty(_ context.Context, user string) err
 	return nil
 }
 
+func (f *fakeParticipant) UserRights(_ context.Context, user string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.hit("UserRights"); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range f.rights[user] {
+		out = append(out, RightString(r))
+	}
+	if f.anyParty[user] {
+		out = append(out, "CanActAsAnyParty")
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func (f *fakeParticipant) Ready(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

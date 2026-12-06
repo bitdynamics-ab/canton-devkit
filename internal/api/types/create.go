@@ -10,6 +10,7 @@ type CreateInstanceRequest struct {
 	TopologyYAML      string   `json:"topology_yaml,omitempty"`
 	TopologyBaseDir   string   `json:"topology_base_dir,omitempty"`
 	SkipProvision     bool     `json:"skip_provision,omitempty"`
+	SkipVerify        bool     `json:"skip_verify,omitempty"`
 }
 
 type CreateInstanceAccepted struct {

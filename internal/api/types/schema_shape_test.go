@@ -81,8 +81,10 @@ func schemaShapeRoots() []any {
 		TopologyBuiltinsResponse{},
 		TopologyPlanRequest{},
 		TopologyPlanResponse{},
+		TopologyStatusResponse{},
 		TopologyValidateRequest{},
 		TopologyValidateResponse{},
+		TopologyVerifyRequest{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -347,6 +349,7 @@ types.CreateInstanceRequest {
   topology_yaml string
   topology_base_dir string
   skip_provision bool
+  skip_verify bool
 }
 
 types.Credential {
@@ -843,6 +846,15 @@ types.TopologyPlanResponse {
   changes *types.TopologyChanges
 }
 
+types.TopologyStatusResponse {
+  schema_version int
+  instance string
+  status string
+  source string
+  plan *types.TopologyPlan
+  last_verify *types.CheckReport
+}
+
 types.TopologySyncPorts {
   mediator_admin int
   sequencer_public int
@@ -895,6 +907,11 @@ types.TopologyValidateResponse {
   errors int
   warnings int
   issues []types.TopologyIssue
+}
+
+types.TopologyVerifyRequest {
+  strict_balances bool
+  strict_vetting bool
 }
 
 types.TopologyVetCell {

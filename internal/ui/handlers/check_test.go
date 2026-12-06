@@ -9,15 +9,16 @@ import (
 	"testing"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/check"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 )
 
 func TestCheck_ReturnsTheReport(t *testing.T) {
-	var got check.Options
+	var got localnet.CheckRequest
 	old := collectCheckFn
 	t.Cleanup(func() { collectCheckFn = old })
-	collectCheckFn = func(_ context.Context, name string, o check.Options) (apitypes.CheckReport, error) {
+	collectCheckFn = func(_ context.Context, name string, o localnet.CheckRequest) (apitypes.CheckReport, error) {
 		got = o
 		switch name {
 		case "gone":

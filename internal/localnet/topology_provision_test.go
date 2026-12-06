@@ -24,10 +24,13 @@ type fakeNode struct {
 	name    string
 	parties map[string]bool
 	users   map[string]bool
+	primary map[string]string
+	rights  map[string][]string
 	wallets []string
 	userErr error
 	seen    func()
 	balance string
+	forget  bool
 }
 
 func (n *fakeNode) GetParticipantId(context.Context) (*adminv2.GetParticipantIdResponse, error) {
@@ -38,8 +41,11 @@ func (n *fakeNode) ConnectedSynchronizersAll(context.Context) ([]ledger.Connecte
 	return []ledger.ConnectedSynchronizer{{Alias: "global", ID: "global::1"}}, nil
 }
 
-func (n *fakeNode) ConnectedSynchronizersFor(context.Context, string) ([]ledger.ConnectedSynchronizer, error) {
-	return nil, nil
+func (n *fakeNode) ConnectedSynchronizersFor(_ context.Context, party string) ([]ledger.ConnectedSynchronizer, error) {
+	if !n.parties[party] {
+		return nil, nil
+	}
+	return n.ConnectedSynchronizersAll(context.Background())
 }
 
 func (n *fakeNode) GetParties(_ context.Context, ids []string) ([]*adminv2.PartyDetails, error) {
@@ -62,10 +68,19 @@ func (n *fakeNode) GetUser(_ context.Context, id string) (*adminv2.User, error) 
 	if !n.users[id] {
 		return nil, status.Error(codes.NotFound, "USER_NOT_FOUND")
 	}
-	return &adminv2.User{Id: id}, nil
+	return &adminv2.User{Id: id, PrimaryParty: n.primary[id]}, nil
 }
 
-func (n *fakeNode) CreateUser(_ context.Context, u *adminv2.User, _ []*adminv2.Right) (*adminv2.User, error) {
+func (n *fakeNode) grant(user string, rights []*adminv2.Right) {
+	if n.rights == nil {
+		n.rights = map[string][]string{}
+	}
+	for _, r := range rights {
+		n.rights[user] = append(n.rights[user], provision.RightString(r))
+	}
+}
+
+func (n *fakeNode) CreateUser(_ context.Context, u *adminv2.User, rights []*adminv2.Right) (*adminv2.User, error) {
 	if n.userErr != nil {
 		return nil, n.userErr
 	}
@@ -73,14 +88,33 @@ func (n *fakeNode) CreateUser(_ context.Context, u *adminv2.User, _ []*adminv2.R
 		n.seen()
 	}
 	n.users[u.GetId()] = true
+	if n.primary == nil {
+		n.primary = map[string]string{}
+	}
+	n.primary[u.GetId()] = u.GetPrimaryParty()
+	n.grant(u.GetId(), rights)
 	return u, nil
 }
 
-func (n *fakeNode) GrantUserRights(context.Context, string, []*adminv2.Right) ([]*adminv2.Right, error) {
-	return nil, nil
+func (n *fakeNode) GrantUserRights(_ context.Context, user string, rights []*adminv2.Right) ([]*adminv2.Right, error) {
+	n.grant(user, rights)
+	return rights, nil
 }
 
-func (n *fakeNode) GrantActAsAnyParty(context.Context, string) error { return nil }
+func (n *fakeNode) GrantActAsAnyParty(_ context.Context, user string) error {
+	n.grant(user, nil)
+	n.rights[user] = append(n.rights[user], "CanActAsAnyParty")
+	return nil
+}
+
+func (n *fakeNode) UserRights(_ context.Context, user string) ([]string, error) {
+	if n.forget {
+		return nil, nil
+	}
+	out := slices.Clone(n.rights[user])
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
 
 func (n *fakeNode) Ready(context.Context) error { return nil }
 
@@ -193,8 +227,11 @@ func TestRunUp_ProvisionsTheTopologyAfterTheEndpoints(t *testing.T) {
 	if code != ExitSuccess {
 		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 	}
-	if i := slices.Index(rec.started, StepProvision); i != len(rec.started)-1 || rec.started[i-1] != StepCaptureJWTs {
-		t.Fatalf("steps %v: provision must follow capture_jwts", rec.started)
+	if !slices.Equal(rec.started[len(rec.started)-3:], []Step{StepCaptureJWTs, StepProvision, StepVerify}) {
+		t.Fatalf("steps %v: provision must follow capture_jwts and precede verify", rec.started)
+	}
+	if got := rec.finished[StepVerify]; !strings.HasSuffix(got, "declared checks met") {
+		t.Fatalf("verify detail %q", got)
 	}
 	if got := rec.finished[StepProvision]; got != "3 created" {
 		t.Fatalf("provision detail %q", got)
@@ -206,7 +243,7 @@ func TestRunUp_ProvisionsTheTopologyAfterTheEndpoints(t *testing.T) {
 	if during != registry.StatusCreating {
 		t.Fatalf("status while provisioning = %q, want creating until provisioning succeeds", during)
 	}
-	if f.closed != 1 || len(f.states) != 1 || f.states[0].Credentials["beta"].JWT == "" {
+	if f.closed != 2 || len(f.states) != 2 || f.states[0].Credentials["beta"].JWT == "" {
 		t.Fatalf("clients: closed %d, states %d", f.closed, len(f.states))
 	}
 	state, _ := registry.Read("prov")
@@ -272,8 +309,8 @@ func TestRunUp_SkipProvision(t *testing.T) {
 	if code != ExitSuccess {
 		t.Fatalf("RunUp = %d: %s", code, rec.cause)
 	}
-	if slices.Contains(rec.started, StepProvision) || len(f.states) != 0 {
-		t.Fatalf("provisioning ran: steps %v", rec.started)
+	if slices.Contains(rec.started, StepProvision) || slices.Contains(rec.started, StepVerify) || len(f.states) != 0 {
+		t.Fatalf("provisioning or verify ran: steps %v", rec.started)
 	}
 	if len(rec.warnings) == 0 || !strings.Contains(strings.Join(rec.warnings, "\n"), "--skip-provision") {
 		t.Fatalf("warnings %v", rec.warnings)
@@ -285,10 +322,15 @@ func TestRunUp_SkipProvision(t *testing.T) {
 
 func TestRunUp_NothingToProvision(t *testing.T) {
 	u := newTopologyUp(t)
-	f := u.prov
-	u.mustUp("bare", labTopology)
-	if len(f.states) != 0 {
+	code, rec := u.up("bare", labTopology)
+	if code != ExitSuccess {
+		t.Fatalf("RunUp = %d: %s", code, rec.cause)
+	}
+	if slices.Contains(rec.started, StepProvision) {
 		t.Fatal("provisioning ran for a topology that declares no parties or users")
+	}
+	if !slices.Contains(rec.started, StepVerify) {
+		t.Fatalf("steps %v: the declared nodes and connections are still verified", rec.started)
 	}
 }
 

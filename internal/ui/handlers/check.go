@@ -34,7 +34,7 @@ func handleCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	report, err := collectCheckFn(r.Context(), name, check.Options{Only: selectors(r, "only"), Skip: selectors(r, "skip")})
+	report, err := collectCheckFn(r.Context(), name, localnet.CheckRequest{Only: selectors(r, "only"), Skip: selectors(r, "skip")})
 	var unknown *check.UnknownSelectorError
 	switch {
 	case errors.Is(err, registry.ErrNotFound):

@@ -108,4 +108,6 @@ const (
 	ErrCodeSynchronizerBootstrap = "SYNCHRONIZER_BOOTSTRAP_FAILED"
 
 	ErrCodeProvision = "PROVISION_FAILED"
+
+	ErrCodeVerify = "VERIFY_FAILED"
 )

@@ -118,7 +118,7 @@ func statuses(r types.CheckReport) map[string]types.CheckStatus {
 
 func TestCollectCheck_AHealthyInstancePasses(t *testing.T) {
 	checkLab(t, &fakeLedger{connected: []string{"settlement", "global"}})
-	r, err := CollectCheck(context.Background(), "lab", check.Options{})
+	r, err := CollectCheck(context.Background(), "lab", CheckRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestCollectCheck_ReportsWhatIsBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, err := CollectCheck(context.Background(), "lab", check.Options{})
+	r, err := CollectCheck(context.Background(), "lab", CheckRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestCollectCheck_HealthyNamesTheFailingContainer(t *testing.T) {
 		return []containerRow{{Service: "canton", State: "running", Health: "unhealthy"}, {Service: "console", State: "exited", ExitCode: 1}, {Service: "splice", State: "running", Health: "healthy"}}, nil
 	}
 	checkProbes = probes
-	r, err := CollectCheck(context.Background(), "lab", check.Options{Only: []string{"containers"}})
+	r, err := CollectCheck(context.Background(), "lab", CheckRequest{Only: []string{"containers"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestCollectCheck_AStoppedInstanceSkipsTheRest(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
-	r, err := CollectCheck(context.Background(), "lab", check.Options{})
+	r, err := CollectCheck(context.Background(), "lab", CheckRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,14 +232,14 @@ func TestCollectCheck_AnUnreadableRecordFailsTheRecordCheck(t *testing.T) {
 	if err := os.WriteFile(registry.PathFor("lab"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r, err := CollectCheck(context.Background(), "lab", check.Options{})
+	r, err := CollectCheck(context.Background(), "lab", CheckRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Results) != 2 || r.Results[1].Status != types.CheckFail || !strings.Contains(r.Results[1].Detail, "parse") {
 		t.Fatalf("results %+v", r.Results)
 	}
-	if _, err := CollectCheck(context.Background(), "nope", check.Options{}); !errors.Is(err, registry.ErrNotFound) {
+	if _, err := CollectCheck(context.Background(), "nope", CheckRequest{}); !errors.Is(err, registry.ErrNotFound) {
 		t.Fatalf("missing instance: %v", err)
 	}
 }
@@ -254,7 +254,7 @@ func TestRunCheck_ExitCodes(t *testing.T) {
 	if code, out, _ := run(CheckOptions{Name: "lab", Format: "json"}); code != ExitSuccess || !strings.Contains(out, `"overall": "healthy"`) {
 		t.Fatalf("healthy: %d %s", code, out)
 	}
-	if code, _, errw := run(CheckOptions{Name: "lab", Only: []string{"pqs"}}); code != ExitUserError || !strings.Contains(errw, `no check matches "pqs"`) {
+	if code, _, errw := run(CheckOptions{Name: "lab", CheckRequest: CheckRequest{Only: []string{"pqs"}}}); code != ExitUserError || !strings.Contains(errw, `no check matches "pqs"`) {
 		t.Fatalf("unknown id: %d %s", code, errw)
 	}
 	if code, _, _ := run(CheckOptions{Name: "nope"}); code != ExitUserError {

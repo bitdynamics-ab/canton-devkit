@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -111,6 +112,26 @@ func TestGrantActAsAnyParty_UsesTheJSONLedgerAPI(t *testing.T) {
 		t.Fatalf("rights %s", rights)
 	}
 	if err := (&ledgerClient{node: "beta"}).GrantActAsAnyParty(context.Background(), "u"); err == nil || !strings.Contains(err.Error(), "JSON Ledger API port of beta") {
+		t.Fatalf("missing port: %v", err)
+	}
+}
+
+func TestUserRights_ReadsEveryKindFromTheJSONLedgerAPI(t *testing.T) {
+	srv, calls := apiServer(t, func(recorded) (int, string) {
+		return 200, `{"rights":[{"kind":{"CanReadAs":{"value":{"party":"b::ns"}}}},{"kind":{"CanActAsAnyParty":{"value":{}}}},{"kind":{"CanActAs":{"value":{"party":"a::ns"}}}}]}`
+	})
+	l := &ledgerClient{api: httpAPI{client: srv.Client(), token: "tok"}, jsonPort: serverPort(t, srv), node: "alpha"}
+	got, err := l.UserRights(context.Background(), "ops@x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"CanActAs a::ns", "CanActAsAnyParty", "CanReadAs b::ns"}; !slices.Equal(got, want) {
+		t.Fatalf("rights %v, want %v", got, want)
+	}
+	if c := (*calls)[0]; c.method != "GET" || c.path != "/v2/users/ops@x/rights" || c.auth != "Bearer tok" {
+		t.Fatalf("request %+v", c)
+	}
+	if _, err := (&ledgerClient{node: "beta"}).UserRights(context.Background(), "u"); err == nil || !strings.Contains(err.Error(), "JSON Ledger API port of beta") {
 		t.Fatalf("missing port: %v", err)
 	}
 }

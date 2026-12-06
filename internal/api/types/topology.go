@@ -200,3 +200,17 @@ type TopologyChange struct {
 	After  string `json:"after,omitempty"`
 	Reason string `json:"reason"`
 }
+
+type TopologyStatusResponse struct {
+	SchemaVersion int           `json:"schema_version"`
+	Instance      string        `json:"instance"`
+	Status        string        `json:"status"`
+	Source        string        `json:"source,omitempty"`
+	Plan          *TopologyPlan `json:"plan"`
+	LastVerify    *CheckReport  `json:"last_verify,omitempty"`
+}
+
+type TopologyVerifyRequest struct {
+	StrictBalances bool `json:"strict_balances,omitempty"`
+	StrictVetting  bool `json:"strict_vetting,omitempty"`
+}

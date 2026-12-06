@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ type Ledger interface {
 	CreateUser(ctx context.Context, user *adminv2.User, rights []*adminv2.Right) (*adminv2.User, error)
 	GrantUserRights(ctx context.Context, id string, rights []*adminv2.Right) ([]*adminv2.Right, error)
 	GrantActAsAnyParty(ctx context.Context, user string) error
+	UserRights(ctx context.Context, user string) ([]string, error)
 	GetPackageStatus(ctx context.Context, packageID string) (*lapiv2.GetPackageStatusResponse, error)
 	UploadDarFile(ctx context.Context, req *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error)
 	ListVettedPackages(ctx context.Context, filter ledger.VettedPackagesFilter) ([]*lapiv2.VettedPackages, error)
@@ -210,6 +212,32 @@ func (l *ledgerClient) GrantActAsAnyParty(ctx context.Context, user string) erro
 		"rights":             []any{map[string]any{"kind": map[string]any{"CanActAsAnyParty": map[string]any{"value": map[string]any{}}}}},
 	}
 	return l.api.do(ctx, http.MethodPost, localURL(l.jsonPort, "/v2/users/"+url.PathEscape(user)+"/rights"), body, nil)
+}
+
+func (l *ledgerClient) UserRights(ctx context.Context, user string) ([]string, error) {
+	if l.jsonPort == 0 {
+		return nil, fmt.Errorf("the JSON Ledger API port of %s was not captured", l.node)
+	}
+	var out struct {
+		Rights []struct {
+			Kind map[string]struct {
+				Value struct {
+					Party string `json:"party"`
+				} `json:"value"`
+			} `json:"kind"`
+		} `json:"rights"`
+	}
+	if err := l.api.do(ctx, http.MethodGet, localURL(l.jsonPort, "/v2/users/"+url.PathEscape(user)+"/rights"), nil, &out); err != nil {
+		return nil, err
+	}
+	var rights []string
+	for _, r := range out.Rights {
+		for kind, v := range r.Kind {
+			rights = append(rights, strings.TrimSpace(kind+" "+v.Value.Party))
+		}
+	}
+	slices.Sort(rights)
+	return rights, nil
 }
 
 type validatorClient struct {

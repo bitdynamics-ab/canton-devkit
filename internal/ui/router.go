@@ -55,6 +55,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountSkills(mux)
 	handlers.MountTokens(mux, hub)
 	handlers.MountTopology(mux)
+	handlers.MountInstanceTopology(mux)
 	// /events (SSE). Handler does its own Origin check (sse.go)
 	// since EventSource sends GET and the global CSRF middleware
 	// is GET-exempt.
@@ -177,6 +178,8 @@ func featureForPath(path string) string {
 			return "participants"
 		case "check":
 			return "health"
+		case "topology":
+			return "topology"
 		case "snapshots", "backup":
 			return "backup"
 		}
@@ -199,6 +202,8 @@ func featureForPath(path string) string {
 		return "doctor"
 	case strings.HasPrefix(path, "/api/snapshots"):
 		return "backup"
+	case strings.HasPrefix(path, "/api/topology"):
+		return "topology"
 	case strings.HasPrefix(path, "/api/instances"):
 		return "instances"
 	}
