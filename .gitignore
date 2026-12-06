@@ -32,3 +32,5 @@ internal/ui/dist/*
 
 *.code-workspace
 .omo/
+
+examples/**/*.dar

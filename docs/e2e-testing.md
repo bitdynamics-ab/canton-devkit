@@ -237,6 +237,11 @@ synchronizers, and a topology instance moves only with `--recreate`.
 | weekly | the `WEEKLY` list in the workflow | Saturday at 06:00 UTC |
 | release | the `tests` input | manual dispatch |
 
+`TestAcceptanceGates` runs
+[`examples/topology/project-and-dar`](../examples/topology/project-and-dar/README.md)
+as its README describes, with the file's `splice` line set to each
+version.
+
 Every test that calls `requireTopologyE2E` must be named in exactly one
 of the `NIGHTLY` and `WEEKLY` lists; `TestEveryGateRunsInAWorkflowLane`
 fails `go test ./...` otherwise.
@@ -247,7 +252,7 @@ To run the tests locally, start Docker, put `dpm` on `PATH`, and set:
 |---|---|
 | `DEVKIT_E2E_TOPOLOGY=1` | runs the tests; without it they skip |
 | `DEVKIT_E2E_TOPOLOGY_TAGS` | the Splice versions to run, comma-separated |
-| `DEVKIT_E2E_TOPOLOGY_RESULTS` | a directory for result records, such as the memory samples of `TestMemoryCalibration` |
+| `DEVKIT_E2E_TOPOLOGY_RESULTS` | a directory for result records, such as the memory samples of `TestMemoryCalibration` and the `topology verify` reports of `TestAcceptanceGates` |
 | `DEVKIT_E2E_TOPOLOGY_DAMLC` | the `damlc` version of the Daml projects the tests build |
 
 ```bash

@@ -34,6 +34,7 @@ the nodes, ports, databases and memory the file needs.
 |---|---|
 | [`examples/topology/two-validators`](../examples/topology/two-validators/localnet.yaml) | two generated validators, parties funded with Amulet, a wallet user |
 | [`examples/topology/private-synchronizer`](../examples/topology/private-synchronizer/localnet.yaml) | a dedicated synchronizer, users with rights, a Daml project vetted per synchronizer |
+| [`examples/topology/project-and-dar`](../examples/topology/project-and-dar/README.md) | a Daml project and a DAR uploaded to chosen validators and vetted per synchronizer, keys spelt with hyphens |
 | [`examples/remote`](../examples/remote/localnet.yaml) | a file for a remote host; see the [remote host walkthrough](remote-vps-walkthrough.md) |
 
 ```bash

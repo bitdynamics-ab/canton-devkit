@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,17 +31,10 @@ const (
 	proposalVersion  = "splice: 0.8.3\n"
 	proposalPackages = "   - dar: deps/token-standard.dar\n     uploadTo: [validator-1, validator-2]\n"
 	acceptanceSync   = "private-sync-1"
+	exampleVersion   = "splice: 0.10.2\n"
 )
 
-const holdingModule = `module Holding where
-
-template Holding
-  with
-    owner : Party
-    amount : Decimal
-  where
-    signatory owner
-`
+var acceptanceExample = filepath.Join("..", "..", "examples", "topology", "project-and-dar")
 
 func proposalYAML(t *testing.T) string {
 	t.Helper()
@@ -54,10 +48,13 @@ func proposalYAML(t *testing.T) string {
 	return string(raw)
 }
 
+func damlcVersion() string {
+	return cmp.Or(os.Getenv("DEVKIT_E2E_TOPOLOGY_DAMLC"), "3.5.2")
+}
+
 func writeDamlProject(t *testing.T, dir, name, module, source string, buildOptions ...string) {
 	t.Helper()
-	damlc := cmp.Or(os.Getenv("DEVKIT_E2E_TOPOLOGY_DAMLC"), "3.5.2")
-	yaml := "name: " + name + "\nsource: daml\nversion: 1.0.0\ndependencies:\n  - daml-prim\n  - daml-stdlib\ncomponents:\n  - damlc:" + damlc + "\n"
+	yaml := "name: " + name + "\nsource: daml\nversion: 1.0.0\ndependencies:\n  - daml-prim\n  - daml-stdlib\ncomponents:\n  - damlc:" + damlcVersion() + "\n"
 	if len(buildOptions) > 0 {
 		yaml += "build-options: [" + strings.Join(buildOptions, ", ") + "]\n"
 	}
@@ -73,16 +70,47 @@ func writeDamlProject(t *testing.T, dir, name, module, source string, buildOptio
 	}
 }
 
-func buildDAR(t *testing.T, dir, name string) string {
+func copyExample(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir() && d.Name() == ".daml":
+			return filepath.SkipDir
+		case d.IsDir():
+			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+		case filepath.Ext(path) == ".dar":
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if d.Name() == "daml.yaml" {
+			data = bytes.ReplaceAll(data, []byte("damlc:3.5.2"), []byte("damlc:"+damlcVersion()))
+		}
+		return os.WriteFile(filepath.Join(to, rel), data, 0o644)
+	})
+	if err != nil {
+		t.Fatalf("copy %s: %v", from, err)
+	}
+}
+
+func dpm(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "dpm", "build")
+	cmd := exec.CommandContext(ctx, "dpm", args...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("dpm build in %s: %v\n%s", dir, err, out)
+		t.Fatalf("dpm %s in %s: %v\n%s", strings.Join(args, " "), dir, err, out)
 	}
-	return filepath.Join(dir, ".daml", "dist", name+"-1.0.0.dar")
 }
 
 func acceptanceWorkspace(t *testing.T, tag string) (string, string) {
@@ -90,22 +118,34 @@ func acceptanceWorkspace(t *testing.T, tag string) (string, string) {
 	if _, err := exec.LookPath("dpm"); err != nil {
 		t.Fatal("the acceptance gate builds Daml projects: put dpm on PATH")
 	}
-	dir := t.TempDir()
-	writeDamlProject(t, dir, "acceptance-assets", "Asset", gateAssetsModule)
-	deps := filepath.Join(t.TempDir(), "token-standard")
-	writeDamlProject(t, deps, "token-standard", "Holding", holdingModule)
-	built := buildDAR(t, deps, "token-standard")
-	data, err := os.ReadFile(built)
+	dir := filepath.Join(t.TempDir(), filepath.Base(acceptanceExample))
+	copyExample(t, acceptanceExample, dir)
+	dpm(t, filepath.Join(dir, "deps", "token-standard"), "build", "-o", "../token-standard.dar")
+	raw, err := os.ReadFile(filepath.Join(dir, "localnet.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "deps"), 0o755); err != nil {
+	if strings.Count(string(raw), exampleVersion) != 1 {
+		t.Fatalf("%s/localnet.yaml no longer has one %q line", acceptanceExample, strings.TrimSpace(exampleVersion))
+	}
+	return dir, strings.Replace(string(raw), exampleVersion, "splice: "+tag+"\n", 1)
+}
+
+func recordVerify(t *testing.T, name, when string, code int, report types.CheckReport) {
+	t.Helper()
+	dir := resultsDir()
+	if dir == "" {
+		return
+	}
+	record := map[string]any{"instance": name, "when": when, "exit_code": code, "failed": failedChecks(report), "report": report}
+	b, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "deps", "token-standard.dar"), data, 0o644); err != nil {
+	file := name + "-verify-" + strings.ReplaceAll(when, " ", "-") + ".json"
+	if err := os.WriteFile(filepath.Join(dir, file), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return dir, strings.Replace(proposalYAML(t), proposalVersion, "splice: "+tag+"\n", 1)
 }
 
 func verifyReport(t *testing.T, name string) (int, types.CheckReport) {
@@ -134,6 +174,7 @@ func failedChecks(r types.CheckReport) []string {
 func requireVerified(t *testing.T, name, when string) types.CheckReport {
 	t.Helper()
 	code, report := verifyReport(t, name)
+	recordVerify(t, name, when, code, report)
 	if code != localnet.ExitSuccess || len(failedChecks(report)) != 0 {
 		t.Fatalf("%s: verify exited %d, failed %v", when, code, failedChecks(report))
 	}
@@ -199,7 +240,7 @@ func TestAcceptanceGates(t *testing.T) {
 			requireConnectivity(t, in.s, st, matrix)
 			requireHosted(t, st, "validator-1", "alice", []string{"global", acceptanceSync})
 			requireHosted(t, st, "validator-2", "charlie", []string{"global", acceptanceSync})
-			assets := filepath.Join(dir, ".daml", "dist", "acceptance-assets-1.0.0.dar")
+			assets := filepath.Join(dir, ".daml", "dist", "assets-1.0.0.dar")
 			requireVetted(t, st, "validator-1", assets, []string{"global", acceptanceSync})
 			requireVetted(t, st, "validator-2", filepath.Join(dir, "deps", "token-standard.dar"), []string{"global", acceptanceSync})
 
@@ -214,6 +255,7 @@ func TestAcceptanceGates(t *testing.T) {
 			}
 			setVetting(t, st, "validator-1", dar.Main, acceptanceSync, false)
 			code, report := verifyReport(t, name)
+			recordVerify(t, name, "after unvetting", code, report)
 			if code != localnet.ExitCheckFailed || !slices.Equal(failedChecks(report), []string{cell}) {
 				t.Fatalf("after unvetting %s: verify exited %d, failed %v", cell, code, failedChecks(report))
 			}

@@ -3,8 +3,24 @@ package topology
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func builtDARs(t *testing.T, dir string, data []byte) string {
+	t.Helper()
+	built := t.TempDir()
+	f, _ := Parse(data)
+	if f == nil {
+		return built
+	}
+	for _, p := range f.Packages.List {
+		if p.DAR != "" && fileExists(filepath.Join(dir, strings.TrimSuffix(p.DAR, ".dar"), damlProjectFile)) {
+			writeFile(t, filepath.Join(built, p.DAR), "")
+		}
+	}
+	return built
+}
 
 func TestExamplesHaveNoErrors(t *testing.T) {
 	var files []string
@@ -20,9 +36,25 @@ func TestExamplesHaveNoErrors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := Check(data, CheckOptions{Dirs: []string{filepath.Dir(path)}})
+		dir := filepath.Dir(path)
+		r := Check(data, CheckOptions{Dirs: []string{dir, builtDARs(t, dir, data)}})
 		if !r.Valid {
 			t.Errorf("%s: %+v", path, r.Issues)
 		}
+	}
+}
+
+func TestProjectAndDARExampleDiffersFromTheHyphenatedFixtureOnlyInItsVersion(t *testing.T) {
+	example, err := os.ReadFile(filepath.Join("..", "..", "examples", "topology", "project-and-dar", "localnet.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile(filepath.Join("testdata", "hyphenated-keys-splice-0.8.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(string(fixture), "splice: 0.8.3\n", "splice: 0.10.2\n", 1)
+	if want == string(fixture) || string(example) != want {
+		t.Errorf("examples/topology/project-and-dar/localnet.yaml is not testdata/hyphenated-keys-splice-0.8.yaml with splice: 0.10.2:\n%s", example)
 	}
 }

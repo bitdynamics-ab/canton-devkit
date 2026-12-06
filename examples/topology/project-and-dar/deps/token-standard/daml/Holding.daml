@@ -1,0 +1,8 @@
+module Holding where
+
+template Holding
+  with
+    owner : Party
+    amount : Decimal
+  where
+    signatory owner
