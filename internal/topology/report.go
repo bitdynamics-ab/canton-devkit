@@ -57,6 +57,7 @@ type Baseline struct {
 	Plan          *types.TopologyPlan
 	Basis         string
 	SpliceVersion string
+	RunsHere      bool
 }
 
 func RemoteUnsupported(r *Remote) string {
@@ -90,8 +91,9 @@ func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
 			Message:  fmt.Sprintf("the plan is not compared with instance %s: %v", instance, baseErr),
 		}))
 	}
-	if f.Remote != nil {
-		resp.Issues = append(resp.Issues, apiIssue(Issue{Path: "remote.host", Severity: SeverityWarning, Code: CodeRemote, Message: RemoteUnsupported(f.Remote)}))
+	if f.Remote != nil && !base.RunsHere {
+		at := (&collector{positions: f.positions}).locate("remote.host")
+		resp.Issues = append(resp.Issues, apiIssue(Issue{Path: "remote.host", Line: at.Line, Column: at.Column, Severity: SeverityWarning, Code: CodeRemote, Message: RemoteUnsupported(f.Remote)}))
 	}
 	if pin != "" {
 		f.SpliceVersion = pin

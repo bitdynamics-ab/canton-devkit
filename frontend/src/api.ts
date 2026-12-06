@@ -291,6 +291,7 @@ export interface CreateInstanceRequest {
   topology_base_dir?: string;
   skip_provision?: boolean;
   skip_verify?: boolean;
+  ignore_remote?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {

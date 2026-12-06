@@ -93,6 +93,7 @@ func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 		SkipProvision:     req.SkipProvision,
 		SkipVerify:        req.SkipVerify,
+		IgnoreRemote:      req.IgnoreRemote,
 	}
 	if req.TopologyYAML != "" {
 		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML)}

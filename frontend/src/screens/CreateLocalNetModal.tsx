@@ -21,6 +21,8 @@ import {
   type TopologyDraft,
   TopologyFields,
   emptyTopologyDraft,
+  ignoresRemote,
+  remoteHostIssue,
   topologyCliFlags,
   useTopologyCheck,
 } from "./TopologyFields";
@@ -201,7 +203,9 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
 
   const nameValid = NAME_RE.test(name);
   const preflightBlocks = preflight.kind === "blocked";
-  const topologyReady = mode === "standard" || topologyCheck.kind === "ok";
+  const remoteHost = remoteHostIssue(topologyCheck) !== undefined;
+  const ignoreRemote = ignoresRemote(topology, topologyCheck);
+  const topologyReady = mode === "standard" || (topologyCheck.kind === "ok" && (!remoteHost || ignoreRemote));
   const canSubmit =
     nameValid && stage.kind === "form" && !preflightBlocks && topologyReady;
 
@@ -233,6 +237,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
               ...(topology.baseDir.trim() ? { topology_base_dir: topology.baseDir.trim() } : {}),
               ...(topology.provision ? {} : { skip_provision: true }),
               ...(topology.verify ? {} : { skip_verify: true }),
+              ...(ignoreRemote ? { ignore_remote: true } : {}),
             }
           : {}),
       });
@@ -866,7 +871,7 @@ function FormBody({
         CLI equivalent:{" "}
         <span style={{ color: W.brand }}>
           dpm localnet up --name {name || "<name>"}
-          {fromTopology ? topologyCliFlags(topology) : ` --version ${version || "latest"}`}
+          {fromTopology ? topologyCliFlags({ ...topology, ignoreRemote: ignoresRemote(topology, topologyCheck) }) : ` --version ${version || "latest"}`}
           {prometheus ? " --profile prometheus" : ""}
           {grafana ? " --profile grafana" : ""}
           {!fromTopology && multiSync ? " --profile multi-sync" : ""}

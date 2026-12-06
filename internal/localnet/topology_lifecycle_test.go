@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
 
 func stopped(t *testing.T, name string) {
@@ -275,13 +277,46 @@ func TestRunUp_RecreateRemovesTheVolumesFirst(t *testing.T) {
 
 func TestRunUp_IgnoreRemoteStartsTheFileHere(t *testing.T) {
 	u := newTopologyUp(t)
-	remote := "version: 1\nremote: {host: vps.example.com, user: ops}\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: alpha}]\n"
-	rec := &upRecorder{}
-	if code := u.run(rec, &UpOptions{Name: "host", IgnoreRemote: true, Topology: labInput(remote)}); code != ExitSuccess {
-		t.Fatalf("--ignore-remote = %d at %s: %s", code, rec.failed, rec.cause)
+	remote := "remote: {host: vps.example.com, user: ops}\n" + labTopology
+	ignored := func(rec *upRecorder) bool {
+		return slices.ContainsFunc(rec.warnings, func(w string) bool { return strings.Contains(w, "ignoring the remote block for vps.example.com") })
 	}
-	if !slices.ContainsFunc(rec.warnings, func(w string) bool { return strings.Contains(w, "ignoring the remote block for vps.example.com") }) {
-		t.Fatalf("warnings %v", rec.warnings)
+	refused := func(code int, rec *upRecorder) bool {
+		return code == ExitUserError && rec.failed == StepLoadTopology && strings.Contains(rec.cause, "up runs a LocalNet on this machine only, not on vps.example.com")
+	}
+
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "host", Topology: labInput(remote)}); !refused(code, rec) {
+		t.Fatalf("a new instance from a remote file = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	rec = &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "host", IgnoreRemote: true, Topology: labInput(remote)}); code != ExitSuccess || !ignored(rec) {
+		t.Fatalf("--ignore-remote = %d at %s: %s; warnings %v", code, rec.failed, rec.cause, rec.warnings)
+	}
+
+	stopped(t, "host")
+	code, rec, out := u.start(&StartOptions{Name: "host"}, false)
+	if code != ExitSuccess || ignored(rec) {
+		t.Fatalf("start replays the saved remote file = %d at %s: %s %s; warnings %v", code, rec.failed, rec.cause, out, rec.warnings)
+	}
+	code, rec = u.apply(&TopologyApplyOptions{Name: "host", Topology: labInput(remote + "    parties: [{hint: bob}]\n")})
+	if code != ExitSuccess || !u.prov.node("beta").parties["bob::beta"] {
+		t.Fatalf("apply to the instance on its remote host = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	warnsRemote := func(instance string) bool {
+		return slices.ContainsFunc(TopologyPlanReport([]byte(remote), instance, nil).Issues, func(i types.TopologyIssue) bool { return i.Code == topology.CodeRemote })
+	}
+	if warnsRemote("host") || !warnsRemote("elsewhere") {
+		t.Fatalf("remote warning: on its host %v, for a new instance %v", warnsRemote("host"), warnsRemote("elsewhere"))
+	}
+
+	u.mustUp("lab", labTopology)
+	rec = &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "lab", Topology: labInput(remote)}); !refused(code, rec) {
+		t.Fatalf("a remote file on an instance of this machine = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if code, rec := u.apply(&TopologyApplyOptions{Name: "lab", Topology: labInput(remote)}); !refused(code, rec) {
+		t.Fatalf("apply of a remote file to an instance of this machine = %d at %s: %s", code, rec.failed, rec.cause)
 	}
 }
 

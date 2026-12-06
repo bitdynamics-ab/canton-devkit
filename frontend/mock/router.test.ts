@@ -158,6 +158,10 @@ describe("mock router", () => {
       await new Promise((r) => setTimeout(r, 10));
       return JSON.parse(res.body).changes;
     };
+    const fresh = mockRes();
+    router.handle(mockReq("POST", JSON.stringify({ yaml: "version: 1\nremote:\n  user: deploy\n  host: 203.0.113.10\n" })), fresh, "/api/topology/plan");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(JSON.parse(fresh.body).issues).toContainEqual(expect.objectContaining({ code: "remote", message: expect.stringContaining("not on 203.0.113.10") }));
     expect(await plan(file.yaml)).toMatchObject({ instance: "demo", class: "none", items: [] });
     expect((await plan(file.yaml + "  - name: gamma\n")).class).toBe("provision");
 

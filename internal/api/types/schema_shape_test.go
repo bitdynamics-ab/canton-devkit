@@ -351,6 +351,7 @@ types.CreateInstanceRequest {
   topology_base_dir string
   skip_provision bool
   skip_verify bool
+  ignore_remote bool
 }
 
 types.Credential {

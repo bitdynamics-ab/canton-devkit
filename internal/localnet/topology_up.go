@@ -136,17 +136,28 @@ func loadTopology(prog Progress, opts *UpOptions, existing *registry.State) (*to
 		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s is not valid", in.label()), failed)
 		return nil, ExitUserError
 	}
-	if f.Remote != nil && opts.IgnoreRemote {
-		prog.Warn(fmt.Sprintf("ignoring the remote block for %s: starting the topology on this machine (--ignore-remote)", f.Remote.Host))
-	}
-	if f.Remote != nil && !opts.IgnoreRemote {
-		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s targets a remote host", in.label()), WithCode(errors.New(topology.RemoteUnsupported(f.Remote)), ErrCodeRemoteTopology))
-		return nil, ExitUserError
+	if f.Remote != nil {
+		switch {
+		case opts.IgnoreRemote:
+			prog.Warn(fmt.Sprintf("ignoring the remote block for %s: starting the topology on this machine (--ignore-remote)", f.Remote.Host))
+		case !runsHere(opts.Name, existing):
+			prog.FailStep(StepLoadTopology, fmt.Sprintf("%s targets a remote host", in.label()), WithCode(errors.New(topology.RemoteUnsupported(f.Remote)), ErrCodeRemoteTopology))
+			return nil, ExitUserError
+		}
 	}
 	version, _ := topology.DefaultSpliceVersion()
 	run := &topologyRun{in: in, file: f, version: cmp.Or(f.SpliceVersion, version)}
 	prog.FinishStep(StepLoadTopology, "splice "+run.version)
 	return run, ExitSuccess
+}
+
+func runsHere(name string, existing *registry.State) bool {
+	saved, err := savedTopologyInput(name, existing)
+	if err != nil || saved == nil {
+		return false
+	}
+	f, _ := topology.Parse(saved.YAML)
+	return f != nil && f.Remote != nil
 }
 
 func reportIssues(prog Progress, in *TopologyInput, issues []topology.Issue) error {
@@ -223,7 +234,7 @@ func topologyBaseline(name string) (topology.Baseline, error) {
 	if err != nil {
 		return topology.Baseline{}, err
 	}
-	return topology.Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion}, nil
+	return topology.Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion, RunsHere: runsHere(name, existing)}, nil
 }
 
 func TopologyPlanReport(data []byte, instance string, dirs []string) types.TopologyPlanResponse {

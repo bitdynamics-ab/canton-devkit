@@ -520,6 +520,9 @@ func TestUpOptionsFromRequestCarriesTheTopology(t *testing.T) {
 	if opts := UpOptionsFromRequest(types.CreateInstanceRequest{Name: "lab", TopologyYAML: labTopology}); opts.Topology.Dirs != nil {
 		t.Errorf("dirs without a base dir = %v", opts.Topology.Dirs)
 	}
+	if opts := UpOptionsFromRequest(types.CreateInstanceRequest{Name: "vps", TopologyYAML: labTopology, IgnoreRemote: true}); !opts.IgnoreRemote {
+		t.Error("ignore_remote is dropped")
+	}
 	if opts := UpOptionsFromRequest(types.CreateInstanceRequest{Name: "lab"}); opts.Topology != nil {
 		t.Errorf("a plain request carries a topology: %+v", opts.Topology)
 	}

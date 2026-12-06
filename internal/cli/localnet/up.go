@@ -34,6 +34,8 @@ func buildUp() *cobra.Command {
 localnet topology init) or from a built-in profile: default or multi-sync.
 Without a name argument or --name, the instance takes the file's name. A
 file with a remote block is refused: up runs a LocalNet on this machine only.
+On the remote host itself, --ignore-remote starts it there; the instance then
+replays and applies that file without the flag.
 A later up without --topology replays the instance's saved topology. On an
 existing instance, up applies a changed topology only when the change needs no
 restart and no new instance; it refuses other changes and lists them.
@@ -77,10 +79,10 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
 			}
-			req.Name = name
+			req.Name, req.IgnoreRemote = name, ignoreRemote
 			opts := localnet.UpOptionsFromRequest(req)
 			opts.Topology = in
-			opts.ApplyRestart, opts.Recreate, opts.IgnoreRemote = applyRestart, recreate, ignoreRemote
+			opts.ApplyRestart, opts.Recreate = applyRestart, recreate
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)

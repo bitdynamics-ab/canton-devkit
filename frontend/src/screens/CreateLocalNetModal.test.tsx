@@ -229,6 +229,8 @@ describe("CreateLocalNetModal multi-sync option", () => {
 });
 
 const BUILTIN_YAML = "version: 1\nspliceVersion: 0.10.4\nvalidators:\n  - name: app-provider\n  - name: app-user\n";
+const REMOTE_YAML = "version: 1\nspliceVersion: 0.10.4\nremote:\n  host: 203.0.113.10\n  user: deploy\n";
+const REMOTE_WARNING = "up runs a LocalNet on this machine only, not on 203.0.113.10; to run this topology there, follow docs/remote-vps-walkthrough.md";
 
 function topologyPlan(splice = "0.10.4", instance?: string) {
   return {
@@ -279,7 +281,11 @@ function stubTopologyFetch(captured: TopologyCapture, invalid = false, instance?
             issues: [{ path: "validators[0].name", line: 4, column: 5, severity: "error", code: "invalid", message: '"Alpha" must be lowercase; use "alpha"' }],
           });
         }
-        return json({ schema_version: 2, valid: true, issues: [], plan: topologyPlan("0.10.4", instance) });
+        const remote = String(JSON.parse(String(init?.body)).yaml).includes("remote:");
+        const issues = remote
+          ? [{ path: "remote.host", line: 4, column: 3, severity: "warning", code: "remote", message: REMOTE_WARNING }]
+          : [];
+        return json({ schema_version: 2, valid: true, issues, plan: topologyPlan("0.10.4", instance) });
       }
       if (url === "/api/instances" && init?.method === "POST") {
         captured.lastPostBody = JSON.parse(String(init.body));
@@ -350,6 +356,35 @@ describe("CreateLocalNetModal from a topology file", () => {
     fireEvent.change(screen.getByLabelText("Topology YAML"), { target: { value: "version: 1\nname: m1review\nspliceVersion: 0.10.4\n# edited\n" } });
     await waitFor(() => expect(captured.plans).toHaveLength(2), { timeout: 2000 });
     expect(nameInput.value).toBe("other");
+  });
+
+  it("creates from a file with a remote block only when this machine is its host", async () => {
+    const captured: TopologyCapture = { plans: [], preflight: [] };
+    stubTopologyFetch(captured);
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    fireEvent.change(screen.getByPlaceholderText(/demo, pr-841/), { target: { value: "vps" } });
+    fireEvent.click(screen.getByRole("radio", { name: "From a topology file" }));
+    fireEvent.change(screen.getByLabelText("Topology YAML"), { target: { value: REMOTE_YAML } });
+    expect(await screen.findByText(/remote\.host: up runs a LocalNet on this machine only, not on 203\.0\.113\.10/, {}, { timeout: 2000 })).toBeInTheDocument();
+    const here = screen.getByLabelText(/this machine is the host in the file's remote block/);
+    const createBtn = screen.getByRole("button", { name: /create localnet/i });
+    expect(screen.getByText(/dpm localnet up --name vps/)).not.toHaveTextContent("--ignore-remote");
+
+    fireEvent.click(here);
+    await waitFor(() => expect(createBtn).not.toBeDisabled(), { timeout: 2000 });
+    expect(screen.getByText(/dpm localnet up --name vps/)).toHaveTextContent("--topology <file> --ignore-remote");
+    fireEvent.click(here);
+    expect(createBtn).toBeDisabled();
+    fireEvent.click(here);
+    expect(createBtn).not.toBeDisabled();
+
+    fireEvent.click(createBtn);
+    await waitFor(() => expect(captured.lastPostBody).toBeDefined());
+    expect(captured.lastPostBody).toEqual({ name: "vps", topology_yaml: REMOTE_YAML, ignore_remote: true });
   });
 
   it("lists the file's problems and keeps Create disabled", async () => {

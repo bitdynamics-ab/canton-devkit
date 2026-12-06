@@ -16,9 +16,10 @@ export interface TopologyDraft {
   baseDir: string;
   provision: boolean;
   verify: boolean;
+  ignoreRemote: boolean;
 }
 
-export const emptyTopologyDraft: TopologyDraft = { yaml: "", fileName: "", baseDir: "", provision: true, verify: true };
+export const emptyTopologyDraft: TopologyDraft = { yaml: "", fileName: "", baseDir: "", provision: true, verify: true, ignoreRemote: false };
 
 export type TopologyCheck =
   | { kind: "idle" }
@@ -26,6 +27,14 @@ export type TopologyCheck =
   | { kind: "ok"; plan: TopologyPlan; warnings: TopologyIssue[]; changes?: TopologyChanges }
   | { kind: "invalid"; issues: TopologyIssue[] }
   | { kind: "err"; message: string };
+
+export function remoteHostIssue(check: TopologyCheck): TopologyIssue | undefined {
+  return check.kind === "ok" ? check.warnings.find((i) => i.code === "remote") : undefined;
+}
+
+export function ignoresRemote(draft: TopologyDraft, check: TopologyCheck): boolean {
+  return draft.ignoreRemote && remoteHostIssue(check) !== undefined;
+}
 
 const ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/;
 
@@ -149,6 +158,13 @@ export function TopologyFields({
 
       <CheckResult check={check} />
 
+      {remoteHostIssue(check) && (
+        <label style={optionStyle}>
+          <input type="checkbox" checked={draft.ignoreRemote} onChange={(e) => onChange({ ...draft, ignoreRemote: e.target.checked })} />
+          <span>Start it on this machine: this machine is the host in the file's remote block</span>
+        </label>
+      )}
+
       <label style={optionStyle}>
         <input type="checkbox" checked={draft.provision} onChange={(e) => onChange({ ...draft, provision: e.target.checked })} />
         <span>Provision the parties, users, wallets, funding and packages the file declares</span>
@@ -195,9 +211,13 @@ export function IssueList({ issues }: { issues: TopologyIssue[] }) {
     <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
       {issues.map((i) => (
         <li key={`${i.line}:${i.column}:${i.code}:${i.message}`} style={{ fontSize: fs.label, color: i.severity === "error" ? W.err : W.warn }}>
-          <span style={{ fontFamily: wMono }}>
-            {i.line}:{i.column}
-          </span>{" "}
+          {i.line > 0 && (
+            <>
+              <span style={{ fontFamily: wMono }}>
+                {i.line}:{i.column}
+              </span>{" "}
+            </>
+          )}
           {i.severity}: {i.path ? `${i.path}: ` : ""}
           {i.message}
         </li>
@@ -234,7 +254,7 @@ export function PlanSummary({ plan }: { plan: TopologyPlan }) {
 
 export function topologyCliFlags(draft: TopologyDraft): string {
   const source = draft.fileName.startsWith("builtin:") ? draft.fileName.slice("builtin:".length) : draft.fileName || "<file>";
-  return ` --topology ${source}${draft.provision ? "" : " --skip-provision"}${draft.verify ? "" : " --skip-verify"}`;
+  return ` --topology ${source}${draft.provision ? "" : " --skip-provision"}${draft.verify ? "" : " --skip-verify"}${draft.ignoreRemote ? " --ignore-remote" : ""}`;
 }
 
 const chipStyle: CSSProperties = {

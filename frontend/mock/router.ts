@@ -89,8 +89,12 @@ export function createMockRouter(fixtureDir?: string) {
         void readRequestBody(req).then((raw) => {
           const body = parseJsonBody<{ yaml?: string; instance?: string }>(raw);
           const unsupported = /^spliceVersion:\s*0\.8\./m.test(body?.yaml ?? "");
-          if (unsupported || !body?.instance) {
-            jsonResponse(res, 200, unsupported ? store.topologyPlanInvalid : store.topologyPlan);
+          if (unsupported) {
+            jsonResponse(res, 200, store.topologyPlanInvalid);
+            return;
+          }
+          if (!body?.instance) {
+            jsonResponse(res, 200, withRemoteWarning(store.topologyPlan, body?.yaml ?? ""));
             return;
           }
           jsonResponse(res, 200, { ...store.topologyPlan, changes: mockTopologyChanges(store, body.instance, body.yaml ?? "") });
@@ -785,6 +789,21 @@ function handlePartiesRoute(
 }
 
 export { instanceNames };
+
+function withRemoteWarning(plan: JsonRecord, yaml: string): JsonRecord {
+  const block = /^remote:[ \t]*\n((?:[ \t]+.*(?:\n|$))+)/m.exec(yaml)?.[1] ?? "";
+  const host = /^[ \t]+host:[ \t]*(\S+)/m.exec(block)?.[1];
+  if (!host) return plan;
+  const issue = {
+    path: "remote.host",
+    line: 0,
+    column: 0,
+    severity: "warning",
+    code: "remote",
+    message: `up runs a LocalNet on this machine only, not on ${host}; to run this topology there, follow docs/remote-vps-walkthrough.md`,
+  };
+  return { ...plan, issues: [...((plan.issues as unknown[]) ?? []), issue] };
+}
 
 function mockTopologyChanges(store: MockStore, instance: string, yaml: string): JsonRecord {
   const unchanged = yaml === store.topologyExport.yaml;

@@ -11,6 +11,7 @@ type CreateInstanceRequest struct {
 	TopologyBaseDir   string   `json:"topology_base_dir,omitempty"`
 	SkipProvision     bool     `json:"skip_provision,omitempty"`
 	SkipVerify        bool     `json:"skip_verify,omitempty"`
+	IgnoreRemote      bool     `json:"ignore_remote,omitempty"`
 }
 
 type CreateInstanceAccepted struct {

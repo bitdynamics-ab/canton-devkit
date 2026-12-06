@@ -264,9 +264,14 @@ Without a name argument or `--name`, `up -f` names the instance after the
 file's `name`. A file with a `remote` block is valid and plans as usual,
 with a warning, but `up` refuses it with exit 1 and error code
 `REMOTE_TOPOLOGY_UNSUPPORTED`: `up` runs a LocalNet on this machine only.
-The `remote` block marks a file for the walkthrough in
-`docs/remote-vps-walkthrough.md`. On the remote host itself,
-`up --ignore-remote` starts the file there with a warning.
+The `remote` block marks a file for the
+[remote host walkthrough](remote-vps-walkthrough.md). On the remote host
+itself, `up --ignore-remote` starts the file there with a warning; in the
+Web UI, tick **Start it on this machine** in the Create LocalNet dialog
+(`ignore_remote` in `POST /api/instances`). The instance keeps that
+choice: `start`, a later `up` and `topology apply` use the file without
+the flag, and `topology plan` stops warning about the remote block when it
+compares the file with that instance.
 
 Once the instance is up and its declared items are provisioned, `up`
 saves the plan it applied as `plan.json` in the instance's topology
@@ -448,6 +453,10 @@ a stopped instance can change when it starts again.
 In the Web UI, **Copy SSH tunnel** in the Endpoints panel copies the same
 command from `GET /api/instances/{name}/tunnel-plan`, which takes
 `ssh`, `ssh_port` and `identity_file` as query parameters.
+
+The [remote host walkthrough](remote-vps-walkthrough.md) goes through a
+whole run: preparing a Linux server, starting a topology there and
+calling the JSON Ledger API through the tunnel.
 
 ## Progress output for scripts and CI (`--progress`)
 
