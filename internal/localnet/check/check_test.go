@@ -133,3 +133,26 @@ func TestWrite(t *testing.T) {
 		t.Fatal("an unknown format must be refused")
 	}
 }
+
+func TestCollect_AddsProviderChecks(t *testing.T) {
+	declared := ProviderFunc(func(context.Context) ([]Check, error) {
+		return []Check{{ID: "declared.party.alpha.issuer", Run: fixed(Pass("hosted on global"))}}, nil
+	})
+	checks, err := Collect(context.Background(), sample(), declared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Run(context.Background(), types.CheckReport{}, checks, Options{Only: []string{"declared.*"}})
+	if err != nil || len(r.Results) != 1 || r.Results[0].ID != "declared.party.alpha.issuer" {
+		t.Fatalf("%v %+v", err, r.Results)
+	}
+
+	broken := ProviderFunc(func(context.Context) ([]Check, error) { return nil, errors.New("read the saved plan: no such file") })
+	if _, err := Collect(context.Background(), sample(), broken); err == nil || !strings.Contains(err.Error(), "saved plan") {
+		t.Fatalf("a provider error must stop the run: %v", err)
+	}
+	twice := ProviderFunc(func(context.Context) ([]Check, error) { return []Check{{ID: "host.docker"}}, nil })
+	if _, err := Collect(context.Background(), sample(), twice); err == nil || !strings.Contains(err.Error(), "host.docker") {
+		t.Fatalf("a duplicate ID must be refused: %v", err)
+	}
+}
