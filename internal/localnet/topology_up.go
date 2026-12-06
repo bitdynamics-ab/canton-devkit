@@ -136,6 +136,10 @@ func loadTopology(prog Progress, opts *UpOptions, existing *registry.State) (*to
 		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s is not valid", in.label()), failed)
 		return nil, ExitUserError
 	}
+	if f.Remote != nil {
+		prog.FailStep(StepLoadTopology, fmt.Sprintf("%s targets a remote host", in.label()), WithCode(errors.New(topology.RemoteUnsupported(f.Remote)), ErrCodeRemoteTopology))
+		return nil, ExitUserError
+	}
 	version, _ := topology.DefaultSpliceVersion()
 	run := &topologyRun{in: in, file: f, version: cmp.Or(f.SpliceVersion, version)}
 	prog.FinishStep(StepLoadTopology, "splice "+run.version)
@@ -184,6 +188,8 @@ func readSavedPlan(name string) (*types.TopologyPlan, error) {
 	return saved.Plan, nil
 }
 
+var ErrLostBaseline = errors.New("its saved topology plan is missing")
+
 func baseline(name string, existing *registry.State) (*types.TopologyPlan, string, error) {
 	saved, err := readSavedPlan(name)
 	switch {
@@ -191,11 +197,42 @@ func baseline(name string, existing *registry.State) (*types.TopologyPlan, strin
 		return nil, "", err
 	case saved != nil:
 		return saved, topology.BasisSaved, nil
-	case existing == nil, existing.Topology != nil && existing.Topology.Digest != "":
+	case existing == nil:
+		return nil, "", nil
+	case existing.Topology != nil && existing.Topology.Applied != "":
+		return nil, "", fmt.Errorf("instance %s was created from a topology, but %w (%s), so DevKit cannot tell what a changed file would change; restore the instance from a snapshot, or remove it with `localnet remove %s` and create it again", name, ErrLostBaseline, filepath.Join(topologyDir(name), TopologyPlanFile), name)
+	case existing.Topology != nil && existing.Topology.Digest != "":
 		return nil, "", nil
 	default:
 		return topology.ImplicitPlan(existing), topology.BasisInferred, nil
 	}
+}
+
+func topologyBaseline(name string) (topology.Baseline, error) {
+	existing, err := registry.Read(name)
+	if errors.Is(err, registry.ErrNotFound) {
+		return topology.Baseline{}, nil
+	}
+	if err != nil {
+		return topology.Baseline{}, fmt.Errorf("its state cannot be read: %w", err)
+	}
+	plan, basis, err := baseline(name, existing)
+	if err != nil {
+		return topology.Baseline{}, err
+	}
+	return topology.Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion}, nil
+}
+
+func TopologyPlanReport(data []byte, instance string, dirs []string) types.TopologyPlanResponse {
+	return topology.PlanReport(data, topology.PlanOptions{Instance: instance, Dirs: dirs, Baseline: topologyBaseline})
+}
+
+func TopologyName(data []byte) string {
+	f, _ := topology.Parse(data)
+	if f == nil || registry.ValidateName(f.Name) != nil {
+		return ""
+	}
+	return f.Name
 }
 
 func refuseChanges(name string, c types.TopologyChanges) error {
@@ -223,6 +260,10 @@ func refuseChanges(name string, c types.TopologyChanges) error {
 func (r *topologyRun) planFor(prog Progress, name string, existing *registry.State) int {
 	prog.StartStep(StepPlan, "")
 	prior, basis, err := baseline(name, existing)
+	if errors.Is(err, ErrLostBaseline) {
+		prog.FailStep(StepPlan, "The topology changes cannot be checked", err)
+		return ExitUserError
+	}
 	if err != nil {
 		prog.FailStep(StepPlan, "Cannot read the saved topology plan", err)
 		return ExitRuntimeFailure

@@ -230,8 +230,9 @@ describe("CreateLocalNetModal multi-sync option", () => {
 
 const BUILTIN_YAML = "version: 1\nspliceVersion: 0.10.4\nvalidators:\n  - name: app-provider\n  - name: app-user\n";
 
-function topologyPlan(splice = "0.10.4") {
+function topologyPlan(splice = "0.10.4", instance?: string) {
   return {
+    ...(instance ? { instance } : {}),
     splice_version: splice,
     digest: "sha256:abc",
     upstream_roles: [],
@@ -257,7 +258,7 @@ interface TopologyCapture {
   preflight: string[];
 }
 
-function stubTopologyFetch(captured: TopologyCapture, invalid = false) {
+function stubTopologyFetch(captured: TopologyCapture, invalid = false, instance?: string) {
   const json = (body: unknown, status = 200) =>
     Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
   vi.stubGlobal(
@@ -278,7 +279,7 @@ function stubTopologyFetch(captured: TopologyCapture, invalid = false) {
             issues: [{ path: "validators[0].name", line: 4, column: 5, severity: "error", code: "invalid", message: '"Alpha" must be lowercase; use "alpha"' }],
           });
         }
-        return json({ schema_version: 2, valid: true, issues: [], plan: topologyPlan() });
+        return json({ schema_version: 2, valid: true, issues: [], plan: topologyPlan("0.10.4", instance) });
       }
       if (url === "/api/instances" && init?.method === "POST") {
         captured.lastPostBody = JSON.parse(String(init.body));
@@ -330,6 +331,25 @@ describe("CreateLocalNetModal from a topology file", () => {
       topology_base_dir: "/Users/dev/lab",
       skip_verify: true,
     });
+  });
+
+  it("takes the instance name from the file when the name is empty", async () => {
+    const captured: TopologyCapture = { plans: [], preflight: [] };
+    stubTopologyFetch(captured, false, "m1review");
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} onCreated={() => {}} />
+      </Providers>,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "From a topology file" }));
+    fireEvent.change(screen.getByLabelText("Topology YAML"), { target: { value: "version: 1\nname: m1review\nspliceVersion: 0.10.4\n" } });
+    const nameInput = screen.getByPlaceholderText(/demo, pr-841/) as HTMLInputElement;
+    await waitFor(() => expect(nameInput.value).toBe("m1review"), { timeout: 2000 });
+
+    fireEvent.change(nameInput, { target: { value: "other" } });
+    fireEvent.change(screen.getByLabelText("Topology YAML"), { target: { value: "version: 1\nname: m1review\nspliceVersion: 0.10.4\n# edited\n" } });
+    await waitFor(() => expect(captured.plans).toHaveLength(2), { timeout: 2000 });
+    expect(nameInput.value).toBe("other");
   });
 
   it("lists the file's problems and keeps Create disabled", async () => {

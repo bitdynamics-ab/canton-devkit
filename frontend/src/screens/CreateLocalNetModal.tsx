@@ -75,6 +75,10 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
 
   const topologyCheck = useTopologyCheck(topology, open && mode === "topology");
   const topologyVersion = topologyCheck.kind === "ok" ? topologyCheck.plan.splice_version : "";
+  const topologyName = topologyCheck.kind === "ok" ? (topologyCheck.plan.instance ?? "") : "";
+  useEffect(() => {
+    if (NAME_RE.test(topologyName)) setName((current) => current || topologyName);
+  }, [topologyName]);
   const checkedVersion = mode === "topology" ? topologyVersion : version;
   const skipPreflight =
     mode === "topology" ? !versions.some((v) => v.tag === topologyVersion && isCurated(v.status)) : allowUncurated;

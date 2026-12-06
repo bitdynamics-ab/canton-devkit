@@ -140,3 +140,29 @@ func TestUpTopologyFlagReadsFilesAndBuiltins(t *testing.T) {
 		t.Errorf("missing file err = %v", err)
 	}
 }
+
+func TestUpTakesTheNameFromTheTopologyFile(t *testing.T) {
+	named := &localnet.TopologyInput{YAML: []byte("version: 1\nname: m1review\n")}
+	unnamed := &localnet.TopologyInput{YAML: []byte("version: 1\n")}
+	for _, tc := range []struct {
+		args []string
+		in   *localnet.TopologyInput
+		want string
+		err  string
+	}{
+		{nil, named, "m1review", ""},
+		{[]string{"lab"}, named, "lab", ""},
+		{[]string{"--name", "lab"}, named, "lab", ""},
+		{nil, unnamed, "", "or set name in the topology file"},
+		{nil, nil, "", "instance name required"},
+	} {
+		cmd := buildUp()
+		if err := cmd.ParseFlags(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		got, err := upName(cmd, cmd.Flags().Args(), tc.in)
+		if got != tc.want || (tc.err == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%v: %q, %v", tc.args, got, err)
+		}
+	}
+}

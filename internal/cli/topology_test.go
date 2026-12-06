@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
@@ -286,7 +287,7 @@ func TestTopologyPlan_JSONMatchesTheAPIReport(t *testing.T) {
 		t.Fatalf("decode %q: %v", out, err)
 	}
 	data, _ := os.ReadFile(path)
-	want := topology.PlanReport(data, topology.PlanOptions{Instance: "other", Dirs: []string{dir}})
+	want := localnet.TopologyPlanReport(data, "other", []string{dir})
 	if code != 0 || got.Plan == nil || got.Plan.Instance != "other" || got.Plan.Digest != want.Plan.Digest {
 		t.Errorf("exit %d, report %+v", code, got)
 	}

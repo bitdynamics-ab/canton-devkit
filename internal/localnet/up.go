@@ -304,6 +304,9 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 		enabledProfiles = run.profiles(opts.Profiles)
 		topology = run.registryTopology(enabledProfiles)
+		if prior != nil && prior.Topology != nil {
+			topology.Applied = prior.Topology.Applied
+		}
 	} else {
 		topology = registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
 	}
@@ -597,10 +600,14 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	if skippedDeclared {
 		prog.Warn("skipped provisioning and verifying the topology's parties, users, wallets, funding and packages (--skip-provision)")
 	}
-	if !provisioning {
-		markRunning(state, run, prog)
-	}
 	state.GeneratedFiles = RecordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
+	if !provisioning {
+		if err := markRunning(state, run); err != nil {
+			markFailed(state, prog.Err())
+			prog.FailStep(StepCaptureJWTs, "Could not save the topology plan", WithCode(err, ErrCodeSaveTopology))
+			return ExitRuntimeFailure
+		}
+	}
 	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
@@ -619,7 +626,11 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 			prog.FailStep(StepProvision, "Provisioning the topology failed", WithCode(err, ErrCodeProvision))
 			return ExitRuntimeFailure
 		}
-		markRunning(state, run, prog)
+		if err := markRunning(state, run); err != nil {
+			markFailed(state, prog.Err())
+			prog.FailStep(StepProvision, "Could not save the topology plan", WithCode(err, ErrCodeSaveTopology))
+			return ExitRuntimeFailure
+		}
 		state.LastUpTimings = timer.Timings()
 		if err := registry.Write(state); err != nil {
 			prog.Warn(fmt.Sprintf("provisioned but registry write failed: %s", err))
@@ -682,14 +693,15 @@ func captureCredentials(state *registry.State, errw io.Writer) map[string]regist
 	return out
 }
 
-func markRunning(state *registry.State, run *topologyRun, prog Progress) {
+func markRunning(state *registry.State, run *topologyRun) error {
+	if run != nil {
+		if err := run.saveBaseline(); err != nil {
+			return fmt.Errorf("%w; the services are up, but run up again so DevKit records what it applied", err)
+		}
+		state.Topology.Applied = run.plan.Digest
+	}
 	state.Status = registry.StatusRunning
-	if run == nil {
-		return
-	}
-	if err := run.saveBaseline(); err != nil {
-		prog.Warn(fmt.Sprintf("could not save the topology plan, so the next up compares with the previous one: %s", err))
-	}
+	return nil
 }
 
 func markFailed(state *registry.State, errw io.Writer) {

@@ -369,3 +369,26 @@ func waitJobsDrain(t *testing.T, timeout time.Duration) {
 	}
 	t.Log("warning: jobs registry didn't drain within timeout (may indicate leaked goroutine)")
 }
+
+func TestCreate_TakesTheNameFromTheTopology(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	jobsReset()
+	upOpts := stubStartPath(t, nil)
+	hub := stream.New()
+	defer hub.Close()
+	rec := httptest.NewRecorder()
+	handleCreate(hub)(rec, httptest.NewRequest(http.MethodPost, "/api/instances",
+		strings.NewReader(`{"topology_yaml":"version: 1\nname: m1review\n"}`)))
+	var accepted types.CreateInstanceAccepted
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &accepted) != nil || accepted.Instance != "m1review" {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	select {
+	case opts := <-upOpts:
+		if opts.Name != "m1review" || opts.Topology == nil {
+			t.Fatalf("up opts %+v", opts)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("up never ran")
+	}
+}

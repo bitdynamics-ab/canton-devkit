@@ -110,4 +110,8 @@ const (
 	ErrCodeProvision = "PROVISION_FAILED"
 
 	ErrCodeVerify = "VERIFY_FAILED"
+
+	ErrCodeRemoteTopology = "REMOTE_TOPOLOGY_UNSUPPORTED"
+
+	ErrCodeSaveTopology = "TOPOLOGY_SAVE_FAILED"
 )

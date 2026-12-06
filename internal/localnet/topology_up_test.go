@@ -292,6 +292,22 @@ func TestRunUp_AppliesProvisionChangesAgainstTheSavedPlan(t *testing.T) {
 	if got := savedPlanFor(t, "prov").Parties; len(got) != 1 || got[0].Hint != "bob" {
 		t.Errorf("baseline parties = %+v", got)
 	}
+	if !u.prov.node("beta").parties["bob::beta"] {
+		t.Fatal("up recorded bob in the baseline without allocating him on beta")
+	}
+	last, err := LastVerifyReport("prov")
+	if err != nil || last == nil {
+		t.Fatalf("verify report %v, %v", last, err)
+	}
+	var bob *types.CheckResult
+	for i := range last.Results {
+		if last.Results[i].ID == "declared.party.beta.bob" {
+			bob = &last.Results[i]
+		}
+	}
+	if bob == nil || bob.Status != types.CheckPass {
+		t.Fatalf("the verify step did not read bob back from beta: %+v", bob)
+	}
 }
 
 func TestRunUp_RefusesChangesUpCannotApply(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
@@ -170,7 +171,7 @@ func TestTopologyPlan_ReturnsTheSharedPlan(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d: %s", status, resp)
 	}
-	want, _ := json.Marshal(topology.PlanReport([]byte(src), topology.PlanOptions{Instance: "lab", Dirs: []string{dir}}))
+	want, _ := json.Marshal(localnet.TopologyPlanReport([]byte(src), "lab", []string{dir}))
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, resp); err != nil || !bytes.Equal(compact.Bytes(), want) {
 		t.Errorf("response\n%s\nwant\n%s", resp, want)

@@ -45,6 +45,7 @@ type Topology struct {
 	Source             string         `json:"source,omitempty"`
 	Dirs               []string       `json:"dirs,omitempty"`
 	Digest             string         `json:"digest,omitempty"`
+	Applied            string         `json:"applied,omitempty"`
 }
 
 type Participant struct {

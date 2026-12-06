@@ -2,6 +2,7 @@ package topology
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,20 +146,34 @@ func TestBuiltinsReportCarriesTheInitFiles(t *testing.T) {
 
 const labTopology = "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n"
 
+func registeredBaseline(name string) (Baseline, error) {
+	s, err := registry.Read(name)
+	if errors.Is(err, registry.ErrNotFound) {
+		return Baseline{}, nil
+	}
+	if err != nil {
+		return Baseline{}, err
+	}
+	return Baseline{Plan: ImplicitPlan(s), Basis: BasisInferred, SpliceVersion: s.SpliceVersion}, nil
+}
+
 func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {
 		t.Fatal(err)
 	}
-	same := PlanReport([]byte(labTopology), PlanOptions{})
+	if r := PlanReport([]byte(labTopology), PlanOptions{}); r.Changes != nil {
+		t.Errorf("compared without a baseline reader: %+v", r.Changes)
+	}
+	same := PlanReport([]byte(labTopology), PlanOptions{Baseline: registeredBaseline})
 	if !same.Valid || same.SchemaVersion != types.SchemaVersion || same.Plan == nil || same.Plan.Instance != "lab" || same.Changes == nil || same.Changes.Class != ChangeNone || same.Changes.Basis != BasisInferred {
 		t.Errorf("same = %+v", same)
 	}
-	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labTopology)), PlanOptions{Instance: "lab"})
+	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labTopology)), PlanOptions{Instance: "lab", Baseline: registeredBaseline})
 	if grown.Changes == nil || grown.Changes.Class != ChangeRestart || grown.Changes.Instance != "lab" || grown.Changes.Items[0].Path != "validators.trader" {
 		t.Errorf("grown = %+v", grown.Changes)
 	}
-	fresh := PlanReport([]byte(labTopology), PlanOptions{Instance: "fresh"})
+	fresh := PlanReport([]byte(labTopology), PlanOptions{Instance: "fresh", Baseline: registeredBaseline})
 	if !fresh.Valid || fresh.Plan == nil || fresh.Plan.Instance != "fresh" || fresh.Changes != nil {
 		t.Errorf("fresh = %+v", fresh)
 	}
@@ -168,9 +183,28 @@ func TestPlanReportWarnsWhenTheInstanceStateIsUnreadable(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", root)
 	writeFile(t, filepath.Join(root, "lab", "state.json"), "{")
-	r := PlanReport([]byte(labTopology), PlanOptions{})
+	r := PlanReport([]byte(labTopology), PlanOptions{Baseline: registeredBaseline})
 	if !r.Valid || r.Plan == nil || r.Changes != nil || len(r.Issues) != 1 || r.Issues[0].Code != CodeInstance || r.Issues[0].Severity != string(SeverityWarning) || !strings.Contains(r.Issues[0].Message, "not compared with instance lab") {
 		t.Errorf("report = %+v", r)
+	}
+}
+
+func TestPlanReportPinsTheInstanceVersionAndFlagsARemoteHost(t *testing.T) {
+	src := "version: 1\nname: lab\nremote: {host: vps.example.com, user: ops}\nvalidators: [{name: app-provider}, {name: app-user}]\n"
+	r := PlanReport([]byte(src), PlanOptions{Baseline: func(name string) (Baseline, error) {
+		return Baseline{SpliceVersion: "0.10.3"}, nil
+	}})
+	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.10.3" || r.Changes != nil {
+		t.Fatalf("report = %+v", r)
+	}
+	var remote []types.TopologyIssue
+	for _, i := range r.Issues {
+		if i.Code == CodeRemote {
+			remote = append(remote, i)
+		}
+	}
+	if len(remote) != 1 || remote[0].Severity != string(SeverityWarning) || !strings.Contains(remote[0].Message, "vps.example.com") || !strings.Contains(remote[0].Message, "docs/remote-vps-walkthrough.md") {
+		t.Fatalf("remote issues = %+v", remote)
 	}
 }
 

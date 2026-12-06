@@ -32,7 +32,7 @@ func declaredProviders(s *registry.State, req CheckRequest) ([]check.Provider, f
 	if s == nil || s.Topology == nil || s.Topology.Digest == "" {
 		return nil, noop, nil
 	}
-	plan, err := readSavedPlan(s.Name)
+	plan, _, err := baseline(s.Name, s)
 	if err != nil {
 		return nil, noop, fmt.Errorf("read the saved topology plan: %w", err)
 	}
@@ -183,7 +183,7 @@ func TopologyStatus(name string) (types.TopologyStatusResponse, error) {
 	if s.Topology == nil || s.Topology.Digest == "" {
 		return types.TopologyStatusResponse{}, fmt.Errorf("%s: %w", name, ErrNoTopology)
 	}
-	plan, err := readSavedPlan(name)
+	plan, _, err := baseline(name, s)
 	if err != nil {
 		return types.TopologyStatusResponse{}, err
 	}

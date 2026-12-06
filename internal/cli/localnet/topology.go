@@ -154,7 +154,7 @@ func runTopologyPlan(out, errw io.Writer, file, format, name string) int {
 		return localnet.ExitUserError
 	}
 	dirs := topologyDirs(file)
-	report := topology.PlanReport(data, topology.PlanOptions{Instance: name, Dirs: dirs})
+	report := localnet.TopologyPlanReport(data, name, dirs)
 	if format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")

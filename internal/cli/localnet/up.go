@@ -29,6 +29,8 @@ func buildUp() *cobra.Command {
 
 --topology (-f) creates the instance from a topology file (write one with
 localnet topology init) or from a built-in profile: default or multi-sync.
+Without a name argument or --name, the instance takes the file's name. A
+file with a remote block is refused: up runs a LocalNet on this machine only.
 A later up without --topology replays the instance's saved topology. On an
 existing instance, up applies a changed topology only when the change needs no
 restart and no new instance; it refuses other changes and lists them.
@@ -56,19 +58,22 @@ Supported Splice versions: %s
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, err := resolveName(cmd, args)
+			var in *localnet.TopologyInput
+			if topologyArg != "" {
+				var err error
+				if in, err = topologyInput(topologyArg); err != nil {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+					return localnet.AsExitError(localnet.ExitUserError)
+				}
+			}
+			name, err := upName(cmd, args, in)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
 			}
 			req.Name = name
 			opts := localnet.UpOptionsFromRequest(req)
-			if topologyArg != "" {
-				if opts.Topology, err = topologyInput(topologyArg); err != nil {
-					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-					return localnet.AsExitError(localnet.ExitUserError)
-				}
-			}
+			opts.Topology = in
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return localnet.AsExitError(localnet.ExitUserError)
@@ -126,6 +131,20 @@ Supported Splice versions: %s
 		"Do not verify the topology against the running instance after up.")
 	addProgressFlag(cmd, &progressMode)
 	return cmd
+}
+
+func upName(cmd *cobra.Command, args []string, in *localnet.TopologyInput) (string, error) {
+	named := len(args) > 0 && strings.TrimSpace(args[0]) != "" || cmd.Flags().Changed("name")
+	if !named && in != nil {
+		if name := localnet.TopologyName(in.YAML); name != "" {
+			return name, nil
+		}
+	}
+	name, err := resolveName(cmd, args)
+	if err != nil && !named && in != nil {
+		return "", fmt.Errorf("%w, or set name in the topology file", err)
+	}
+	return name, err
 }
 
 func topologyInput(arg string) (*localnet.TopologyInput, error) {

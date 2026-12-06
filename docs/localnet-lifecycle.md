@@ -253,6 +253,30 @@ The Web UI shows the same report in the Health card on the instance
 Overview, from `GET /api/instances/{name}/check` (`?only=` and `?skip=`
 work as in the CLI).
 
+## Create from a topology file (`up --topology`)
+
+```bash
+canton-devkit localnet topology plan lab.yaml
+canton-devkit localnet up -f lab.yaml
+```
+
+Without a name argument or `--name`, `up -f` names the instance after the
+file's `name`. A file with a `remote` block is valid and plans as usual,
+with a warning, but `up` refuses it with exit 1 and error code
+`REMOTE_TOPOLOGY_UNSUPPORTED`: `up` runs a LocalNet on this machine only.
+The `remote` block marks a file for the walkthrough in
+`docs/remote-vps-walkthrough.md`.
+
+Once the instance is up and its declared items are provisioned, `up`
+saves the plan it applied as `plan.json` in the instance's topology
+directory. A later `up` or `topology plan` for that instance compares the
+file with this saved plan, so both report the same changes and the same
+ports; a file without `spliceVersion` is planned with the instance's
+Splice version. When `plan.json` cannot be saved, `up` exits 4 with
+error code `TOPOLOGY_SAVE_FAILED`. When an instance that had a saved plan
+loses it, `up` refuses with exit 1 instead of guessing what changed:
+restore the instance from a snapshot, or remove it and create it again.
+
 ## Verify against the topology file (`topology verify`)
 
 For an instance created with `up --topology <file>`, `topology verify`

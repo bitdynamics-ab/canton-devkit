@@ -429,6 +429,9 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
+		if req.Name == "" && req.TopologyYAML != "" {
+			req.Name = localnet.TopologyName([]byte(req.TopologyYAML))
+		}
 		if err := localnet.ValidateName(req.Name); err != nil {
 			writeErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,

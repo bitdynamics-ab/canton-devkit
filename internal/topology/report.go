@@ -3,11 +3,9 @@ package topology
 import (
 	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 )
 
@@ -52,38 +50,60 @@ func apiIssue(i Issue) types.TopologyIssue {
 type PlanOptions struct {
 	Instance string
 	Dirs     []string
+	Baseline func(instance string) (Baseline, error)
+}
+
+type Baseline struct {
+	Plan          *types.TopologyPlan
+	Basis         string
+	SpliceVersion string
+}
+
+func RemoteUnsupported(r *Remote) string {
+	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this topology there, follow docs/remote-vps-walkthrough.md", r.Host)
 }
 
 func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
-	check := Check(data, CheckOptions{Dirs: opts.Dirs})
+	f, _ := Parse(data)
+	instance := opts.Instance
+	if f != nil {
+		instance = cmp.Or(instance, f.Name)
+	}
+	var base Baseline
+	var baseErr error
+	if instance != "" && opts.Baseline != nil {
+		base, baseErr = opts.Baseline(instance)
+	}
+	pin := ""
+	if f != nil && f.SpliceVersion == "" {
+		pin = base.SpliceVersion
+	}
+	check := Check(data, CheckOptions{Dirs: opts.Dirs, SpliceVersion: pin})
 	resp := types.TopologyPlanResponse{SchemaVersion: types.SchemaVersion, Valid: check.Valid, Issues: check.Issues}
 	if !check.Valid {
 		return resp
 	}
-	f, _ := Parse(data)
-	instance := cmp.Or(opts.Instance, f.Name)
-	var prior *types.TopologyPlan
-	if instance != "" {
-		state, err := registry.Read(instance)
-		switch {
-		case err == nil:
-			prior = ImplicitPlan(state)
-		case !errors.Is(err, registry.ErrNotFound):
-			resp.Issues = append(resp.Issues, apiIssue(Issue{
-				Severity: SeverityWarning,
-				Code:     CodeInstance,
-				Message:  fmt.Sprintf("the plan is not compared with instance %s, because its state cannot be read: %v", instance, err),
-			}))
-		}
+	if baseErr != nil {
+		resp.Issues = append(resp.Issues, apiIssue(Issue{
+			Severity: SeverityWarning,
+			Code:     CodeInstance,
+			Message:  fmt.Sprintf("the plan is not compared with instance %s: %v", instance, baseErr),
+		}))
 	}
-	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: prior})
+	if f.Remote != nil {
+		resp.Issues = append(resp.Issues, apiIssue(Issue{Path: "remote.host", Severity: SeverityWarning, Code: CodeRemote, Message: RemoteUnsupported(f.Remote)}))
+	}
+	if pin != "" {
+		f.SpliceVersion = pin
+	}
+	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: base.Plan})
 	for _, i := range issues {
 		resp.Issues = append(resp.Issues, apiIssue(i))
 	}
 	resp.Valid = !HasErrors(issues)
 	resp.Plan = plan
-	if prior != nil {
-		changes := Diff(instance, BasisInferred, prior, plan)
+	if base.Plan != nil {
+		changes := Diff(instance, base.Basis, base.Plan, plan)
 		resp.Changes = &changes
 	}
 	return resp

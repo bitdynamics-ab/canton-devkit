@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
@@ -81,5 +82,5 @@ func handleTopologyPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, topology.PlanReport([]byte(req.YAML), topology.PlanOptions{Instance: req.Instance, Dirs: dirs}))
+	writeJSON(w, http.StatusOK, localnet.TopologyPlanReport([]byte(req.YAML), req.Instance, dirs))
 }
