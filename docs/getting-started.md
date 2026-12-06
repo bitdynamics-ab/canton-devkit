@@ -290,6 +290,8 @@ it includes OS/arch, Docker/Compose versions, and the check results.
 working example, and the breaks that eat day-one time.
 - [LocalNet lifecycle](localnet-lifecycle.md) — zero to a running
 LocalNet, multiple instances, deterministic ports, and clean-up.
+- [Remote host walkthrough](remote-vps-walkthrough.md) — run a
+LocalNet on a Linux server and use it through an SSH tunnel.
 - [Tokens](tokens.md) — CIP-0112 token flows on LocalNet.
 - [Explorer](explorer.md) — browse the Active Contract Set and
 recent transactions from the Web UI.
