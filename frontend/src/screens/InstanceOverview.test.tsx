@@ -118,6 +118,14 @@ function setupFetch(
       });
     }
 
+    if (url.endsWith("/tunnel-plan"))
+      return json({
+        schema_version: 2,
+        instance: "demo",
+        forwards: [{ key: "app_user_ui", class: "gateway", local_port: 2000, remote_port: 2000, required: true }],
+        command: "ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:2000:127.0.0.1:2000 <user>@<host>",
+      });
+
     if (url.includes("/observability"))
       return json({ schema_version: 2, instance: "demo", prometheus: true, grafana: true, enabled: true });
 
@@ -441,6 +449,19 @@ describe("InstanceOverview — JWT + app config", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: /copy token/i }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("header.payload.signature");
+  });
+
+  it("copies the ssh command that forwards the instance's ports", async () => {
+    const { calls } = setupFetch();
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Copy SSH tunnel" }));
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        "ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:2000:127.0.0.1:2000 <user>@<host>",
+      ),
+    );
+    expect(urls(calls)).toContain("/api/instances/demo/tunnel-plan");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("fetches env config on mount and switches to json", async () => {

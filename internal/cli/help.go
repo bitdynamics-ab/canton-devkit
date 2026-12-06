@@ -113,6 +113,7 @@ func helpCategories() []helpCategory {
 				{"env", "emit .env values for ledger/json/admin/wallet/scan"},
 				{"creds", "show local ledger API credentials"},
 				{"participants", "list participants and their API and wallet UI ports"},
+				{"tunnel-plan", "print the ssh port forwards that reach an instance on another machine"},
 				{"list", "discover devkit-managed LocalNets on this host"},
 				{"doctor", "check docker, ports, resources, host prereqs"},
 				{"check", "check a running LocalNet end to end: containers, ports, APIs, synchronizers"},

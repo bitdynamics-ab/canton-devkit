@@ -344,6 +344,24 @@ function handleInstanceRoute(
     return true;
   }
 
+  if (rest === "/tunnel-plan" && method === "GET") {
+    const ports: Record<string, number> = { app_user_ui: 2000, app_provider_ui: 3000, sv_ui: 4000, participant_json_app_user: 2975 };
+    const forwards = Object.entries(ports).map(([key, port]) => ({
+      key,
+      class: key.endsWith("_ui") ? "gateway" : "json-ledger",
+      local_port: port,
+      remote_port: port,
+      required: key.endsWith("_ui"),
+    }));
+    jsonResponse(res, 200, {
+      schema_version: SCHEMA_VERSION,
+      instance: name,
+      forwards,
+      command: `ssh -N -o ExitOnForwardFailure=yes ${forwards.map((f) => `-L 127.0.0.1:${f.local_port}:127.0.0.1:${f.remote_port}`).join(" ")} <user>@<host>`,
+    });
+    return true;
+  }
+
   if (rest === "/participants" && method === "GET") {
     const body = structuredClone(store.participants);
     body.instance = name;

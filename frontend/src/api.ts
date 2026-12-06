@@ -571,6 +571,36 @@ export interface ParticipantsResponse {
 export const fetchParticipants = (name: string) =>
   apiFetch<ParticipantsResponse>(`/api/instances/${encodeURIComponent(name)}/participants`);
 
+export type TunnelForwardClass =
+  | "gateway"
+  | "ui"
+  | "ledger"
+  | "json-ledger"
+  | "admin"
+  | "validator-admin"
+  | "metrics"
+  | "database"
+  | "other";
+
+export interface TunnelForward {
+  key: string;
+  class: TunnelForwardClass;
+  local_port: number;
+  remote_port: number;
+  required: boolean;
+}
+
+export interface TunnelPlanResponse {
+  schema_version: number;
+  instance: string;
+  target?: string;
+  forwards: TunnelForward[];
+  command: string;
+}
+
+export const fetchTunnelPlan = (name: string) =>
+  apiFetch<TunnelPlanResponse>(`/api/instances/${encodeURIComponent(name)}/tunnel-plan`);
+
 export type CheckStatus = "pass" | "fail" | "warn" | "skip";
 export type CheckOverall = "healthy" | "degraded" | "unhealthy";
 

@@ -133,6 +133,16 @@ describe("mock router", () => {
     expect(report.results.find((r: { status: string }) => r.status === "fail").id).toBe("declared.vetting.gate-assets.alpha.settlement");
   });
 
+  it("serves an instance's tunnel plan", () => {
+    const router = createMockRouter();
+    const res = mockRes();
+    router.handle(mockReq("GET"), res, "/api/instances/demo/tunnel-plan");
+    const plan = JSON.parse(res.body);
+    expect(plan.instance).toBe("demo");
+    expect(plan.forwards.filter((f: { required: boolean }) => f.required).map((f: { key: string }) => f.key)).toEqual(["app_user_ui", "app_provider_ui", "sv_ui"]);
+    expect(plan.command).toMatch(/^ssh -N .* <user>@<host>$/);
+  });
+
   it("exports an instance's topology file and applies a changed one", async () => {
     const router = createMockRouter();
     const exported = mockRes();

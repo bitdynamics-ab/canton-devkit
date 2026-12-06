@@ -12,6 +12,7 @@ import {
   downInstance,
   fetchAppConfigJSON,
   fetchAppConfigText,
+  fetchTunnelPlan,
   fetchContainers,
   fetchContracts,
   fetchInstance,
@@ -1045,13 +1046,13 @@ function EndpointsPanel({
   endpoints: Endpoint[];
   unreachable: Endpoint[];
 }) {
-  const [copied, setCopied] = useState(false);
-  async function copyAsEnv() {
+  const [copied, setCopied] = useState<"env" | "tunnel" | null>(null);
+  async function copy(kind: "env" | "tunnel") {
     try {
-      const text = await fetchAppConfigText(name, "env");
+      const text = kind === "env" ? await fetchAppConfigText(name, "env") : (await fetchTunnelPlan(name)).command;
       await navigator.clipboard?.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1100);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 1100);
     } catch {
       /* clipboard or fetch unavailable — no-op */
     }
@@ -1061,8 +1062,16 @@ function EndpointsPanel({
       <div style={panelHeaderStyle}>
         <span style={panelTitleStyle}>Endpoints</span>
         <span style={{ fontSize: fs.meta, color: W.dim }}>what your app connects to</span>
-        <button type="button" onClick={copyAsEnv} style={headerLinkStyle}>
-          {copied ? "Copied" : "Copy as env"}
+        <button type="button" onClick={() => copy("env")} style={headerLinkStyle}>
+          {copied === "env" ? "Copied" : "Copy as env"}
+        </button>
+        <button
+          type="button"
+          onClick={() => copy("tunnel")}
+          style={{ ...headerLinkStyle, marginLeft: 0 }}
+          title={`The ssh command that forwards ${name}'s ports to this machine: dpm localnet tunnel-plan ${name}`}
+        >
+          {copied === "tunnel" ? "Copied" : "Copy SSH tunnel"}
         </button>
       </div>
       <div style={{ ...gridRowStyle(ENDPOINT_COLS), ...columnHeaderStyle }}>

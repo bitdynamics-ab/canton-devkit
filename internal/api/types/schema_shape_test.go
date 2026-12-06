@@ -59,6 +59,7 @@ func schemaShapeRoots() []any {
 		InstanceSummary{},
 		ListResponse{},
 		ParticipantsResponse{},
+		TunnelPlanResponse{},
 		LogLine{},
 		PreflightReport{},
 		ProgressEvent{},
@@ -963,6 +964,22 @@ types.TransferSummary {
   generation string
   requested_at string
   execute_before string
+}
+
+types.TunnelForward {
+  key string
+  class string
+  local_port int
+  remote_port int
+  required bool
+}
+
+types.TunnelPlanResponse {
+  schema_version int
+  instance string
+  target string
+  forwards []types.TunnelForward
+  command string
 }
 
 types.TxReplayEvent {

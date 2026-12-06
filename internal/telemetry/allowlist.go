@@ -41,7 +41,7 @@ var commandVerbs = []string{
 	"creds", "remove", "clean", "snapshot", "restore", "versions", "ui", "container",
 	"refresh", "metrics", "contracts", "tx", "dar", "skills", "telemetry",
 	"pause", "resume", "token", "check", "diagnose", "participants", "network",
-	"topology",
+	"topology", "tunnel-plan",
 }
 
 // tokenActions is the bucket space for dpm/token_action — the direct

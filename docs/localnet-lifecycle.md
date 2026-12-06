@@ -419,6 +419,36 @@ The Web UI exports the file with
 `apply_restart` or `recreate` the instance must be running. The call
 answers `202` with the progress stream's `events_url`.
 
+## Reach an instance on another machine (`tunnel-plan`)
+
+A LocalNet publishes its ports on the loopback address of the machine it
+runs on. To use one that runs on a server, run `tunnel-plan` on that
+server and run the command it prints on your machine:
+
+```bash
+canton-devkit localnet tunnel-plan lab --ssh deploy@203.0.113.10
+```
+
+The command is `ssh -N -o ExitOnForwardFailure=yes` with one
+`-L 127.0.0.1:<port>:127.0.0.1:<port>` per published port, so while it
+runs, the ports that `status` and `env` print on the server are the same
+on your machine. The wallet and Splice UI gateways
+(`app_user_ui`, `app_provider_ui`, `sv_ui`) must keep their port
+numbers, because the wallet redirects carry them. ssh stops when a local
+port is taken.
+
+The SSH login comes from `--ssh` (with `--ssh-port` and
+`--identity-file`), or from the `remote` block of the instance's topology
+file. Without either, the command ends in `<user>@<host>`.
+`--format json` lists each forward with its class (`gateway`, `ui`,
+`ledger`, `json-ledger`, `admin`, `validator-admin`, `metrics`,
+`database` or `other`) and whether it must keep its port. The ports of
+a stopped instance can change when it starts again.
+
+In the Web UI, **Copy SSH tunnel** in the Endpoints panel copies the same
+command from `GET /api/instances/{name}/tunnel-plan`, which takes
+`ssh`, `ssh_port` and `identity_file` as query parameters.
+
 ## Progress output for scripts and CI (`--progress`)
 
 `up`, `down`, `snapshot`, and `restore` accept `--progress`:

@@ -43,6 +43,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountInstances(mux, hub)
 	handlers.MountAuth(mux)
 	handlers.MountParticipants(mux)
+	handlers.MountTunnelPlan(mux)
 	handlers.MountCheck(mux)
 	handlers.MountSpliceVersions(mux)
 	handlers.MountPreflight(mux)
