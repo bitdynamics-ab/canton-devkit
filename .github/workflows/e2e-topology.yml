@@ -7,32 +7,42 @@ on:
   workflow_dispatch:
     inputs:
       tags:
-        description: Comma-separated Splice versions
-        required: true
-        default: "0.10.2,0.10.3,0.10.4"
+        description: Comma-separated Splice versions (empty runs every qualification target)
+        required: false
+        default: ""
       tests:
         description: Go test name pattern
         required: true
-        default: "TestUpTopologyGates|TestMultiSyncGates|TestMultiSyncUpstreamProfile|TestProvisionGates"
+        default: "TestUpTopologyGates|TestProvisionGates|TestAcceptanceGates|TestMultiSyncUpstreamProfile"
+  pull_request:
+    types: [labeled, synchronize]
+    paths-ignore:
+      - "docs/**"
+      - "website/**"
+      - "**.md"
 
 permissions:
   contents: read
 
 concurrency:
-  group: e2e-runner
+  group: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-topology')) && 'e2e-runner' || format('e2e-topology-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   gates:
     name: gates (${{ github.event_name == 'workflow_dispatch' && 'release' || (github.event.schedule == '0 6 * * 6' && 'weekly' || 'nightly') }})
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-topology')
     runs-on: [self-hosted, Linux, X64, proxmox, e2e]
     timeout-minutes: 600
     env:
       DO_NOT_TRACK: "1"
       DEVKIT_E2E_TOPOLOGY: "1"
       DEVKIT_E2E_TOPOLOGY_RESULTS: ${{ github.workspace }}/topology-results
-      DEVKIT_E2E_TOPOLOGY_TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || '0.10.4' }}
-      GATES: ${{ github.event_name == 'workflow_dispatch' && inputs.tests || (github.event.schedule == '0 6 * * 6' && 'TestUpTopologyGates|TestMultiSyncGates|TestMultiSyncUpstreamProfile|TestProvisionGates' || 'TestUpTopologyGates|TestMultiSyncUpstreamProfile|TestProvisionGates') }}
+      DEVKIT_E2E_TOPOLOGY_TAGS: ${{ inputs.tags }}
+      LANE: ${{ github.event_name == 'workflow_dispatch' && 'release' || (github.event.schedule == '0 6 * * 6' && 'weekly' || 'nightly') }}
+      NIGHTLY: TestUpTopologyGates|TestProvisionGates|TestAcceptanceGates|TestMultiSyncUpstreamProfile
+      WEEKLY: TestMultiSyncGates|TestMemoryCalibration|TestGeneratedValidatorWithUpstreamRolesOff|TestMultiSyncTwoPhaseStartAndPartyOnSecondSynchronizer|TestMultiSyncInterruptedBootstrapRecovers|TestRenderedBlocksMatchUpstream|TestRenderedOverlayMergesIntoUpstreamCompose|TestRenderedTopologyBootsOnLocalNet
+      RELEASE: ${{ inputs.tests }}
     steps:
       - name: Check out repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -65,7 +75,13 @@ jobs:
           docker compose version
 
       - name: Run gates
-        run: go test ./e2e-tests/topology/ -run "$GATES" -v -count=1 -timeout 580m
+        run: |
+          case "$LANE" in
+            nightly) gates="$NIGHTLY" ;;
+            weekly) gates="$WEEKLY" ;;
+            release) gates="$RELEASE" ;;
+          esac
+          go test ./e2e-tests/topology/ -run "$gates" -v -count=1 -timeout 580m
 
       - name: Upload results
         if: always()
@@ -78,6 +94,6 @@ jobs:
       - name: Remove leftover projects
         if: always()
         run: |
-          for project in $(docker compose ls --all -q | grep -E '^canton-(topo|gate)-'); do
+          for project in $(docker compose ls --all -q | grep -E '^(canton-)?(topo|gate)-'); do
             docker compose -p "$project" down -v --remove-orphans --timeout 20 || true
           done

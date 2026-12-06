@@ -180,6 +180,78 @@ Triggers:
 The Milestone 1 suite runs analogously from
 [`.github/workflows/e2e-test-devkit-functions.yml`](../.github/workflows/e2e-test-devkit-functions.yml).
 
+## Real-LocalNet Go tests
+
+Two workflows run Go tests that start real LocalNets.
+
+### Integration matrix
+
+[`.github/workflows/integration.yml`](../.github/workflows/integration.yml)
+runs the `integration`-tagged tests in `internal/localnet` once per
+Splice version, each version in its own job on a GitHub-hosted
+`ubuntu-24.04` runner. The versions come from the catalogue
+(`internal/splice/versions.json`), so a new catalogue entry joins the
+matrix without a workflow change:
+
+```bash
+go run ./scripts/ci/matrix nightly
+go run ./scripts/ci/matrix weekly
+```
+
+| Lane | Splice versions | Runs |
+|---|---|---|
+| `nightly` | the `latest` alias and the newest patch of the two newest release lines | Monday to Saturday at 03:00 UTC, PRs labelled `run-integration`, every release |
+| `weekly` | the newest patch of every release line | Sunday at 03:00 UTC, PRs labelled `run-matrix` |
+
+Each job sets `DEVKIT_IT_SPLICE` to its version; without it the test
+uses the catalogue's `latest` alias. The `SpliceVersion` subtest fails
+when the instance's Splice containers run another tag. A failed test
+logs the last 200 lines of the instance's container logs before it
+tears the instance down, and every job uploads a JUnit report named
+`integration-<version>`.
+
+To run one version locally:
+
+```bash
+DEVKIT_IT_SPLICE=0.9.4 go test -tags=integration -run TestIntegrationUpStatusCredsDown -v ./internal/localnet/
+```
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) calls
+the integration workflow with the `nightly` lane and builds the release
+only when every version passes.
+
+### Topology gates
+
+[`.github/workflows/e2e-topology.yml`](../.github/workflows/e2e-topology.yml)
+runs the tests in `e2e-tests/topology` on the self-hosted e2e runner.
+Each test runs once per Splice version: by default every qualification
+target of topology files (`topology.QualificationTargets` in
+`internal/topology/validate.go`), or the comma-separated list in
+`DEVKIT_E2E_TOPOLOGY_TAGS`.
+
+| Lane | Tests | Runs |
+|---|---|---|
+| nightly | the `NIGHTLY` list in the workflow | daily at 01:30 UTC, PRs labelled `run-topology` |
+| weekly | the `WEEKLY` list in the workflow | Saturday at 06:00 UTC |
+| release | the `tests` input | manual dispatch |
+
+Every test that calls `requireTopologyE2E` must be named in exactly one
+of the `NIGHTLY` and `WEEKLY` lists; `TestEveryGateRunsInAWorkflowLane`
+fails `go test ./...` otherwise.
+
+To run the tests locally, start Docker, put `dpm` on `PATH`, and set:
+
+| Variable | Effect |
+|---|---|
+| `DEVKIT_E2E_TOPOLOGY=1` | runs the tests; without it they skip |
+| `DEVKIT_E2E_TOPOLOGY_TAGS` | the Splice versions to run, comma-separated |
+| `DEVKIT_E2E_TOPOLOGY_RESULTS` | a directory for result records, such as the memory samples of `TestMemoryCalibration` |
+| `DEVKIT_E2E_TOPOLOGY_DAMLC` | the `damlc` version of the Daml projects the tests build |
+
+```bash
+DEVKIT_E2E_TOPOLOGY=1 DEVKIT_E2E_TOPOLOGY_TAGS=0.10.4 go test ./e2e-tests/topology/ -run TestAcceptanceGates -v -count=1 -timeout 150m
+```
+
 ## Updating pinned versions
 
 To move a vendored library to a new release, update the submodule and

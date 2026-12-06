@@ -34,8 +34,14 @@ env:
   RELEASE_TARGETS: linux/amd64 darwin/arm64 windows/amd64
 
 jobs:
+  integration:
+    uses: ./.github/workflows/integration.yml
+    with:
+      lane: nightly
+
   release:
     name: Build binaries + publish DPM component
+    needs: integration
     # Single job so the standalone binaries and the DPM-component OCI
     # artifact are built from ONE Go compile and handed off via local
     # disk — no upload/download-artifact, so the workflow consumes ZERO
