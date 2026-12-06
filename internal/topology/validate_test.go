@@ -342,3 +342,14 @@ func TestFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestQualificationTargetsReturnsACopy(t *testing.T) {
+	got := QualificationTargets()
+	if len(got) == 0 {
+		t.Fatal("no qualification targets")
+	}
+	got[0] = "0.0.0"
+	if QualificationTargets()[0] == "0.0.0" {
+		t.Fatal("QualificationTargets exposes the package slice")
+	}
+}

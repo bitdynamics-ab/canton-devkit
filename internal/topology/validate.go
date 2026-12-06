@@ -107,6 +107,10 @@ func (v *validation) spliceVersion() {
 	}
 }
 
+func QualificationTargets() []string {
+	return slices.Clone(qualificationTargets)
+}
+
 func qualifiedList() string {
 	if len(qualifiedVersions) == 0 {
 		return "none yet"

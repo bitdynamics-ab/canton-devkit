@@ -1,7 +1,6 @@
 package topology
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -76,21 +75,7 @@ func gateProject(t *testing.T) string {
 		t.Fatal("the provisioning gate builds a Daml project: put dpm on PATH")
 	}
 	work := t.TempDir()
-	dir := filepath.Join(work, "gate-assets")
-	damlc := cmp.Or(os.Getenv("DEVKIT_E2E_TOPOLOGY_DAMLC"), "3.5.2")
-	files := map[string]string{
-		"daml.yaml":       "name: gate-assets\nsource: daml\nversion: 1.0.0\ndependencies:\n  - daml-prim\n  - daml-stdlib\ncomponents:\n  - damlc:" + damlc + "\n",
-		"daml/Asset.daml": gateAssetsModule,
-	}
-	for name, content := range files {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeDamlProject(t, filepath.Join(work, "gate-assets"), "gate-assets", "Asset", gateAssetsModule)
 	return work
 }
 

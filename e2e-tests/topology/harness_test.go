@@ -23,14 +23,14 @@ import (
 	v08 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v08"
 	v09 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v09"
 	v10 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v10"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 )
 
 const (
-	enableEnv   = "DEVKIT_E2E_TOPOLOGY"
-	tagsEnv     = "DEVKIT_E2E_TOPOLOGY_TAGS"
-	resultsEnv  = "DEVKIT_E2E_TOPOLOGY_RESULTS"
-	keepEnv     = "DEVKIT_E2E_TOPOLOGY_KEEP"
-	defaultTags = "0.10.2,0.10.3,0.10.4"
+	enableEnv  = "DEVKIT_E2E_TOPOLOGY"
+	tagsEnv    = "DEVKIT_E2E_TOPOLOGY_TAGS"
+	resultsEnv = "DEVKIT_E2E_TOPOLOGY_RESULTS"
+	keepEnv    = "DEVKIT_E2E_TOPOLOGY_KEEP"
 
 	ledgerUser     = "ledger-api-user"
 	ledgerAudience = "https://canton.network.global"
@@ -49,7 +49,7 @@ func requireTopologyE2E(t *testing.T) {
 func spliceTags() []string {
 	raw := os.Getenv(tagsEnv)
 	if raw == "" {
-		raw = defaultTags
+		return topology.QualificationTargets()
 	}
 	var tags []string
 	for _, tag := range strings.Split(raw, ",") {
