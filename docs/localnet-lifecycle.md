@@ -256,8 +256,8 @@ work as in the CLI).
 ## Create from a topology file (`up --topology`)
 
 ```bash
-canton-devkit localnet topology plan lab.yaml
-canton-devkit localnet up -f lab.yaml
+canton-devkit localnet topology plan examples/topology/private-synchronizer/localnet.yaml
+canton-devkit localnet up -f examples/topology/private-synchronizer/localnet.yaml
 ```
 
 [Topology files](topology.md) describes the file and its examples.
@@ -290,9 +290,9 @@ For an instance created with `up --topology <file>`, `topology verify`
 checks the running instance against what the file declares:
 
 ```bash
-canton-devkit localnet topology verify lab
-canton-devkit localnet topology verify lab --format json --strict-vetting
-canton-devkit localnet topology status lab
+canton-devkit localnet topology verify private-sync
+canton-devkit localnet topology verify private-sync --format json --strict-vetting
+canton-devkit localnet topology status private-sync
 ```
 
 | Check ID | Passes when |
@@ -359,10 +359,10 @@ and each change has a class that decides how it is applied:
 | `recreate` | A removed validator, synchronizer, connection, party, user, package or vetting cell; fewer amulets; another `spliceVersion`, `basePort` or synchronizer alias | `up -f <file> --recreate`, which deletes the ledger data |
 
 ```bash
-canton-devkit localnet topology plan --name lab lab.yaml
-canton-devkit localnet topology apply lab -f lab.yaml
-canton-devkit localnet up lab -f lab.yaml --apply-restart
-canton-devkit localnet up lab -f lab.yaml --recreate
+canton-devkit localnet topology plan --name private-sync examples/topology/private-synchronizer/localnet.yaml
+canton-devkit localnet topology apply private-sync -f examples/topology/private-synchronizer/localnet.yaml
+canton-devkit localnet up private-sync -f examples/topology/private-synchronizer/localnet.yaml --apply-restart
+canton-devkit localnet up private-sync -f examples/topology/private-synchronizer/localnet.yaml --recreate
 ```
 
 `topology apply` needs a running instance created from a topology file.
@@ -381,7 +381,7 @@ example `funding` after the parties spent their amulets: `parties`,
 apply the changes without `--phase` first.
 
 ```bash
-canton-devkit localnet topology apply lab --phase funding
+canton-devkit localnet topology apply private-sync --phase funding
 ```
 
 `up --apply-restart` stops a running instance's containers, keeps its
@@ -398,7 +398,7 @@ file from now on, export it, change it, and apply it with
 `up -f <file> --apply-restart`.
 
 ```bash
-canton-devkit localnet topology export lab --out lab.yaml
+canton-devkit localnet topology export private-sync --out private-sync.yaml
 ```
 
 A `localnet snapshot` of an instance created from a topology file
@@ -432,7 +432,7 @@ runs on. To use one that runs on a server, run `tunnel-plan` on that
 server and run the command it prints on your machine:
 
 ```bash
-canton-devkit localnet tunnel-plan lab --ssh deploy@203.0.113.10
+canton-devkit localnet tunnel-plan private-sync --ssh deploy@203.0.113.10
 ```
 
 The command is `ssh -N -o ExitOnForwardFailure=yes` with one
