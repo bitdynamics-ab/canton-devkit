@@ -2,6 +2,7 @@ package dar
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +16,7 @@ import (
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 	"github.com/spf13/cobra"
 )
 
@@ -54,7 +56,7 @@ Exit codes:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			proj := project
+			proj := cmp.Or(project, os.Getenv(topology.DamlPackageEnv))
 			if proj == "" {
 				wd, err := os.Getwd()
 				if err != nil {
@@ -133,10 +135,7 @@ Exit codes:
 		},
 	}
 	conn.register(cmd)
-	cmd.Flags().StringVar(&project, "project", "", "Path to the Daml project (the dir containing daml.yaml). Defaults to cwd.")
-	// Under `dpm localnet …` the working directory is always the Daml
-	// project root, so pointing elsewhere doesn't apply — hide the flag
-	// (still accepted, still defaults to cwd) to keep DPM help focused.
+	cmd.Flags().StringVar(&project, "project", "", "Path to the Daml project (the dir containing daml.yaml). Defaults to DAML_PACKAGE, then the current directory.")
 	if viaDPM {
 		_ = cmd.Flags().MarkHidden("project")
 	}

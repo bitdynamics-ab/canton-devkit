@@ -262,7 +262,7 @@ func (p *planner) syncOrder() []string {
 }
 
 func (p *planner) addPackages() {
-	for i, pkg := range p.f.Packages {
+	for i, pkg := range p.f.Packages.List {
 		plan := types.TopologyPackagePlan{Name: pkg.Name, UploadTo: pkg.UploadTo, DARs: []types.TopologyDAR{}}
 		if pkg.DAR != "" {
 			plan.Source = PackageSourceDAR

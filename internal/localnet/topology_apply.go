@@ -27,7 +27,7 @@ type TopologyApplyOptions struct {
 func TopologyApplyOptionsFromRequest(name string, req types.TopologyApplyRequest) *TopologyApplyOptions {
 	opts := &TopologyApplyOptions{Name: name, Phase: req.Phase}
 	if req.YAML != "" {
-		opts.Topology = &TopologyInput{YAML: []byte(req.YAML)}
+		opts.Topology = &TopologyInput{YAML: []byte(req.YAML), Project: topology.CurrentProject()}
 		if req.BaseDir != "" {
 			opts.Topology.Dirs = []string{req.BaseDir}
 		}
@@ -204,6 +204,7 @@ func (r *topologyRun) commitApply(state *registry.State) error {
 	}
 	state.Topology.Source = r.in.Source
 	state.Topology.Dirs = r.in.Dirs
+	state.Topology.DamlProject, state.Topology.DamlProjectDefault = r.in.Project.Dir, r.in.Project.Default
 	state.Topology.Digest = r.plan.Digest
 	state.Topology.Applied = r.plan.Digest
 	return registry.Write(state)

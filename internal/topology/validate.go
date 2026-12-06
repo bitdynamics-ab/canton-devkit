@@ -430,7 +430,10 @@ func (v *validation) unusedSynchronizers() {
 
 func (v *validation) packages() {
 	names := map[string]int{}
-	for i, pkg := range v.f.Packages {
+	if v.f.Packages.Project {
+		v.errorf("packages", CodeNotFound, "%q uses the Daml project DevKit runs from, and there is none: run DevKit from a directory with %s or %s, through dpm, or list the project under packages", PackagesFromProject, damlProjectFile, multiPackageFile)
+	}
+	for i, pkg := range v.f.Packages.List {
 		p := itemPath("packages", i)
 		switch {
 		case (pkg.DAR == "") == (pkg.Project == ""):

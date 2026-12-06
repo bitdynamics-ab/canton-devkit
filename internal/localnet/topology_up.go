@@ -27,9 +27,10 @@ const (
 )
 
 type TopologyInput struct {
-	YAML   []byte
-	Source string
-	Dirs   []string
+	YAML    []byte
+	Source  string
+	Dirs    []string
+	Project topology.DamlProject
 }
 
 type savedPlan struct {
@@ -64,7 +65,14 @@ func savedTopologyInput(name string, existing *registry.State) (*TopologyInput, 
 	if err != nil {
 		return nil, fmt.Errorf("instance %s was created from a topology, but its copy cannot be read (%w); pass the topology again", name, err)
 	}
-	return &TopologyInput{YAML: data, Source: existing.Topology.Source, Dirs: existing.Topology.Dirs}, nil
+	return &TopologyInput{YAML: data, Source: existing.Topology.Source, Dirs: existing.Topology.Dirs, Project: savedProject(existing)}, nil
+}
+
+func savedProject(existing *registry.State) topology.DamlProject {
+	if existing == nil || existing.Topology == nil {
+		return topology.DamlProject{}
+	}
+	return topology.DamlProject{Dir: existing.Topology.DamlProject, Default: existing.Topology.DamlProjectDefault}
 }
 
 func formatIssue(source string, i topology.Issue) string {
@@ -121,8 +129,10 @@ func loadTopology(prog Progress, opts *UpOptions, existing *registry.State) (*to
 		prog.FailStep(StepLoadTopology, "Invalid up request", err)
 		return nil, ExitUserError
 	}
+	in.Project = topology.ProjectFor(in.Project, savedProject(existing))
 	f, issues := topology.Parse(in.YAML)
 	if f != nil && !topology.HasErrors(issues) {
+		f.UseProject(in.Project)
 		if err := pinSpliceVersion(f, opts.Version, existing); err != nil {
 			prog.FailStep(StepLoadTopology, "Conflicting Splice versions", err)
 			return nil, ExitUserError
@@ -234,11 +244,11 @@ func topologyBaseline(name string) (topology.Baseline, error) {
 	if err != nil {
 		return topology.Baseline{}, err
 	}
-	return topology.Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion, RunsHere: runsHere(name, existing)}, nil
+	return topology.Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion, RunsHere: runsHere(name, existing), Project: savedProject(existing)}, nil
 }
 
-func TopologyPlanReport(data []byte, instance string, dirs []string) types.TopologyPlanResponse {
-	return topology.PlanReport(data, topology.PlanOptions{Instance: instance, Dirs: dirs, Baseline: topologyBaseline})
+func TopologyPlanReport(data []byte, instance string, dirs []string, project topology.DamlProject) types.TopologyPlanResponse {
+	return topology.PlanReport(data, topology.PlanOptions{Instance: instance, Dirs: dirs, Project: project, Baseline: topologyBaseline})
 }
 
 func TopologyName(data []byte) string {
@@ -401,6 +411,8 @@ func (r *topologyRun) registryTopology(profiles []string) *registry.Topology {
 		DefaultParticipant: defaultParticipant(r.plan),
 		Source:             r.in.Source,
 		Dirs:               r.in.Dirs,
+		DamlProject:        r.in.Project.Dir,
+		DamlProjectDefault: r.in.Project.Default,
 		Digest:             r.plan.Digest,
 	}
 	for _, s := range r.plan.Synchronizers {

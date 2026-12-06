@@ -13,6 +13,7 @@ type CheckOptions struct {
 	SpliceVersion string
 	Strict        bool
 	Dirs          []string
+	Project       DamlProject
 }
 
 func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
@@ -21,6 +22,7 @@ func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
 		if opts.SpliceVersion != "" {
 			f.SpliceVersion = opts.SpliceVersion
 		}
+		f.UseProject(opts.Project)
 		issues = SortIssues(append(issues, Validate(f, ValidateEnv{Dirs: opts.Dirs})...))
 	}
 	resp := types.TopologyValidateResponse{SchemaVersion: types.SchemaVersion, Issues: make([]types.TopologyIssue, 0, len(issues))}
@@ -50,6 +52,7 @@ func apiIssue(i Issue) types.TopologyIssue {
 type PlanOptions struct {
 	Instance string
 	Dirs     []string
+	Project  DamlProject
 	Baseline func(instance string) (Baseline, error)
 }
 
@@ -58,6 +61,7 @@ type Baseline struct {
 	Basis         string
 	SpliceVersion string
 	RunsHere      bool
+	Project       DamlProject
 }
 
 func RemoteUnsupported(r *Remote) string {
@@ -79,7 +83,8 @@ func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
 	if f != nil && f.SpliceVersion == "" {
 		pin = base.SpliceVersion
 	}
-	check := Check(data, CheckOptions{Dirs: opts.Dirs, SpliceVersion: pin})
+	project := ProjectFor(opts.Project, base.Project)
+	check := Check(data, CheckOptions{Dirs: opts.Dirs, SpliceVersion: pin, Project: project})
 	resp := types.TopologyPlanResponse{SchemaVersion: types.SchemaVersion, Valid: check.Valid, Issues: check.Issues}
 	if !check.Valid {
 		return resp
@@ -98,6 +103,7 @@ func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
 	if pin != "" {
 		f.SpliceVersion = pin
 	}
+	f.UseProject(project)
 	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: base.Plan})
 	for _, i := range issues {
 		resp.Issues = append(resp.Issues, apiIssue(i))

@@ -9,7 +9,7 @@ type File struct {
 	DedicatedSynchronizers DedicatedSynchronizers `yaml:"dedicatedSynchronizers" alias:"dedicated-synchronizers"`
 	SV                     *SVConfig              `yaml:"sv"`
 	Validators             Validators             `yaml:"validators"`
-	Packages               []Package              `yaml:"packages"`
+	Packages               Packages               `yaml:"packages"`
 	Remote                 *Remote                `yaml:"remote"`
 
 	positions map[string]Position
@@ -99,6 +99,12 @@ const (
 )
 
 var PartyRights = []PartyRight{PartyRightCanActAs, PartyRightCanReadAs, PartyRightCanExecuteAs}
+
+type Packages struct {
+	List    []Package
+	Project bool
+	set     bool
+}
 
 type Package struct {
 	Name     string              `yaml:"name"`

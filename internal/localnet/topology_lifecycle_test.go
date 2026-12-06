@@ -304,7 +304,7 @@ func TestRunUp_IgnoreRemoteStartsTheFileHere(t *testing.T) {
 		t.Fatalf("apply to the instance on its remote host = %d at %s: %s", code, rec.failed, rec.cause)
 	}
 	warnsRemote := func(instance string) bool {
-		return slices.ContainsFunc(TopologyPlanReport([]byte(remote), instance, nil).Issues, func(i types.TopologyIssue) bool { return i.Code == topology.CodeRemote })
+		return slices.ContainsFunc(TopologyPlanReport([]byte(remote), instance, nil, topology.DamlProject{}).Issues, func(i types.TopologyIssue) bool { return i.Code == topology.CodeRemote })
 	}
 	if warnsRemote("host") || !warnsRemote("elsewhere") {
 		t.Fatalf("remote warning: on its host %v, for a new instance %v", warnsRemote("host"), warnsRemote("elsewhere"))

@@ -116,7 +116,11 @@ func TestSchemaUsesTheValidationLimits(t *testing.T) {
 	if len(rights) != len(Rights) {
 		t.Errorf("rights enum = %v", rights)
 	}
-	if got := at(t, root, "properties", "packages", "items", "oneOf"); len(got.([]any)) != 2 {
-		t.Errorf("packages oneOf = %v", got)
+	packages := at(t, root, "properties", "packages", "oneOf")
+	if got := at(t, packages, 0, "items", "oneOf"); len(got.([]any)) != 2 {
+		t.Errorf("package oneOf = %v", got)
+	}
+	if got := at(t, packages, 1, "const"); got != PackagesFromProject {
+		t.Errorf("packages keyword = %v", got)
 	}
 }

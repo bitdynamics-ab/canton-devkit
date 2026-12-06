@@ -128,55 +128,64 @@
       "type": "string"
     },
     "packages": {
-      "items": {
-        "additionalProperties": false,
-        "oneOf": [
-          {
-            "required": [
-              "dar"
-            ]
-          },
-          {
-            "required": [
-              "project"
-            ]
-          }
-        ],
-        "properties": {
-          "dar": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "project": {
-            "type": "string"
-          },
-          "uploadTo": {
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
-          },
-          "vet": {
-            "additionalProperties": {
-              "items": {
+      "description": "A list of packages, or \"project\" for the Daml project DevKit runs from. Launched through dpm from a Daml project, a file without packages uses that project.",
+      "oneOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "dar"
+                ]
+              },
+              {
+                "required": [
+                  "project"
+                ]
+              }
+            ],
+            "properties": {
+              "dar": {
                 "type": "string"
               },
-              "type": "array",
-              "uniqueItems": true
-            },
-            "propertyNames": {
-              "pattern": "^[a-z][a-z0-9-]{0,19}$"
+              "name": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "uploadTo": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "vet": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9-]{0,19}$"
+                },
+                "type": "object"
+              }
             },
             "type": "object"
-          }
+          },
+          "type": "array"
         },
-        "type": "object"
-      },
-      "type": "array"
+        {
+          "const": "project",
+          "type": "string"
+        }
+      ]
     },
     "remote": {
       "additionalProperties": false,

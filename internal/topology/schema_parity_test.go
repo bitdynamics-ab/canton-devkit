@@ -85,6 +85,8 @@ var schemaParityCases = []struct {
 	{"validator named sv", "version: 1\nvalidators: [{name: sv}]\n", false},
 	{"dar and project", "version: 1\npackages: [{dar: a.dar, project: .}]\n", false},
 	{"neither dar nor project", "version: 1\npackages: [{name: a}]\n", false},
+	{"misspelt packages keyword", "version: 1\npackages: projects\n", false},
+	{"no packages", "version: 1\npackages: []\n", true},
 	{"uppercase synchronizer", "version: 1\ndedicatedSynchronizers: {S1: {}}\n", false},
 	{"remote port", "version: 1\nremote: {host: vps, user: ubuntu, port: 70000}\n", false},
 	{"both version keys", "version: 1\nsplice: 0.10.2\nspliceVersion: 0.10.2\n", false},
@@ -102,6 +104,7 @@ var loaderOnlyCases = []struct {
 	{"unknown synchronizer", "version: 1\nvalidators: [{name: a, synchronizers: [{name: s1}]}]\n"},
 	{"unsupported Splice line", "version: 1\nspliceVersion: 0.8.4\n"},
 	{"unknown upload target", "version: 1\npackages: [{dar: a.dar, uploadTo: [nobody]}]\n"},
+	{"packages keyword without a Daml project", "version: 1\npackages: project\n"},
 }
 
 func TestSchemaAndLoaderAgree(t *testing.T) {

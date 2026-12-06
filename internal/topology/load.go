@@ -338,6 +338,19 @@ func (v *Validators) decodeNode(d *decoder, n *yaml.Node, path string) {
 	}
 }
 
+func (p *Packages) decodeNode(d *decoder, n *yaml.Node, path string) {
+	switch {
+	case isNull(n):
+	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" && n.Value == PackagesFromProject:
+		p.Project, p.set = true, true
+	case n.Kind == yaml.SequenceNode:
+		p.set = true
+		d.decodeSlice(n, reflect.ValueOf(&p.List).Elem(), path)
+	default:
+		d.typeError(path, n, fmt.Sprintf("a list of packages, or %q for the Daml project DevKit runs from", PackagesFromProject))
+	}
+}
+
 func (a *Decimal) decodeNode(d *decoder, n *yaml.Node, path string) {
 	if isNull(n) {
 		return

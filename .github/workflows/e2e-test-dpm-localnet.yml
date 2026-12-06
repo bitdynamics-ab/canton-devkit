@@ -71,10 +71,38 @@ jobs:
         with:
           bats-file: dpm-dar-001.bats
 
+  dpm-topology-001:
+    name: DPM-TOPOLOGY-001
+    if: |
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+    runs-on: [self-hosted, Linux, X64, proxmox, e2e]
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        # actions/checkout@v5
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          submodules: recursive
+
+      - name: Set up Go
+        # actions/setup-go@v6
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: ./.github/actions/e2e-dpm-test
+        with:
+          bats-file: dpm-topology-001.bats
+
   cleanup:
     name: cleanup
     needs:
       - dpm-dar-001
+      - dpm-topology-001
     if: |
       always() && !cancelled() && (
         github.event_name == 'schedule' ||

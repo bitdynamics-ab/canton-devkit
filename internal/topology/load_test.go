@@ -83,10 +83,10 @@ remote: {host: 203.0.113.10, user: ubuntu, identityFile: ~/.ssh/id_ed25519, port
 				Parties:      []UserParty{{Hint: "treasury", Rights: []PartyRight{PartyRightCanReadAs}}},
 			}},
 		}}},
-		Packages: []Package{
+		Packages: Packages{set: true, List: []Package{
 			{Project: ".", Vet: map[string][]string{"private-sync-1": {"provider"}}},
 			{Name: "token", DAR: "deps/token-standard.dar", UploadTo: []string{"provider"}},
-		},
+		}},
 		Remote: &Remote{Host: "203.0.113.10", User: "ubuntu", IdentityFile: "~/.ssh/id_ed25519", Port: 2222},
 	}
 	f.positions = nil
@@ -156,7 +156,7 @@ sv: {synchronizers: [{name: [x]}]}
 		`error 2:1: basePort: expected a whole number, got "abc"`,
 		"error 3:1: auth: expected a map, got a list",
 		`error 4:1: validators: expected a number of validators or a list of validators, got "yes"`,
-		"error 5:1: packages: expected a list, got a map",
+		"error 5:1: packages: expected a list of packages, or \"project\" for the Daml project DevKit runs from, got a map",
 		`error 6:28: remote.port: expected a whole number, got "1.5"`,
 		"error 7:1: dedicatedSynchronizers: expected a map, got a list",
 		"error 8:23: sv.synchronizers[0].name: expected a text value, got a list",
@@ -246,7 +246,7 @@ func TestParseKeepsScalarTextAsWritten(t *testing.T) {
 
 func TestParseKeepsAnExplicitEmptyListApartFromAnOmittedOne(t *testing.T) {
 	f := parseOK(t, "version: 1\npackages:\n  - {dar: a.dar, uploadTo: []}\n  - {dar: b.dar}\n  - {dar: c.dar, uploadTo: ~}\n")
-	if p := f.Packages; p[0].UploadTo == nil || p[1].UploadTo != nil || p[2].UploadTo != nil {
+	if p := f.Packages.List; p[0].UploadTo == nil || p[1].UploadTo != nil || p[2].UploadTo != nil {
 		t.Errorf("uploadTo = %#v %#v %#v", p[0].UploadTo, p[1].UploadTo, p[2].UploadTo)
 	}
 }

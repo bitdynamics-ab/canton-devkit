@@ -16,7 +16,7 @@ func TestTopologyPlanReport_ComparesWithTheBaselineUpSaved(t *testing.T) {
 	u.mustUp("lab", labTopology)
 	saved := savedPlanFor(t, "lab")
 
-	same := TopologyPlanReport([]byte(labTopology), "lab", nil)
+	same := TopologyPlanReport([]byte(labTopology), "lab", nil, topology.DamlProject{})
 	if !same.Valid || same.Changes == nil || same.Changes.Basis != topology.BasisSaved || same.Changes.Class != topology.ChangeNone || len(same.Changes.Items) != 0 {
 		t.Fatalf("plan of the file up applied: %+v", same.Changes)
 	}
@@ -30,11 +30,11 @@ func TestTopologyPlanReport_ComparesWithTheBaselineUpSaved(t *testing.T) {
 	}
 
 	unpinned := strings.Replace(labTopology, "spliceVersion: 0.10.2\n", "", 1)
-	if r := TopologyPlanReport([]byte(unpinned), "lab", nil); !r.Valid || r.Plan.SpliceVersion != "0.10.2" || r.Changes.Class != topology.ChangeNone {
+	if r := TopologyPlanReport([]byte(unpinned), "lab", nil, topology.DamlProject{}); !r.Valid || r.Plan.SpliceVersion != "0.10.2" || r.Changes.Class != topology.ChangeNone {
 		t.Fatalf("a file without spliceVersion must plan with the instance's version, as up does: %+v %+v", r.Issues, r.Changes)
 	}
 
-	grown := TopologyPlanReport([]byte(labTopology+"    parties: [{hint: bob}]\n"), "lab", nil)
+	grown := TopologyPlanReport([]byte(labTopology+"    parties: [{hint: bob}]\n"), "lab", nil, topology.DamlProject{})
 	if grown.Changes.Basis != topology.BasisSaved || grown.Changes.Class != topology.ChangeProvision {
 		t.Fatalf("grown: %+v", grown.Changes)
 	}
@@ -55,7 +55,7 @@ func TestRunUp_RefusesWhenTheSavedPlanIsLost(t *testing.T) {
 	if u.stub.upCalls != 0 {
 		t.Error("compose ran without a baseline")
 	}
-	r := TopologyPlanReport([]byte(labTopology), "lab", nil)
+	r := TopologyPlanReport([]byte(labTopology), "lab", nil, topology.DamlProject{})
 	if r.Changes != nil || len(r.Issues) == 0 || !strings.Contains(r.Issues[len(r.Issues)-1].Message, "saved topology plan is missing") {
 		t.Fatalf("plan with a lost baseline: %+v", r.Issues)
 	}

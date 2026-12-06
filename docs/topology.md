@@ -128,7 +128,33 @@ connects to as well, in the same form as a validator's `synchronizers`.
 
 ### `packages`
 
-Each package is a DAR file or a Daml project:
+`packages` is a list of packages, or the word `project`:
+
+- `packages: project` uses the Daml project DevKit runs from.
+- Without `packages`, a file declares no packages, unless DevKit runs
+  through `dpm` from a Daml project: then it uses that project, as
+  `packages: project` does.
+- `packages: []` declares no packages, also under `dpm`.
+
+The Daml project DevKit runs from is found the way `dpm` finds it.
+Under `dpm localnet`, it starts from the package `dpm` runs in (the
+directory in `DAML_PACKAGE`); otherwise from the current directory, and
+then the nearest `daml.yaml` at or above it. When a `multi-package.yaml`
+above that package lists it, as `dpm build --all` finds it, the whole
+multi-package project is used. Its DARs are uploaded to every validator
+and vetted on every synchronizer each validator connects to, under the
+name in the project's `daml.yaml`.
+
+```bash
+cd my-daml-app
+dpm localnet topology plan topology/localnet.yaml
+dpm localnet up -f topology/localnet.yaml
+```
+
+An instance keeps the project it was created from: `start`, and a later
+`up -f` or `topology apply` run without `dpm`, use the same project.
+
+Each entry of the list is a DAR file or a Daml project:
 
 | Key | Value |
 |---|---|

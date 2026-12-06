@@ -70,8 +70,8 @@ packages:
 			"global": {}, "s1": {"provider"}, "s2": {"provider"},
 		}},
 	}
-	if !reflect.DeepEqual(n.Packages, want) {
-		t.Errorf("packages =\n%+v\nwant\n%+v", n.Packages, want)
+	if !reflect.DeepEqual(n.Packages.List, want) {
+		t.Errorf("packages =\n%+v\nwant\n%+v", n.Packages.List, want)
 	}
 }
 
@@ -82,7 +82,7 @@ func TestNormalizeLeavesItsInputAlone(t *testing.T) {
 	if v.Synchronizers[0].Priority != nil || v.Users[0].Parties[0].Rights != nil || f.DedicatedSynchronizers[0].Alias != "" {
 		t.Errorf("validator changed: %+v", v)
 	}
-	if p := f.Packages[0]; p.Name != "" || p.UploadTo != nil || len(p.Vet) != 1 {
+	if p := f.Packages.List[0]; p.Name != "" || p.UploadTo != nil || len(p.Vet) != 1 {
 		t.Errorf("package changed: %+v", p)
 	}
 }

@@ -170,7 +170,7 @@ func topologyInput(arg string) (*localnet.TopologyInput, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &localnet.TopologyInput{YAML: data, Source: localnet.BuiltinTopologySource + arg}, nil
+		return &localnet.TopologyInput{YAML: data, Source: localnet.BuiltinTopologySource + arg, Project: topology.CurrentProject()}, nil
 	}
 	data, err := os.ReadFile(arg)
 	if err != nil {
@@ -180,5 +180,5 @@ func topologyInput(arg string) (*localnet.TopologyInput, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &localnet.TopologyInput{YAML: data, Source: abs, Dirs: topologyDirs(arg)}, nil
+	return &localnet.TopologyInput{YAML: data, Source: abs, Dirs: topologyDirs(arg), Project: topology.CurrentProject()}, nil
 }

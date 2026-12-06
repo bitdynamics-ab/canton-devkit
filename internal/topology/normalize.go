@@ -18,7 +18,7 @@ func Normalize(f *File) *File {
 		out.SV = &SVConfig{Synchronizers: normalizeConnections(f.SV.Synchronizers)}
 	}
 	out.Validators = Validators{List: normalizeValidators(f.Validators)}
-	out.Packages = normalizePackages(&out, f.Packages)
+	out.Packages = Packages{List: normalizePackages(&out, f.Packages.List), Project: f.Packages.Project, set: f.Packages.set}
 	return &out
 }
 

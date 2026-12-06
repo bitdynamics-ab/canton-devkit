@@ -92,7 +92,7 @@ func runTopologyValidate(out, errw io.Writer, file, format string, opts topology
 		_, _ = fmt.Fprintln(errw, err)
 		return localnet.ExitUserError
 	}
-	opts.Dirs = topologyDirs(file)
+	opts.Dirs, opts.Project = topologyDirs(file), topology.CurrentProject()
 	report := topology.Check(data, opts)
 	if format == "json" {
 		enc := json.NewEncoder(out)
@@ -156,7 +156,7 @@ func runTopologyPlan(out, errw io.Writer, file, format, name string) int {
 		return localnet.ExitUserError
 	}
 	dirs := topologyDirs(file)
-	report := localnet.TopologyPlanReport(data, name, dirs)
+	report := localnet.TopologyPlanReport(data, name, dirs, topology.CurrentProject())
 	if format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")

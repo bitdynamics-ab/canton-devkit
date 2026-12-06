@@ -22,6 +22,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
 )
 
@@ -96,7 +97,7 @@ func UpOptionsFromRequest(req types.CreateInstanceRequest) *UpOptions {
 		IgnoreRemote:      req.IgnoreRemote,
 	}
 	if req.TopologyYAML != "" {
-		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML)}
+		opts.Topology = &TopologyInput{YAML: []byte(req.TopologyYAML), Project: topology.CurrentProject()}
 		if req.TopologyBaseDir != "" {
 			opts.Topology.Dirs = []string{req.TopologyBaseDir}
 		}

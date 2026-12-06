@@ -171,7 +171,7 @@ func TestTopologyPlan_ReturnsTheSharedPlan(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d: %s", status, resp)
 	}
-	want, _ := json.Marshal(localnet.TopologyPlanReport([]byte(src), "lab", []string{dir}))
+	want, _ := json.Marshal(localnet.TopologyPlanReport([]byte(src), "lab", []string{dir}, topology.CurrentProject()))
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, resp); err != nil || !bytes.Equal(compact.Bytes(), want) {
 		t.Errorf("response\n%s\nwant\n%s", resp, want)

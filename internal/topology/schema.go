@@ -142,6 +142,16 @@ func (*Validators) jsonSchema() schema {
 	}
 }
 
+func (*Packages) jsonSchema() schema {
+	return schema{
+		"description": fmt.Sprintf("A list of packages, or %q for the Daml project DevKit runs from. Launched through dpm from a Daml project, a file without packages uses that project.", PackagesFromProject),
+		"oneOf": []any{
+			schema{"type": "array", "items": typeSchema(reflect.TypeFor[Package]())},
+			schema{"type": "string", "const": PackagesFromProject},
+		},
+	}
+}
+
 func (*Decimal) jsonSchema() schema {
 	return schema{
 		"type":             []string{"number", "string"},

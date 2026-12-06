@@ -1,0 +1,82 @@
+package localnet
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/topology"
+)
+
+func damlProjectDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "daml.yaml"), []byte("name: settlement\nversion: 1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func projectUp(name string, project topology.DamlProject) *UpOptions {
+	return &UpOptions{Name: name, SkipProvision: true, SkipVerify: true, Topology: &TopologyInput{YAML: []byte(labTopology), Source: "/lab/localnet.yaml", Project: project}}
+}
+
+func plannedProjects(t *testing.T, name string) []string {
+	t.Helper()
+	var dirs []string
+	for _, p := range savedPlanFor(t, name).Packages {
+		dirs = append(dirs, p.Path)
+	}
+	return dirs
+}
+
+func TestRunUp_UsesAndKeepsTheDamlProjectItStartedFrom(t *testing.T) {
+	u := newTopologyUp(t)
+	dir := damlProjectDir(t)
+	rec := &upRecorder{}
+	if code := u.run(rec, projectUp("proj", topology.DamlProject{Dir: dir, Default: true})); code != ExitSuccess {
+		t.Fatalf("up under dpm = %d: %s: %s", code, rec.summary, rec.cause)
+	}
+	state, _ := registry.Read("proj")
+	if state.Topology.DamlProject != dir || !state.Topology.DamlProjectDefault {
+		t.Fatalf("saved project = %q default %v", state.Topology.DamlProject, state.Topology.DamlProjectDefault)
+	}
+	if got := plannedProjects(t, "proj"); !slices.Equal(got, []string{dir}) {
+		t.Fatalf("planned packages = %v, want the project", got)
+	}
+
+	for what, opts := range map[string]*UpOptions{
+		"replay":                 {Name: "proj", Version: state.SpliceVersion, SkipProvision: true, SkipVerify: true},
+		"the file, outside dpm":  projectUp("proj", topology.DamlProject{}),
+		"the file, from another": projectUp("proj", topology.DamlProject{Dir: damlProjectDir(t)}),
+	} {
+		rec := &upRecorder{}
+		if code := u.run(rec, opts); code != ExitSuccess {
+			t.Fatalf("%s = %d: %s: %s", what, code, rec.summary, rec.cause)
+		}
+		if got := plannedProjects(t, "proj"); !slices.Equal(got, []string{dir}) {
+			t.Errorf("%s planned %v, want the instance's project", what, got)
+		}
+		if rec.finished[StepPlan] != "2 generated validators · 0 dedicated synchronizers · changes: none" {
+			t.Errorf("%s: plan detail %q", what, rec.finished[StepPlan])
+		}
+	}
+
+	r := TopologyPlanReport([]byte(labTopology), "proj", nil, topology.DamlProject{})
+	if !r.Valid || r.Changes == nil || r.Changes.Class != topology.ChangeNone || len(r.Plan.Packages) != 1 {
+		t.Errorf("plan outside dpm compared with the instance: %+v %+v", r.Issues, r.Changes)
+	}
+}
+
+func TestRunUp_WithoutPackagesOutsideDpmPlansNone(t *testing.T) {
+	u := newTopologyUp(t)
+	rec := &upRecorder{}
+	if code := u.run(rec, projectUp("plain", topology.DamlProject{Dir: damlProjectDir(t)})); code != ExitSuccess {
+		t.Fatalf("up = %d: %s: %s", code, rec.summary, rec.cause)
+	}
+	if got := plannedProjects(t, "plain"); len(got) != 0 {
+		t.Errorf("planned %v, want no packages", got)
+	}
+}

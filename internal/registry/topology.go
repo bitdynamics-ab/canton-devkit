@@ -44,6 +44,8 @@ type Topology struct {
 	Fingerprint        string         `json:"fingerprint"`
 	Source             string         `json:"source,omitempty"`
 	Dirs               []string       `json:"dirs,omitempty"`
+	DamlProject        string         `json:"daml_project,omitempty"`
+	DamlProjectDefault bool           `json:"daml_project_default,omitempty"`
 	Digest             string         `json:"digest,omitempty"`
 	Applied            string         `json:"applied,omitempty"`
 }

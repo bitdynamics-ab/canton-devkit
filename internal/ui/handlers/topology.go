@@ -64,7 +64,7 @@ func handleTopologyValidate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, topology.Check([]byte(req.YAML), topology.CheckOptions{SpliceVersion: req.SpliceVersion, Strict: req.Strict, Dirs: dirs}))
+	writeJSON(w, http.StatusOK, topology.Check([]byte(req.YAML), topology.CheckOptions{SpliceVersion: req.SpliceVersion, Strict: req.Strict, Dirs: dirs, Project: topology.CurrentProject()}))
 }
 
 func handleTopologyPlan(w http.ResponseWriter, r *http.Request) {
@@ -82,5 +82,5 @@ func handleTopologyPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, localnet.TopologyPlanReport([]byte(req.YAML), req.Instance, dirs))
+	writeJSON(w, http.StatusOK, localnet.TopologyPlanReport([]byte(req.YAML), req.Instance, dirs, topology.CurrentProject()))
 }
