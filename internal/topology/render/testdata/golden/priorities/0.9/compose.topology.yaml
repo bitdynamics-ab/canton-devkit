@@ -1,7 +1,7 @@
 services:
   multi-sync-startup:
     environment:
-      CANTON_PROTOCOL_VERSION: "${CANTON_PROTOCOL_VERSION:-}"
+      CANTON_PROTOCOL_VERSION: null
     volumes:
       - type: bind
         source: "/devkit/data/lab/topology/console/app.conf"

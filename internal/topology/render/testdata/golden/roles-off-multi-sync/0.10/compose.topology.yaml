@@ -1,9 +1,9 @@
 services:
   multi-sync-startup:
     environment:
-      CANTON_PROTOCOL_VERSION: "${CANTON_PROTOCOL_VERSION:-}"
       AUTH_APP_USER_VALIDATOR_USER_NAME: "ledger-api-user"
       AUTH_APP_USER_AUDIENCE: "https://canton.network.global"
+      CANTON_PROTOCOL_VERSION: null
     volumes:
       - type: bind
         source: "/devkit/data/lab/topology/console/app.conf"

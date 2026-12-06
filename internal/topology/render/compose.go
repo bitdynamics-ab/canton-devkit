@@ -22,6 +22,7 @@ type mount struct {
 type service struct {
 	name     string
 	env      [][2]string
+	passed   []string
 	mounts   []mount
 	health   []string
 	memLimit string
@@ -35,6 +36,8 @@ func hostPath(parts ...string) string {
 
 func (s *service) setenv(k, v string) { s.env = append(s.env, [2]string{k, v}) }
 
+func (s *service) passenv(k string) { s.passed = append(s.passed, k) }
+
 func (s *service) scale(r map[string]serviceResources) {
 	scaled, ok := r[s.name]
 	if !ok {
@@ -47,15 +50,18 @@ func (s *service) scale(r map[string]serviceResources) {
 }
 
 func (s service) empty() bool {
-	return len(s.env) == 0 && len(s.mounts) == 0 && len(s.health) == 0 && s.memLimit == ""
+	return len(s.env) == 0 && len(s.passed) == 0 && len(s.mounts) == 0 && len(s.health) == 0 && s.memLimit == ""
 }
 
 func (s service) write(b *strings.Builder) {
 	b.WriteString("  " + s.name + ":\n")
-	if len(s.env) > 0 {
+	if len(s.env) > 0 || len(s.passed) > 0 {
 		b.WriteString("    environment:\n")
 		for _, kv := range s.env {
 			b.WriteString("      " + kv[0] + ": " + quote(kv[1]) + "\n")
+		}
+		for _, k := range s.passed {
+			b.WriteString("      " + k + ": null\n")
 		}
 	}
 	if len(s.mounts) > 0 {
@@ -117,7 +123,7 @@ func composeOverlay(p *types.TopologyPlan, v view, dir string, console bool, res
 
 	startup := service{name: "multi-sync-startup"}
 	if console {
-		startup.setenv("CANTON_PROTOCOL_VERSION", "${CANTON_PROTOCOL_VERSION:-}")
+		startup.passenv("CANTON_PROTOCOL_VERSION")
 		for _, r := range p.UpstreamRoles {
 			if !r.On {
 				seg := participants.EnvSegment(r.Name)
