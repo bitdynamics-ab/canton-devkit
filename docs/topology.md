@@ -44,10 +44,10 @@ A `project` package is built with `dpm`, so put `dpm` on `PATH` first.
 
 ## Splice versions
 
-Topology files work with Splice 0.9 and 0.10. DevKit qualifies topology
-files on Splice 0.10.2, 0.10.3 and 0.10.4. `validate` and `plan` warn
-about any other 0.9 or 0.10 release, and about a version that has not
-passed the acceptance run yet.
+Topology files work with Splice 0.9 and 0.10. Splice 0.10.2, 0.10.3 and
+0.10.4 have passed DevKit's topology acceptance run; `validate` and
+`plan` warn about any other 0.9 or 0.10 release. See
+[Versions qualified for topology files](versions.md#versions-qualified-for-topology-files).
 
 `up` starts a version that is not in DevKit's catalogue only with
 `--allow-uncurated`. `canton-devkit localnet versions` lists the
@@ -63,7 +63,7 @@ Relative paths in a file are relative to the file's directory.
 |---|---|
 | `version` | `1`; required. The string `"1.0"` is read as `1`. |
 | `name` | The instance name `up -f` uses when you give no name: lowercase letters, digits and hyphens, at most 63 characters. |
-| `spliceVersion` | The Splice release, `MAJOR.MINOR.PATCH`. `splice` is the same key; set one of the two. Without it, DevKit uses the newest qualified version in its catalogue; it is required while no version is qualified. |
+| `spliceVersion` | The Splice release, `MAJOR.MINOR.PATCH`. `splice` is the same key; set one of the two. Without it, DevKit uses the newest qualified version in its catalogue. |
 | `basePort` | 1024 to 60000. The instance's host ports are derived from it. Without it, DevKit allocates free host ports, as `up` does without `--port-base`. |
 
 ### `validators`

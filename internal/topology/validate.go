@@ -20,7 +20,7 @@ type ValidateEnv struct {
 var (
 	supportedLines       = []string{"0.9", "0.10"}
 	qualificationTargets = []string{"0.10.2", "0.10.3", "0.10.4"}
-	qualifiedVersions    []string
+	qualifiedVersions    = []string{"0.10.2", "0.10.3", "0.10.4"}
 )
 
 const (

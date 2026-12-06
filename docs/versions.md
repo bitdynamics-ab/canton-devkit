@@ -92,6 +92,26 @@ Status flags per row:
 | `available` | Upstream has the tag; not yet in the catalogue. A maintainer can add it via the helper below. |
 | `catalogued-only` | In the catalogue, but the online tag listing does not contain the same label. For stable entries this usually means the upstream tag was deleted and should be investigated before removal; branch-backed alpha entries such as `token-standard-v2` can also appear this way until branch/ref-aware status is added. |
 
+## Versions qualified for topology files
+
+`localnet up -f` accepts Splice 0.9 and 0.10. Splice 0.10.2, 0.10.3 and
+0.10.4 have passed the topology acceptance run, the gates in
+`e2e-tests/topology` described in
+[End-to-End Testing](e2e-testing.md#topology-gates). The run of
+2026-12-06 passed `TestUpTopologyGates`, `TestMultiSyncGates`,
+`TestMultiSyncUpstreamProfile`, `TestProvisionGates` and
+`TestAcceptanceGates` on each of the three releases.
+
+`topology validate` and `topology plan` warn about any other 0.9 or 0.10
+release. A
+topology file without `spliceVersion` uses the newest qualified release
+that is in the catalogue. `up` starts a release that is not in the
+catalogue only with `--allow-uncurated`.
+
+The list lives in `internal/topology/validate.go`: `qualificationTargets`
+are the releases the gates run on, and `qualifiedVersions` are the
+releases that passed them.
+
 ## Adding a new version (maintainer flow)
 
 ```sh

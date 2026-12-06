@@ -203,7 +203,8 @@ func TestRunUp_TopologyCreatesTheInstanceAndSavesItsFirstBaseline(t *testing.T) 
 func TestRunUp_TopologyEmitsItsStepsInOrder(t *testing.T) {
 	u := newTopologyUp(t)
 	rec := &upRecorder{}
-	if code := u.run(rec, &UpOptions{Name: "steps", Topology: &TopologyInput{YAML: []byte(labTopology)}}); code != ExitSuccess {
+	yaml := labTopology + "auth:\n  keycloak:\n    admin: admin\n"
+	if code := u.run(rec, &UpOptions{Name: "steps", Topology: &TopologyInput{YAML: []byte(yaml)}}); code != ExitSuccess {
 		t.Fatalf("RunUp = %d: %s: %s", code, rec.summary, rec.cause)
 	}
 	want := []Step{StepLoadTopology, StepResolveVersion, StepAcquireLock, StepPlan, StepFetchSplice, StepPersistState, StepStartServices, StepWaitHealthy, StepCaptureJWTs, StepVerify}
@@ -213,9 +214,7 @@ func TestRunUp_TopologyEmitsItsStepsInOrder(t *testing.T) {
 	if rec.finished[StepPlan] != "2 generated validators · 0 dedicated synchronizers" {
 		t.Errorf("plan detail = %q", rec.finished[StepPlan])
 	}
-	if !slices.ContainsFunc(rec.warnings, func(w string) bool {
-		return strings.HasPrefix(w, "the topology:2:1: warning: spliceVersion: 0.10.2 has not passed the topology acceptance run")
-	}) {
+	if !slices.Equal(rec.warnings, []string{"the topology:8:3: warning: auth.keycloak: ignored, because DevKit runs Splice LocalNet's HS256 auth"}) {
 		t.Errorf("warnings = %q", rec.warnings)
 	}
 }

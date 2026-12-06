@@ -40,7 +40,7 @@ validators:
     partys: []
 `)
 	code, out, _ := runCLI(t, "localnet", "topology", "validate", path)
-	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)\n" +
+	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2, 0.10.3, 0.10.4)\n" +
 		path + `:5:5: error: validators[0].partys: unknown key (did you mean "parties"?)` + "\n" +
 		"1 error, 1 warning\n"
 	if code != 1 || out != want {
@@ -140,7 +140,7 @@ func TestTopologyInit_WritesAndRefusesToOverwrite(t *testing.T) {
 	if got, _ := os.ReadFile("localnet.yaml"); !bytes.Equal(got, want) {
 		t.Errorf("--force did not overwrite:\n%s", got)
 	}
-	if code, out, _ := runCLI(t, "localnet", "topology", "validate", "localnet.yaml"); code != 0 || !strings.HasSuffix(out, "0 errors, 1 warning\n") {
+	if code, out, _ := runCLI(t, "localnet", "topology", "validate", "localnet.yaml"); code != 0 || out != "0 errors, 0 warnings\n" {
 		t.Errorf("init output does not validate: exit %d\n%s", code, out)
 	}
 }
@@ -298,7 +298,7 @@ func TestTopologyPlan_ReportsIssuesAndFailsOnErrors(t *testing.T) {
 	dir := t.TempDir()
 	warned := writeTopology(t, dir, "version: 1\nspliceVersion: 0.10.1\n")
 	code, out, _ := runCLI(t, "localnet", "topology", "plan", warned)
-	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
+	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2, 0.10.3, 0.10.4)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
 		t.Errorf("warned: exit %d\n%s", code, out)
 	}
 	invalid := filepath.Join(dir, "invalid.yaml")
