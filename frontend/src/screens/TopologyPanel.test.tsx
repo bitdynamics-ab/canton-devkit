@@ -113,6 +113,24 @@ describe("TopologyPanel", () => {
     expect(screen.getByText("dpm localnet topology verify --strict-vetting lab")).toBeInTheDocument();
   });
 
+  it("keeps a vetting cell the file does not declare marked as not declared unless verify warns", async () => {
+    const undeclared = status();
+    undeclared.plan = { ...undeclared.plan!, vetting: undeclared.plan!.vetting.filter((c) => c.node !== "beta") };
+    const cellId = "declared.vetting.gate-assets.beta.global";
+
+    stub(undeclared, report([result(cellId, "pass", "not vetted on global, as declared")]));
+    const { unmount } = render(<TopologyPanel name="lab" running />);
+    const quiet = await screen.findByTestId("vetting-gate-assets-beta-global");
+    await waitFor(() => expect(within(quiet).getByLabelText("not declared")).toHaveAttribute("title", "not vetted on global, as declared"));
+    unmount();
+    vi.unstubAllGlobals();
+
+    stub(undeclared, report([result(cellId, "warn", "vetted on global, which the topology does not declare")]));
+    render(<TopologyPanel name="lab" running />);
+    const vetted = await screen.findByTestId("vetting-gate-assets-beta-global");
+    await waitFor(() => expect(within(vetted).getByLabelText("warning")).toBeInTheDocument());
+  });
+
   it("shows the last verify of a stopped instance without running the checks", async () => {
     const calls = stub(status(report([result("declared.connection.alpha.settlement", "pass", "connected to settlement")])), FRESH);
     render(<TopologyPanel name="lab" running={false} />);

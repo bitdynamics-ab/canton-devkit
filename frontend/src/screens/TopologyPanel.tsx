@@ -166,13 +166,13 @@ const MARK: Record<CheckResult["status"], { mark: string; color: string; label: 
 };
 
 function Mark({ declared, result }: { declared: boolean; result?: CheckResult }) {
-  if (!result) {
+  if (!result || (!declared && result.status === "pass")) {
     return declared ? (
       <span aria-label="declared, not verified yet" title="Declared; not verified yet" style={{ color: W.dim }}>
         ●
       </span>
     ) : (
-      <span aria-label="not declared" style={{ color: W.faint }}>
+      <span aria-label="not declared" title={result?.message} style={{ color: W.faint }}>
         ○
       </span>
     );
