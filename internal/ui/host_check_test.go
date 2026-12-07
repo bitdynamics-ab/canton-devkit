@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // TestHostCheck_RejectsRebindingHost is the DNS-rebinding regression

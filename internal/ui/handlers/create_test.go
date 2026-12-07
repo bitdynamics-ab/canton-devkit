@@ -15,8 +15,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 // TestCreate_ValidationRejectsBadName pins the four common

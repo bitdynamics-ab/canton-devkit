@@ -13,7 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // stopStartMux mounts the instance handlers with a hub (required for

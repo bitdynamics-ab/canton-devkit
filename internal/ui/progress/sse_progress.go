@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // TopicFor returns the SSE topic (`instance:<name>`) an instance's

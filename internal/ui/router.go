@@ -10,9 +10,9 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 // NewRouter wires the Web UI HTTP surface:
@@ -25,7 +25,7 @@ import (
 //
 // `hub` may be nil for callers that don't want SSE; in that case
 // /events is mounted as a 503-returning stub. Production callers pass a
-// real hub from internal/ui/stream.
+// real hub from internal/platform/stream.
 //
 // The stdlib ServeMux (Go 1.22 method+path patterns) covers everything
 // the current surface needs; a third-party router would add a
