@@ -14,7 +14,7 @@ func TestParseSize(t *testing.T) {
 		{"1.5GiB", int64(1.5 * (1 << 30))},
 		{"  256MiB ", 256 << 20},
 		{"garbage", 0},
-		{"1PiB", 0}, // unknown unit — must not silently mis-scale as bytes
+		{"1PiB", 0},
 	}
 	for _, c := range cases {
 		if got := parseSize(c.in); got != c.want {
@@ -32,8 +32,6 @@ func TestParsePercent(t *testing.T) {
 	}
 }
 
-// TestParseStats pins the line-per-container docker stats decode, including
-// skipping a malformed line without failing the whole sample.
 func TestParseStats(t *testing.T) {
 	raw := []byte(`{"Name":"demo-canton-1","CPUPerc":"12.50%","MemUsage":"740MiB / 2GiB"}
 {"Name":"demo-postgres-1","CPUPerc":"3.00%","MemUsage":"128MiB / 2GiB"}

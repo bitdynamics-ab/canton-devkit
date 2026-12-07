@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"

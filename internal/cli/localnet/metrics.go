@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/metricsq"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
@@ -87,7 +88,7 @@ func buildMetrics() *cobra.Command {
 // empty, otherwise requires an explicit choice.
 func resolveMetricsInstance(name string) (*registry.State, error) {
 	if name != "" {
-		return resolveInstance(name)
+		return instancename.ResolveInstance(name)
 	}
 	idx, err := registry.ReadIndex()
 	if err != nil {

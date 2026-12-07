@@ -12,6 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
@@ -253,7 +254,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 
 // observabilityStatusJSON is the stable shape `status --format json`
 // emits. Keys mirror the toggle response so a script can read either.
-func observabilityStatusJSON(ctx context.Context, state *registry.State, cur localnet.ObservabilityState) map[string]any {
+func observabilityStatusJSON(ctx context.Context, state *registry.State, cur sidecars.State) map[string]any {
 	return map[string]any{
 		"instance":      state.Name,
 		"status":        string(state.Status),
@@ -268,7 +269,7 @@ func observabilityStatusJSON(ctx context.Context, state *registry.State, cur loc
 
 // renderObservabilityResult prints the post-toggle summary in the
 // CLI's Section style.
-func renderObservabilityResult(out io.Writer, instance string, res localnet.ObservabilityResult) {
+func renderObservabilityResult(out io.Writer, instance string, res sidecars.Result) {
 	rows := []string{
 		term.KV("Prometheus", onOff(res.Prometheus), 14),
 		term.KV("Grafana", onOff(res.Grafana), 14),
@@ -289,7 +290,7 @@ func renderObservabilityResult(out io.Writer, instance string, res localnet.Obse
 }
 
 // renderObservabilityStatus prints the read-only status report.
-func renderObservabilityStatus(ctx context.Context, out io.Writer, state *registry.State, cur localnet.ObservabilityState) {
+func renderObservabilityStatus(ctx context.Context, out io.Writer, state *registry.State, cur sidecars.State) {
 	rows := []string{
 		term.KV("Instance status", string(state.Status), 16),
 		term.KV("Prometheus", onOff(cur.Prometheus), 16),
