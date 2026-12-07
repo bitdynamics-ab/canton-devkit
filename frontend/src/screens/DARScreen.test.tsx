@@ -9,7 +9,10 @@ import { MemoryRouter } from "react-router-dom";
 import { InstanceSelectionProvider } from "../shell/useInstanceSelection";
 import { DARScreen } from "./DARScreen";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  FakeEventSource.last = null;
+});
 
 // stubFetch is a tiny dispatcher matching URLs to canned JSON. The
 // DAR screen mounts inside InstanceSelectionProvider, which itself
@@ -205,8 +208,13 @@ describe("DARScreen", () => {
       expect(screen.getByText(/demo-pkg/i)).toBeInTheDocument(),
     );
 
-    // Fire a watch_started event into the latest EventSource.
-    const es = FakeEventSource.last!;
+    const es = await vi.waitFor(() => {
+      const latest = FakeEventSource.last;
+      if (!latest?.url.startsWith("/api/dar/watch/events")) {
+        throw new Error("dar watch stream not subscribed yet");
+      }
+      return latest;
+    });
     es.fire("message", {
       instance: "demo",
       event: "watch_started",
