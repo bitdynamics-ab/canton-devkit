@@ -12,7 +12,7 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). It is the source of truth for proje
 
 ## Architecture
 
-The codebase follows the Dune rules in CONTRIBUTING "Architecture (Dune)". Before writing code:
+The codebase follows the Dune rules in CONTRIBUTING "Architecture". Before writing code:
 
 - Put new feature code in its own feature folder, modeled on the nearest migrated feature. Do not add branches to shared files.
 - Never import one feature from another, or a feature/CLI/UI package from platform. Move shared code to platform.

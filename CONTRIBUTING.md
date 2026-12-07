@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing! This document describes the conventions the project follows and what we look for in a pull request.
 
+For anything non-trivial, please [open an issue](https://github.com/bitdynamics-ab/canton-devkit/issues) first to discuss the change. For bugs, use the [bug report template](https://github.com/bitdynamics-ab/canton-devkit/issues/new?template=bug_report.yml).
+
 ## Project Overview
 
 canton-devkit is a CLI tool for managing Canton LocalNet developer environments. It provides a single workflow for starting, stopping, inspecting, and cleaning up Canton LocalNet instances.
@@ -15,10 +17,11 @@ canton-devkit is a CLI tool for managing Canton LocalNet developer environments.
 ```sh
 git clone https://github.com/bitdynamics-ab/canton-devkit.git
 cd canton-devkit
-make build          # → ./bin/canton-devkit
-make test           # run Go tests
-make lint           # golangci-lint
-make frontend       # build the Web UI bundle (optional)
+make build            # → ./bin/canton-devkit
+make test             # run Go tests
+make lint             # golangci-lint
+make lint-boundaries # Dune import and writer rules
+make frontend         # build the Web UI bundle (optional)
 ```
 
 ### Setup Web UI dev environment
@@ -87,7 +90,34 @@ npm run mock:seed -- --instance <name> [--as demo]
   placeholder-bundle warning printed at `localnet ui` startup is
   expected in setup **a** since the browser loads the Vite dev server.
 
-For anything non-trivial, please [open an issue](https://github.com/bitdynamics-ab/canton-devkit/issues) first to discuss the change. For bugs, use the [bug report template](https://github.com/bitdynamics-ab/canton-devkit/issues/new?template=bug_report.yml).
+## Architecture
+
+The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/blob/main/docs/dune-method.md): a contributor (human or agent) arrives with a narrow task and a few nearby files, so the locally obvious change must also be the globally correct one. Conventions live in structure and CI, not in review comments.
+
+### Layout
+
+```
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term)
+internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
+internal/app/           wiring of features into the CLI and HTTP server
+```
+
+The repo is migrating to this layout one feature at a time. Until a package has moved, its current path holds the same role: `internal/registry`, `internal/docker`, `internal/splice`, `internal/canton`, `internal/api/types`, `internal/telemetry` are platform; `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
+
+### Rules
+
+1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest migrated feature folder. Until a feature exists under `internal/features/`, put new code in the existing package that holds the same role. Do not invent a new layout.
+2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
+3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
+4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
+5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
+
+If you catch yourself giving the same review comment twice, encode it as a lint rule, type, test, or generator instead.
+
+### Other contracts
+
+- **Entry point:** `cmd/canton-devkit/main.go`
+- **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables. The `TestRunIsArgvOnly` test guards this contract and must not be broken.
 
 ## Code Change Rules
 
@@ -106,7 +136,7 @@ If unsure, default to "both."
 When the work spans both:
 
 - **Share the data shape** via `internal/api/types/` so the CLI's `--json` flag and the Web UI's REST/SSE payload emit the same Go struct. Drift between the two shapes is what `internal/api/types/schema_pin_test.go` exists to catch.
-- **Share the business logic** by extracting to a neutral package (e.g. `internal/localnet/`, `internal/docker/`, `internal/registry/`) and calling it from both surfaces. Avoid duplicating the logic in `internal/cli/localnet/*.go` and `internal/ui/handlers/*.go`.
+- **Share the business logic** by putting it in the feature's engine and calling it from both the CLI command and the HTTP handler. Code that more than one feature needs goes to platform (see "Architecture"). Do not duplicate the logic in `internal/cli/localnet/*.go` and `internal/ui/handlers/*.go`.
 - **Mirror the verbs.** If the UI gets `POST /api/instances/{name}/containers/{c}/restart`, the CLI should get `dpm localnet container restart <inst> <c>`. The CLI name is a wrapper around the same handler logic; both pass through the same shared function.
 - **Mirror the guards.** If the Web UI's pre-flight gate refuses to start a Splice 0.6.4 instance on a 4 GiB host, `dpm localnet up --version 0.6.4` must refuse it for the same reason. Don't let one surface be lenient where the other is strict.
 
@@ -140,10 +170,9 @@ Rules:
 
 ### Linting & Formatting
 
-- Run before submitting: `make lint`
+- Run before submitting: `make lint` and `make lint-boundaries`
 - Uses golangci-lint v2.12.2 (must match CI version)
-- Linters enabled: `govet`, `ineffassign`, `staticcheck`, `unused`
-- Formatters enabled: `gofmt`, `goimports`
+- Enabled linters and formatters live in `.golangci.yml`. Boundary rules live in `.golangci.boundaries.yml`.
 - Pre-commit hook available: install with `uvx pre-commit install`
 
 ### Build
@@ -174,41 +203,10 @@ Encode other constraints in types, names, tests, or CI.
 
 Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/2110758788525621282).
 
-## Architecture
-
-The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/blob/main/docs/dune-method.md): a contributor (human or agent) arrives with a narrow task and a few nearby files, so the locally obvious change must also be the globally correct one. Conventions live in structure and CI, not in review comments.
-
-### Layout
-
-```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term)
-internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
-internal/app/           wiring of features into the CLI and HTTP server
-```
-
-The repo is migrating to this layout one feature at a time. Until a package has moved, its current path holds the same role: `internal/registry`, `internal/docker`, `internal/splice`, `internal/canton`, `internal/api/types`, `internal/telemetry` are platform; `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
-
-### Rules
-
-1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest migrated feature folder. Do not invent a new layout.
-2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
-3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
-4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
-5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
-
-If you catch yourself giving the same review comment twice, encode it as a lint rule, type, test, or generator instead.
-
-### Other contracts
-
-- **Entry point:** `cmd/canton-devkit/main.go`
-- **CLI wiring:** `internal/cli/` — root command, version subcommand, localnet subcommands
-- **Localnet subcommands** live in `internal/cli/localnet/` — run `canton-devkit localnet --help` (or check that package) for the current set.
-- **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables. The `TestRunIsArgvOnly` test guards this contract and must not be broken.
-
 ## CI Pipeline
 
-- Build CI jobs (`test`, `mockup-syntax`, `lint`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
-- macOS / Windows CI was removed in commit `9a0dae1` — cross-platform validation now lives in `.github/workflows/release.yml`.
+- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
+- Cross-platform validation lives in `.github/workflows/release.yml`.
 - All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)
 
 ## Commit Messages
