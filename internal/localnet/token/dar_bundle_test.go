@@ -17,9 +17,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )

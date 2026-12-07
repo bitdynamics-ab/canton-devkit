@@ -52,10 +52,10 @@ import (
 	"time"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -239,7 +239,7 @@ func resolveRoleParam(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if role == "" {
 		role = "app-provider"
 	}
-	if !validRole[role] {
+	if !darops.IsRole(role) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
@@ -657,7 +657,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PathValue("role")
-	if !validRole[role] {
+	if !darops.IsRole(role) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,

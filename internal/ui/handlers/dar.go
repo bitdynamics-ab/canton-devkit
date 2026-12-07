@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -66,20 +66,6 @@ func MountDAR(mux *http.ServeMux, hub watchHub) {
 // attacks. Same shape as snapshot upload.
 const darUploadMax = 64 << 20
 
-// validRole pins the per-role string to the literal set Splice
-// LocalNet ships. Hyphens match the state.Credentials keys + the
-// CLI's --role flag default. Rejects anything else before we
-// touch the registry — clearer 400 than "no port for that role".
-// Derived from darops.Roles so the UI membership check and the shared
-// darops.ValidateRole guard (used by the CLI) cannot drift.
-var validRole = func() map[string]bool {
-	m := make(map[string]bool, len(darops.Roles))
-	for _, r := range darops.Roles {
-		m[r] = true
-	}
-	return m
-}()
-
 func handleDARList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -90,7 +76,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 	if role == "" {
 		role = "app-provider"
 	}
-	if !validRole[role] {
+	if !darops.IsRole(role) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
@@ -227,7 +213,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 			if v == "" || seen[v] {
 				continue
 			}
-			if !validRole[v] {
+			if !darops.IsRole(v) {
 				httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 					httpjson.ErrCodeInvalidRequest,
 					"invalid role: "+v,

@@ -11,9 +11,6 @@ import (
 	"google.golang.org/grpc"
 )
 
-// stubLister is an in-memory PackageLister. Each role's dial returns a
-// stubLister preloaded with that participant's ListDars response (or
-// an error), so the vetting probe is exercised with no network.
 type stubLister struct {
 	dars    []*adminproto.DarDescription
 	listErr error
@@ -30,9 +27,6 @@ func (s *stubLister) ListDars(_ context.Context, _ *adminproto.ListDarsRequest, 
 
 func noopClose() error { return nil }
 
-// stateWith builds a registry.State carrying admin ports + JWTs for
-// the given roles, in order from base port 2900. Roles not listed are
-// absent (port-not-recorded).
 func stateWith(roles ...string) *registry.State {
 	st := &registry.State{
 		Ports:       map[string]int{},
@@ -43,6 +37,19 @@ func stateWith(roles ...string) *registry.State {
 		st.Credentials[r] = registry.Credential{Role: r, JWT: "jwt-" + r}
 	}
 	return st
+}
+
+func TestIsRole(t *testing.T) {
+	for _, r := range Roles {
+		if !IsRole(r) {
+			t.Errorf("IsRole(%q) = false, want true", r)
+		}
+	}
+	for _, r := range []string{"", "observabilty", "App-User", "admin"} {
+		if IsRole(r) {
+			t.Errorf("IsRole(%q) = true, want false", r)
+		}
+	}
 }
 
 func TestValidateRole(t *testing.T) {
@@ -90,7 +97,7 @@ func TestResolveParticipant_TokenOverride(t *testing.T) {
 }
 
 func TestResolveParticipant_PortNotRecorded(t *testing.T) {
-	st := stateWith("app-user") // no app-provider port
+	st := stateWith("app-user")
 	_, err := ResolveParticipant(st, "app-provider", "", true)
 	var portErr *ErrPortNotRecorded
 	if !errors.As(err, &portErr) {
@@ -103,7 +110,7 @@ func TestResolveParticipant_PortNotRecorded(t *testing.T) {
 
 func TestResolveParticipant_NoCredential(t *testing.T) {
 	st := stateWith("app-user")
-	delete(st.Credentials, "app-user") // port present, JWT missing
+	delete(st.Credentials, "app-user")
 	_, err := ResolveParticipant(st, "app-user", "", true)
 	var credErr *ErrNoCredential
 	if !errors.As(err, &credErr) {
@@ -118,18 +125,15 @@ func TestResolveParticipant_InvalidRole(t *testing.T) {
 	}
 }
 
-// TestListVetting_PerParticipant exercises the core vetting probe: the
-// DAR is vetted on app-user (present in its ListDars), not on
-// app-provider (absent), and sv can't be probed (port not recorded).
 func TestListVetting_PerParticipant(t *testing.T) {
 	const main = "abc123"
-	st := stateWith("app-user", "app-provider") // sv intentionally missing
+	st := stateWith("app-user", "app-provider")
 
 	dialer := func(_ context.Context, cfg admin.Config) (PackageLister, func() error, error) {
 		switch cfg.Host {
-		case "localhost:2900": // app-user — vetted
+		case "localhost:2900":
 			return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, noopClose, nil
-		case "localhost:2901": // app-provider — not vetted
+		case "localhost:2901":
 			return &stubLister{dars: []*adminproto.DarDescription{{Main: "other"}}}, noopClose, nil
 		default:
 			t.Fatalf("unexpected dial host %q", cfg.Host)
@@ -141,7 +145,6 @@ func TestListVetting_PerParticipant(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("want 3 rows (one per role), got %d", len(rows))
 	}
-	// Stable order: app-user, app-provider, sv.
 	if rows[0].Role != "app-user" || rows[1].Role != "app-provider" || rows[2].Role != "sv" {
 		t.Fatalf("rows not in canonical order: %v %v %v", rows[0].Role, rows[1].Role, rows[2].Role)
 	}
@@ -157,13 +160,11 @@ func TestListVetting_PerParticipant(t *testing.T) {
 	}
 }
 
-// TestListVetting_DialError records a per-row dial failure rather than
-// aborting the whole probe — a 2-of-3 answer beats none.
 func TestListVetting_DialError(t *testing.T) {
 	const main = "abc123"
 	st := stateWith("app-user", "app-provider", "sv")
 	dialer := func(_ context.Context, cfg admin.Config) (PackageLister, func() error, error) {
-		if cfg.Host == "localhost:2901" { // app-provider down
+		if cfg.Host == "localhost:2901" {
 			return nil, noopClose, errors.New("connection refused")
 		}
 		return &stubLister{dars: []*adminproto.DarDescription{{Main: main}}}, noopClose, nil
@@ -180,7 +181,6 @@ func TestListVetting_DialError(t *testing.T) {
 	}
 }
 
-// TestListVetting_ListError records a per-row ListDars RPC failure.
 func TestListVetting_ListError(t *testing.T) {
 	const main = "abc123"
 	st := stateWith("app-user")
@@ -196,9 +196,6 @@ func TestListVetting_ListError(t *testing.T) {
 	}
 }
 
-// TestListVetting_AllPresent confirms the happy path across all three
-// participants when every role is recorded and the DAR is vetted
-// everywhere.
 func TestListVetting_AllPresent(t *testing.T) {
 	const main = "deadbeef"
 	st := stateWith("app-user", "app-provider", "sv")

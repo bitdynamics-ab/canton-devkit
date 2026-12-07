@@ -13,12 +13,8 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Roles is the Splice LocalNet participant topology, in the stable
-// order both surfaces iterate. Exported so callers don't re-spell
-// the literals and drift.
 var Roles = []string{"app-user", "app-provider", "sv"}
 
-// validRole is the membership set behind ValidateRole.
 var validRole = func() map[string]bool {
 	m := make(map[string]bool, len(Roles))
 	for _, r := range Roles {
@@ -27,21 +23,17 @@ var validRole = func() map[string]bool {
 	return m
 }()
 
-// ValidateRole rejects any role outside the Splice LocalNet topology.
-// Both surfaces call this so the guard can't drift.
+func IsRole(role string) bool {
+	return validRole[role]
+}
+
 func ValidateRole(role string) error {
-	if !validRole[role] {
+	if !IsRole(role) {
 		return fmt.Errorf("invalid role %q: must be one of app-user, app-provider, sv", role)
 	}
 	return nil
 }
 
-// ErrPortNotRecorded is returned by ResolveParticipant when the
-// instance state lacks the per-role participant admin port — the
-// instance was brought up before that capture landed and needs a
-// down→up. Callers map it to their surface's "re-up to capture ports"
-// remediation (the CLI prints a hint; the UI returns 503
-// PARTICIPANT_PORT_NOT_RECORDED).
 type ErrPortNotRecorded struct {
 	Role string
 }
@@ -51,9 +43,6 @@ func (e *ErrPortNotRecorded) Error() string {
 		" — restart the instance to capture Canton API ports"
 }
 
-// ErrNoCredential is returned when state has a port for the role but
-// no captured JWT. For a healthy instance captureCredentials fills
-// every recorded role, so this signals genuine state corruption.
 type ErrNoCredential struct {
 	Role string
 }
@@ -62,14 +51,6 @@ func (e *ErrNoCredential) Error() string {
 	return "no JWT recorded for role " + e.Role
 }
 
-// ResolveParticipant derives the admin.Config (host + bearer JWT) for
-// one participant role from registry state — the single port/JWT
-// lookup shared by both surfaces.
-//
-// insecure is passed through to the returned Config; Splice LocalNet
-// is plaintext so callers pass true. A non-empty token argument
-// overrides the captured JWT (the CLI's --token escape hatch); pass ""
-// to use the registry credential.
 func ResolveParticipant(state *registry.State, role, token string, insecure bool) (admin.Config, error) {
 	if err := ValidateRole(role); err != nil {
 		return admin.Config{}, err
@@ -93,26 +74,14 @@ func ResolveParticipant(state *registry.State, role, token string, insecure bool
 	}, nil
 }
 
-// PackageLister is the subset of the Canton admin PackageService that
-// the vetting probe needs. adminproto.PackageServiceClient (and hence
-// *admin.Client.Package) satisfies it; tests inject a stub so the
-// vetting logic is exercised without a network. The signature matches
-// the generated client exactly so the real client is assignable.
 type PackageLister interface {
 	ListDars(ctx context.Context, in *adminproto.ListDarsRequest, opts ...grpc.CallOption) (*adminproto.ListDarsResponse, error)
 }
 
-// Compile-time check that the real generated client satisfies the
-// narrow interface — DialAdmin returns client.Package and would only
-// fail at runtime otherwise.
 var _ PackageLister = adminproto.PackageServiceClient(nil)
 
-// Dialer opens a PackageLister for a resolved admin.Config. Production
-// callers pass DialAdmin (real gRPC); tests pass a stub dialer.
 type Dialer func(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error)
 
-// DialAdmin is the production Dialer: it dials the Canton admin API
-// and returns the client's PackageService plus its Close func.
 func DialAdmin(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error) {
 	client, err := admin.Connect(ctx, cfg)
 	if err != nil {
@@ -121,11 +90,6 @@ func DialAdmin(ctx context.Context, cfg admin.Config) (PackageLister, func() err
 	return client.Package, client.Close, nil
 }
 
-// isVetted reports whether mainID appears in the participant's
-// ListDars response. There is no native "is this DAR vetted?" RPC; a
-// DAR uploaded with vet_all_packages=true is present in ListDars iff
-// it's vetted (the participant prunes unvetted DARs), so membership
-// is a faithful dev-flow signal.
 func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 	for _, d := range dars {
 		if d.GetMain() == mainID {
@@ -135,13 +99,6 @@ func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 	return false
 }
 
-// ListVetting probes every participant role for whether the given DAR
-// (by main package id) is vetted. Per-role failures are recorded in
-// the row's Error field rather than aborting — a 2-of-3 answer is
-// more useful than none.
-//
-// Roles are probed in the stable Roles order so output is
-// deterministic regardless of map iteration.
 func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID string) []types.DARVettingRow {
 	rows := make([]types.DARVettingRow, 0, len(Roles))
 	for _, role := range Roles {
@@ -171,9 +128,6 @@ func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID
 	return rows
 }
 
-// shortResolveError maps the typed resolve errors to the terse
-// per-row strings the vetting UI expects ("port not recorded" / "no
-// JWT"), falling back to the full message for anything else.
 func shortResolveError(err error) string {
 	var portErr *ErrPortNotRecorded
 	if errors.As(err, &portErr) {
