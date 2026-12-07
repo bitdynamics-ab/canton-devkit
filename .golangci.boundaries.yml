@@ -23,6 +23,8 @@ linters:
               desc: internal/platform must not import internal/cli
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
               desc: internal/platform must not import internal/ui
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
+              desc: internal/platform must not import internal/features
         localnet:
           list-mode: lax
           files:
