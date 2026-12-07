@@ -1,0 +1,53 @@
+version: "2"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - forbidigo
+  settings:
+    depguard:
+      rules:
+        domain-platform:
+          list-mode: lax
+          files:
+            - "**/internal/registry/**"
+            - "**/internal/splice/**"
+            - "**/internal/docker/**"
+            - "**/internal/canton/**"
+            - "**/internal/api/types/**"
+            - "**/internal/telemetry/**"
+          deny:
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/localnet
+              desc: domain/platform packages must not import internal/localnet
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
+              desc: domain/platform packages must not import internal/cli
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
+              desc: domain/platform packages must not import internal/ui
+        localnet:
+          list-mode: lax
+          files:
+            - "**/internal/localnet/**"
+          deny:
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
+              desc: internal/localnet must not import internal/cli
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
+              desc: internal/localnet must not import internal/ui
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^registry\.Write$
+          pkg: ^github\.com/bitdynamics-ab/canton-devkit/internal/registry$
+          msg: registry state is written only by internal/localnet
+  exclusions:
+    rules:
+      - path: _test\.go$
+        linters:
+          - forbidigo
+      - path: ^internal/localnet/[^/]+\.go$
+        linters:
+          - forbidigo
