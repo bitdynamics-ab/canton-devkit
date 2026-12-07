@@ -1,0 +1,3 @@
+internal/localnet/snapshot -> internal/features/snapshot
+internal/cli/localnet/cli.go -> internal/features/snapshot
+internal/ui/handlers/http.go -> internal/features/snapshot
