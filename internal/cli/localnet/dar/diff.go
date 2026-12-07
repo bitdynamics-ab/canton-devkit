@@ -6,7 +6,8 @@ import (
 	"io"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/spf13/cobra"
 )
 
@@ -35,19 +36,19 @@ Exit codes:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			left, err := cdkdar.Open(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar diff: open left: %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			right, err := cdkdar.Open(args[1])
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar diff: open right: %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			d := cdkdar.Compare(left, right)
 			if format == "json" {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -41,7 +42,7 @@ func TestResume_StoppedInstance202(t *testing.T) {
 	t.Cleanup(func() { runUp = origUp })
 	runUp = func(_ context.Context, _ localnet.Progress, opts *localnet.UpOptions) int {
 		upOpts <- opts
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	srv, _ := resumeMux(t)

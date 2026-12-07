@@ -9,8 +9,9 @@ import (
 	"strings"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/spf13/cobra"
 )
 
@@ -63,9 +64,9 @@ Exit codes:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			arg := args[0]
 
@@ -78,7 +79,7 @@ Exit codes:
 			if !looksLikePackageID(arg) {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"dar info: %q is neither an existing file nor a 64-hex package id\n", arg)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			return runInfoParticipant(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
 				arg, format, verbose, &conn)
@@ -115,7 +116,7 @@ func runInfoFile(out, errw io.Writer, path, format string, verbose, deep bool) e
 	info, err := cdkdar.Open(path)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "dar info: %s\n", err)
-		return localnet.AsExitError(localnet.ExitRuntimeFailure)
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 	}
 	if format == "json" {
 		printInfoJSON(out, info)
@@ -205,7 +206,7 @@ func runInfoParticipant(
 	client, err := conn.connect(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "dar info: %s\n", err)
-		return localnet.AsExitError(localnet.ExitUserError)
+		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 	defer func() { _ = client.Close() }()
 
@@ -214,7 +215,7 @@ func runInfoParticipant(
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "dar info: GetPackageContents: %s\n", err)
-		return localnet.AsExitError(localnet.ExitRuntimeFailure)
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 	}
 	refs, err := client.Package.GetPackageReferences(ctx, &adminproto.GetPackageReferencesRequest{
 		PackageId: pkgID,

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 )
 
 // Idempotency-Key support for the state-changing token POSTs (mint /
@@ -69,7 +71,7 @@ func (s *idemStore) wrap(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			s.mu.Unlock()
-			writeErrorWithCode(w, http.StatusConflict, "IDEMPOTENCY_IN_FLIGHT",
+			httpjson.WriteErrorWithCode(w, http.StatusConflict, "IDEMPOTENCY_IN_FLIGHT",
 				"a request with this Idempotency-Key is already in flight")
 			return
 		}

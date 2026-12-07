@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -29,7 +30,7 @@ func TestRunStop_StopsRunningInstance(t *testing.T) {
 		NewRunner: fakeStopper(func(context.Context) error { called = true; return nil }),
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStop(context.Background(), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStop(context.Background(), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStop exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !called {
@@ -52,7 +53,7 @@ func TestRunStop_AlreadyStopped(t *testing.T) {
 		NewRunner: fakeStopper(func(context.Context) error { t.Fatal("must not call compose"); return nil }),
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStop(context.Background(), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStop(context.Background(), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("stopping an already-stopped instance should be a no-op success, got %d", exit)
 	}
 }
@@ -61,7 +62,7 @@ func TestRunStop_UnknownInstance(t *testing.T) {
 	seedRunningInstance(t, "demo") // sets registry root; "ghost" not seeded
 	opts := &StopOptions{Name: "ghost"}
 	var out, errb bytes.Buffer
-	if exit := RunStop(context.Background(), &out, &errb, opts); exit != ExitUserError {
+	if exit := RunStop(context.Background(), &out, &errb, opts); exit != exitcode.ExitUserError {
 		t.Fatalf("unknown instance should be ExitUserError, got %d", exit)
 	}
 }
@@ -73,7 +74,7 @@ func TestRunStop_ComposeFailureMarksFailed(t *testing.T) {
 		NewRunner: fakeStopper(func(context.Context) error { return errors.New("boom") }),
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStop(context.Background(), &out, &errb, opts); exit != ExitRuntimeFailure {
+	if exit := RunStop(context.Background(), &out, &errb, opts); exit != exitcode.ExitRuntimeFailure {
 		t.Fatalf("compose failure should be ExitRuntimeFailure, got %d", exit)
 	}
 	if s, _ := registry.Read("demo"); s.Status != registry.StatusFailed {
@@ -114,11 +115,11 @@ func TestRunStart_FastStartStoppedWithContainers(t *testing.T) {
 		}),
 		runUp: func(context.Context, Progress, *UpOptions) int {
 			t.Fatal("must not fall back to up when containers exist")
-			return ExitRuntimeFailure
+			return exitcode.ExitRuntimeFailure
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !started {
@@ -159,11 +160,11 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 			if err := ValidateProfiles(o.Profiles); err != nil {
 				t.Errorf("fallback passed invalid public profiles: %v", err)
 			}
-			return ExitSuccess
+			return exitcode.ExitSuccess
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !upCalled {
@@ -181,11 +182,11 @@ func TestRunStart_UnregisteredRunsUp(t *testing.T) {
 			if o.Name != "fresh" {
 				t.Errorf("up name = %q, want fresh", o.Name)
 			}
-			return ExitSuccess
+			return exitcode.ExitSuccess
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !upCalled {
@@ -200,7 +201,7 @@ func TestRunStart_AlreadyRunning(t *testing.T) {
 		runUp: func(context.Context, Progress, *UpOptions) int { t.Fatal("must not run up"); return 0 },
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("start of a running instance should be a no-op success, got %d", exit)
 	}
 }
@@ -213,7 +214,7 @@ func TestRunStart_PausedIsUserError(t *testing.T) {
 
 	opts := &StartOptions{Name: "demo"}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != ExitUserError {
+	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitUserError {
 		t.Fatalf("start of a paused instance should be ExitUserError, got %d", exit)
 	}
 }

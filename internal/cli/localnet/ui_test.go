@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 )
 
 // safeBuffer wraps bytes.Buffer with a mutex so the test goroutine
@@ -197,12 +197,12 @@ func TestUI_NonLoopbackHostReturnsUserExitCode(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for non-loopback bind")
 	}
-	var ece localnet.ExitCodeError
+	var ece exitcode.ExitCodeError
 	if !errors.As(err, &ece) {
 		t.Fatalf("expected ExitCodeError, got %T: %v", err, err)
 	}
-	if int(ece) != localnet.ExitUserError {
+	if int(ece) != exitcode.ExitUserError {
 		t.Errorf("exit code = %d, want ExitUserError (%d) — bind-refused is user input",
-			int(ece), localnet.ExitUserError)
+			int(ece), exitcode.ExitUserError)
 	}
 }

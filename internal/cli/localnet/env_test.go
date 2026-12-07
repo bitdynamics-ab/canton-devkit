@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	corelocalnet "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -468,7 +468,7 @@ func TestEnv_NotFoundIsUserError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for unknown instance")
 	}
-	if exit, ok := err.(corelocalnet.ExitCodeError); !ok || int(exit) != corelocalnet.ExitUserError {
+	if exit, ok := err.(exitcode.ExitCodeError); !ok || int(exit) != exitcode.ExitUserError {
 		t.Fatalf("error = %T %[1]v, want ExitUserError", err)
 	}
 	if !strings.Contains(errBuf.String(), `"ghost"`) {
@@ -491,7 +491,7 @@ func TestEnv_RejectsUnknownFormat(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for unknown --format")
 	}
-	if exit, ok := err.(corelocalnet.ExitCodeError); !ok || int(exit) != corelocalnet.ExitUserError {
+	if exit, ok := err.(exitcode.ExitCodeError); !ok || int(exit) != exitcode.ExitUserError {
 		t.Fatalf("error = %T %[1]v, want ExitUserError", err)
 	}
 	if !strings.Contains(out.String(), `--format must be shell, dotenv, github-env, or json (got "xml")`) {
@@ -511,7 +511,7 @@ func TestEnv_RejectsInvalidNameAsUserError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid name")
 	}
-	if exit, ok := err.(corelocalnet.ExitCodeError); !ok || int(exit) != corelocalnet.ExitUserError {
+	if exit, ok := err.(exitcode.ExitCodeError); !ok || int(exit) != exitcode.ExitUserError {
 		t.Fatalf("error = %T %[1]v, want ExitUserError", err)
 	}
 	if out.String() == "" {

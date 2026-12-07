@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -96,9 +97,9 @@ func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
 
 	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{Name: name})
 
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Errorf("expected ExitUserError (%d), got %d\nstdout=%q\nstderr=%q",
-			ExitUserError, code, out.String(), errBuf.String())
+			exitcode.ExitUserError, code, out.String(), errBuf.String())
 	}
 	stderrText := errBuf.String()
 	if !strings.Contains(stderrText, "busy") && !strings.Contains(stderrText, "lock") {
@@ -163,7 +164,7 @@ func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 	defer cancel()
 
 	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, opts)
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q",
 			code, out.String(), errBuf.String())
 	}
@@ -231,7 +232,7 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 			},
 		})
 
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunUp on a running instance = %d, want ExitUserError; stderr=%q", code, errBuf.String())
 	}
 	if stub.upCalls != 0 {
@@ -294,7 +295,7 @@ func TestRunUp_EmitsDoneOnSuccess(t *testing.T) {
 			return &composeRunnerStub{}
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess", code)
 	}
 	if rec.doneCalls != 1 {
@@ -334,7 +335,7 @@ func TestRunUp_AlphaVersionWarns(t *testing.T) {
 				return &composeRunnerStub{}
 			},
 		})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q", code, out.String(), errBuf.String())
 	}
 	if !strings.Contains(errBuf.String(), `selecting alpha-channel Splice "token-standard-v2"`) {
@@ -357,7 +358,7 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 		SkipPreflight:  true,
 		AllowUncurated: false,
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunUp code = %d, want ExitUserError; stderr=%q", code, errBuf.String())
 	}
 	if !strings.Contains(errBuf.String(), "--allow-uncurated") {
@@ -433,7 +434,7 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 				return &composeRunnerStub{}
 			},
 		})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 

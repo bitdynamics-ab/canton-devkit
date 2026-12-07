@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -20,7 +22,7 @@ type CredsOptions struct {
 // ValidateCredsOptions enforces the format whitelist + the raw-needs-role
 // rule. Called by the Cobra builder after flag parsing.
 func ValidateCredsOptions(opts *CredsOptions) error {
-	if err := ValidateFormat(opts.Format, "table", "env", "json", "raw"); err != nil {
+	if err := outputformat.ValidateFormat(opts.Format, "table", "env", "json", "raw"); err != nil {
 		return err
 	}
 	if opts.Role != "" && !validCredsRole(opts.Role) {
@@ -48,22 +50,22 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 	state, err := registry.Read(opts.Name)
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(errw, "No instance named %q is registered.\n", opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 	if len(state.Credentials) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials captured for instance %q.\n", opts.Name)
 		_, _ = fmt.Fprintln(errw, "(JWT capture runs at `localnet up` time — re-run if the instance pre-dates this feature.)")
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	selected := filterCredentials(state.Credentials, opts.Role)
 	if len(selected) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials for role %q on instance %q.\n", opts.Role, opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	switch opts.Format {
@@ -79,7 +81,7 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 	default:
 		printCredsTable(out, selected)
 	}
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 // filterCredentials returns the slice of creds matching role (or all if

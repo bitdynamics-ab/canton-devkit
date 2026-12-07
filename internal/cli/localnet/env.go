@@ -10,6 +10,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
 )
@@ -64,21 +65,21 @@ dev-only credentials and is intended for loopback development.`,
 			resolved, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
 			if err := localnet.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			ex, err := collectEnv(name)
 			if err != nil {
 				if errors.Is(err, registry.ErrNotFound) {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "no LocalNet instance named %q\n", name)
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			switch format {
 			case "", "shell":
@@ -92,7 +93,7 @@ dev-only credentials and is intended for loopback development.`,
 			default:
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"--format must be shell, dotenv, github-env, or json (got %q)\n", format)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 		},
 	}

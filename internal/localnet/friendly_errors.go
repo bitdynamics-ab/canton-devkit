@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
@@ -154,7 +155,7 @@ func RenderFriendly(w io.Writer, f *FriendlyError) {
 //  1. If err's chain carries an ExitCodeError, that wins. This
 //     preserves the exit-code contract every Run* function in this
 //     package establishes — e.g. RunUp returns
-//     localnet.AsExitError(ExitPreflightFail) and any later wrapper
+//     exitcode.AsExitError(exitcode.ExitPreflightFail) and any later wrapper
 //     (including FriendlyExit) must surface 2, not whatever
 //     `fallback` happened to be passed in.
 //  2. Otherwise the `fallback` argument is used. Callers pass the
@@ -177,7 +178,7 @@ func FriendlyExit(errw io.Writer, err error, fallback int) int {
 		return 0 // success regardless of fallback; nil means nothing to report
 	}
 	code := fallback
-	var ece ExitCodeError
+	var ece exitcode.ExitCodeError
 	if errors.As(err, &ece) {
 		code = int(ece)
 	}

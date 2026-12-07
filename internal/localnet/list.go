@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
@@ -39,7 +40,7 @@ func RunList(ctx context.Context, out io.Writer, errw io.Writer, opts *ListOptio
 	idx, err := registry.ReadIndex()
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read registry index: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	if len(idx.Entries) == 0 {
@@ -50,11 +51,11 @@ func RunList(ctx context.Context, out io.Writer, errw io.Writer, opts *ListOptio
 				SchemaVersion: types.SchemaVersion,
 				Instances:     []types.InstanceSummary{},
 			})
-			return ExitSuccess
+			return exitcode.ExitSuccess
 		}
 		_, _ = fmt.Fprintln(out, "No LocalNet instances registered.")
 		_, _ = fmt.Fprintln(out, "Start one with: canton-devkit localnet up <name>")
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	rows, resp, warning := collectListRows(ctx, idx)
@@ -66,11 +67,11 @@ func RunList(ctx context.Context, out io.Writer, errw io.Writer, opts *ListOptio
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(resp)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	writeListText(out, rows, warning)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types.ListResponse, string) {

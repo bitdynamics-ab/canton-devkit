@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -42,14 +42,14 @@ Exit codes:
 			client, err := conn.connect(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar download: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer func() { _ = client.Close() }()
 
 			resp, err := client.Package.GetDar(cmd.Context(), &adminproto.GetDarRequest{MainPackageId: id})
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar download: %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 
 			outPath := out
@@ -78,16 +78,16 @@ Exit codes:
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"dar download: resolve output path %q: %s\n", outPath, err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if strings.Contains(filepath.ToSlash(abs), "/..") {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"dar download: refusing suspicious output path %q\n", abs)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if err := os.WriteFile(abs, resp.GetPayload(), 0o644); err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar download: write %s: %s\n", abs, err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "wrote %d bytes to %s\n", len(resp.GetPayload()), abs)
 			return nil

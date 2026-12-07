@@ -37,6 +37,7 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/grpc/codes"
@@ -91,7 +92,7 @@ const (
 func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -99,8 +100,8 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -129,7 +130,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		PlainText: true, // Splice LocalNet
 	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton ledger", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -139,7 +140,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	// work but uses an undefined "begin" sentinel.
 	end, err := client.LedgerEnd(ctx)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "ledger end probe", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "ledger end probe", err)
 		return
 	}
 
@@ -152,14 +153,14 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	// token's own user, which we map to a party set.
 	parties, err := client.ResolveActAndReadParties(ctx)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "resolve user rights", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "resolve user rights", err)
 		return
 	}
 	if len(parties) == 0 {
 		// Token has no party rights — surface the friendly empty
 		// state rather than fail. Common for a freshly-created user
 		// that hasn't been granted actAs/readAs on any party yet.
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"EXPLORER_NEEDS_PARTY_JWT",
 			"this JWT has no party-rights",
 			"grant actAs/readAs rights to the user via UserManagementService, "+
@@ -181,7 +182,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "open ACS stream", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "open ACS stream", err)
 		return
 	}
 
@@ -199,7 +200,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 			// "needs party rights" code so the frontend renders the
 			// friendly empty state instead of a 502.
 			if isPermissionDenied(item.Err) {
-				writeErrorWithCode(w, http.StatusServiceUnavailable,
+				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"EXPLORER_NEEDS_PARTY_JWT",
 					"this JWT doesn't have party-rights to read the ACS",
 					"Splice LocalNet signs user-id tokens by default; the "+
@@ -207,7 +208,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 						"via UserManagementService.")
 				return
 			}
-			writeError(w, http.StatusBadGateway, "ACS stream", item.Err)
+			httpjson.WriteError(w, http.StatusBadGateway, "ACS stream", item.Err)
 			return
 		}
 		if len(rows) >= limit {
@@ -253,7 +254,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 
 	// truncated:true means the participant had more matching contracts
 	// than the limit; the frontend shows a "showing first N" hint.
-	writeJSON(w, http.StatusOK, apitypes.ContractsListResponse{
+	httpjson.WriteJSON(w, http.StatusOK, apitypes.ContractsListResponse{
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
@@ -273,18 +274,18 @@ func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint st
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return "", nil, false
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return "", nil, false
 	}
 	portKey := "participant_ledger_" + role
 	ledgerPort, hasPort := state.Ports[portKey]
 	if !hasPort || ledgerPort == 0 {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED",
 			"instance "+name+" was started before participant ports were recorded",
 			"restart the instance with `dpm localnet down "+name+
@@ -294,7 +295,7 @@ func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint st
 	}
 	cred, hasCred := state.Credentials[role]
 	if !hasCred {
-		writeError(w, http.StatusInternalServerError,
+		httpjson.WriteError(w, http.StatusInternalServerError,
 			"no JWT recorded for role "+role,
 			fmt.Errorf("missing credential for role %q", role))
 		return "", nil, false
@@ -335,7 +336,7 @@ type streamEventFrame struct {
 func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -343,8 +344,8 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -357,7 +358,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	if rawSince := r.URL.Query().Get("since"); rawSince != "" {
 		v, err := strconv.ParseInt(rawSince, 10, 64)
 		if err != nil || v < 0 {
-			writeError(w, http.StatusBadRequest, "invalid since",
+			httpjson.WriteError(w, http.StatusBadRequest, "invalid since",
 				fmt.Errorf("since must be a non-negative integer offset"))
 			return
 		}
@@ -367,7 +368,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError,
+		httpjson.WriteError(w, http.StatusInternalServerError,
 			"streaming unsupported", fmt.Errorf("ResponseWriter is not http.Flusher"))
 		return
 	}
@@ -390,7 +391,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		PlainText: true,
 	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton ledger", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -398,17 +399,17 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	parties, err := client.ResolveActAndReadParties(setupCtx)
 	if err != nil {
 		if isPermissionDenied(err) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied user-rights lookup",
 				"grant actAs/readAs via UserManagementService")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "resolve user rights", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "resolve user rights", err)
 		return
 	}
 	if len(parties) == 0 {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"EXPLORER_NEEDS_PARTY_JWT",
 			"this JWT has no party-rights",
 			"grant actAs/readAs rights to the user via UserManagementService")
@@ -434,7 +435,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	} else {
 		end, err := client.LedgerEnd(setupCtx)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "ledger end probe", err)
+			httpjson.WriteError(w, http.StatusBadGateway, "ledger end probe", err)
 			return
 		}
 		beginExclusive = end.Offset
@@ -463,13 +464,13 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if isPermissionDenied(err) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied the updates stream",
 				"the JWT's party rights don't grant read access")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "open updates stream", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "open updates stream", err)
 		return
 	}
 
@@ -613,13 +614,13 @@ func projectStreamEvents(resp *lapiv2.GetUpdatesResponse, out func(streamEventFr
 func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	cid := r.PathValue("contract_id")
 	if cid == "" {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"contract_id is required")
 		return
 	}
@@ -628,8 +629,8 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -649,7 +650,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		PlainText: true,
 	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton ledger", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -657,17 +658,17 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 	parties, err := client.ResolveActAndReadParties(ctx)
 	if err != nil {
 		if isPermissionDenied(err) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied user-rights lookup",
 				"grant actAs/readAs via UserManagementService")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "resolve user rights", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "resolve user rights", err)
 		return
 	}
 	if len(parties) == 0 {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"EXPLORER_NEEDS_PARTY_JWT",
 			"this JWT has no party-rights")
 		return
@@ -689,18 +690,18 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		// contract — surface as 404 so the frontend can render "not
 		// visible" instead of a generic 502.
 		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"contract not visible to this party set")
 			return
 		}
 		if isPermissionDenied(err) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied events lookup")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "events by contract id", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "events by contract id", err)
 		return
 	}
 
@@ -739,7 +740,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, apitypes.ContractDetailResponse{
+	httpjson.WriteJSON(w, http.StatusOK, apitypes.ContractDetailResponse{
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,

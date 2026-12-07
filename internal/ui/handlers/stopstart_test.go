@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -43,11 +44,11 @@ func stubStartPath(t *testing.T, existing []containers.Info) chan *localnet.UpOp
 	}
 	runUp = func(_ context.Context, _ localnet.Progress, opts *localnet.UpOptions) int {
 		upOpts <- opts
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	runStart = func(context.Context, localnet.Progress, io.Writer, io.Writer, *localnet.StartOptions) int {
 		t.Error("fast-start ran; with no containers the handler must bring up instead")
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	return upOpts
 }

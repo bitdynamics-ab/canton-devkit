@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -74,12 +75,12 @@ func runPauseTransition(ctx context.Context, out, errw io.Writer, opts *PauseOpt
 
 	if err := ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -88,17 +89,17 @@ func runPauseTransition(ctx context.Context, out, errw io.Writer, opts *PauseOpt
 		_, _ = fmt.Fprintf(errw,
 			"No instance named %q is registered. Run `localnet up %s` first.\n",
 			opts.Name, opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 	if state.Status != t.requireOld {
 		_, _ = fmt.Fprintf(errw,
 			"Instance %q is %s, not %s — cannot %s it.\n",
 			state.Name, state.Status, t.requireOld, t.noun)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	_, _ = fmt.Fprintf(out, "%s Canton LocalNet %q...\n", t.verb, state.Name)
@@ -128,10 +129,10 @@ func runPauseTransition(ctx context.Context, out, errw io.Writer, opts *PauseOpt
 	if err := t.apply(ctx, runner); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted — retry once the host is idle")
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	state.Status = t.newStatus
@@ -139,5 +140,5 @@ func runPauseTransition(ctx context.Context, out, errw io.Writer, opts *PauseOpt
 		_, _ = fmt.Fprintf(errw, "Warning: could not persist state: %s\n", err)
 	}
 	_, _ = fmt.Fprintf(out, "Canton LocalNet %q %s.\n", state.Name, t.done)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }

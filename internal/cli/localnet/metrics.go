@@ -15,6 +15,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/metricsq"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -40,26 +42,26 @@ func buildMetrics() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			state, err := resolveMetricsInstance(instance)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
 			defer cancel()
 			promHost, promPort, promScope, err := resolvePrometheusEndpoint(ctx, state, host, port)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			report, err := scrapeMetrics(ctx, promHost, promPort, promScope)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 					"prometheus query failed: "+err.Error())
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			report.Dashboards.GrafanaURL = grafanaURLFor(ctx, state)
 			if format == "json" {

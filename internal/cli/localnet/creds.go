@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -28,18 +29,18 @@ Formats:
 			name, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if err := localnet.ValidateCredsOptions(opts); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunCreds(cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}

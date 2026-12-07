@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -50,8 +51,8 @@ func TestStatus_NotFoundIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "ghost", Format: "table"})
-	if code != ExitUserError {
-		t.Fatalf("exit code = %d, want %d", code, ExitUserError)
+	if code != exitcode.ExitUserError {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.ExitUserError)
 	}
 	if !strings.Contains(errBuf.String(), `"ghost"`) || !strings.Contains(errBuf.String(), "dpm localnet list") {
 		t.Errorf("stderr should name instance and hint list, got %q", errBuf.String())
@@ -70,7 +71,7 @@ func TestStatus_TableRendersHeaderAndSections(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d, stderr=%q", code, errBuf.String())
 	}
 	body := out.String()
@@ -90,7 +91,7 @@ func TestStatus_SoftFailsOnProberError(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("status should soft-fail with exit 0, got %d", code)
 	}
 	if !strings.Contains(out.String(), "docker query failed") || !strings.Contains(out.String(), "ENDPOINTS") {
@@ -110,7 +111,7 @@ func TestStatus_JSONShape(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "json"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d, stderr=%q", code, errBuf.String())
 	}
 	var got types.Instance
@@ -156,7 +157,7 @@ func TestStatus_NoLiveSkipsProber(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table", NoLive: true})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	if called {
@@ -179,7 +180,7 @@ func TestStatus_NoLiveWarning_JSONStdoutClean(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "json", NoLive: true})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	var got types.Instance
@@ -203,7 +204,7 @@ func TestStatus_SoftFailSetsLiveProbeFailedInJSON(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "json"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	var got types.Instance
@@ -233,7 +234,7 @@ func TestStatus_UIUnreachableWarnsWithRemediation(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d, stderr=%q", code, errBuf.String())
 	}
 	body := out.String()
@@ -260,7 +261,7 @@ func TestStatus_UIReachableRendersNoWarning(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	for _, forbid := range []string{"unreachable", "not serving HTTP"} {
@@ -280,7 +281,7 @@ func TestStatus_JSONCarriesReachability(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "json"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d, stderr=%q", code, errBuf.String())
 	}
 	var got types.Instance
@@ -310,7 +311,7 @@ func TestStatus_UIProbeSkippedWhenNotRunning(t *testing.T) {
 	installFakeUIProbe(t, func(context.Context, string, string) error { called = true; return nil })
 
 	var out, errBuf bytes.Buffer
-	if code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"}); code != ExitSuccess {
+	if code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"}); code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	if called {
@@ -328,7 +329,7 @@ func TestStatus_UIProbeSkippedWhenDockerQueryFails(t *testing.T) {
 	installFakeUIProbe(t, func(context.Context, string, string) error { called = true; return nil })
 
 	var out, errBuf bytes.Buffer
-	if code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"}); code != ExitSuccess {
+	if code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"}); code != exitcode.ExitSuccess {
 		t.Fatalf("exit code = %d", code)
 	}
 	if called {

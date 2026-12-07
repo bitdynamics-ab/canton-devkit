@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
@@ -37,7 +38,7 @@ func buildRefresh() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
@@ -48,12 +49,12 @@ func buildRefresh() *cobra.Command {
 				if err := registry.ValidateName(name); err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 						"invalid instance name: "+err.Error())
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				if _, err := registry.Read(name); err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 						"instance not registered: "+name)
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				names = []string{name}
 			} else {
@@ -61,7 +62,7 @@ func buildRefresh() *cobra.Command {
 				if err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 						"read registry index: "+err.Error())
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 				for _, e := range idx.Entries {
 					names = append(names, e.Name)

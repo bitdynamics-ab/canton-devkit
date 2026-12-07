@@ -14,6 +14,7 @@ import (
 
 	corelocalnet "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -46,18 +47,18 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 			resolved, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
 			if err := corelocalnet.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if to == "" {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--to is required")
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			return corelocalnet.AsExitError(
+			return exitcode.AsExitError(
 				snapshot.RunSnapshot(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), name, to))
 		},
 	}
@@ -94,18 +95,18 @@ it on the restored database.`,
 			resolved, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
 			if err := corelocalnet.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if from == "" {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--from is required")
-				return corelocalnet.AsExitError(corelocalnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			return corelocalnet.AsExitError(
+			return exitcode.AsExitError(
 				snapshot.RunRestore(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
 					name, from, force))
 		},

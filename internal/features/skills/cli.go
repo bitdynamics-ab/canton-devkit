@@ -1,21 +1,17 @@
-package localnet
+package skills
 
 import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	api "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 	"github.com/spf13/cobra"
 )
 
-// buildSkills wires `dpm localnet skills <list|install>`: ships
-// editor-agnostic AI-agent skill docs (safe `dpm localnet` workflows)
-// and installs them into an agent's skills directory. The same
-// embedded docs back the Web UI Agent Skills screen, so the two
-// surfaces never drift.
-func buildSkills() *cobra.Command {
+func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "skills",
 		Short:         "Browse and install AI-agent skill docs for DevKit workflows",
@@ -38,14 +34,14 @@ func buildSkillsList() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			list, err := skills.List()
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			out := cmd.OutOrStdout()
 			if format == "json" {
@@ -94,12 +90,12 @@ overwritten) unless --force is passed, so hand edits aren't lost.`,
 			dest, err := skills.TargetDir(skills.Target(target), dir)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			res, err := skills.Install(dest, force)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Installed %d skill(s) into %s:\n", len(res.Written), dest)

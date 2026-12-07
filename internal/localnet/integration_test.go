@@ -37,6 +37,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 )
 
 // instanceName is unique per CI run (use the runner attempt number) so
@@ -65,7 +67,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	t.Logf("Bringing up instance %q (this can take 3-5 min)...", name)
-	if code := RunUp(ctx, NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name}); code != ExitSuccess {
+	if code := RunUp(ctx, NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name}); code != exitcode.ExitSuccess {
 		t.Fatalf("up: exit %d", code)
 	}
 	defer func() {
@@ -77,7 +79,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	// status JSON shape is { "state": { "status": "running", ... },
 	// "services": [...] }; the lifecycle status sits inside `state`.
 	var statusOut bytes.Buffer
-	if code := RunStatus(context.Background(), &statusOut, os.Stderr, &StatusOptions{Name: name, Format: "json"}); code != ExitSuccess {
+	if code := RunStatus(context.Background(), &statusOut, os.Stderr, &StatusOptions{Name: name, Format: "json"}); code != exitcode.ExitSuccess {
 		t.Fatalf("status: exit %d; stdout=%q", code, statusOut.String())
 	}
 	var status map[string]any
@@ -95,7 +97,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	// creds JSON shape is []Credential (an array). printCredsJSON
 	// does enc.Encode(creds) on the slice, not a wrapper object.
 	var credsOut bytes.Buffer
-	if code := RunCreds(&credsOut, os.Stderr, &CredsOptions{Name: name, Format: "json"}); code != ExitSuccess {
+	if code := RunCreds(&credsOut, os.Stderr, &CredsOptions{Name: name, Format: "json"}); code != exitcode.ExitSuccess {
 		t.Fatalf("creds: exit %d; stdout=%q", code, credsOut.String())
 	}
 	var creds []map[string]any

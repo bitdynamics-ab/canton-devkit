@@ -56,6 +56,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -82,13 +83,13 @@ const vettingPostMax = 64 << 10
 func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	mainID := r.PathValue("id")
 	if !looksLikePackageID(mainID) {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid package id",
 			"package id must be 64 hex chars")
 		return
@@ -101,12 +102,12 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 	cfg, ok := requireParticipantAccess(w, state, name, role)
@@ -119,7 +120,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 
 	client, err := admin.Connect(ctx, cfg)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton admin", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton admin", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -133,23 +134,23 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 		// codes package here — match on the canonical substring.
 		if strings.Contains(strings.ToLower(err.Error()), "not_found") ||
 			strings.Contains(strings.ToLower(err.Error()), "notfound") {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"no DAR with main package id "+mainID+" on participant "+role)
 			return
 		}
-		writeError(w, http.StatusBadGateway, "fetch dar", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "fetch dar", err)
 		return
 	}
 	payload := resp.GetPayload()
 	if len(payload) == 0 {
-		writeError(w, http.StatusBadGateway, "empty DAR payload from participant", nil)
+		httpjson.WriteError(w, http.StatusBadGateway, "empty DAR payload from participant", nil)
 		return
 	}
 
 	tree, err := buildInspectTree(payload)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "parse DAR", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "parse DAR", err)
 		return
 	}
 	tree["schema_version"] = 1
@@ -161,12 +162,12 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	// correctness-clear.
 	body, err := json.MarshalIndent(tree, "", "  ")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "marshal inspect", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "marshal inspect", err)
 		return
 	}
 	if len(body) > maxInspectBytes {
-		writeErrorWithCode(w, http.StatusRequestEntityTooLarge,
-			ErrCodeRequestTooLarge,
+		httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
+			httpjson.ErrCodeRequestTooLarge,
 			fmt.Sprintf("inspect payload %d bytes exceeds %d cap",
 				len(body), maxInspectBytes),
 			"DAR has too many modules/templates to inspect via the Web UI; use `dpm localnet dar info` from the CLI")
@@ -239,8 +240,8 @@ func resolveRoleParam(w http.ResponseWriter, r *http.Request) (string, bool) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return "", false
@@ -259,7 +260,7 @@ func requireParticipantAccess(w http.ResponseWriter, state *registry.State, name
 	}
 	var portErr *darops.ErrPortNotRecorded
 	if errors.As(err, &portErr) {
-		writeErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED",
 			"instance "+name+" was started before participant ports were recorded",
 			"restart the instance with `dpm localnet down "+name+
@@ -269,12 +270,12 @@ func requireParticipantAccess(w http.ResponseWriter, state *registry.State, name
 	}
 	var credErr *darops.ErrNoCredential
 	if errors.As(err, &credErr) {
-		writeError(w, http.StatusInternalServerError,
+		httpjson.WriteError(w, http.StatusInternalServerError,
 			"no JWT recorded for role "+role, credErr)
 		return admin.Config{}, false
 	}
 	// Unknown role or other — bad request.
-	writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+	httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 	return admin.Config{}, false
 }
 
@@ -285,20 +286,20 @@ func requireParticipantAccess(w http.ResponseWriter, state *registry.State, name
 func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	a := r.URL.Query().Get("a")
 	b := r.URL.Query().Get("b")
 	if !looksLikePackageID(a) || !looksLikePackageID(b) {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"a and b must each be a 64-hex package id")
 		return
 	}
 	if a == b {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"a and b refer to the same package id; diff is trivially empty")
 		return
 	}
@@ -309,11 +310,11 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 	cfg, ok := requireParticipantAccess(w, state, name, role)
@@ -326,7 +327,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 
 	client, err := admin.Connect(ctx, cfg)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton admin", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton admin", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -340,12 +341,12 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	infoA, err := fetch(a)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "fetch dar a", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "fetch dar a", err)
 		return
 	}
 	infoB, err := fetch(b)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "fetch dar b", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "fetch dar b", err)
 		return
 	}
 
@@ -353,7 +354,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	diff["schema_version"] = 1
 	diff["instance"] = name
 	diff["role"] = role
-	writeJSON(w, http.StatusOK, diff)
+	httpjson.WriteJSON(w, http.StatusOK, diff)
 }
 
 // structuralDiff is the hand-rolled, package-public-shape comparator
@@ -601,23 +602,23 @@ func sortedSetDiff(a, b map[string]struct{}) []string {
 func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	mainID := r.PathValue("id")
 	if !looksLikePackageID(mainID) {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest, "invalid package id")
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest, "invalid package id")
 		return
 	}
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 
@@ -626,7 +627,7 @@ func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 
 	rows := darops.ListVetting(ctx, darops.DialAdmin, state, mainID)
 
-	writeJSON(w, http.StatusOK, types.DARVettingResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.DARVettingResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Main:          mainID,
@@ -646,19 +647,19 @@ type vettingToggleBody struct {
 func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	mainID := r.PathValue("id")
 	if !looksLikePackageID(mainID) {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest, "invalid package id")
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest, "invalid package id")
 		return
 	}
 	role := r.PathValue("role")
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -670,7 +671,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "decode body", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "decode body", err)
 		return
 	}
 
@@ -679,18 +680,18 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	releaseLock, err := registry.Lock(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "lock state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "lock state", err)
 		return
 	}
 	defer releaseLock()
 
 	state, err := registry.Read(name)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 	cfg, ok := requireParticipantAccess(w, state, name, role)
@@ -703,7 +704,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 
 	client, err := admin.Connect(ctx, cfg)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton admin", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton admin", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -726,17 +727,17 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		// rendering it as a generic upstream error.
 		if strings.Contains(lower, "unimplemented") ||
 			strings.Contains(lower, "not supported") {
-			writeErrorWithCode(w, http.StatusPreconditionFailed,
+			httpjson.WriteErrorWithCode(w, http.StatusPreconditionFailed,
 				"VETTING_UNSUPPORTED",
 				"vetting toggle not supported on this Splice/Canton version",
 				"upgrade the participant or vet via `daml ledger upload-dar` from the CLI")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "vet/unvet dar", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "vet/unvet dar", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, types.DARVettingToggleResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.DARVettingToggleResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Main:          mainID,

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -136,7 +136,7 @@ func TestSnapshot_RoundTrip(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != localnet.ExitSuccess {
+	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 	if _, err := os.Stat(dest); err != nil {
@@ -157,7 +157,7 @@ func TestSnapshot_RoundTrip(t *testing.T) {
 	installFake(t, fa2)
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dest, false); code != localnet.ExitSuccess {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dest, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code=%d stderr=%q", code, errBuf.String())
 	}
 
@@ -195,7 +195,7 @@ func TestSnapshot_RefusesStoppedInstance(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz"))
-	if code != localnet.ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "not running") {
@@ -207,7 +207,7 @@ func TestSnapshot_NotFoundIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	installFake(t, &FakeArchiver{})
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != localnet.ExitUserError {
+	if code := RunSnapshot(context.Background(), &out, &errBuf, "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 }
@@ -222,7 +222,7 @@ func TestSnapshot_ResumesWritersOnDumpFailure(t *testing.T) {
 	installFake(t, fa)
 
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz")); code == localnet.ExitSuccess {
+	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz")); code == exitcode.ExitSuccess {
 		t.Fatal("expected failure on dump error")
 	}
 	if !fa.Quiesced || !fa.Resumed {
@@ -240,7 +240,7 @@ func TestRestore_RefusesVolumeFormatArchive(t *testing.T) {
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), []byte("ignored"))
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "predates the database-dump format") {
@@ -258,7 +258,7 @@ func TestRestore_RefusesNewerSchema(t *testing.T) {
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "newer than") {
@@ -275,7 +275,7 @@ func TestRestore_RefusesRunningInstance(t *testing.T) {
 	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "running") {
@@ -291,7 +291,7 @@ func TestRestore_RefusesUnknownInstance(t *testing.T) {
 	writeArchive(t, dst, validHeader("ghost", "0.6.4", dump), stateFor(t, "ghost", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "ghost", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "ghost", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError (instance never up)", code)
 	}
 	if !strings.Contains(errBuf.String(), "not found") || !strings.Contains(errBuf.String(), "localnet up") {
@@ -308,13 +308,13 @@ func TestRestore_RefusesSpliceVersionMismatch(t *testing.T) {
 	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump) // snapshot is 0.6.4
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError (mismatch without --force)", code)
 	}
 	// --force overrides.
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, true); code != localnet.ExitSuccess {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, true); code != exitcode.ExitSuccess {
 		t.Fatalf("force restore code=%d stderr=%q", code, errBuf.String())
 	}
 }
@@ -328,7 +328,7 @@ func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitUserError {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "running containers") {
@@ -347,7 +347,7 @@ func TestRestore_VerifiesContentSHA(t *testing.T) {
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != localnet.ExitRuntimeFailure {
+	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code=%d want ExitRuntimeFailure (SHA mismatch)", code)
 	}
 	if !strings.Contains(errBuf.String(), "SHA mismatch") {
@@ -363,7 +363,7 @@ func TestRestore_CrossNameRewritesProject(t *testing.T) {
 	installFake(t, &FakeArchiver{Dump: dump, DBCount: 2})
 	dst := filepath.Join(t.TempDir(), "demo.tgz")
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dst); code != localnet.ExitSuccess {
+	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dst); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 
@@ -377,7 +377,7 @@ func TestRestore_CrossNameRewritesProject(t *testing.T) {
 	installFake(t, fa2)
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "clone", dst, false); code != localnet.ExitSuccess {
+	if code := RunRestore(context.Background(), &out, &errBuf, "clone", dst, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code=%d stderr=%q", code, errBuf.String())
 	}
 	if fa2.RestoredVolume != "canton-clone_postgres" {

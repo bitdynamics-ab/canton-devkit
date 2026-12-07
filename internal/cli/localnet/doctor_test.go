@@ -11,6 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 )
 
 func installFakeDoctorProber(t *testing.T, fn func(ctx context.Context, opts docker.Options) *docker.Report) {
@@ -77,12 +78,12 @@ func TestDoctor_AnyFailExitsPreflightCode(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected non-nil error for FAIL result")
 	}
-	var ece localnet.ExitCodeError
+	var ece exitcode.ExitCodeError
 	if !errors.As(err, &ece) {
 		t.Fatalf("expected ExitCodeError, got %T: %v", err, err)
 	}
-	if int(ece) != localnet.ExitPreflightFail {
-		t.Errorf("exit code = %d, want ExitPreflightFail (%d)", int(ece), localnet.ExitPreflightFail)
+	if int(ece) != exitcode.ExitPreflightFail {
+		t.Errorf("exit code = %d, want ExitPreflightFail (%d)", int(ece), exitcode.ExitPreflightFail)
 	}
 	// The remediation lines must be present in the rendered Box.
 	if !strings.Contains(out.String(), "Stop the conflicting process") {
@@ -364,12 +365,12 @@ func TestDoctor_InvalidFormatExitsUserError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid format")
 	}
-	var ece localnet.ExitCodeError
+	var ece exitcode.ExitCodeError
 	if !errors.As(err, &ece) {
 		t.Fatalf("expected ExitCodeError, got %T: %v", err, err)
 	}
-	if int(ece) != localnet.ExitUserError {
-		t.Errorf("exit code = %d, want ExitUserError (%d)", int(ece), localnet.ExitUserError)
+	if int(ece) != exitcode.ExitUserError {
+		t.Errorf("exit code = %d, want ExitUserError (%d)", int(ece), exitcode.ExitUserError)
 	}
 	if !strings.Contains(errBuf.String(), "--format must be table or json") {
 		t.Errorf("stderr should explain allowed formats, got %q", errBuf.String())

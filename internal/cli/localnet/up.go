@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
 )
@@ -33,16 +34,16 @@ Supported Splice versions: %s
 			name, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if err := localnet.ValidateObservabilityMode(opts.ObservabilityMode); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			// TextProgress renders RunUp's typed step events as
 			// terminal lines (the Web UI handler passes an
@@ -50,7 +51,7 @@ Supported Splice versions: %s
 			// TTY vs plain output (pipes, CI).
 			prog := localnet.NewTextProgress(
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunUp(cmd.Context(), prog, opts))
 		},
 	}

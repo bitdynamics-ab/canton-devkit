@@ -24,7 +24,7 @@ import (
 // OR "Payload" is treated as a top-level JSON response. New
 // suffixes can join the responseTypeSuffix slice; the value of
 // being conservative (vs reflecting on every struct) is that
-// internal-only structs (errorBody, scannedCommand) don't need
+// internal-only structs (httpjson.ErrorBody, scannedCommand) don't need
 // a SchemaVersion field.
 //
 // Catch class: a contributor adds `type FoosResponse struct {...}`

@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -71,16 +72,16 @@ const maxAuthBodyBytes = 4 * 1024
 func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	s, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "instance not registered", err)
+			httpjson.WriteError(w, http.StatusNotFound, "instance not registered", err)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 
@@ -89,7 +90,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 	// which json.Decoder surfaces as a decode error we treat as 400.
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
-		writeError(w, http.StatusBadRequest, "invalid request body", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
 	role := splice.Role(req.Role)
@@ -97,7 +98,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		role = splice.RoleAppProvider
 	}
 	if !roleAllowed(role) {
-		writeError(w, http.StatusBadRequest,
+		httpjson.WriteError(w, http.StatusBadRequest,
 			fmt.Sprintf("unknown role %q", req.Role), nil)
 		return
 	}
@@ -122,7 +123,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		Audience: audience,
 	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "sign token", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "sign token", err)
 		return
 	}
 
@@ -131,7 +132,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 	// is intentionally excluded from logs.
 	auditJWTIssued(name, string(role), user, audience)
 
-	writeJSON(w, http.StatusOK, jwtResponse{
+	httpjson.WriteJSON(w, http.StatusOK, jwtResponse{
 		SchemaVersion: SchemaVersion,
 		Token:         token,
 		Party:         user,
@@ -191,7 +192,7 @@ const (
 func handleAppConfig(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 
@@ -202,7 +203,7 @@ func handleAppConfig(w http.ResponseWriter, r *http.Request) {
 	// Validate the format BEFORE building the export so a bad
 	// ?format= is a clean 400 regardless of instance state.
 	if format != formatEnv && format != formatJSON && format != formatYAML {
-		writeError(w, http.StatusBadRequest,
+		httpjson.WriteError(w, http.StatusBadRequest,
 			"format must be one of env|json|yaml", nil)
 		return
 	}
@@ -210,10 +211,10 @@ func handleAppConfig(w http.ResponseWriter, r *http.Request) {
 	ex, err := localnet.BuildEnvExport(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "instance not registered", err)
+			httpjson.WriteError(w, http.StatusNotFound, "instance not registered", err)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 
@@ -222,7 +223,7 @@ func handleAppConfig(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte(renderEnv(ex)))
 	case formatJSON:
-		writeJSON(w, http.StatusOK, ex)
+		httpjson.WriteJSON(w, http.StatusOK, ex)
 	case formatYAML:
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write([]byte(renderYAML(ex)))

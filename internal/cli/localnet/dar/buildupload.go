@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -54,27 +54,27 @@ Exit codes:
 			if proj == "" {
 				wd, err := os.Getwd()
 				if err != nil {
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				proj = wd
 			}
 			if _, err := os.Stat(filepath.Join(proj, "daml.yaml")); err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"dar build-upload: no daml.yaml found in %s — pass --project to point at a Daml project root\n", proj)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
 			tool, err := pickBuilder(builder)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Building %s with %s...\n", proj, tool)
 			darPath, err := runBuild(tool, proj, cmd.ErrOrStderr())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: build failed: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Built: %s\n", darPath)
 
@@ -85,13 +85,13 @@ Exit codes:
 			data, err := cdkdar.ReadDARFile(darPath)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: read %s: %s\n", darPath, err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 
 			client, err := conn.connect(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer func() { _ = client.Close() }()
 
@@ -101,7 +101,7 @@ Exit codes:
 				})
 				if err != nil {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload (dry run): %s\n", err)
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Validated (dry run): %s\n", resp.GetMainPackageId())
 				return nil
@@ -113,7 +113,7 @@ Exit codes:
 			})
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: upload failed: %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			for _, id := range resp.GetDarIds() {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "uploaded: %s\n", id)

@@ -3,8 +3,8 @@ package dar
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -52,7 +52,7 @@ Exit codes:
 			client, err := conn.connect(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer func() { _ = client.Close() }()
 
@@ -60,7 +60,7 @@ Exit codes:
 				_, err := client.Package.RemoveDar(cmd.Context(), &adminproto.RemoveDarRequest{MainPackageId: id})
 				if err != nil {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove --purge: %s\n", err)
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "purged: %s\n", id)
 				return nil
@@ -69,7 +69,7 @@ Exit codes:
 			_, err = client.Package.UnvetDar(cmd.Context(), &adminproto.UnvetDarRequest{MainPackageId: id})
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove (unvet): %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "unvetted: %s (use --purge to delete the bytes)\n", id)
 			_ = synchronize // reserved for future use if the unvet API gains it

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -67,7 +68,7 @@ func TestRunRestart_HappyPath(t *testing.T) {
 		Name:      "rs-happy",
 		NewRunner: okRestarter(&called, nil),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRestart = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !called {
@@ -93,7 +94,7 @@ func TestRunRestart_ServiceScoped(t *testing.T) {
 		Services:  []string{"canton", "splice"},
 		NewRunner: okRestarter(nil, &got),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRestart = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if len(got) != 2 || got[0] != "canton" || got[1] != "splice" {
@@ -109,7 +110,7 @@ func TestRunRestart_UnknownInstance(t *testing.T) {
 		Name:      "ghost",
 		NewRunner: okRestarter(nil, nil),
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRestart = %d, want ExitUserError", code)
 	}
 	if !bytes.Contains(errBuf.Bytes(), []byte("localnet up")) {
@@ -130,7 +131,7 @@ func TestRunRestart_ComposeFailure(t *testing.T) {
 			}
 		},
 	})
-	if code != ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunRestart = %d, want ExitRuntimeFailure", code)
 	}
 }
@@ -148,7 +149,7 @@ func TestRunRestart_ReadinessTimeoutMarksPartial(t *testing.T) {
 			}
 		},
 	})
-	if code != ExitTimeout {
+	if code != exitcode.ExitTimeout {
 		t.Fatalf("RunRestart = %d, want ExitTimeout", code)
 	}
 	st, _ := registry.Read("rs-unhealthy")
@@ -173,7 +174,7 @@ func TestRunRestart_UnknownServiceRejected(t *testing.T) {
 			}
 		},
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRestart = %d, want ExitUserError; stderr=%q", code, errBuf.String())
 	}
 	if restartCalled {
@@ -200,7 +201,7 @@ func TestRunRestart_KnownServiceAccepted(t *testing.T) {
 		Services:  []string{"canton"},
 		NewRunner: okRestarter(nil, &got),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRestart = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if len(got) != 1 || got[0] != "canton" {
@@ -236,7 +237,7 @@ func TestRunRestart_PortRecapturePersisted(t *testing.T) {
 		Name:      "rs-ports",
 		NewRunner: okRestarter(nil, nil),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRestart = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 
@@ -275,7 +276,7 @@ func TestRunRestart_NoWaitSkipsHealthCheck(t *testing.T) {
 			}
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRestart = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if waitCalled {

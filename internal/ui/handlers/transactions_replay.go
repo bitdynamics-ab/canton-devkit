@@ -21,6 +21,7 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/grpc/codes"
@@ -30,13 +31,13 @@ import (
 func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	updateID := r.PathValue("update_id")
 	if updateID == "" {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest, "update_id is required")
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest, "update_id is required")
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -44,8 +45,8 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -69,7 +70,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		PlainText: true,
 	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton ledger", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -83,17 +84,17 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		resolved, err := client.ResolveActAndReadParties(ctx)
 		if err != nil {
 			if isPermissionDenied(err) {
-				writeErrorWithCode(w, http.StatusServiceUnavailable,
+				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"EXPLORER_NEEDS_PARTY_JWT",
 					"participant denied user-rights lookup",
 					"grant actAs/readAs via UserManagementService")
 				return
 			}
-			writeError(w, http.StatusBadGateway, "resolve user rights", err)
+			httpjson.WriteError(w, http.StatusBadGateway, "resolve user rights", err)
 			return
 		}
 		if len(resolved) == 0 {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"this JWT has no party-rights",
 				"grant actAs/readAs rights to the user via UserManagementService")
@@ -116,27 +117,27 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		// NotFound means no transaction at that id is visible to this
 		// party set — render "not visible" rather than a generic 502.
 		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
-			writeErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"transaction not visible to this party set")
 			return
 		}
 		if isPermissionDenied(err) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied the update lookup",
 				"the JWT's party rights don't grant read access")
 			return
 		}
-		writeError(w, http.StatusBadGateway, "update by id", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "update by id", err)
 		return
 	}
 	txn := resp.GetTransaction()
 	if txn == nil {
 		// A reassignment/topology update at this id has no event tree
 		// to replay — same "not a transaction" shape the CLI returns.
-		writeErrorWithCode(w, http.StatusNotFound,
-			ErrCodeNotFound,
+		httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+			httpjson.ErrCodeNotFound,
 			"no transaction at the requested update id")
 		return
 	}
@@ -155,7 +156,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	if txn.GetEffectiveAt() != nil {
 		out.EffectiveAt = txn.GetEffectiveAt().AsTime().Format(time.RFC3339)
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // projectReplayRows maps the shared ledger.ReplayEvent projection to

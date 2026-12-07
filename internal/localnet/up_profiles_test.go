@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -116,9 +117,9 @@ func TestRunUp_RejectsUnknownProfile(t *testing.T) {
 				return &composeRunnerStub{}
 			},
 		})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunUp with unknown profile = %d, want ExitUserError (%d)\nstderr=%q",
-			code, ExitUserError, errBuf.String())
+			code, exitcode.ExitUserError, errBuf.String())
 	}
 	if fetchCalled {
 		t.Error("profile validation must fail BEFORE fetch — no side effects on a typo")
@@ -169,7 +170,7 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 				return &composeRunnerStub{}
 			},
 		})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstderr=%q", code, errBuf.String())
 	}
 
@@ -227,7 +228,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 				return &composeRunnerStub{}
 			},
 		})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstderr=%q", code, errBuf.String())
 	}
 	state, err := registry.Read(name)

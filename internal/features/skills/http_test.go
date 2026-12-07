@@ -1,4 +1,4 @@
-package handlers
+package skills
 
 import (
 	"bytes"
@@ -13,13 +13,13 @@ import (
 func skillsMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	MountSkills(mux)
+	Mount(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-func TestSkillsList_OK(t *testing.T) {
+func TestMountList_OK(t *testing.T) {
 	srv := skillsMux(t)
 	resp, err := http.Get(srv.URL + "/api/skills")
 	if err != nil {
@@ -51,9 +51,8 @@ func TestSkillsList_OK(t *testing.T) {
 	}
 }
 
-func TestSkillsInstall_ToTempDir(t *testing.T) {
+func TestMountInstall_ToTempDir(t *testing.T) {
 	srv := skillsMux(t)
-	// Install via explicit dir so we never touch the real ~/.claude.
 	target := t.TempDir()
 	reqBody, _ := json.Marshal(map[string]any{"target": "claude", "dir": target})
 	resp, err := http.Post(srv.URL+"/api/skills/install", "application/json", bytes.NewReader(reqBody))
@@ -78,7 +77,6 @@ func TestSkillsInstall_ToTempDir(t *testing.T) {
 	if body.Dir != target {
 		t.Errorf("dir = %q, want %q", body.Dir, target)
 	}
-	// At least one SKILL.md must exist on disk.
 	if len(body.Installed) > 0 {
 		if _, err := os.Stat(body.Installed[0]); err != nil {
 			t.Errorf("reported install path not on disk: %v", err)
@@ -86,7 +84,7 @@ func TestSkillsInstall_ToTempDir(t *testing.T) {
 	}
 }
 
-func TestSkillsInstall_BadTarget(t *testing.T) {
+func TestMountInstall_BadTarget(t *testing.T) {
 	srv := skillsMux(t)
 	reqBody, _ := json.Marshal(map[string]any{"target": "bogus"})
 	resp, err := http.Post(srv.URL+"/api/skills/install", "application/json", bytes.NewReader(reqBody))
@@ -99,7 +97,7 @@ func TestSkillsInstall_BadTarget(t *testing.T) {
 	}
 }
 
-func TestSkillsInstall_PreservesEditsWithoutForce(t *testing.T) {
+func TestMountInstall_PreservesEditsWithoutForce(t *testing.T) {
 	srv := skillsMux(t)
 	target := t.TempDir()
 	type installResponse struct {
@@ -123,7 +121,6 @@ func TestSkillsInstall_PreservesEditsWithoutForce(t *testing.T) {
 		return body
 	}
 	first := install(false)
-	// Tamper with one installed file.
 	if len(first.Installed) == 0 {
 		t.Fatal("nothing installed")
 	}
@@ -131,7 +128,6 @@ func TestSkillsInstall_PreservesEditsWithoutForce(t *testing.T) {
 	if err := os.WriteFile(victim, []byte("edited"), 0o644); err != nil {
 		t.Fatalf("tamper: %v", err)
 	}
-	// Re-install without force: edit preserved, victim reported skipped.
 	second := install(false)
 	if b, _ := os.ReadFile(victim); string(b) != "edited" {
 		t.Error("edit clobbered without force")
@@ -140,7 +136,6 @@ func TestSkillsInstall_PreservesEditsWithoutForce(t *testing.T) {
 		t.Error("expected skipped to report the edited file")
 	}
 
-	// Re-install with force: edit overwritten and no files skipped.
 	third := install(true)
 	if b, _ := os.ReadFile(victim); string(b) == "edited" {
 		t.Error("edit was not overwritten with force")

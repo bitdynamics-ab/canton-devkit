@@ -99,12 +99,25 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
 internal/app/           wiring of features into the CLI and HTTP server
 ```
 
 The repo is migrating to this layout one feature at a time. Shared packages already live in `internal/platform/`. Until a feature has moved, its current path holds the same role: `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
+
+### Feature folder
+
+`internal/features/skills/` is the reference. Each feature copies it:
+
+- `internal/features/<f>/`, package `<f>`, one package.
+- `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command. Wire it with one `AddCommand(<f>.Command())` line in `internal/cli/localnet/localnet.go`.
+- `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs. Wire it with one `<f>.Mount(mux)` line in `internal/ui/router.go`.
+- Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
+- Export only what the wiring calls.
+- Exit codes, `--format` validation, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, and `internal/platform/httpjson`.
+- A feature never imports `internal/localnet`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. `make lint-boundaries` fails on each.
+- Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.
 
 ### Rules
 

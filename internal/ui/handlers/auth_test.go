@@ -14,6 +14,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -452,7 +453,7 @@ func TestJWT_AuditLogEmittedOnIssue(t *testing.T) {
 // path that emits a different envelope.
 //
 // Exercised via the 400 path (unknown role) — guaranteed to fire
-// a writeError call.
+// a httpjson.WriteError call.
 func TestErrorBody_AlignedWithFriendlyTaxonomy(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedWithCredentials(t, "demo", "p")
@@ -468,7 +469,7 @@ func TestErrorBody_AlignedWithFriendlyTaxonomy(t *testing.T) {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
 
-	var got errorBody
+	var got httpjson.ErrorBody
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -518,7 +519,7 @@ func requireSchemaVersionField(t *testing.T, rt reflect.Type, name string) {
 
 // TestAuth_CacheControlNoStore pins that every API JSON response carries
 // no-store. Without the header, browsers and proxies are free to cache
-// credentials. Catches: someone disables the header in writeJSON.
+// credentials. Catches: someone disables the header in httpjson.WriteJSON.
 func TestAuth_CacheControlNoStore(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedWithCredentials(t, "demo", "app-provider::p")
@@ -558,7 +559,7 @@ func TestWriteError_5xxDoesNotLeakCausePath(t *testing.T) {
 	// Synthesise a cause that obviously contains a path.
 	cause := errors.New("read /home/user/.canton-devkit/secret/state.json: permission denied")
 	rec := newHandlersTestRecorder()
-	writeError(rec, http.StatusInternalServerError, "internal error", cause)
+	httpjson.WriteError(rec, http.StatusInternalServerError, "internal error", cause)
 
 	body := rec.body.String()
 	for _, leak := range []string{
@@ -584,7 +585,7 @@ func TestWriteError_5xxLogsCauseServerSide(t *testing.T) {
 
 	cause := errors.New("read /tmp/state.json: missing")
 	rec := newHandlersTestRecorder()
-	writeError(rec, http.StatusInternalServerError, "internal error", cause)
+	httpjson.WriteError(rec, http.StatusInternalServerError, "internal error", cause)
 
 	if !strings.Contains(buf.String(), "missing") ||
 		!strings.Contains(buf.String(), "/tmp/state.json") {
@@ -605,7 +606,7 @@ func TestWriteError_4xxDoesNotLog(t *testing.T) {
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	writeError(newHandlersTestRecorder(), http.StatusBadRequest, "bad request",
+	httpjson.WriteError(newHandlersTestRecorder(), http.StatusBadRequest, "bad request",
 		errors.New("client typed garbage"))
 
 	if strings.Contains(buf.String(), "handler error:") {
@@ -614,7 +615,7 @@ func TestWriteError_4xxDoesNotLog(t *testing.T) {
 }
 
 // newHandlersTestRecorder is a tiny http.ResponseWriter that lets
-// the table-style tests above inspect what writeError emits.
+// the table-style tests above inspect what httpjson.WriteError emits.
 type handlersTestRecorder struct {
 	hdr  http.Header
 	code int

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -52,7 +53,7 @@ func TestRunRemove_StoppedInstanceDeletesRegistry(t *testing.T) {
 		Name:      "stopped-one",
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if _, err := registry.Read("stopped-one"); err != registry.ErrNotFound {
@@ -69,7 +70,7 @@ func TestRunRemove_RunningRefusedWithoutForce(t *testing.T) {
 		Name:      "live-one",
 		NewRunner: nilDowner(),
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove = %d, want ExitUserError", code)
 	}
 	// Registry must be PRESERVED — we refused.
@@ -101,7 +102,7 @@ func TestRunRemove_RunningConfirmedTearsDownAndDeletes(t *testing.T) {
 			})
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if asked != "live-yes" {
@@ -130,7 +131,7 @@ func TestRunRemove_RunningDeclinedKeepsInstance(t *testing.T) {
 			})
 		},
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove = %d, want ExitUserError", code)
 	}
 	if _, err := registry.Read("live-no"); err != nil {
@@ -150,7 +151,7 @@ func TestRunRemove_ConfirmErrorKeepsInstance(t *testing.T) {
 		ConfirmStop: func(string) (bool, error) { return false, errors.New("stdin is not a terminal") },
 		NewRunner:   nilDowner(),
 	})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove = %d, want ExitUserError", code)
 	}
 	if !bytes.Contains(errBuf.Bytes(), []byte("stdin is not a terminal")) {
@@ -179,7 +180,7 @@ func TestRunRemove_RunningForcedTearsDownAndDeletes(t *testing.T) {
 			})
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !downCalled {
@@ -207,7 +208,7 @@ func TestRunRemove_ForceTeardownFailurePreservesState(t *testing.T) {
 			return downerFn(func(context.Context) error { return context.DeadlineExceeded })
 		},
 	})
-	if code != ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunRemove = %d, want ExitRuntimeFailure", code)
 	}
 	// A failed forced teardown must NOT scrub state — that would
@@ -242,7 +243,7 @@ func TestRunRemove_StoppedTeardownFailureWithLingeringContainersPreservesRegistr
 			return downerWithContainers{remaining: []string{"c1", "c2"}}
 		},
 	})
-	if code != ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunRemove = %d, want ExitRuntimeFailure (containers linger); stderr=%q", code, errBuf.String())
 	}
 	if _, err := registry.Read("stuck"); err != nil {
@@ -264,7 +265,7 @@ func TestRunRemove_StoppedTeardownErrorButContainersGoneStillDeletes(t *testing.
 			return downerWithContainers{remaining: nil}
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess (containers already gone); stderr=%q", code, errBuf.String())
 	}
 	if _, err := registry.Read("gone"); err != registry.ErrNotFound {
@@ -282,7 +283,7 @@ func TestRunRemove_DryRunChangesNothing(t *testing.T) {
 		DryRun:    true,
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if _, err := registry.Read("dry-one"); err != nil {
@@ -307,7 +308,7 @@ func TestRunRemove_DryRunRunningReportsPromptWithoutAsking(t *testing.T) {
 		},
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !bytes.Contains(out.Bytes(), []byte("would ask to tear it down first")) {
@@ -334,7 +335,7 @@ func TestRunRemove_DryRunOrphanDoesNotCreateLockArtifacts(t *testing.T) {
 		DryRun:    true,
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
@@ -364,7 +365,7 @@ func TestRunRemove_MissingNameDoesNotCreateLockArtifacts(t *testing.T) {
 		Name:      "never-registered",
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
@@ -392,7 +393,7 @@ func TestRunRemove_OrphanIndexEntryScrubbed(t *testing.T) {
 		Name:      "ghost",
 		NewRunner: nilDowner(),
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunRemove = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	idx, _ := registry.ReadIndex()
@@ -415,7 +416,7 @@ func TestRunRemove_AllSweep(t *testing.T) {
 		NewRunner: nilDowner(),
 	})
 	// One running instance refused → soft ExitUserError overall.
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove --all = %d, want ExitUserError (running refused)", code)
 	}
 	// Stopped + failed removed; running preserved.

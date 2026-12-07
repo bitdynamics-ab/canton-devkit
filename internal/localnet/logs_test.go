@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -25,7 +26,7 @@ func TestRunLogs_ConstructsDockerComposeLogsCommand(t *testing.T) {
 			return nil
 		},
 	})
-	if unfilteredCode != ExitSuccess {
+	if unfilteredCode != exitcode.ExitSuccess {
 		t.Fatalf("RunLogs unfiltered = %d, want ExitSuccess; stderr=%q", unfilteredCode, unfilteredErr.String())
 	}
 	if want := []string{"compose", "-p", "canton-logs-command", "logs", "--tail", "50"}; !slices.Equal(unfilteredArgs, want) {
@@ -49,7 +50,7 @@ func TestRunLogs_ConstructsDockerComposeLogsCommand(t *testing.T) {
 			return nil
 		},
 	})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunLogs = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if want := []string{"compose", "-p", "canton-logs-command", "logs", "--follow", "--tail", "all", "--since", "10m", "canton", "splice"}; !slices.Equal(gotArgs, want) {
@@ -96,7 +97,7 @@ func TestRunLogs_PropagatesDockerFailure(t *testing.T) {
 			return errors.New("daemon unavailable")
 		},
 	})
-	if code != ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunLogs failure = %d, want ExitRuntimeFailure", code)
 	}
 	if !strings.Contains(errBuf.String(), "docker compose logs: daemon unavailable") {
@@ -109,7 +110,7 @@ func TestRunLogs_MissingInstanceIsUserError(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunLogs(context.Background(), &out, &errBuf, &LogsOptions{Name: "missing", Tail: "100"})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunLogs missing = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 }

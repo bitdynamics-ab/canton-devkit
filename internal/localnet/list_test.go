@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -34,8 +35,8 @@ func TestRunListEmptyJSONShape(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "json"})
-	if code != ExitSuccess {
-		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, ExitSuccess, errw.String())
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, exitcode.ExitSuccess, errw.String())
 	}
 
 	var got types.ListResponse
@@ -55,8 +56,8 @@ func TestRunListEmptyTextHintUsesPositionalName(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "text"})
-	if code != ExitSuccess {
-		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, ExitSuccess, errw.String())
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, exitcode.ExitSuccess, errw.String())
 	}
 	body := out.String()
 	if !strings.Contains(body, "Start one with: canton-devkit localnet up <name>") {
@@ -85,8 +86,8 @@ func TestRunListJSONSerialisesWarningAndPorts(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "json"})
-	if code != ExitSuccess {
-		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, ExitSuccess, errw.String())
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, exitcode.ExitSuccess, errw.String())
 	}
 
 	var got types.ListResponse
@@ -167,8 +168,8 @@ func TestRunListTextIncludesWarning(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "text"})
-	if code != ExitSuccess {
-		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, ExitSuccess, errw.String())
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, exitcode.ExitSuccess, errw.String())
 	}
 	if !strings.Contains(out.String(), "bad") || !strings.Contains(out.String(), "warning:") {
 		t.Fatalf("text output = %q, want row and warning", out.String())
@@ -183,8 +184,8 @@ func TestRunListIncludesStoppedAndFailed(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "json"})
-	if code != ExitSuccess {
-		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, ExitSuccess, errw.String())
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d, want %d; stderr=%s", code, exitcode.ExitSuccess, errw.String())
 	}
 
 	var got types.ListResponse

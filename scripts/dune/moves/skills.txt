@@ -1,0 +1,2 @@
+internal/cli/localnet/cli.go -> internal/features/skills
+internal/ui/handlers/http.go -> internal/features/skills

@@ -72,7 +72,7 @@ describe("apiFetch", () => {
   });
 
   it("decodes the error envelope into ApiError", async () => {
-    // Mirror the handlers/errorBody shape.
+    // Mirror the httpjson.ErrorBody shape.
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(

@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 )
 
 // osPipe + readAll are tiny wrappers so the test reads naturally.
@@ -247,7 +249,7 @@ func TestFriendlyExit_NilErrorReturnsZero(t *testing.T) {
 
 // TestFriendlyExit_PreservesExitCodeError pins the exit-code contract:
 // if the upstream orchestrator already returned an ExitCodeError
-// (e.g. localnet.AsExitError(ExitPreflightFail)), FriendlyExit MUST
+// (e.g. exitcode.AsExitError(exitcode.ExitPreflightFail)), FriendlyExit MUST
 // surface that code and ignore `fallback`. Without this, every CLI
 // command that returned via a friendly-error path would collapse
 // to whatever generic code the caller passed in — losing the
@@ -258,24 +260,24 @@ func TestFriendlyExit_NilErrorReturnsZero(t *testing.T) {
 func TestFriendlyExit_PreservesExitCodeError(t *testing.T) {
 	// A: bare ExitCodeError.
 	var buf bytes.Buffer
-	if code := FriendlyExit(&buf, ExitCodeError(ExitPreflightFail), 99); code != ExitPreflightFail {
-		t.Errorf("bare ExitCodeError: got %d, want ExitPreflightFail (%d)", code, ExitPreflightFail)
+	if code := FriendlyExit(&buf, exitcode.ExitCodeError(exitcode.ExitPreflightFail), 99); code != exitcode.ExitPreflightFail {
+		t.Errorf("bare ExitCodeError: got %d, want ExitPreflightFail (%d)", code, exitcode.ExitPreflightFail)
 	}
 
 	// B: ExitCodeError wrapped in a FriendlyError. Both signals
 	// must compose — box renders AND exit code is preserved.
-	wrapped := fmt.Errorf("wrap: %w", ExitCodeError(ExitTimeout))
+	wrapped := fmt.Errorf("wrap: %w", exitcode.ExitCodeError(exitcode.ExitTimeout))
 	friendly := NewFriendly(ErrCodeInstanceBusy, "instance busy", wrapped, "wait")
 	buf.Reset()
-	if code := FriendlyExit(&buf, friendly, 99); code != ExitTimeout {
-		t.Errorf("wrapped ExitCodeError: got %d, want ExitTimeout (%d)", code, ExitTimeout)
+	if code := FriendlyExit(&buf, friendly, 99); code != exitcode.ExitTimeout {
+		t.Errorf("wrapped ExitCodeError: got %d, want ExitTimeout (%d)", code, exitcode.ExitTimeout)
 	}
 
 	// C: ExitCodeError wrapped in plain fmt.Errorf — also
 	// recovered via errors.As walk through the cause chain.
-	plain := fmt.Errorf("middleware: %w", ExitCodeError(ExitRuntimeFailure))
+	plain := fmt.Errorf("middleware: %w", exitcode.ExitCodeError(exitcode.ExitRuntimeFailure))
 	buf.Reset()
-	if code := FriendlyExit(&buf, plain, 99); code != ExitRuntimeFailure {
-		t.Errorf("plain-wrapped ExitCodeError: got %d, want ExitRuntimeFailure (%d)", code, ExitRuntimeFailure)
+	if code := FriendlyExit(&buf, plain, 99); code != exitcode.ExitRuntimeFailure {
+		t.Errorf("plain-wrapped ExitCodeError: got %d, want ExitRuntimeFailure (%d)", code, exitcode.ExitRuntimeFailure)
 	}
 }

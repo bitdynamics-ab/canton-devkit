@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -63,14 +64,14 @@ normal path needs — and SIGKILLs containers that won't stop.`,
 			resolved, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
 			if err := localnet.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				RunDown(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
 					DownOptions{Name: name, Force: force}))
 		},
@@ -148,10 +149,10 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 			}
 			_, _ = fmt.Fprintln(out, term.Dimc(fmt.Sprintf(
 				"No instance named %q is registered. Nothing to do.", opts.Name)))
-			return localnet.ExitSuccess
+			return exitcode.ExitSuccess
 		}
 		_, _ = fmt.Fprintf(errw, "read registry state: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	// Branching on status before locking would race a concurrent
@@ -161,7 +162,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return localnet.ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -173,7 +174,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 	if state.Status == registry.StatusStopped {
 		_, _ = fmt.Fprintln(out, term.Dimc(fmt.Sprintf(
 			"LocalNet %q is already stopped.", opts.Name)))
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
@@ -211,7 +212,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 			_, _ = fmt.Fprintln(errw, term.Errorc(
 				"Interrupted during docker compose down — retry once the host is idle"))
 			markStatus(state, registry.StatusPartial, errw)
-			return localnet.ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw, "%s\n",
 			term.Step(term.StepCross, "Compose down failed", err.Error(), ""))
@@ -220,7 +221,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 				"once the host is healthy.",
 			state.DataDir, opts.Name)))
 		markStatus(state, registry.StatusFailed, errw)
-		return localnet.ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck,
@@ -252,7 +253,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 				term.Textc(fmt.Sprintf("localnet up %s", opts.Name)),
 				term.Textc(fmt.Sprintf("localnet remove %s", opts.Name)))))))
 
-	return localnet.ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 // defaultStop is the production implementation that drives docker

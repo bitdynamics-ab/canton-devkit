@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -37,7 +39,7 @@ func TestCancelUp_NotInFlightReturns404(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
-	var body errorBody
+	var body httpjson.ErrorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -98,7 +100,7 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 	t.Cleanup(func() { runUp = origUp })
 	runUp = func(ctx context.Context, _ localnet.Progress, _ *localnet.UpOptions) int {
 		<-ctx.Done()
-		return localnet.ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	// Subscribe BEFORE the POST so we don't depend on the
