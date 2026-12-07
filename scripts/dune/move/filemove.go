@@ -44,16 +44,16 @@ type fileRewrite struct {
 }
 
 func moveFile(root, modPath string, m move) ([]string, error) {
-	srcDir, base := path.Dir(m.src), path.Base(m.src)
-	if !exists(filepath.Join(root, m.src)) {
-		if exists(filepath.Join(root, m.dst, base)) {
-			return nil, nil
+	srcDir, pattern := path.Dir(m.src), path.Base(m.src)
+	bases, err := sourceBases(filepath.Join(root, srcDir), pattern)
+	if err != nil {
+		return nil, err
+	}
+	if len(bases) == 0 {
+		if applied, err := sourceBases(filepath.Join(root, m.dst), pattern); err != nil || len(applied) > 0 {
+			return nil, err
 		}
 		return nil, fmt.Errorf("%s does not exist", m.src)
-	}
-	bases := []string{base}
-	if companion := strings.TrimSuffix(base, ".go") + "_test.go"; !strings.HasSuffix(base, "_test.go") && exists(filepath.Join(root, srcDir, companion)) {
-		bases = append(bases, companion)
 	}
 	var srcFiles []string
 	for _, b := range bases {
@@ -142,6 +142,22 @@ func moveFile(root, modPath string, m move) ([]string, error) {
 	}
 	removeEmptyDirs(root, srcDir)
 	return actions, nil
+}
+
+func sourceBases(dir, pattern string) ([]string, error) {
+	matches, err := filepath.Glob(filepath.Join(dir, pattern))
+	if err != nil {
+		return nil, err
+	}
+	var bases []string
+	for _, match := range matches {
+		base := filepath.Base(match)
+		bases = append(bases, base)
+		if companion := strings.TrimSuffix(base, ".go") + "_test.go"; !strings.HasSuffix(base, "_test.go") && !slices.Contains(matches, filepath.Join(dir, companion)) && exists(filepath.Join(dir, companion)) {
+			bases = append(bases, companion)
+		}
+	}
+	return bases, nil
 }
 
 func newFileMove(fset *token.FileSet, pkgs []*packages.Package, srcFiles []string, dstPath, dstName string) (*fileMove, error) {

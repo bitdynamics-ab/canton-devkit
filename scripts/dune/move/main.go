@@ -33,8 +33,10 @@ A source directory moves with its files and subdirectories into the
 destination directory. A source .go file moves into the destination package,
 together with its <name>_test.go when one exists: package clauses, references
 to the package left behind, and every reference to the moved declarations are
-rewritten. Importers are rewritten in both cases. Applied lines are detected
-from the tree, so reruns converge.
+rewritten. A source file name may be a pattern, as in
+internal/ui/handlers/dar*.go: the matching files move together, so they may
+use each other's unexported names. Importers are rewritten in every case.
+Applied lines are detected from the tree, so reruns converge.
 
 `
 
@@ -133,6 +135,8 @@ func parseSpec(spec []byte) ([]move, error) {
 			return nil, fmt.Errorf("spec line %d: want \"source -> destination\"", i+1)
 		case !local(m.src) || !local(m.dst):
 			return nil, fmt.Errorf("spec line %d: paths must be relative to the module root", i+1)
+		case strings.ContainsAny(path.Dir(m.src), `*?[\`):
+			return nil, fmt.Errorf("spec line %d: only the source file name may be a pattern", i+1)
 		case strings.HasSuffix(m.dst, ".go"):
 			return nil, fmt.Errorf("spec line %d: destination must be a package directory", i+1)
 		case strings.HasPrefix(m.dst+"/", m.src+"/"), path.Dir(m.src) == m.dst:
