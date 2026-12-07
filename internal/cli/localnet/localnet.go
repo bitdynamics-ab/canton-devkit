@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -51,9 +52,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildVersions())
 	localnet.AddCommand(buildUI())
 
-	// AI-agent skill docs. The same embedded docs back the
-	// Web UI Agent Skills screen.
-	localnet.AddCommand(buildSkills())
+	localnet.AddCommand(skills.Command())
 
 	// CLI ↔ Web UI parity (see CONTRIBUTING.md): every per-container
 	// HTTP endpoint has a CLI mirror under `container <verb>`,

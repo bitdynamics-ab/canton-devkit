@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
@@ -50,7 +51,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountDAR(mux, hub)
 	handlers.MountContracts(mux)
 	handlers.MountTransactions(mux)
-	handlers.MountSkills(mux)
+	skills.Mount(mux)
 	handlers.MountTokens(mux, hub)
 	// /events (SSE). Handler does its own Origin check (sse.go)
 	// since EventSource sends GET and the global CSRF middleware

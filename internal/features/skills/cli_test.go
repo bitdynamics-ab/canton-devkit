@@ -1,4 +1,4 @@
-package localnet
+package skills
 
 import (
 	"bytes"
@@ -9,11 +9,9 @@ import (
 	"testing"
 )
 
-// run executes the localnet skills subtree with args and returns
-// stdout, stderr, and the cobra error.
 func runSkills(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
-	cmd := buildSkills()
+	cmd := Command()
 	var out, errb bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errb)
@@ -22,7 +20,7 @@ func runSkills(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errb.String(), err
 }
 
-func TestSkillsList_Text(t *testing.T) {
+func TestCommandList_Text(t *testing.T) {
 	out, errb, err := runSkills(t, "list")
 	if err != nil {
 		t.Fatalf("list: %v (stderr=%q)", err, errb)
@@ -34,7 +32,7 @@ func TestSkillsList_Text(t *testing.T) {
 	}
 }
 
-func TestSkillsList_JSON(t *testing.T) {
+func TestCommandList_JSON(t *testing.T) {
 	out, _, err := runSkills(t, "list", "--format", "json")
 	if err != nil {
 		t.Fatalf("list json: %v", err)
@@ -53,14 +51,14 @@ func TestSkillsList_JSON(t *testing.T) {
 	}
 }
 
-func TestSkillsList_BadFormat(t *testing.T) {
+func TestCommandList_BadFormat(t *testing.T) {
 	_, _, err := runSkills(t, "list", "--format", "yaml")
 	if err == nil {
 		t.Fatal("expected error for unsupported format")
 	}
 }
 
-func TestSkillsInstall_ExplicitDir(t *testing.T) {
+func TestCommandInstall_ExplicitDir(t *testing.T) {
 	dir := t.TempDir()
 	out, errb, err := runSkills(t, "install", "--dir", dir)
 	if err != nil {
@@ -69,18 +67,16 @@ func TestSkillsInstall_ExplicitDir(t *testing.T) {
 	if !strings.Contains(out, "Installed 6 skill(s)") {
 		t.Errorf("unexpected install output:\n%s", out)
 	}
-	// Spot-check one file landed.
 	if _, statErr := os.Stat(filepath.Join(dir, "dar-upload", "SKILL.md")); statErr != nil {
 		t.Errorf("expected dar-upload/SKILL.md: %v", statErr)
 	}
 }
 
-func TestSkillsInstall_DefaultTargetUsesHome(t *testing.T) {
-	// Inject a fake HOME so we never touch the real ~/.claude.
+func TestCommandInstall_DefaultTargetUsesHome(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)                  // unix
-	t.Setenv("USERPROFILE", home)           // windows (os.UserHomeDir)
-	_, errb, err := runSkills(t, "install") // default --target claude
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	_, errb, err := runSkills(t, "install")
 	if err != nil {
 		t.Fatalf("install: %v (stderr=%q)", err, errb)
 	}
@@ -90,7 +86,7 @@ func TestSkillsInstall_DefaultTargetUsesHome(t *testing.T) {
 	}
 }
 
-func TestSkillsInstall_BadTarget(t *testing.T) {
+func TestCommandInstall_BadTarget(t *testing.T) {
 	_, _, err := runSkills(t, "install", "--target", "bogus")
 	if err == nil {
 		t.Fatal("expected error for unknown target")

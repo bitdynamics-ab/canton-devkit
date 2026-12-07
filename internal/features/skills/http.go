@@ -1,5 +1,4 @@
-// Web UI Agent Skills screen backend.
-package handlers
+package skills
 
 import (
 	"encoding/json"
@@ -10,12 +9,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 )
 
-// MountSkills installs the Agent Skills endpoints. Hub-independent
-// (pure embedded-content + local filesystem writes).
-//
-//	GET  /api/skills              → list all skills (metadata + body)
-//	POST /api/skills/install      → install into ~/.claude or ~/.codex
-func MountSkills(mux *http.ServeMux) {
+func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/skills", handleSkillsList)
 	mux.HandleFunc("POST /api/skills/install", handleSkillsInstall)
 }
@@ -32,9 +26,6 @@ func handleSkillsList(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// skillsInstallRequest is the POST body. target is "claude" or
-// "codex"; dir overrides the resolved path (rarely used from the UI);
-// force overwrites locally-modified SKILL.md files.
 type skillsInstallRequest struct {
 	Target string `json:"target"`
 	Dir    string `json:"dir,omitempty"`
@@ -74,8 +65,6 @@ func handleSkillsInstall(w http.ResponseWriter, r *http.Request) {
 		Dir:           dest,
 		Installed:     res.Written,
 		Count:         len(res.Written),
-		// skipped = locally-modified files preserved; re-POST with
-		// {"force":true} to overwrite them.
-		Skipped: res.Skipped,
+		Skipped:       res.Skipped,
 	})
 }
