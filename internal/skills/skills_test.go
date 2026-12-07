@@ -65,7 +65,7 @@ func TestPublishedSkillsMatchEmbeddedCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join("..", "..", "skills")
+	root := filepath.Join(repoRoot(t), "skills")
 	paths, err := filepath.Glob(filepath.Join(root, "*", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -187,5 +187,23 @@ func TestTargetDir(t *testing.T) {
 	// Unknown target errors.
 	if _, err := TargetDir(Target("bogus"), ""); err == nil {
 		t.Error("expected error for unknown target")
+	}
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above the test directory")
+		}
+		dir = parent
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -77,12 +78,21 @@ func stringLit(e ast.Expr) (string, bool) {
 }
 
 func repoRoot(t *testing.T) string {
-	// test runs in internal/telemetry → repo root is two levels up.
-	abs, err := filepath.Abs(filepath.Join("..", ".."))
+	t.Helper()
+	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return abs
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above the test directory")
+		}
+		dir = parent
+	}
 }
 
 func filepathWalkGo(root string, fn func(path string)) error {

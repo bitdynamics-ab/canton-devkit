@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -21,20 +20,14 @@ import (
 // value that is neither shared DefaultMin*Bytes nor the version-aware splice
 // helper used by both surfaces is a regression.
 func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
-	// Locate the two source files relative to this test (works
-	// regardless of cwd).
-	_, here, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(here), "..", ".."))
+	root := repoRoot(t)
 	files := []string{
-		filepath.Join(repoRoot, "internal", "localnet", "up.go"),
-		filepath.Join(repoRoot, "internal", "localnet", "doctor.go"),
+		filepath.Join(root, "internal", "localnet", "up.go"),
+		filepath.Join(root, "internal", "localnet", "doctor.go"),
 		// The Web UI preflight handler builds the same PreflightReport
 		// and must use the same thresholds, or the CLI gate (`up`/
 		// `doctor`) and the Create dialog's pre-flight gate (UI) drift.
-		filepath.Join(repoRoot, "internal", "ui", "handlers", "preflight.go"),
+		filepath.Join(root, "internal", "ui", "handlers", "preflight.go"),
 	}
 
 	wantedFields := map[string]string{
@@ -154,4 +147,22 @@ func exprLiteral(expr ast.Expr) string {
 		return e.Sel.Name
 	}
 	return "<expr>"
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above the test directory")
+		}
+		dir = parent
+	}
 }
