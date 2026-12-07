@@ -32,6 +32,19 @@ linters:
               desc: internal/localnet must not import internal/cli
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
               desc: internal/localnet must not import internal/ui
+        features:
+          list-mode: lax
+          files:
+            - "**/internal/features/**"
+          deny:
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/localnet
+              desc: a feature must not import internal/localnet; move the shared piece to internal/platform
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
+              desc: a feature must not import internal/cli
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
+              desc: a feature must not import internal/ui
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
+              desc: a feature must not import another feature; move the shared piece to internal/platform
     forbidigo:
       analyze-types: true
       forbid:
