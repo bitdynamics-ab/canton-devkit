@@ -174,7 +174,7 @@ Encode other constraints in types, names, tests, or CI.
 
 Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/2110758788525621282).
 
-## Architecture (Dune)
+## Architecture
 
 The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/blob/main/docs/dune-method.md): a contributor (human or agent) arrives with a narrow task and a few nearby files, so the locally obvious change must also be the globally correct one. Conventions live in structure and CI, not in review comments.
 
