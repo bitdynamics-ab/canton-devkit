@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // The snapshot handler is exercised with snapshot.FakeArchiver — the

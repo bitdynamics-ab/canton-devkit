@@ -1,8 +1,8 @@
 package v10
 
 import (
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
-	v06 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v06"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	v06 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v06"
 )
 
 type Adapter struct{ *v06.Adapter }

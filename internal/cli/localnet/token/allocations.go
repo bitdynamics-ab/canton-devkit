@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
 

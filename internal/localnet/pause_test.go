@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // pauserFn adapts inline functions to composePauser.

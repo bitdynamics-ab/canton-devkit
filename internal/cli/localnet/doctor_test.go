@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
 func installFakeDoctorProber(t *testing.T, fn func(ctx context.Context, opts docker.Options) *docker.Report) {

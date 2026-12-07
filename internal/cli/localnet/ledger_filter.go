@@ -3,7 +3,7 @@ package localnet
 import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
 // Party + template filter construction lives in the neutral

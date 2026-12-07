@@ -8,8 +8,8 @@ import (
 	"sort"
 	"syscall"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // RemoveOptions captures `localnet remove` flags. Cobra binds directly.

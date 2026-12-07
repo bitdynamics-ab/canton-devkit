@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 // TestFrontend_SchemaVersionMatchesTypes is the cross-language parity

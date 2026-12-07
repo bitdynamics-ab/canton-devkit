@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/spf13/cobra"
 )
 

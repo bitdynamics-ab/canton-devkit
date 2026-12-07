@@ -1,6 +1,6 @@
 package types
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/skills"
+import "github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 
 // SkillsListResponse is the shared CLI --json and Web UI response for
 // the bundled agent skill catalogue.

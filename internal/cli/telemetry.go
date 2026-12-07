@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/spf13/cobra"
 )
 

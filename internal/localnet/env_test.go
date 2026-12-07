@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // seedEnvState writes a running instance with the full endpoint /

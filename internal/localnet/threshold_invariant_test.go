@@ -3,8 +3,8 @@ package localnet
 import (
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // TestSpliceMemoryFloors_NeverBelowDockerGate pins the invariant that

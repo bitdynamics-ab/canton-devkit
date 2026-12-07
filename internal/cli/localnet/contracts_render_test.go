@@ -9,7 +9,7 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
 // txnUpdate builds a GetUpdatesResponse carrying one transaction with

@@ -3,7 +3,7 @@ package types
 import (
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // registryToAPI is the SINGLE SOURCE OF TRUTH for the projection

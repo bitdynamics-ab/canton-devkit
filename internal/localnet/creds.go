@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // CredsOptions captures `localnet creds` flags.

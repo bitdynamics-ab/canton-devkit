@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 // V2 DvP allocation HTTP surface. Every handler delegates to

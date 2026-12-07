@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // TestMain installs a process-wide CANTON_DEVKIT_REGISTRY pointing at

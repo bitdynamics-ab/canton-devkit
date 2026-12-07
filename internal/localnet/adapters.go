@@ -3,13 +3,13 @@ package localnet
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
-	v05 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v05"
-	v06 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v06"
-	v07 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v07"
-	v08 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v08"
-	v09 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v09"
-	v10 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v10"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	v05 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v05"
+	v06 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v06"
+	v07 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v07"
+	v08 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v08"
+	v09 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v09"
+	v10 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v10"
 )
 
 // adapterFor returns the splice.Adapter implementation for a Version.

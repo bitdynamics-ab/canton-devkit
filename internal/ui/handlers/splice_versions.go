@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // upstreamCache wraps splice.CrossReferenceUpstream with a small

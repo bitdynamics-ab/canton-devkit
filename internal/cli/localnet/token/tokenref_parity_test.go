@@ -6,8 +6,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // TestTokenRefJSONParity pins that registry.TokenRef (persisted in

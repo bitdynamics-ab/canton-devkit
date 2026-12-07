@@ -1,0 +1,8 @@
+internal/registry -> internal/platform/registry
+internal/docker -> internal/platform/docker
+internal/splice -> internal/platform/splice
+internal/canton -> internal/platform/canton
+internal/api/types -> internal/platform/api/types
+internal/telemetry -> internal/platform/telemetry
+internal/ui/term -> internal/platform/term
+internal/skills -> internal/platform/skills

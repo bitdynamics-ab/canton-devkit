@@ -3,7 +3,7 @@ package token
 import (
 	"context"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 // ListInstruments is the single live-then-recorded decision behind both

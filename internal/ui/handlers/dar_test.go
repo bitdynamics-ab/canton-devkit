@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 	"google.golang.org/grpc"
 )

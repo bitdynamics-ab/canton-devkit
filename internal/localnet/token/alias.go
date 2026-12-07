@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // Party aliases let a developer say `--to bob` instead of

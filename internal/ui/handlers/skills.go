@@ -10,8 +10,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	api "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/skills"
+	api "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 )
 
 // MountSkills installs the Agent Skills endpoints. Hub-independent

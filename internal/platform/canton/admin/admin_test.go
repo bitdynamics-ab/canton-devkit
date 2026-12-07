@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
+	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"

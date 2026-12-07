@@ -1,6 +1,6 @@
 package token
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/splice"
+import "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 
 // DefaultRole is the act-as identity every token surface falls back to
 // when no role is chosen. Matches the CLI's --role default and the Web

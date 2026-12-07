@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // Regression: the participant can carry stale act/read grants for bare

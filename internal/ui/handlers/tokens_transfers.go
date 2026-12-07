@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 // Pending transfer-offers HTTP surface. Delegates to

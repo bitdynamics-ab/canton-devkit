@@ -8,8 +8,8 @@
 package v08
 
 import (
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
-	v06 "github.com/bitdynamics-ab/canton-devkit/internal/splice/v06"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	v06 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v06"
 )
 
 // Adapter is the 0.6.x adapter under the 0.8 major label.

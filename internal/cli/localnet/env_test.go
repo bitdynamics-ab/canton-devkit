@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	corelocalnet "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 var errEnvWriter = errors.New("env writer failed")
