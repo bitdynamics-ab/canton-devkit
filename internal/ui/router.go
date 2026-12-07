@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
@@ -43,7 +44,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	// REST handlers under /api/*; each handler package owns one resource.
 	handlers.MountInstances(mux, hub)
 	handlers.MountAuth(mux)
-	handlers.MountSpliceVersions(mux)
+	versions.Mount(mux)
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
 	handlers.MountMetrics(mux)
