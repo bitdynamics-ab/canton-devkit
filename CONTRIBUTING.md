@@ -174,7 +174,31 @@ Encode other constraints in types, names, tests, or CI.
 
 Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/2110758788525621282).
 
-## Architecture Notes
+## Architecture (Dune)
+
+The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/blob/main/docs/dune-method.md): a contributor (human or agent) arrives with a narrow task and a few nearby files, so the locally obvious change must also be the globally correct one. Conventions live in structure and CI, not in review comments.
+
+### Layout
+
+```
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term)
+internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
+internal/app/           wiring of features into the CLI and HTTP server
+```
+
+The repo is migrating to this layout one feature at a time. Until a package has moved, its current path holds the same role: `internal/registry`, `internal/docker`, `internal/splice`, `internal/canton`, `internal/api/types`, `internal/telemetry` are platform; `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
+
+### Rules
+
+1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest migrated feature folder. Do not invent a new layout.
+2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
+3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
+4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
+5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
+
+If you catch yourself giving the same review comment twice, encode it as a lint rule, type, test, or generator instead.
+
+### Other contracts
 
 - **Entry point:** `cmd/canton-devkit/main.go`
 - **CLI wiring:** `internal/cli/` — root command, version subcommand, localnet subcommands
@@ -210,7 +234,7 @@ git push --force-with-lease
 Before submitting:
 
 1. Tests pass (`make test`)
-2. Lint passes (`make lint`)
+2. Lint passes (`make lint`), and `make lint-boundaries` reports no new violations
 3. No test coverage regression (check with `go tool cover`)
 4. Relevant documentation added/updated
 5. PR title is clear and understandable
