@@ -5,15 +5,6 @@ import (
 	"strings"
 )
 
-// ValidateFormat checks that got is one of allowed and returns a
-// consistent error message otherwise. Used by every CLI subcommand
-// that takes a --format flag (env, list, status, doctor, container,
-// refresh, dar/*) so the error wording matches across the surface.
-//
-// Mirrors internal/cli/localnet.ValidateFormat — defined here so
-// the DAR commands (which import internal/localnet, not
-// internal/cli/localnet) can share the same validation without an
-// upward import.
 func ValidateFormat(got string, allowed ...string) error {
 	for _, a := range allowed {
 		if got == a {

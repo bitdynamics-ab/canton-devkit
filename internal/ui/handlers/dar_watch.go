@@ -97,15 +97,15 @@ func handleDARWatchPublish(hub watchHub) http.HandlerFunc {
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&body); err != nil {
-			writeError(w, http.StatusBadRequest, "decode body", err)
+			WriteError(w, http.StatusBadRequest, "decode body", err)
 			return
 		}
 		if err := registry.ValidateName(body.Instance); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid instance name", err)
+			WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 			return
 		}
 		if !validWatchEvents[body.Event] {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"unknown event: "+body.Event,
 				"event must be one of rebuild_started, rebuild_finished, upload_finished, watch_started, watch_stopped")
@@ -126,7 +126,7 @@ func handleDARWatchPublish(hub watchHub) http.HandlerFunc {
 
 		payload, err := json.Marshal(body)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "marshal event", err)
+			WriteError(w, http.StatusInternalServerError, "marshal event", err)
 			return
 		}
 		// Publish to both the per-DAR topic and the wildcard topic,
@@ -155,18 +155,18 @@ func handleDARWatchEvents(hub watchHub) http.HandlerFunc {
 		instance := r.URL.Query().Get("instance")
 		dar := r.URL.Query().Get("dar")
 		if err := registry.ValidateName(instance); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid instance name", err)
+			WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 			return
 		}
 		if dar != "" && !looksLikePackageID(dar) && dar != "*" {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest, "invalid dar id")
 			return
 		}
 
 		flusher, ok := w.(http.Flusher)
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "streaming unsupported", nil)
+			WriteError(w, http.StatusInternalServerError, "streaming unsupported", nil)
 			return
 		}
 		h := w.Header()

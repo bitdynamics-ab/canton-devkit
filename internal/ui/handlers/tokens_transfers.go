@@ -14,13 +14,13 @@ import (
 func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -38,7 +38,7 @@ func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []types.TransferSummary{}
 	}
-	writeJSON(w, http.StatusOK, types.PendingTransfersResponse{
+	WriteJSON(w, http.StatusOK, types.PendingTransfersResponse{
 		SchemaVersion:    types.SchemaVersion,
 		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
 		PendingTransfers: rows,

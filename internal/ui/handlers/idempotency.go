@@ -69,7 +69,7 @@ func (s *idemStore) wrap(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			s.mu.Unlock()
-			writeErrorWithCode(w, http.StatusConflict, "IDEMPOTENCY_IN_FLIGHT",
+			WriteErrorWithCode(w, http.StatusConflict, "IDEMPOTENCY_IN_FLIGHT",
 				"a request with this Idempotency-Key is already in flight")
 			return
 		}

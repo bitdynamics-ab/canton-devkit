@@ -15,7 +15,7 @@ import (
 func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -27,7 +27,7 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		Committed          bool   `json:"committed"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -48,7 +48,7 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "allocate")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"allocation_id":  id,
 	})
@@ -59,13 +59,13 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		writeErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -83,7 +83,7 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []types.AllocationSummary{}
 	}
-	writeJSON(w, http.StatusOK, types.AllocationsResponse{
+	WriteJSON(w, http.StatusOK, types.AllocationsResponse{
 		SchemaVersion:    types.SchemaVersion,
 		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
 		Allocations:      rows,
@@ -114,7 +114,7 @@ func runAllocationActionHandler(
 ) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)

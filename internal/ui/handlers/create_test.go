@@ -69,7 +69,7 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tc.wantCode, rec.Body.String())
 			}
-			var body errorBody
+			var body ErrorBody
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode error body: %v\nraw: %s", err, rec.Body.String())
 			}
@@ -119,7 +119,7 @@ func TestCreate_NoHubReturns503(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503", rec.Code)
 	}
-	var body errorBody
+	var body ErrorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestCreate_DuplicateNameReturns409(t *testing.T) {
 	if rec2.Code != http.StatusConflict {
 		t.Errorf("second POST status = %d, want 409", rec2.Code)
 	}
-	var body errorBody
+	var body ErrorBody
 	if err := json.Unmarshal(rec2.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}

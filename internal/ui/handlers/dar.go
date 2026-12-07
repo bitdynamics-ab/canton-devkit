@@ -82,7 +82,7 @@ var validRole = func() map[string]bool {
 func handleDARList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -90,7 +90,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		writeErrorWithCode(w, http.StatusBadRequest,
+		WriteErrorWithCode(w, http.StatusBadRequest,
 			ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app_user, app_provider, sv")
@@ -100,12 +100,12 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
+			WriteErrorWithCode(w, http.StatusNotFound,
 				ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 
@@ -123,14 +123,14 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 
 	client, err := admin.Connect(ctx, cfg)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "dial canton admin", err)
+		WriteError(w, http.StatusBadGateway, "dial canton admin", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
 
 	resp, err := client.Package.ListDars(ctx, &adminproto.ListDarsRequest{})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "list dars", err)
+		WriteError(w, http.StatusBadGateway, "list dars", err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON(w, http.StatusOK, types.DARListResponse{
+	WriteJSON(w, http.StatusOK, types.DARListResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Role:          role,
@@ -192,19 +192,19 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, darUploadMax)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeErrorWithCode(w, http.StatusRequestEntityTooLarge,
+			WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
 				ErrCodeRequestTooLarge,
 				fmt.Sprintf("upload exceeds %d MiB cap", darUploadMax>>20))
 			return
 		}
-		writeError(w, http.StatusBadRequest, "parse multipart", err)
+		WriteError(w, http.StatusBadRequest, "parse multipart", err)
 		return
 	}
 
@@ -227,7 +227,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if !validRole[v] {
-				writeErrorWithCode(w, http.StatusBadRequest,
+				WriteErrorWithCode(w, http.StatusBadRequest,
 					ErrCodeInvalidRequest,
 					"invalid role: "+v,
 					"roles must be a subset of app-user, app-provider, sv")
@@ -238,7 +238,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(roles) == 0 {
-		writeErrorWithCode(w, http.StatusBadRequest,
+		WriteErrorWithCode(w, http.StatusBadRequest,
 			ErrCodeInvalidRequest,
 			"no target participants selected",
 			"pass `roles` (repeated) or `role` with one of app-user, app-provider, sv")
@@ -248,19 +248,19 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 
 	files := r.MultipartForm.File["file"]
 	if len(files) == 0 {
-		writeError(w, http.StatusBadRequest, "no file uploaded", nil)
+		WriteError(w, http.StatusBadRequest, "no file uploaded", nil)
 		return
 	}
 
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
+			WriteErrorWithCode(w, http.StatusNotFound,
 				ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 
@@ -272,13 +272,13 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	for _, fh := range files {
 		f, err := fh.Open()
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "open uploaded file", err)
+			WriteError(w, http.StatusInternalServerError, "open uploaded file", err)
 			return
 		}
 		body, err := io.ReadAll(f)
 		_ = f.Close()
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "read uploaded file", err)
+			WriteError(w, http.StatusInternalServerError, "read uploaded file", err)
 			return
 		}
 		desc := fh.Filename
@@ -342,7 +342,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, types.DARUploadResponse{
+	WriteJSON(w, http.StatusOK, types.DARUploadResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Results:       results,

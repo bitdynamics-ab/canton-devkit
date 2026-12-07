@@ -42,18 +42,18 @@ func handlePreflight(w http.ResponseWriter, r *http.Request) {
 	v, err := splice.Resolve(version)
 	if err != nil {
 		if errors.Is(err, splice.ErrUncuratedTag) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"unknown splice version: "+version,
 				"call GET /api/splice/versions for the curated list")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "resolve splice version", err)
+		WriteError(w, http.StatusBadRequest, "resolve splice version", err)
 		return
 	}
 
 	report := runPreflightForVersion(r.Context(), v)
-	writeJSON(w, http.StatusOK, report)
+	WriteJSON(w, http.StatusOK, report)
 }
 
 // resolveForGate resolves the version handleCreate should feed to the

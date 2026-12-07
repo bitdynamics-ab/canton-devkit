@@ -46,28 +46,28 @@ func handleMetricsQuery() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 		query := r.URL.Query().Get("query")
 		if query == "" {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"missing query parameter",
 				"pass ?query=<PromQL> — e.g. ?query=up")
 			return
 		}
 		if len(query) > maxQueryLen {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"query exceeds maximum length",
 				fmt.Sprintf("query must be <= %d bytes", maxQueryLen))
 			return
 		}
 		if !promQueryRE.MatchString(query) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"query contains disallowed characters",
 				"PromQL grammar only — alphanumeric + operators + braces")
@@ -77,12 +77,12 @@ func handleMetricsQuery() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -91,14 +91,14 @@ func handleMetricsQuery() http.HandlerFunc {
 		body, err := proxyPrometheus(ctx, state.ComposeProject, "/api/v1/query?"+url.Values{"query": {query}}.Encode())
 		if err != nil {
 			if errors.Is(err, errPrometheusNotRunning) {
-				writeErrorWithCode(w, http.StatusServiceUnavailable,
+				WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
 					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
 						"(or the Web UI Metrics screen's \"Enable observability now\" button)")
 				return
 			}
-			writeErrorWithCode(w, http.StatusBadGateway,
+			WriteErrorWithCode(w, http.StatusBadGateway,
 				"PROMETHEUS_PROXY_FAILED",
 				"failed to query prometheus",
 				err.Error())
@@ -117,21 +117,21 @@ func handleMetricsRange() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 		q := r.URL.Query().Get("query")
 		if len(q) > maxQueryLen {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"query exceeds maximum length",
 				fmt.Sprintf("query must be <= %d bytes", maxQueryLen))
 			return
 		}
 		if q == "" || !promQueryRE.MatchString(q) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"missing or invalid query parameter",
 				"pass ?query=<PromQL> using the standard PromQL grammar")
@@ -143,7 +143,7 @@ func handleMetricsRange() http.HandlerFunc {
 		}
 		window, err := time.ParseDuration(windowStr)
 		if err != nil || window < time.Minute || window > 24*time.Hour {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid window",
 				"window must be a duration between 1m and 24h (e.g. 5m, 1h, 24h)")
@@ -154,7 +154,7 @@ func handleMetricsRange() http.HandlerFunc {
 		if stepStr != "" {
 			step, err = time.ParseDuration(stepStr)
 			if err != nil || step < 5*time.Second || step > time.Hour {
-				writeErrorWithCode(w, http.StatusBadRequest,
+				WriteErrorWithCode(w, http.StatusBadRequest,
 					ErrCodeInvalidRequest,
 					"invalid step",
 					"step must be a duration between 5s and 1h (e.g. 10s, 1m)")
@@ -170,12 +170,12 @@ func handleMetricsRange() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -192,14 +192,14 @@ func handleMetricsRange() http.HandlerFunc {
 		body, err := proxyPrometheus(ctx, state.ComposeProject, path)
 		if err != nil {
 			if errors.Is(err, errPrometheusNotRunning) {
-				writeErrorWithCode(w, http.StatusServiceUnavailable,
+				WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
 					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
 						"(or the Web UI Metrics screen's \"Enable observability now\" button)")
 				return
 			}
-			writeError(w, http.StatusBadGateway, "prometheus query_range", err)
+			WriteError(w, http.StatusBadGateway, "prometheus query_range", err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -214,7 +214,7 @@ func handleMetricsSummary() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -222,12 +222,12 @@ func handleMetricsSummary() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
@@ -263,7 +263,7 @@ func handleMetricsSummary() http.HandlerFunc {
 			// No data from any query — probe `up` to distinguish "obs off"
 			// (structured code for the CTA) from a genuinely empty instance.
 			if _, err := proxyPrometheus(ctx, state.ComposeProject, "/api/v1/query?query=up"); errors.Is(err, errPrometheusNotRunning) {
-				writeErrorWithCode(w, http.StatusServiceUnavailable,
+				WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
 					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
@@ -282,7 +282,7 @@ func handleMetricsSummary() http.HandlerFunc {
 		dashboards := map[string]string{
 			"grafana_url": grafanaURLForState(ctx, state),
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		WriteJSON(w, http.StatusOK, map[string]any{
 			"schema_version": 1,
 			"instance":       name,
 			// scope is the instance label the frontend filters chart queries by;

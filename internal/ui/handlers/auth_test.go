@@ -468,7 +468,7 @@ func TestErrorBody_AlignedWithFriendlyTaxonomy(t *testing.T) {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
 
-	var got errorBody
+	var got ErrorBody
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -558,7 +558,7 @@ func TestWriteError_5xxDoesNotLeakCausePath(t *testing.T) {
 	// Synthesise a cause that obviously contains a path.
 	cause := errors.New("read /home/user/.canton-devkit/secret/state.json: permission denied")
 	rec := newHandlersTestRecorder()
-	writeError(rec, http.StatusInternalServerError, "internal error", cause)
+	WriteError(rec, http.StatusInternalServerError, "internal error", cause)
 
 	body := rec.body.String()
 	for _, leak := range []string{
@@ -584,7 +584,7 @@ func TestWriteError_5xxLogsCauseServerSide(t *testing.T) {
 
 	cause := errors.New("read /tmp/state.json: missing")
 	rec := newHandlersTestRecorder()
-	writeError(rec, http.StatusInternalServerError, "internal error", cause)
+	WriteError(rec, http.StatusInternalServerError, "internal error", cause)
 
 	if !strings.Contains(buf.String(), "missing") ||
 		!strings.Contains(buf.String(), "/tmp/state.json") {
@@ -605,7 +605,7 @@ func TestWriteError_4xxDoesNotLog(t *testing.T) {
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	writeError(newHandlersTestRecorder(), http.StatusBadRequest, "bad request",
+	WriteError(newHandlersTestRecorder(), http.StatusBadRequest, "bad request",
 		errors.New("client typed garbage"))
 
 	if strings.Contains(buf.String(), "handler error:") {

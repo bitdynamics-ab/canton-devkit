@@ -43,7 +43,7 @@ func MountInstances(mux *http.ServeMux, hub *stream.Hub) {
 		mux.HandleFunc("POST /api/instances/{name}/observability", handleObservabilityToggle())
 	} else {
 		stub := func(w http.ResponseWriter, _ *http.Request) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"SSE_DISABLED",
 				"create-instance flow disabled (no event hub configured)",
 				"start the server with the default config; --no-hub is a test seam")
@@ -66,7 +66,7 @@ func MountInstances(mux *http.ServeMux, hub *stream.Hub) {
 		mux.HandleFunc("POST /api/instances/{name}/start", handleStartInstance(hub))
 	} else {
 		mux.HandleFunc("POST /api/instances/{name}/start", func(w http.ResponseWriter, _ *http.Request) {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"SSE_DISABLED",
 				"start flow disabled (no event hub configured)",
 				"start the server with the default config; --no-hub is a test seam")
@@ -78,7 +78,7 @@ func handleStopInstance() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
@@ -102,7 +102,7 @@ func handleStopInstance() http.HandlerFunc {
 		if cause == "" {
 			cause = "operation failed with exit code " + strconv.FormatUint(uint64(exit), 10)
 		}
-		writeErrorWithCode(w, status, "STOP_FAILED", cause)
+		WriteErrorWithCode(w, status, "STOP_FAILED", cause)
 	}
 }
 
@@ -116,7 +116,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := localnet.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
@@ -124,12 +124,12 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound, ErrCodeNotFound,
 					"instance "+name+" not registered",
 					"create it first via POST /api/instances")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 		switch state.Status {
@@ -137,7 +137,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case registry.StatusPaused:
-			writeErrorWithCode(w, http.StatusConflict, "INSTANCE_PAUSED",
+			WriteErrorWithCode(w, http.StatusConflict, "INSTANCE_PAUSED",
 				"instance "+name+" is paused",
 				"resume it via POST /api/instances/"+name+"/resume")
 			return
@@ -167,7 +167,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 			if cause == "" {
 				cause = "operation failed with exit code " + strconv.FormatUint(uint64(exit), 10)
 			}
-			writeErrorWithCode(w, status, "START_FAILED", cause)
+			WriteErrorWithCode(w, status, "START_FAILED", cause)
 			return
 		}
 
@@ -179,7 +179,7 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles []string
 	jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 	if !jobs.Register(name, cancelJob) {
 		cancelJob()
-		writeErrorWithCode(w, http.StatusConflict,
+		WriteErrorWithCode(w, http.StatusConflict,
 			"INSTANCE_CREATING",
 			"instance "+name+" is already being brought up",
 			"open /api/instances/"+name+"/events to watch the existing run")
@@ -199,7 +199,7 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles []string
 		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)
 	}()
 
-	writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+	WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		EventsURL:     "/api/instances/" + name + "/events",
@@ -210,7 +210,7 @@ func handlePauseInstance(pause bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
@@ -240,14 +240,14 @@ func handlePauseInstance(pause bool) http.HandlerFunc {
 		if cause == "" {
 			cause = "operation failed with exit code " + strconv.FormatUint(uint64(exit), 10)
 		}
-		writeErrorWithCode(w, status, "PAUSE_FAILED", cause)
+		WriteErrorWithCode(w, status, "PAUSE_FAILED", cause)
 	}
 }
 
 func handleList(w http.ResponseWriter, _ *http.Request) {
 	idx, err := registry.ReadIndex()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read registry index", err)
+		WriteError(w, http.StatusInternalServerError, "read registry index", err)
 		return
 	}
 	resp := types.ListResponse{
@@ -277,25 +277,25 @@ func handleList(w http.ResponseWriter, _ *http.Request) {
 		resp.Warning = "unreadable per-instance state files: " +
 			strings.Join(unreadable, ", ")
 	}
-	writeJSON(w, http.StatusOK, resp)
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func handleDetail(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	inst, err := localnet.CollectStatus(r.Context(), name, true)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "instance not registered", err)
+			WriteError(w, http.StatusNotFound, "instance not registered", err)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read state", err)
+		WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, inst)
+	WriteJSON(w, http.StatusOK, inst)
 }
 
 func formatPortRange(ports map[string]int) string {
@@ -328,72 +328,6 @@ func formatPortRange(ports map[string]int) string {
 		return strconv.Itoa(lo)
 	}
 	return strconv.Itoa(lo) + "–" + strconv.Itoa(hi)
-}
-
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(body)
-}
-
-type errorBody struct {
-	Code        string   `json:"code"`
-	Error       string   `json:"error"`
-	Detail      string   `json:"detail,omitempty"`
-	Remediation []string `json:"remediation,omitempty"`
-}
-
-// Stable error-code tokens. Mirror the ErrorCode constants in
-// internal/localnet/friendly_errors.go where applicable; new codes
-// here belong in the docs at devkit.dev/e/<CODE>.
-const (
-	ErrCodeInvalidRequest  = "INVALID_REQUEST"
-	ErrCodeForbidden       = "FORBIDDEN"
-	ErrCodeNotFound        = "NOT_FOUND"
-	ErrCodeInternal        = "INTERNAL"
-	ErrCodeRegistry        = "REGISTRY_READ_FAILED"
-	ErrCodeUnknownRole     = "UNKNOWN_ROLE"
-	ErrCodeUnknownFormat   = "UNKNOWN_FORMAT"
-	ErrCodeRequestTooLarge = "REQUEST_TOO_LARGE"
-)
-
-func writeError(w http.ResponseWriter, status int, summary string, cause error) {
-	if cause != nil && status >= 500 {
-		log.Printf("handler error: status=%d code=%s summary=%q cause=%v",
-			status, codeForStatus(status), summary, cause)
-	}
-	writeJSON(w, status, errorBody{
-		Code:  codeForStatus(status),
-		Error: summary,
-	})
-}
-
-func writeErrorWithCode(w http.ResponseWriter, status int, code, summary string, remediation ...string) {
-	writeJSON(w, status, errorBody{
-		Code:        code,
-		Error:       summary,
-		Remediation: remediation,
-	})
-}
-
-func codeForStatus(status int) string {
-	switch {
-	case status == http.StatusNotFound:
-		return ErrCodeNotFound
-	case status == http.StatusBadRequest:
-		return ErrCodeInvalidRequest
-	case status == http.StatusRequestEntityTooLarge:
-		return ErrCodeRequestTooLarge
-	case status == http.StatusConflict:
-		return "INSTANCE_EXISTS"
-	case status >= 500:
-		return ErrCodeInternal
-	default:
-		return ErrCodeInvalidRequest
-	}
 }
 
 type upRequest struct {
@@ -429,13 +363,13 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		if err := dec.Decode(&req); err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {
-				writeErrorWithCode(w, http.StatusRequestEntityTooLarge,
+				WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
 					ErrCodeRequestTooLarge,
 					"request body too large",
 					"the create-instance body should be tiny — check you didn't paste binary data")
 				return
 			}
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid request body",
 				"the body must be JSON: {\"name\":\"<dns-label>\", \"version\":\"<tag>\"?}")
@@ -443,7 +377,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		if err := localnet.ValidateName(req.Name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error(),
 				"names must be lowercase DNS labels (a-z, 0-9, hyphen); 1–63 chars; can't start or end with hyphen")
@@ -451,7 +385,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		if err := localnet.ValidateObservabilityMode(localnet.ObservabilityMode(req.ObservabilityMode)); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				err.Error(),
 				"observability_mode must be one of: auto, shared, per-instance")
@@ -459,14 +393,14 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		if _, err := registry.Read(req.Name); err == nil {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_EXISTS",
 				"instance "+req.Name+" already exists",
 				"pick a different name, or stop the existing one first via `dpm localnet down "+req.Name+"`")
 			return
 		}
 		if jobs.Active(req.Name) {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+req.Name+" is already being created",
 				"open the progress stream at /api/instances/"+req.Name+"/events to watch the existing run")
@@ -477,11 +411,11 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			report := runPreflightForVersion(r.Context(), gateVersion)
 			if !report.OK {
 				w.Header().Set("X-Preflight-Failed", "1")
-				writeJSON(w, http.StatusUnprocessableEntity, report)
+				WriteJSON(w, http.StatusUnprocessableEntity, report)
 				return
 			}
 		} else if !req.AllowUncurated {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"unknown splice version: "+req.Version,
 				"call GET /api/splice/versions for the curated list, or set allow_uncurated to bypass")
@@ -495,7 +429,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		if !jobs.Register(req.Name, cancelJob) {
 			cancelJob()
 			hub.ClearBuffer(topic)
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+req.Name+" is already being created",
 				"open /api/instances/"+req.Name+"/events to watch the existing run")
@@ -506,7 +440,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			cancelJob()
 			hub.ClearBuffer(topic)
 			jobs.Unregister(req.Name)
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				err.Error(),
 				"supported profiles: "+strings.Join(localnet.KnownProfiles(), ", "))
@@ -525,7 +459,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 				cancelJob()
 				hub.ClearBuffer(topic)
 				jobs.Unregister(req.Name)
-				writeErrorWithCode(w, http.StatusBadRequest,
+				WriteErrorWithCode(w, http.StatusBadRequest,
 					ErrCodeInvalidRequest,
 					fmt.Sprintf("port_base %d is out of range", req.PortBase),
 					fmt.Sprintf("use 0 (auto) or a base in %d..%d", localnet.MinPortBase, maxBase))
@@ -552,7 +486,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      req.Name,
 			EventsURL:     "/api/instances/" + req.Name + "/events",
@@ -568,7 +502,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := localnet.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -576,7 +510,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 		jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 		if !jobs.Register(name, cancelJob) {
 			cancelJob()
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+name+" is already being brought up",
 				"open /api/instances/"+name+"/events to watch the existing run")
@@ -588,19 +522,19 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			jobs.Unregister(name)
 			cancelJob()
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered",
 					"create it first via POST /api/instances")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 		if prior.Status == registry.StatusRunning {
 			jobs.Unregister(name)
 			cancelJob()
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_RUNNING",
 				"instance "+name+" is already running",
 				"to restart, stop it first via POST /api/instances/"+name+"/down")
@@ -624,7 +558,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",
@@ -660,7 +594,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := localnet.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -670,7 +604,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			upJobTimeout+downTimeout)
 		if !jobs.Register(name, cancelJob) {
 			cancelJob()
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+name+" is already being created or restarted",
 				"open /api/instances/"+name+"/events to watch the existing run")
@@ -682,13 +616,13 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			jobs.Unregister(name)
 			cancelJob()
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered",
 					"create it first via POST /api/instances")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -708,7 +642,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles)
 		}()
 
-		writeJSON(w, http.StatusAccepted, upAcceptedResponse{
+		WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",
@@ -745,7 +679,7 @@ func handleDownInstance() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -756,7 +690,7 @@ func handleDownInstance() http.HandlerFunc {
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil && err != io.EOF {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid request body",
 				"the body should be empty or {}")
@@ -764,7 +698,7 @@ func handleDownInstance() http.HandlerFunc {
 		}
 
 		if jobs.Active(name) {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+name+" is being created — cancel the bring-up first",
 				"call DELETE /api/instances/"+name+"/up to cancel, then retry")
@@ -797,7 +731,7 @@ func handleDownInstance() http.HandlerFunc {
 			cause = "down failed with exit code " + strconv.FormatUint(uint64(exit), 10)
 		}
 		log.Printf("down instance %q: exit=%d err=%s", name, exit, cause)
-		writeErrorWithCode(w, status,
+		WriteErrorWithCode(w, status,
 			"DOWN_FAILED",
 			"failed to stop "+name+": "+firstNonWarningLine(cause),
 			"the docker compose down output is in the server log; "+
@@ -872,7 +806,7 @@ func handleInstanceContainers() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -881,12 +815,12 @@ func handleInstanceContainers() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -895,7 +829,7 @@ func handleInstanceContainers() http.HandlerFunc {
 
 		health, runErr := containersList(ctx, state.ComposeProject)
 		if runErr != nil {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"DOCKER_PROBE_FAILED",
 				"could not query docker for compose project "+state.ComposeProject,
 				runErr.Error())
@@ -935,7 +869,7 @@ func handleInstanceContainers() http.HandlerFunc {
 			}
 			statCancel()
 		}
-		writeJSON(w, http.StatusOK, resp)
+		WriteJSON(w, http.StatusOK, resp)
 	}
 }
 
@@ -986,13 +920,13 @@ func handleContainerLogs() http.HandlerFunc {
 		name := r.PathValue("name")
 		container := r.PathValue("container")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 		if !validContainerName(container) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid container name",
 				"container names are alphanumeric + hyphens; arbitrary shell metachars rejected")
@@ -1002,12 +936,12 @@ func handleContainerLogs() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -1016,12 +950,12 @@ func handleContainerLogs() http.HandlerFunc {
 		cancelProbe()
 		if belongsErr != nil {
 			if errors.Is(belongsErr, containers.ErrContainerNotInProject) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"container "+container+" not in compose project "+state.ComposeProject)
 				return
 			}
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"DOCKER_PROBE_FAILED",
 				"could not query docker", belongsErr.Error())
 			return
@@ -1035,7 +969,7 @@ func handleContainerLogs() http.HandlerFunc {
 		}
 		since := r.URL.Query().Get("since")
 		if since != "" && !validDuration(since) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid since duration",
 				"format: <number><h|m|s>, e.g. 5m, 30s, 2h")
@@ -1049,7 +983,7 @@ func handleContainerLogs() http.HandlerFunc {
 			Since: since,
 		})
 		if err != nil && body == "" {
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"DOCKER_LOGS_FAILED",
 				"could not tail container logs", err.Error())
 			return
@@ -1066,13 +1000,13 @@ func handleContainerRestart() http.HandlerFunc {
 		name := r.PathValue("name")
 		container := r.PathValue("container")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 		if !validContainerName(container) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid container name")
 			return
@@ -1081,12 +1015,12 @@ func handleContainerRestart() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 
@@ -1095,12 +1029,12 @@ func handleContainerRestart() http.HandlerFunc {
 		cancelProbe()
 		if belongsErr != nil {
 			if errors.Is(belongsErr, containers.ErrContainerNotInProject) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"container "+container+" not in compose project "+state.ComposeProject)
 				return
 			}
-			writeErrorWithCode(w, http.StatusServiceUnavailable,
+			WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"DOCKER_PROBE_FAILED",
 				"could not query docker", belongsErr.Error())
 			return
@@ -1110,7 +1044,7 @@ func handleContainerRestart() http.HandlerFunc {
 		defer cancel()
 		if err := containers.Restart(ctx, container); err != nil {
 			log.Printf("restart container %q: %v", container, err)
-			writeErrorWithCode(w, http.StatusInternalServerError,
+			WriteErrorWithCode(w, http.StatusInternalServerError,
 				"CONTAINER_RESTART_FAILED",
 				"failed to restart "+container+": "+firstLine(err.Error()))
 			return
@@ -1177,14 +1111,14 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 
 		if jobs.Active(name) {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+name+" is being created — cancel the bring-up first",
 				"call DELETE /api/instances/"+name+"/up to cancel, then retry this DELETE")
@@ -1196,7 +1130,7 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 			if errors.Is(err, registry.ErrNotFound) {
 				idx, ierr := registry.ReadIndex()
 				if ierr != nil {
-					writeError(w, http.StatusInternalServerError, "read registry index", ierr)
+					WriteError(w, http.StatusInternalServerError, "read registry index", ierr)
 					return
 				}
 				indexed := false
@@ -1207,13 +1141,13 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 					}
 				}
 				if !indexed {
-					writeErrorWithCode(w, http.StatusNotFound,
+					WriteErrorWithCode(w, http.StatusNotFound,
 						ErrCodeNotFound,
 						"instance "+name+" not registered")
 					return
 				}
 			} else {
-				writeError(w, http.StatusInternalServerError, "read state", err)
+				WriteError(w, http.StatusInternalServerError, "read state", err)
 				return
 			}
 		}
@@ -1221,7 +1155,7 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 		force := r.URL.Query().Get("force") == "true"
 
 		if state != nil && state.Status == registry.StatusRunning && !force {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_RUNNING",
 				"instance "+name+" is running — stop it first",
 				"retry with ?force=true to stop and remove it, "+
@@ -1253,7 +1187,7 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 			cause = "remove failed with exit code " + strconv.FormatUint(uint64(exit), 10)
 		}
 		log.Printf("remove instance %q: exit=%d out=%s err=%s", name, exit, outBuf.String(), cause)
-		writeErrorWithCode(w, status,
+		WriteErrorWithCode(w, status,
 			"REMOVE_FAILED",
 			"failed to remove "+name+": "+firstNonWarningLine(cause),
 			"retry with `dpm localnet remove "+name+"` from a terminal for full output")
@@ -1264,7 +1198,7 @@ func handleInstanceEvents(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -1273,7 +1207,7 @@ func handleInstanceEvents(hub *stream.Hub) http.HandlerFunc {
 		if origin := r.Header.Get("Origin"); origin != "" {
 			if err := httpsec.CheckOriginAgainstHost(
 				origin, r.Header.Get("Referer"), r.Host); err != nil {
-				writeErrorWithCode(w, http.StatusForbidden,
+				WriteErrorWithCode(w, http.StatusForbidden,
 					ErrCodeForbidden, "forbidden: "+err.Error())
 				return
 			}
@@ -1281,7 +1215,7 @@ func handleInstanceEvents(hub *stream.Hub) http.HandlerFunc {
 
 		flusher, ok := w.(http.Flusher)
 		if !ok {
-			writeError(w, http.StatusInternalServerError,
+			WriteError(w, http.StatusInternalServerError,
 				"streaming unsupported", nil)
 			return
 		}
@@ -1348,14 +1282,14 @@ func handleCancelUp(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
 		}
 
 		if !jobs.Active(name) {
-			writeErrorWithCode(w, http.StatusNotFound,
+			WriteErrorWithCode(w, http.StatusNotFound,
 				ErrCodeNotFound,
 				"no in-flight create job for "+name,
 				"the up may have already finished — refresh the instance list to check")
@@ -1400,7 +1334,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := localnet.ValidateName(name); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -1409,7 +1343,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"invalid request body",
 				`expected {"prometheus": true|false, "grafana": true|false} `+
@@ -1418,7 +1352,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		}
 		wantProm, wantGraf, ok := req.resolveTargets()
 		if !ok {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"request body must set at least one of "+
 					`"prometheus", "grafana", or "enabled"`)
@@ -1427,7 +1361,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 
 		release, lerr := registry.Lock(name)
 		if lerr != nil {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_BUSY",
 				"instance "+name+" is busy — another op holds the lock",
 				"retry once the in-flight operation finishes")
@@ -1438,16 +1372,16 @@ func handleObservabilityToggle() http.HandlerFunc {
 		state, err := registry.Read(name)
 		if err != nil {
 			if errors.Is(err, registry.ErrNotFound) {
-				writeErrorWithCode(w, http.StatusNotFound,
+				WriteErrorWithCode(w, http.StatusNotFound,
 					ErrCodeNotFound,
 					"instance "+name+" not registered")
 				return
 			}
-			writeError(w, http.StatusInternalServerError, "read state", err)
+			WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
 		if state.Status != registry.StatusRunning {
-			writeErrorWithCode(w, http.StatusConflict,
+			WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_NOT_RUNNING",
 				"instance "+name+" is not running (status="+string(state.Status)+")",
 				"bring it up first via POST /api/instances/"+name+"/up")
@@ -1465,7 +1399,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		if err != nil {
 			log.Printf("observability toggle %q failed: %v", name, err)
 			svc := failedObservabilityService(err)
-			writeErrorWithCode(w, http.StatusBadGateway,
+			WriteErrorWithCode(w, http.StatusBadGateway,
 				"OBSERVABILITY_TOGGLE_FAIL",
 				"failed to apply observability toggle: "+truncateForUser(err.Error()),
 				"check `docker compose -p "+state.ComposeProject+" ps` and `docker logs "+state.ComposeProject+"-"+svc+"`")
@@ -1488,7 +1422,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		if res.Warning != "" {
 			resp["warning"] = res.Warning
 		}
-		writeJSON(w, http.StatusOK, resp)
+		WriteJSON(w, http.StatusOK, resp)
 	}
 }
 

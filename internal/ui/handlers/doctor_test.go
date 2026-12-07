@@ -192,7 +192,7 @@ func TestHandleDoctor_BadPortBaseIs400(t *testing.T) {
 	if called {
 		t.Error("collector ran despite invalid port_base")
 	}
-	var body errorBody
+	var body ErrorBody
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode error body: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestHandleDoctor_CollectorErrorIs500(t *testing.T) {
 		t.Fatalf("status = %d, want 500", resp.StatusCode)
 	}
 	// The cause string must not leak to the client (5xx policy).
-	var body errorBody
+	var body ErrorBody
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}

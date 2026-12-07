@@ -48,13 +48,13 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := splice.Resolve(version); err != nil {
 		if errors.Is(err, splice.ErrUncuratedTag) {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"unknown splice version: "+version,
 				"call GET /api/splice/versions for the curated list")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "resolve splice version", err)
+		WriteError(w, http.StatusBadRequest, "resolve splice version", err)
 		return
 	}
 
@@ -66,7 +66,7 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("port_base"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			writeErrorWithCode(w, http.StatusBadRequest,
+			WriteErrorWithCode(w, http.StatusBadRequest,
 				ErrCodeInvalidRequest,
 				"port_base must be an integer: "+raw,
 				"pass a numeric ?port_base= (the host port block that up --port-base N would claim)")
@@ -86,10 +86,10 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 		// Resolution already passed above, so a non-nil error here is a
 		// server-side collector failure (e.g. catalogue read) — 500,
 		// cause logged not shipped.
-		writeError(w, http.StatusInternalServerError, "run doctor checks", err)
+		WriteError(w, http.StatusInternalServerError, "run doctor checks", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, asDoctorReport(report))
+	WriteJSON(w, http.StatusOK, asDoctorReport(report))
 }
 
 // asDoctorReport stamps a doctor-specific summary onto a passing report

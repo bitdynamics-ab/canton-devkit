@@ -96,20 +96,20 @@ func MountSnapshots(mux *http.ServeMux) {
 func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	_, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeErrorWithCode(w, http.StatusNotFound,
+			WriteErrorWithCode(w, http.StatusNotFound,
 				"INSTANCE_NOT_FOUND",
 				"instance not registered",
 				"Run `dpm localnet list` to see available instances.",
 			)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "read registry", err)
+		WriteError(w, http.StatusInternalServerError, "read registry", err)
 		return
 	}
 
@@ -118,7 +118,7 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	// stream the result to the response on success.
 	tmp, err := os.CreateTemp("", "dpm-snapshot-*.tgz")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "create temp", err)
+		WriteError(w, http.StatusInternalServerError, "create temp", err)
 		return
 	}
 	tmpPath := tmp.Name()
@@ -146,20 +146,20 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		if exit == localnet.ExitUserError {
 			status = http.StatusBadRequest
 		}
-		writeError(w, status,
+		WriteError(w, status,
 			"snapshot failed", errors.New(strings.TrimSpace(errBuf.String())))
 		return
 	}
 
 	f, err := os.Open(tmpPath)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "open snapshot", err)
+		WriteError(w, http.StatusInternalServerError, "open snapshot", err)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	stat, err := f.Stat()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "stat snapshot", err)
+		WriteError(w, http.StatusInternalServerError, "stat snapshot", err)
 		return
 	}
 
@@ -209,21 +209,21 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeErrorWithCode(w, http.StatusRequestEntityTooLarge,
+			WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
 				ErrCodeRequestTooLarge,
 				"snapshot upload exceeds size limit",
 				fmt.Sprintf("Max upload is %d MiB.", restoreUploadMax>>20),
 			)
 			return
 		}
-		writeError(w, http.StatusBadRequest, "parse multipart", err)
+		WriteError(w, http.StatusBadRequest, "parse multipart", err)
 		return
 	}
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	force := r.FormValue("force") == "true"
 	if err := registry.ValidateName(name); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid instance name", err)
+		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 
@@ -236,7 +236,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 		var altErr error
 		file, header, altErr = r.FormFile("from")
 		if altErr != nil {
-			writeError(w, http.StatusBadRequest,
+			WriteError(w, http.StatusBadRequest,
 				"missing snapshot upload",
 				fmt.Errorf("provide the snapshot tarball as multipart field 'file' (or its alias 'from'): %w", err))
 			return
@@ -244,7 +244,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 	if header.Size == 0 {
-		writeError(w, http.StatusBadRequest, "file is empty", nil)
+		WriteError(w, http.StatusBadRequest, "file is empty", nil)
 		return
 	}
 
@@ -254,7 +254,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	// extra bytes past the body cap.
 	tmpPath, err := spoolToTemp(file, restoreUploadMax)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "spool upload", err)
+		WriteError(w, http.StatusInternalServerError, "spool upload", err)
 		return
 	}
 	defer func() { _ = os.Remove(tmpPath) }()
@@ -274,12 +274,12 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 		if exit == localnet.ExitUserError {
 			status = http.StatusBadRequest
 		}
-		writeError(w, status, "restore failed",
+		WriteError(w, status, "restore failed",
 			errors.New(strings.TrimSpace(errBuf.String())))
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	WriteJSON(w, http.StatusOK, map[string]any{
 		"name":     name,
 		"restored": true,
 	})

@@ -193,7 +193,7 @@ func TestDetail_UnknownNameReturns404(t *testing.T) {
 		t.Errorf("status = %d, want 404", resp.StatusCode)
 	}
 	// Error body shape pin — frontend toasts read `error` field.
-	var body errorBody
+	var body ErrorBody
 	_ = json.NewDecoder(resp.Body).Decode(&body)
 	if body.Error == "" {
 		t.Error("error body missing `error` field — frontend can't render toast")

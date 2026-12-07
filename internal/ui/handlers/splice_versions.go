@@ -158,7 +158,7 @@ func handleSpliceVersions(w http.ResponseWriter, r *http.Request) {
 	force := q.Get("refresh") == "true"
 
 	if offline {
-		writeJSON(w, http.StatusOK, buildCatalogueOnlyResponse(""))
+		WriteJSON(w, http.StatusOK, buildCatalogueOnlyResponse(""))
 		return
 	}
 
@@ -168,7 +168,7 @@ func handleSpliceVersions(w http.ResponseWriter, r *http.Request) {
 		// on. Render catalogue-only with a warning the frontend
 		// can surface (e.g. "GitHub rate-limited, retry in 60s").
 		log.Printf("splice versions: upstream fetch failed (degraded to catalogue): %v", err)
-		writeJSON(w, http.StatusOK,
+		WriteJSON(w, http.StatusOK,
 			buildCatalogueOnlyResponse("upstream lookup failed: "+err.Error()))
 		return
 	}
@@ -186,7 +186,7 @@ func handleSpliceVersions(w http.ResponseWriter, r *http.Request) {
 		// stale" without losing the rendered list.
 		resp.UpstreamWarning = "upstream refresh failed (showing cached): " + err.Error()
 	}
-	writeJSON(w, http.StatusOK, resp)
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 // mapStatusRowsToEntries adapts the internal-flavored
