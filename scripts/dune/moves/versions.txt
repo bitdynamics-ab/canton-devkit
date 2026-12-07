@@ -1,0 +1,2 @@
+internal/cli/localnet/cli.go -> internal/features/versions
+internal/ui/handlers/http.go -> internal/features/versions

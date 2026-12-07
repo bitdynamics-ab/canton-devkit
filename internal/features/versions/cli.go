@@ -1,4 +1,4 @@
-package localnet
+package versions
 
 import (
 	"encoding/json"
@@ -10,12 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildVersions returns the `localnet versions` Cobra command: the
-// curated Splice catalogue cross-referenced against upstream tags,
-// one status per row (see the Long help for the vocabulary). Network
-// is optional — with `--offline` or on lookup failure we render the
-// catalogue alone.
-func buildVersions() *cobra.Command {
+func Command() *cobra.Command {
 	var offline bool
 	var format string
 
@@ -51,8 +46,6 @@ Format flags: --format=text (default) or --format=json.`,
 			}
 			rows, err := splice.CrossReferenceUpstream(ctx)
 			if err != nil {
-				// Network failure: degrade gracefully. Print catalogue
-				// and warn the user.
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"warning: upstream lookup failed (%v); showing catalogue only. Use --offline to silence.\n",
 					err)
@@ -71,7 +64,7 @@ func renderCatalogueOnly(out io.Writer, format string) error {
 	for tag, v := range splice.SupportedVersions {
 		rows = append(rows, splice.VersionStatus{
 			Tag:              tag,
-			Status:           splice.StatusSupported, // best we know without network
+			Status:           splice.StatusSupported,
 			CataloguedCommit: v.Commit,
 			Major:            v.Major,
 			Channel:          v.Channel,
@@ -87,11 +80,6 @@ func renderVersions(out io.Writer, rows []splice.VersionStatus, format string) e
 		enc.SetIndent("", "  ")
 		return enc.Encode(rows)
 	}
-	// Text format: aligned table. CHANNEL defaults to "stable" for
-	// rendering (empty catalogue Channel) so the column always carries
-	// a meaningful word — the JSON form keeps the raw "" so callers
-	// can distinguish the historical default from an explicit
-	// "stable".
 	_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
 		"TAG", "STATUS", "CHANNEL", "MAJOR", "COMMIT", "NOTE")
 	for _, r := range rows {
@@ -99,14 +87,11 @@ func renderVersions(out io.Writer, rows []splice.VersionStatus, format string) e
 		note := ""
 		switch r.Status {
 		case splice.StatusDrifted:
-			note = fmt.Sprintf("upstream now %s", short(r.UpstreamCommit))
+			note = fmt.Sprintf("upstream now %s", shortCommit(r.UpstreamCommit))
 		case splice.StatusAvailable:
 			commit = r.UpstreamCommit
 			note = "run scripts/add-splice-version.sh " + r.Tag
 		}
-		// For alpha entries the image_repo override is material to the
-		// user (pulls from a different ghcr registry) so surface it in
-		// the NOTE column when set, after any status-derived note.
 		if r.ImageRepo != "" {
 			if note != "" {
 				note += "; "
@@ -118,12 +103,12 @@ func renderVersions(out io.Writer, rows []splice.VersionStatus, format string) e
 			channel = "stable"
 		}
 		_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
-			r.Tag, r.Status.String(), channel, r.Major, short(commit), note)
+			r.Tag, r.Status.String(), channel, r.Major, shortCommit(commit), note)
 	}
 	return nil
 }
 
-func short(sha string) string {
+func shortCommit(sha string) string {
 	if len(sha) > 12 {
 		return sha[:12]
 	}

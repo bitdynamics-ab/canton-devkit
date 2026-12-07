@@ -6,6 +6,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/spf13/cobra"
 )
 
@@ -49,7 +50,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildSnapshot())
 	localnet.AddCommand(buildRestore())
 
-	localnet.AddCommand(buildVersions())
+	localnet.AddCommand(versions.Command())
 	localnet.AddCommand(buildUI())
 
 	localnet.AddCommand(skills.Command())
