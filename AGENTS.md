@@ -24,7 +24,7 @@ The codebase follows the Dune rules in CONTRIBUTING "Architecture". Before writi
 Avoid code comments. Prefer types, names, tests, and structure so the code states intent without narration.
 
 - Do not add why-comments, how-comments, or section banners.
-- Do not leave a comment that explains a workaround or hack — fix the root cause in the same change.
+- Do not leave a comment that explains a workaround or hack. Fix the root cause in the same change.
 - Do not document temporary debt in comments; fix it or open a tracked issue and link the issue from the PR.
 - Shell / CI scripts: Usage lines only when needed; no purpose essays above the shebang body.
 - Allowed exceptions match CONTRIBUTING "Comments" (license headers, public API contracts, issue/RFC links for constraints code cannot express, behavior forced by an external dependency we cannot reshape).
