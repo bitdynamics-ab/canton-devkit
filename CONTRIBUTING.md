@@ -20,7 +20,7 @@ cd canton-devkit
 make build            # → ./bin/canton-devkit
 make test             # run Go tests
 make lint             # golangci-lint
-make lint-boundaries # Dune import and writer rules
+make lint-boundaries  # Dune import and writer rules
 make frontend         # build the Web UI bundle (optional)
 ```
 
