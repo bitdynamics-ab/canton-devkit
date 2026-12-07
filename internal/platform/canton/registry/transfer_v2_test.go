@@ -12,10 +12,6 @@ import (
 	"time"
 )
 
-// TestGetTransferFactory_HappyPath asserts the request path, body shape
-// the registry sees, bearer auth, and that the typed response decode
-// preserves every field the on-ledger submit step downstream needs:
-// factoryId, transferKind, choiceContextData, disclosedContracts.
 func TestGetTransferFactory_HappyPath(t *testing.T) {
 	var capturedPath, capturedAuth, capturedCT string
 	var capturedBody []byte
@@ -25,9 +21,7 @@ func TestGetTransferFactory_HappyPath(t *testing.T) {
 		capturedCT = r.Header.Get("Content-Type")
 		capturedBody, _ = io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
-		// Per the OpenAPI TransferFactoryWithChoiceContext schema,
-		// choiceContextData + disclosedContracts are nested under
-		// `choiceContext`, NOT at the top level.
+
 		_, _ = w.Write([]byte(`{
 			"factoryId": "00abc-factory",
 			"transferKind": "Offer",
@@ -70,7 +64,7 @@ func TestGetTransferFactory_HappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTransferFactory: %v", err)
 	}
-	// Wire-level assertions.
+
 	if capturedPath != "/registry/transfer-instruction/v2/transfer-factory" {
 		t.Errorf("path: got %q, want the v2 transfer-factory path", capturedPath)
 	}
@@ -80,8 +74,7 @@ func TestGetTransferFactory_HappyPath(t *testing.T) {
 	if capturedCT != "application/json" {
 		t.Errorf("content-type: got %q, want application/json", capturedCT)
 	}
-	// Body must carry the nested choiceArguments structure exactly as
-	// the OpenAPI spec requires — the registry parses by JSON path.
+
 	var decoded TransferFactoryRequest
 	if err := json.Unmarshal(capturedBody, &decoded); err != nil {
 		t.Fatalf("body unmarshal: %v\nbody=%s", err, capturedBody)
@@ -98,7 +91,7 @@ func TestGetTransferFactory_HappyPath(t *testing.T) {
 	if len(decoded.ChoiceArguments.Transfer.InputHoldingCids) != 1 {
 		t.Errorf("inputHoldingCids: got %d entries, want 1", len(decoded.ChoiceArguments.Transfer.InputHoldingCids))
 	}
-	// Response decode assertions.
+
 	if resp.FactoryID != "00abc-factory" {
 		t.Errorf("factoryId: got %q", resp.FactoryID)
 	}
@@ -120,8 +113,6 @@ func TestGetTransferFactory_HappyPath(t *testing.T) {
 	}
 }
 
-// TestGetAcceptChoiceContext_HappyPath asserts the per-instruction path
-// substitution and minimal request body shape.
 func TestGetAcceptChoiceContext_HappyPath(t *testing.T) {
 	var capturedPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,10 +146,6 @@ func TestGetAcceptChoiceContext_HappyPath(t *testing.T) {
 	}
 }
 
-// TestGetAcceptChoiceContext_EmptyIDRejected pins the input-validation
-// fast-fail. The registry would also return 404, but failing client-
-// side avoids an unauthenticated request hitting the network with an
-// obviously-invalid path.
 func TestGetAcceptChoiceContext_EmptyIDRejected(t *testing.T) {
 	c, err := Dial(DialOptions{BaseURL: "http://localhost"})
 	if err != nil {
@@ -170,11 +157,6 @@ func TestGetAcceptChoiceContext_EmptyIDRejected(t *testing.T) {
 	}
 }
 
-// TestGetAcceptChoiceContext_EscapesReservedChars pins that an
-// instruction id containing URL-reserved chars ('#', '?', ' ') is
-// url.PathEscape'd so the registry sees the literal id, not a
-// fragment / query string. Without the escape, '#' truncates the
-// path on the way out the door.
 func TestGetAcceptChoiceContext_EscapesReservedChars(t *testing.T) {
 	var capturedPath, capturedRaw string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -197,17 +179,12 @@ func TestGetAcceptChoiceContext_EscapesReservedChars(t *testing.T) {
 	); err != nil {
 		t.Fatalf("GetAcceptChoiceContext: %v", err)
 	}
-	// The decoded path (r.URL.Path) reflects the original id. The raw
-	// path (when present) carries the escaped form. The decisive
-	// check: the path must NOT be truncated at the '#' or '?'.
+
 	if !strings.Contains(capturedPath, "00txn id with#hash?and space") {
 		t.Errorf("path lost reserved chars: path=%q raw=%q", capturedPath, capturedRaw)
 	}
 }
 
-// TestGetTransferFactory_PropagatesAPIError asserts that a 4xx from the
-// registry (e.g. fee schedule violation) round-trips via APIError so
-// the caller can surface the actual reason to the user.
 func TestGetTransferFactory_PropagatesAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -235,11 +212,6 @@ func TestGetTransferFactory_PropagatesAPIError(t *testing.T) {
 	}
 }
 
-// TestTransferFactoryChoiceArgs_V1Encoding pins the V1 (CIP-0056) wire
-// shape: { expectedAdmin, transfer{sender:Party,...}, extraArgs } — no
-// `actors`, and transfer.sender is a bare Party string (not an Account
-// object). Sending the V2 Account shape to a V1 registry is what caused
-// the live "Expected text but was {" 400; this guards the regression.
 func TestTransferFactoryChoiceArgs_V1Encoding(t *testing.T) {
 	args := TransferFactoryChoiceArgs{
 		Version:       TransferVersionV1,
@@ -274,7 +246,7 @@ func TestTransferFactoryChoiceArgs_V1Encoding(t *testing.T) {
 	if !ok {
 		t.Fatalf("transfer not an object: %s", raw)
 	}
-	// The crux: sender/receiver must be bare Party strings.
+
 	if s, ok := transfer["sender"].(string); !ok || s != "alice::1220" {
 		t.Errorf("V1 transfer.sender must be a Party string, got %T %v", transfer["sender"], transfer["sender"])
 	}
@@ -283,9 +255,6 @@ func TestTransferFactoryChoiceArgs_V1Encoding(t *testing.T) {
 	}
 }
 
-// TestTransferFactoryChoiceArgs_V2Encoding pins the V2 (CIP-0112)
-// default shape: { transfer{sender:Account,...}, actors, extraArgs } —
-// no `expectedAdmin`. This is the empty-Version default.
 func TestTransferFactoryChoiceArgs_V2Encoding(t *testing.T) {
 	args := TransferFactoryChoiceArgs{
 		Transfer: TransferArgs{

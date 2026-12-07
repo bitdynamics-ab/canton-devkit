@@ -5,16 +5,8 @@ import (
 	"io"
 )
 
-// noticeOperationalVerbs are the localnet subcommands "real" enough to
-// trigger the one-time disclosure. Informational commands (version,
-// help, `telemetry …`) deliberately don't, so a user can read and decide
-// before any operational run.
 var noticeOperationalVerbs = set("up", "down", "restart", "status", "doctor", "remove", "clean", "snapshot", "restore")
 
-// MaybeNotice prints the one-time opt-out disclosure to w and records it,
-// but only when ALL of these hold: telemetry is effectively enabled, the
-// notice hasn't been shown, the invocation is interactive (a TTY — never
-// in CI/pipes), and the verb is operational. Returns true if it printed.
 func MaybeNotice(w io.Writer, verb string, interactive bool) bool {
 	if !interactive {
 		return false
@@ -24,7 +16,7 @@ func MaybeNotice(w io.Writer, verb string, interactive bool) bool {
 	}
 	on, _ := Enabled()
 	if !on {
-		return false // disabled → nothing collected → no notice owed
+		return false
 	}
 	c := loadConsent()
 	if c.NoticeShown {

@@ -12,10 +12,6 @@ import (
 	"time"
 )
 
-// TestGetAllocationFactory_HappyPath asserts the request path, body shape,
-// bearer auth, and that the typed response decode preserves the fields the
-// on-ledger AllocationFactory_Allocate submit needs: factoryId,
-// choiceContextData, disclosedContracts.
 func TestGetAllocationFactory_HappyPath(t *testing.T) {
 	var capturedPath, capturedAuth string
 	var capturedBody []byte
@@ -83,7 +79,7 @@ func TestGetAllocationFactory_HappyPath(t *testing.T) {
 	if capturedAuth != "Bearer test-token" {
 		t.Errorf("auth: got %q", capturedAuth)
 	}
-	// Body must round-trip the nested choiceArguments the registry parses.
+
 	var decoded AllocationFactoryRequest
 	if err := json.Unmarshal(capturedBody, &decoded); err != nil {
 		t.Fatalf("body unmarshal: %v\nbody=%s", err, capturedBody)
@@ -100,7 +96,7 @@ func TestGetAllocationFactory_HappyPath(t *testing.T) {
 	if n := len(decoded.ChoiceArguments.Allocation.TransferLegSides); n != 1 {
 		t.Errorf("transferLegSides: got %d, want 1", n)
 	}
-	// Response decode assertions.
+
 	if resp.FactoryID != "00alloc-factory" {
 		t.Errorf("factoryId: got %q", resp.FactoryID)
 	}
@@ -112,9 +108,6 @@ func TestGetAllocationFactory_HappyPath(t *testing.T) {
 	}
 }
 
-// TestGetAllocationFactory_NonCommittedOmitsDeadline pins that a
-// non-committed allocation with no deadline serialises settlementDeadline
-// as null (Optional None), which the registry decodes as no deadline.
 func TestGetAllocationFactory_NonCommittedOmitsDeadline(t *testing.T) {
 	spec := AllocationSpecification{
 		Admin:      "DSO::1220",
@@ -138,7 +131,6 @@ func TestGetAllocationFactory_NonCommittedOmitsDeadline(t *testing.T) {
 	}
 }
 
-// TestGetSettlementFactory_HappyPath asserts the GET path + response decode.
 func TestGetSettlementFactory_HappyPath(t *testing.T) {
 	var capturedMethod, capturedPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,8 +163,6 @@ func TestGetSettlementFactory_HappyPath(t *testing.T) {
 	}
 }
 
-// TestGetAllocationChoiceContext_SubstitutesID pins that the {allocationId}
-// placeholder is replaced with the url-escaped id, and the response decodes.
 func TestGetAllocationChoiceContext_SubstitutesID(t *testing.T) {
 	var capturedPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -202,8 +192,6 @@ func TestGetAllocationChoiceContext_SubstitutesID(t *testing.T) {
 	}
 }
 
-// TestGetAllocationChoiceContext_EmptyIDRejected pins the client-side
-// fast-fail before an obviously-invalid request hits the network.
 func TestGetAllocationChoiceContext_EmptyIDRejected(t *testing.T) {
 	c, err := Dial(DialOptions{BaseURL: "http://localhost"})
 	if err != nil {
@@ -217,9 +205,6 @@ func TestGetAllocationChoiceContext_EmptyIDRejected(t *testing.T) {
 	}
 }
 
-// TestGetAllocationChoiceContext_EscapesReservedChars pins that an id
-// carrying URL-reserved chars ('#', '?') is escaped so the registry sees
-// the literal id (no truncation at the '#').
 func TestGetAllocationChoiceContext_EscapesReservedChars(t *testing.T) {
 	var capturedPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -243,8 +228,6 @@ func TestGetAllocationChoiceContext_EscapesReservedChars(t *testing.T) {
 	}
 }
 
-// TestGetAllocationFactory_PropagatesAPIError asserts a 4xx round-trips via
-// APIError so the caller can surface the registry's actual reason.
 func TestGetAllocationFactory_PropagatesAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

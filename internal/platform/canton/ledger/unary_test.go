@@ -13,12 +13,6 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-// fakeUnaryServer is the "fan everything in" fake for the unary RPCs.
-// Each test reaches in and sets the field the RPC under test reads.
-//
-// Embedding the Unimplemented*Server types satisfies the gRPC server
-// registrations without having to implement RPCs unrelated to the test
-// (they return codes.Unimplemented if anyone reaches them).
 type fakeUnaryServer struct {
 	lapiv2.UnimplementedEventQueryServiceServer
 	lapiv2.UnimplementedPackageServiceServer
@@ -28,7 +22,6 @@ type fakeUnaryServer struct {
 	adminv2.UnimplementedPartyManagementServiceServer
 	adminv2.UnimplementedPackageManagementServiceServer
 
-	// Outputs.
 	packagesList     *lapiv2.ListPackagesResponse
 	apiVersion       *lapiv2.GetLedgerApiVersionResponse
 	knownParties     *adminv2.ListKnownPartiesResponse
@@ -60,8 +53,6 @@ func (f *fakeUnaryServer) GetParticipantId(context.Context, *adminv2.GetParticip
 	return f.participantId, nil
 }
 
-// newUnaryTestClient wires a Client to a bufconn server with all the
-// unary fakes registered. Returns the Client + fake + teardown.
 func newUnaryTestClient(t *testing.T) (*Client, *fakeUnaryServer, func()) {
 	t.Helper()
 
@@ -104,27 +95,13 @@ func newUnaryTestClient(t *testing.T) (*Client, *fakeUnaryServer, func()) {
 	return client, fake, teardown
 }
 
-// TestUnaries_RoundTrip is the lock-in for every unary's wiring in one
-// table-driven test. Each row constructs a canned response, invokes the
-// corresponding Client method, and asserts the round-trip preserves
-// identity (or a single signal field). This catches:
-//   - missing client-stub wiring in client.go (a forgotten New*ServiceClient
-//     constructor would yield a nil pointer dereference here).
-//   - typo'd method names in wrapper files.
-//   - wrong service stub used (e.g. ListKnownParties wired to packageMgmt
-//     by mistake).
-//
-// Per-method semantic tests live in individual ..._test.go files if and
-// when a method grows non-trivial behaviour; today every unary is a
-// pass-through, so the table is the right level of coverage.
 func TestUnaries_RoundTrip(t *testing.T) {
 	client, fake, teardown := newUnaryTestClient(t)
 	defer teardown()
 
-	// Seed all outputs the table will exercise.
 	fake.packagesList = &lapiv2.ListPackagesResponse{PackageIds: []string{"pkg-a", "pkg-b"}}
 	fake.getPackage = &lapiv2.GetPackageResponse{HashFunction: 1}
-	fake.eventsByContract = &lapiv2.GetEventsByContractIdResponse{} // empty is fine, just probe round-trip
+	fake.eventsByContract = &lapiv2.GetEventsByContractIdResponse{}
 	fake.submitResp = &lapiv2.SubmitResponse{}
 	fake.apiVersion = &lapiv2.GetLedgerApiVersionResponse{Version: "v2.3.0-test"}
 	fake.knownParties = &adminv2.ListKnownPartiesResponse{

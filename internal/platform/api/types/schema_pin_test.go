@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-// TestAllTopLevelResponses_CarrySchemaVersion pins that every top-level
-// response struct has a `SchemaVersion int` field so consumers can
-// detect format breaks. The set is hand-enumerated (runtime reflection
-// can't list a package's exported types); a new response type added
-// without the field, or missing from the list, fails here.
 func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 	topLevel := []interface{}{
 		AllocationsResponse{},
@@ -47,22 +42,17 @@ func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 		if f.Type.Kind() != reflect.Int {
 			t.Errorf("%s.SchemaVersion is %s, want int", typ.Name(), f.Type.Kind())
 		}
-		// JSON tag must be snake_case `schema_version` (consistent wire shape).
 		if tag := f.Tag.Get("json"); tag != "schema_version" && !strings.HasPrefix(tag, "schema_version,") {
 			t.Errorf("%s.SchemaVersion json tag = %q, want \"schema_version\"", typ.Name(), tag)
 		}
 	}
 }
 
-// TestSchemaVersion_ConsistentAcrossResponses verifies each top-level
-// response marshals the literal `"schema_version":N` shape. The
-// populate-at-marshal contract can't be enforced from inside the type
-// package, so this pins the structural invariant instead.
 func TestSchemaVersion_ConsistentAcrossResponses(t *testing.T) {
 	cases := []struct {
 		name    string
 		marshal func() ([]byte, error)
-		want    int // expected emitted schema_version
+		want    int
 	}{
 		{
 			name: "ContractsListResponse",
@@ -216,8 +206,6 @@ func TestSchemaVersion_ConsistentAcrossResponses(t *testing.T) {
 				t.Fatalf("marshal: %v", err)
 			}
 			body := string(buf)
-			// Anything but the literal "schema_version":N (omitempty
-			// hiding it, a renamed tag) is a contract break.
 			want := `"schema_version":` + strconv.Itoa(c.want)
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: expected %q in JSON, got %s", c.name, want, body)

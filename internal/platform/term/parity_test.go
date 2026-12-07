@@ -9,15 +9,6 @@ import (
 	"testing"
 )
 
-// TestPalette_MatchesTerminalJSX pins that the color tokens in
-// color.go match the JSX TERM.* constants in
-// docs/design/mockups/terminal.jsx — otherwise the rendered CLI
-// drifts from the mockup-as-spec. It parses each `KEY: '#HEX'` line
-// from the JSX and compares it against the corresponding Go
-// `lipgloss.Color("#HEX")` assignment.
-//
-// jsxToGo maps JSX token names to Go identifiers (only entries with
-// a Go counterpart; tokens like `selBg` are React-shell-only):
 var jsxToGo = map[string]string{
 	"bg":          "Background",
 	"panel":       "PanelBg",
@@ -45,8 +36,6 @@ func TestPalette_MatchesTerminalJSX(t *testing.T) {
 		t.Fatalf("read %s: %v", jsxPath, err)
 	}
 
-	// Match `  key: '#HEX'` lines inside the TERM = {...} block.
-	// Tolerant of trailing comma + the optional `// comment`.
 	re := regexp.MustCompile(`(?m)^\s+([a-zA-Z]+):\s*'(#[0-9A-Fa-f]+)'`)
 	jsxColors := map[string]string{}
 	for _, m := range re.FindAllStringSubmatch(string(body), -1) {
@@ -56,7 +45,6 @@ func TestPalette_MatchesTerminalJSX(t *testing.T) {
 		t.Fatalf("no JSX color tokens parsed from %s — regex out of date?", jsxPath)
 	}
 
-	// Go side: read color.go and extract `Name = lipgloss.Color("#HEX")`.
 	colorGoPath := goPathOf(t, "color.go")
 	goBody, err := os.ReadFile(colorGoPath)
 	if err != nil {
@@ -86,9 +74,6 @@ func TestPalette_MatchesTerminalJSX(t *testing.T) {
 	}
 }
 
-// TestBoxKinds_DecisionTable pins every BoxKind to its rendered
-// accent color so a future "add a kind" PR fails here unless the
-// table is updated.
 func TestBoxKinds_DecisionTable(t *testing.T) {
 	cases := map[BoxKind]string{
 		BoxBrand:   "brand",
@@ -102,10 +87,6 @@ func TestBoxKinds_DecisionTable(t *testing.T) {
 		if !strings.Contains(got, "x") {
 			t.Errorf("Box(%v) lost body content: %q", label, got)
 		}
-		// All kinds use the same left border; presence verifies the
-		// renderer ran. Asserting via BoxLeftBorderRune (not the
-		// literal glyph) lets a future ASCII profile substitute the
-		// rune without rewriting this test.
 		if !strings.ContainsRune(got, BoxLeftBorderRune) {
 			t.Errorf("Box(%v) missing left border (rune=%q): %q",
 				label, BoxLeftBorderRune, got)
@@ -113,9 +94,6 @@ func TestBoxKinds_DecisionTable(t *testing.T) {
 	}
 }
 
-// TestStepKinds_DecisionTable covers each StepKind → glyph mapping.
-// Mirrors TestBoxKinds_DecisionTable's intent — a future addition
-// of a kind without updating Glyphs fails here.
 func TestStepKinds_DecisionTable(t *testing.T) {
 	cases := map[StepKind]string{
 		StepCheck:   Glyphs.Check,
@@ -135,8 +113,6 @@ func TestStepKinds_DecisionTable(t *testing.T) {
 	}
 }
 
-// TestSpinnerFrames_NonEmpty pins the Braille rotation: at least 4
-// non-empty frames for a visible spin.
 func TestSpinnerFrames_NonEmpty(t *testing.T) {
 	if len(SpinnerFrames) < 4 {
 		t.Errorf("SpinnerFrames too short (%d) — at least 4 frames needed for visible rotation",
@@ -149,8 +125,6 @@ func TestSpinnerFrames_NonEmpty(t *testing.T) {
 	}
 }
 
-// TestPrompt_AllFieldsRender pins the Prompt format so a refactor
-// of zsh-ish output can't silently drop user/host/dir/cmd.
 func TestPrompt_AllFieldsRender(t *testing.T) {
 	got := Prompt("alice", "devbox", "~/work", "go test")
 	for _, want := range []string{"alice", "devbox", "~/work", "go test", "❯"} {
@@ -160,8 +134,6 @@ func TestPrompt_AllFieldsRender(t *testing.T) {
 	}
 }
 
-// goPathOf returns the absolute path of `name` in the same dir as
-// this test file. Uses runtime.Caller(0) so it works from any cwd.
 func goPathOf(t *testing.T, name string) string {
 	t.Helper()
 	_, this, _, ok := runtime.Caller(0)
@@ -171,9 +143,6 @@ func goPathOf(t *testing.T, name string) string {
 	return filepath.Join(filepath.Dir(this), name)
 }
 
-// findMockupFile resolves docs/design/mockups/<name> relative to
-// this test file's directory. Walks up until it finds a docs/
-// sibling — robust to refactors that move internal/platform/term/.
 func findMockupFile(t *testing.T, name string) string {
 	t.Helper()
 	_, this, _, ok := runtime.Caller(0)

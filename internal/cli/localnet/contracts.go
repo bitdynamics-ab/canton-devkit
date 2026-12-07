@@ -17,11 +17,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-// contractsTxSchemaVersion is the wire-stable schema version for
-// the JSON output of `contracts ls`, `contracts watch`, `tx ls`,
-// `tx replay`. Bumped only on breaking shape changes (renames,
-// field removals). Adding a field is non-breaking. Mirrors the
-// SchemaVersion constant in internal/platform/api/types for HTTP shapes.
 const contractsTxSchemaVersion = 1
 
 func buildContracts() *cobra.Command {

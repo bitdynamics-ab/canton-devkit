@@ -1,12 +1,3 @@
-// Package admin is a thin gRPC client for Canton's Participant Admin
-// API. It wraps the generated `proto` subpackage with connection
-// helpers (TLS / plaintext, bearer-token auth) and method-shim
-// signatures the CLI commands can call without dragging gRPC details
-// into the command layer.
-//
-// Vendored proto: community/admin-api/.../v30/package_service.proto
-// from digital-asset/canton (Apache 2.0). Regenerate with `make
-// admin-proto` (see Makefile target) when the upstream proto changes.
 package admin
 
 import (
@@ -23,38 +14,23 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-// Config is the bag of options passed to Connect.
 type Config struct {
-	// Host is "<addr>:<port>", e.g. "localhost:2902".
 	Host string
-	// Token is an optional bearer token. Sent as "authorization:
-	// Bearer <token>" on every RPC when non-empty. Splice LocalNet
-	// uses HS256-signed JWTs with the "unsafe" dev secret — see
-	// internal/platform/splice/jwt.go for the signer.
+
 	Token string
-	// Insecure, when true, disables TLS. Splice LocalNet runs
-	// plaintext gRPC by default, so this is the common case for dev
-	// work. Production deployments should leave this false and
-	// configure CACertFile / system trust.
+
 	Insecure bool
-	// CACertFile is a path to a PEM-encoded root CA bundle. Used
-	// when Insecure is false. Empty means use the system trust pool.
+
 	CACertFile string
-	// ServerName overrides the SNI / cert-validation host name.
-	// Useful when reaching a participant via a tunnelled hostname
-	// that doesn't match its cert.
+
 	ServerName string
 }
 
-// Client is a connected handle to a Canton participant's Admin API.
-// One Client per logical instance — keep them alive across calls so
-// HTTP/2 + TLS handshakes amortise.
 type Client struct {
 	cc      *grpc.ClientConn
 	Package adminproto.PackageServiceClient
 }
 
-// Connect dials the participant Admin API. Caller must call Close.
 func Connect(ctx context.Context, cfg Config) (*Client, error) {
 	if cfg.Host == "" {
 		return nil, fmt.Errorf("canton admin: --admin-host is required")
@@ -80,14 +56,13 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", cfg.Host, err)
 	}
-	_ = ctx // grpc.NewClient is lazy; ctx is honoured by individual RPCs
+	_ = ctx
 	return &Client{
 		cc:      cc,
 		Package: adminproto.NewPackageServiceClient(cc),
 	}, nil
 }
 
-// Close releases the underlying gRPC connection.
 func (c *Client) Close() error {
 	if c == nil || c.cc == nil {
 		return nil
@@ -95,9 +70,6 @@ func (c *Client) Close() error {
 	return c.cc.Close()
 }
 
-// NewWithConn wraps an existing *grpc.ClientConn into a Client. Used by
-// tests (bufconn) where the connection is pre-built; production code
-// should call Connect.
 func NewWithConn(cc *grpc.ClientConn) *Client {
 	return &Client{
 		cc:      cc,
@@ -105,8 +77,6 @@ func NewWithConn(cc *grpc.ClientConn) *Client {
 	}
 }
 
-// transportCreds chooses between insecure, system-CA-backed TLS, and
-// custom-CA TLS based on Config.
 func transportCreds(cfg Config) (credentials.TransportCredentials, error) {
 	if cfg.Insecure {
 		return insecure.NewCredentials(), nil
@@ -129,11 +99,6 @@ func transportCreds(cfg Config) (credentials.TransportCredentials, error) {
 	return credentials.NewTLS(tlsCfg), nil
 }
 
-// bearerToken implements grpc.PerRPCCredentials for the standard
-// "authorization: Bearer <token>" header pattern. Refuses to attach
-// the token over an insecure (plaintext) channel UNLESS the caller
-// opted in via Config.Insecure — Splice LocalNet is plaintext by
-// design so we have to allow it, but we keep the gate explicit.
 type bearerCreds struct {
 	token            string
 	allowInsecureTLS bool
@@ -151,10 +116,6 @@ func (b *bearerCreds) RequireTransportSecurity() bool {
 	return !b.allowInsecureTLS
 }
 
-// WithAuthMetadata returns a context whose outgoing gRPC metadata
-// carries the token. Used by call sites that need to attach auth
-// without going through PerRPCCredentials (rare, but useful for
-// one-off probes from CLI flags).
 func WithAuthMetadata(ctx context.Context, token string) context.Context {
 	if token == "" {
 		return ctx

@@ -14,30 +14,17 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-// fakeStreamServer extends fakeStateServer with the three streaming RPCs
-// we test. Tests configure the events / cancellation behaviour by
-// reaching into the exported fields before invoking the corresponding
-// Client method.
-//
-// The fake intentionally implements all three streaming surfaces in one
-// struct: tests don't need to wire three separate servers, and the
-// shared "what does the producer side look like" pattern stays
-// grep-able in one place.
 type fakeStreamServer struct {
 	lapiv2.UnimplementedStateServiceServer
 	lapiv2.UnimplementedUpdateServiceServer
 	lapiv2.UnimplementedCommandCompletionServiceServer
 
-	// ACS stream: the events to send, then EOF (unless acsError is set).
 	acsEvents []*lapiv2.GetActiveContractsResponse
 	acsError  error
 
-	// Updates stream.
 	updateEvents []*lapiv2.GetUpdatesResponse
 	updateError  error
 
-	// Completions stream — emit a slow producer (delay between events)
-	// to give cancellation tests a deterministic window.
 	completionEvents []*lapiv2.CompletionStreamResponse
 	completionDelay  time.Duration
 }
@@ -56,9 +43,7 @@ func (f *fakeStreamServer) GetUpdates(_ *lapiv2.GetUpdatesRequest, stream grpc.S
 		if err := stream.Send(e); err != nil {
 			return err
 		}
-		// Respect client cancellation: gRPC propagates this via the
-		// stream's context. Without the check, a "send N then sleep"
-		// fake would block the test goroutine on the post-cancel send.
+
 		select {
 		case <-stream.Context().Done():
 			return stream.Context().Err()
@@ -82,9 +67,6 @@ func (f *fakeStreamServer) CompletionStream(_ *lapiv2.CompletionStreamRequest, s
 	return nil
 }
 
-// newStreamTestClient is the streams equivalent of newTestClient — wires
-// a Client to a bufconn server with all three streaming server
-// implementations registered.
 func newStreamTestClient(t *testing.T) (*Client, *fakeStreamServer, func()) {
 	t.Helper()
 
@@ -124,9 +106,6 @@ func newStreamTestClient(t *testing.T) (*Client, *fakeStreamServer, func()) {
 	return client, fake, teardown
 }
 
-// TestActiveContracts_HappyPath_DeliversAllEventsThenEOF — the basic
-// stream contract: every server-sent event reaches the consumer, then
-// the channel closes cleanly with no error item.
 func TestActiveContracts_HappyPath_DeliversAllEventsThenEOF(t *testing.T) {
 	client, fake, teardown := newStreamTestClient(t)
 	defer teardown()
@@ -154,11 +133,6 @@ func TestActiveContracts_HappyPath_DeliversAllEventsThenEOF(t *testing.T) {
 	}
 }
 
-// TestActiveContracts_MidStreamErrorDeliveredAsLastItem — when the server
-// closes the stream with a non-EOF error mid-flow, the consumer sees the
-// successful prefix followed by exactly one Err item, then channel close.
-// This is the documented "errors arrive as the last item" contract from
-// StreamItem's godoc.
 func TestActiveContracts_MidStreamErrorDeliveredAsLastItem(t *testing.T) {
 	client, fake, teardown := newStreamTestClient(t)
 	defer teardown()
@@ -194,42 +168,33 @@ func TestActiveContracts_MidStreamErrorDeliveredAsLastItem(t *testing.T) {
 	}
 }
 
-// TestUpdates_ContextCancellationStopsConsumer — when the caller cancels
-// ctx, the consumer's channel must close within a bounded window. We
-// deliberately don't assert how many events the server sent before
-// noticing the cancel — that's network-buffering-dependent and racy.
 func TestUpdates_ContextCancellationStopsConsumer(t *testing.T) {
 	client, _, teardown := newStreamTestClient(t)
 	defer teardown()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel() // belt-and-suspenders for the no-cancel-path
+	defer cancel()
 
 	ch, err := client.Updates(ctx, UpdatesRequest{})
 	if err != nil {
 		t.Fatalf("Updates: %v", err)
 	}
 
-	// The channel must close within closeDeadline of cancel, regardless
-	// of how many events were queued in flight.
 	const closeDeadline = 2 * time.Second
 
 	cancel()
 	closeStart := time.Now()
 	for range ch {
-		// Drain whatever was in flight; we don't care how many.
 		if time.Since(closeStart) > closeDeadline {
 			t.Fatalf("channel did not close within %v after cancel — cancel propagation broken", closeDeadline)
 		}
 	}
-	// Channel closed within the deadline. Sanity-check the timing.
+
 	if got := time.Since(closeStart); got > closeDeadline {
 		t.Errorf("channel close took %v after cancel; want <= %v", got, closeDeadline)
 	}
 }
 
-// TestCompletions_NoEventsClosesChannelImmediately — empty stream is
-// a valid happy path. Consumer's channel closes with zero items.
 func TestCompletions_NoEventsClosesChannelImmediately(t *testing.T) {
 	client, _, teardown := newStreamTestClient(t)
 	defer teardown()
@@ -254,15 +219,7 @@ func TestCompletions_NoEventsClosesChannelImmediately(t *testing.T) {
 	}
 }
 
-// TestUpdates_EOFAttachesBearerTokenOnStream — stream auth interceptor
-// lock-in. The unary interceptor is tested by client_test.go; this asserts
-// the stream interceptor wires the same header. Without it, the
-// participant would reject the subscribe with UNAUTHENTICATED and the
-// channel would deliver an Err item instead of EOF.
 func TestUpdates_EOFAttachesBearerTokenOnStream(t *testing.T) {
-	// Build a client with a token. The fake doesn't enforce the token,
-	// but the gRPC framework would error if we set up the interceptor
-	// wrong (e.g., a nil ctx after withBearerToken).
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
 	fake := &fakeStreamServer{updateEvents: []*lapiv2.GetUpdatesResponse{{}}}

@@ -1,6 +1,3 @@
-// Package v05 implements the Adapter contract for Splice LocalNet 0.5.x.
-// See sibling package v06 for the differences vs 0.6.x — 0.5.x lacks the
-// alpha-protocol-version env file.
 package v05
 
 import (
@@ -67,8 +64,6 @@ func (*Adapter) EndpointServices() map[string]splice.ServicePort {
 
 func (*Adapter) SupportsAlphaProtocol() bool { return false }
 
-// CoreServices — see internal/platform/splice/adapter.go for the contract.
-// 0.5.x's core stack matches the canonical set in splice.CoreServices.
 func (*Adapter) CoreServices() []string {
 	return splice.CoreServices()
 }

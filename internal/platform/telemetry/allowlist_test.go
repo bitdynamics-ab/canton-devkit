@@ -11,11 +11,6 @@ import (
 	"testing"
 )
 
-// TestAllCallSitesAreAllowListed walks every telemetry.Inc(...) call site
-// in the repo and asserts: the chart literal is a known chart, and when
-// the bucket is also a literal, (chart,bucket) is allow-listed. This
-// catches a new counter or a typo'd bucket slipped past review — the
-// allow-list is the single source of truth.
 func TestAllCallSitesAreAllowListed(t *testing.T) {
 	root := repoRoot(t)
 	fset := token.NewFileSet()
@@ -36,7 +31,7 @@ func TestAllCallSitesAreAllowListed(t *testing.T) {
 			}
 			chart, chartLit := stringLit(call.Args[0])
 			if !chartLit {
-				return true // dynamic chart — can't statically check
+				return true
 			}
 			if _, known := allowedCounters[chart]; !known {
 				violations = append(violations, path+": unknown chart "+strconv.Quote(chart))
@@ -57,9 +52,9 @@ func TestAllCallSitesAreAllowListed(t *testing.T) {
 
 func isIncCall(call *ast.CallExpr) bool {
 	switch fn := call.Fun.(type) {
-	case *ast.SelectorExpr: // telemetry.Inc(...)
+	case *ast.SelectorExpr:
 		return fn.Sel.Name == "Inc"
-	case *ast.Ident: // Inc(...) inside the telemetry package
+	case *ast.Ident:
 		return fn.Name == "Inc"
 	}
 	return false

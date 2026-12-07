@@ -24,13 +24,9 @@ func TestStripArchivePrefix(t *testing.T) {
 	}{
 		{"splice-0.6.4/cluster/compose/localnet/compose.yaml", "compose.yaml", true},
 		{"splice-0.6.4/cluster/compose/localnet/env/common.env", "env/common.env", true},
-		{"splice-0.6.4/cluster/compose/localnet/", "", true}, // dir entry → empty rel
+		{"splice-0.6.4/cluster/compose/localnet/", "", true},
 		{"splice-0.6.4/README.md", "", false},
 		{"splice-0.6.4/cluster/", "", false},
-		// stripArchivePrefix is permissive about the first segment because
-		// real GitHub archives use `<repo>-<tag>` and we don't want to
-		// hardcode the version into the prefix check. As long as the rest
-		// of the path matches cluster/compose/localnet/, it's accepted.
 		{"any-prefix/cluster/compose/localnet/x", "x", true},
 		{"noslash", "", false},
 	}
@@ -46,12 +42,10 @@ func TestStripArchivePrefix(t *testing.T) {
 func TestSafeJoinRejectsTraversal(t *testing.T) {
 	base := t.TempDir()
 
-	// Legitimate
 	if _, err := safeJoin(base, "env/common.env"); err != nil {
 		t.Errorf("legitimate path rejected: %v", err)
 	}
 
-	// Traversal
 	for _, rel := range []string{
 		"../escape",
 		"../../etc/passwd",
@@ -63,11 +57,6 @@ func TestSafeJoinRejectsTraversal(t *testing.T) {
 	}
 }
 
-// TestFetchInstallsAndVerifiesContent spins up a local HTTP server that
-// serves a tiny hand-rolled tar.gz containing a
-// `cluster/compose/localnet/compose.yaml` entry, computes the expected
-// ContentSHA from a scratch extraction, then re-runs downloadAndExtract
-// pinned to that hash and confirms install + verification both succeed.
 func TestFetchInstallsAndVerifiesContent(t *testing.T) {
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-test/cluster/compose/localnet/compose.yaml":   "services: {}\n",
@@ -80,9 +69,6 @@ func TestFetchInstallsAndVerifiesContent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// First pass: empty wantContentSHA means trust-on-first-use —
-	// downloadAndExtract extracts and RETURNS the computed hash rather
-	// than refusing.
 	scratch := t.TempDir()
 	wantContent, err := downloadAndExtract(context.Background(), srv.URL, "", 1<<20, scratch)
 	if err != nil {
@@ -92,8 +78,6 @@ func TestFetchInstallsAndVerifiesContent(t *testing.T) {
 		t.Fatalf("computed ContentSHA looks wrong: %q", wantContent)
 	}
 
-	// Second pass: real install pinned to the hash the first pass
-	// computed — must verify clean and return the same hash.
 	dest := t.TempDir()
 	got, err := downloadAndExtract(context.Background(), srv.URL, wantContent, 1<<20, dest)
 	if err != nil {
@@ -103,7 +87,6 @@ func TestFetchInstallsAndVerifiesContent(t *testing.T) {
 		t.Errorf("returned SHA %q != pinned %q", got, wantContent)
 	}
 
-	// compose.yaml present
 	body, err := os.ReadFile(filepath.Join(dest, "compose.yaml"))
 	if err != nil {
 		t.Fatalf("compose.yaml not extracted: %v", err)
@@ -111,17 +94,12 @@ func TestFetchInstallsAndVerifiesContent(t *testing.T) {
 	if !strings.Contains(string(body), "services") {
 		t.Errorf("unexpected compose.yaml content: %q", string(body))
 	}
-	// README.md NOT extracted (outside subdir).
 	if _, err := os.Stat(filepath.Join(dest, "README.md")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("README.md should not have been extracted (err=%v)", err)
 	}
 }
 
-// TestDownloadAndExtractRejectsOversizedBody covers the cappedReader
-// guard: a server that returns more than maxBytes must fail with a
-// clear cap error, not OOM the host or silently truncate.
 func TestDownloadAndExtractRejectsOversizedBody(t *testing.T) {
-	// 2 MB of garbage. Cap will be 1 MB.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(bytes.Repeat([]byte("A"), 2<<20))
 	}))
@@ -133,34 +111,23 @@ func TestDownloadAndExtractRejectsOversizedBody(t *testing.T) {
 		t.Fatal("expected cap error, got nil")
 	}
 	if !strings.Contains(err.Error(), "exceeded") && !strings.Contains(err.Error(), "gunzip") {
-		// Either the cap fires (preferred) or gzip rejects the garbage
-		// first — both are acceptable failure modes. The point is we
-		// never OOM and we never silently truncate.
 		t.Errorf("unexpected error shape: %v", err)
 	}
 }
 
-// TestDownloadAndExtractRejectsContentMismatch covers the case where
-// the extracted tree doesn't match the catalogued ContentSHA (e.g. an
-// upstream tag pointing to unexpected content, or a MITM that managed
-// to wrap a malicious payload).
 func TestDownloadAndExtractRejectsContentMismatch(t *testing.T) {
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-x/cluster/compose/localnet/compose.yaml": "services: {}\n",
 	})
 
 	_, err := downloadAndExtract(context.Background(), serveBytesURL(t, tarball),
-		strings.Repeat("1", 64), // wrong content hash
+		strings.Repeat("1", 64),
 		1<<20, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "content hash mismatch") {
 		t.Fatalf("expected content hash mismatch, got %v", err)
 	}
 }
 
-// TestDownloadAndExtractTOFUOnEmptyContentSHA pins trust-on-first-use:
-// an empty wantContentSHA (uncurated tag) extracts the tree and returns
-// the computed hash, NOT a refusal — refusing here would break
-// `--allow-uncurated` end to end.
 func TestDownloadAndExtractTOFUOnEmptyContentSHA(t *testing.T) {
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-x/cluster/compose/localnet/compose.yaml": "services: {}\n",
@@ -179,8 +146,6 @@ func TestDownloadAndExtractTOFUOnEmptyContentSHA(t *testing.T) {
 	}
 }
 
-// --- helpers used by both groups -----------------------------------------
-
 func serveBytesURL(t *testing.T, body []byte) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,17 +155,8 @@ func serveBytesURL(t *testing.T, body []byte) string {
 	return srv.URL
 }
 
-// versionForTarball extracts the test tarball into a scratch dir, hashes
-// the result, and returns a Version pinned to that ContentSHA. The
-// commit is a fake string — the URL is rewired by servePinnedTarball
-// so the catalogued Commit value is never used for HTTP.
 func versionForTarball(t *testing.T, tarball []byte) Version {
 	t.Helper()
-	// Extract via the same pipeline Fetch uses, so the ContentSHA we
-	// compute matches what downloadAndExtract will compute at install
-	// time. We bypass content verification by using a "compute first,
-	// then trust" loop: extract once to a scratch dir with no SHA
-	// verification by replicating the extract steps directly.
 	scratch := t.TempDir()
 	gzr, err := gzip.NewReader(bytes.NewReader(tarball))
 	if err != nil {
@@ -222,11 +178,6 @@ func versionForTarball(t *testing.T, tarball []byte) Version {
 	}
 }
 
-// --- Fetch (cache + lifecycle) -------------------------------------------
-
-// servePinnedTarball stands up an httptest server that serves the given
-// bytes and rewires tarballURL to point Fetch at it. Returns a cleanup
-// fn that restores tarballURL.
 func servePinnedTarball(t *testing.T, body []byte) (server *httptest.Server, cleanup func()) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -247,9 +198,6 @@ func TestFetchCacheHitSkipsDownload(t *testing.T) {
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Pre-seed the cache, including the content-sha marker that matches
-	// the catalogue ContentSHA — a valid hit short-circuits without a
-	// re-hash or re-download.
 	if err := os.WriteFile(filepath.Join(projectDir, "compose.yaml"), []byte("cached: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +205,6 @@ func TestFetchCacheHitSkipsDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Tripwire: any HTTP request would explode this test.
 	prev := tarballURL
 	tarballURL = func(v Version) string {
 		t.Fatalf("Fetch attempted to download despite cache hit")
@@ -304,7 +251,6 @@ func TestFetchInstallsOnCacheMiss(t *testing.T) {
 		t.Errorf("env/common.env missing after install: %v", err)
 	}
 
-	// No staging leftovers.
 	entries, _ := os.ReadDir(cacheRoot)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "splice-stage-") {
@@ -333,14 +279,12 @@ func TestFetchRejectsTarballWithoutComposeYaml(t *testing.T) {
 		t.Errorf("expected error to mention compose.yaml, got %v", err)
 	}
 
-	// Project dir must NOT have been installed.
 	if _, statErr := os.Stat(ProjectDir(cacheRoot, v)); !errors.Is(statErr, fs.ErrNotExist) {
 		t.Errorf("project dir should not exist after rejected install, statErr=%v", statErr)
 	}
 }
 
 func TestFetchCleansStagingOnDownloadFailure(t *testing.T) {
-	// Serve garbage so the gzip reader fails.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("not-a-gzip-stream"))
 	}))
@@ -357,7 +301,6 @@ func TestFetchCleansStagingOnDownloadFailure(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 
-	// No staging leftovers; no projectDir half-installed.
 	entries, _ := os.ReadDir(cacheRoot)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "splice-stage-") {
@@ -370,11 +313,6 @@ func TestFetchCleansStagingOnDownloadFailure(t *testing.T) {
 }
 
 func TestFetchHandlesConcurrentRenameRace(t *testing.T) {
-	// Simulate the race: by the time Fetch tries os.Rename(staging,
-	// projectDir), another caller has already moved a valid project
-	// into projectDir. The first caller's rename returns an error
-	// (target exists / non-empty) and Fetch must fall through to the
-	// "compose.yaml exists" success path.
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-x/cluster/compose/localnet/compose.yaml": "services: {}\n",
 	})
@@ -383,26 +321,19 @@ func TestFetchHandlesConcurrentRenameRace(t *testing.T) {
 	v := versionForTarball(t, tarball)
 	projectDir := ProjectDir(cacheRoot, v)
 
-	// Pre-create the projectDir as if a concurrent caller raced ahead.
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(projectDir, "compose.yaml"), []byte("from-race\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// And drop a sentinel so we can later confirm Fetch returned this
-	// dir, not a freshly-extracted overwrite.
 	if err := os.WriteFile(filepath.Join(projectDir, "SENTINEL"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// A matching content-sha marker makes this a VALID hit so Fetch
-	// short-circuits instead of re-verifying + re-fetching.
 	if err := os.WriteFile(filepath.Join(projectDir, contentSHAMarker), []byte(v.ContentSHA), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Because compose.yaml already exists in projectDir, Fetch should
-	// short-circuit on the FIRST stat — never download, never stage.
 	prev := tarballURL
 	tarballURL = func(v Version) string {
 		t.Fatalf("Fetch attempted to download despite already-installed cache")
@@ -422,10 +353,6 @@ func TestFetchHandlesConcurrentRenameRace(t *testing.T) {
 	}
 }
 
-// TestProjectDirIncludesCommit pins the cache key: the cache directory
-// folds in the short commit so a mutable-stream tag re-pinned to a new
-// commit lands in a DIFFERENT directory (forcing a re-fetch) rather
-// than silently reusing the stale tree.
 func TestProjectDirIncludesCommit(t *testing.T) {
 	root := "/cache"
 	a := ProjectDir(root, Version{Tag: "token-standard-v2", Commit: "aaaaaaaabbbb"})
@@ -436,16 +363,11 @@ func TestProjectDirIncludesCommit(t *testing.T) {
 	if !strings.Contains(a, "token-standard-v2-aaaaaaaa") {
 		t.Errorf("ProjectDir = %q, want it to embed the short commit", a)
 	}
-	// Empty commit (degenerate fixtures) falls back to tag-only.
 	if got := ProjectDir(root, Version{Tag: "x"}); !strings.HasSuffix(got, "splice-x") {
 		t.Errorf("empty-commit ProjectDir = %q, want tag-only fallback", got)
 	}
 }
 
-// TestFetchRejectsTamperedCacheMarker pins the re-verification: a
-// cache hit whose recorded ContentSHA marker no longer matches the
-// catalogue (a re-pin to the same commit, or local tampering) must be
-// dropped and re-fetched, not blindly trusted.
 func TestFetchRejectsTamperedCacheMarker(t *testing.T) {
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-x/cluster/compose/localnet/compose.yaml": "services: {}\n",
@@ -454,12 +376,9 @@ func TestFetchRejectsTamperedCacheMarker(t *testing.T) {
 	defer cleanup()
 
 	cacheRoot := t.TempDir()
-	v := versionForTarball(t, tarball) // real ContentSHA + commit
+	v := versionForTarball(t, tarball)
 	projectDir := ProjectDir(cacheRoot, v)
 
-	// Seed a stale cache: compose.yaml present, but the marker carries
-	// the WRONG hash (as if the catalogue was re-pinned, or the tree was
-	// tampered with).
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +393,6 @@ func TestFetchRejectsTamperedCacheMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	// The stale tree must have been replaced by the freshly-fetched one.
 	body, err := os.ReadFile(filepath.Join(got, "compose.yaml"))
 	if err != nil {
 		t.Fatalf("compose.yaml: %v", err)
@@ -482,23 +400,15 @@ func TestFetchRejectsTamperedCacheMarker(t *testing.T) {
 	if strings.Contains(string(body), "stale: true") {
 		t.Errorf("Fetch trusted the tampered cache instead of re-fetching: %q", string(body))
 	}
-	// And the marker now matches the verified hash.
 	marker, _ := os.ReadFile(filepath.Join(got, contentSHAMarker))
 	if strings.TrimSpace(string(marker)) != v.ContentSHA {
 		t.Errorf("marker after re-fetch = %q, want %q", marker, v.ContentSHA)
 	}
 }
 
-// TestResolveUpstreamThenFetch_RecordsTOFU is the end-to-end:
-// ResolveUpstream synthesises an uncurated Version with an empty
-// ContentSHA; Fetch must extract it (trust-on-first-use), record the
-// computed hash into resolved-versions.json, and a second Fetch must
-// then verify the cached tree against that recorded hash.
 func TestResolveUpstreamThenFetch_RecordsTOFU(t *testing.T) {
 	withTempCache(t)
 
-	// Fake GitHub ref endpoint so ResolveUpstream resolves the tag to a
-	// commit without touching the network.
 	refSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, `{"object":{"type":"commit","sha":"feedface1234"}}`)
 	}))
@@ -515,7 +425,6 @@ func TestResolveUpstreamThenFetch_RecordsTOFU(t *testing.T) {
 		t.Fatalf("ResolveUpstream should synthesise an empty ContentSHA, got %q", v.ContentSHA)
 	}
 
-	// Serve the source tarball Fetch will download.
 	tarball := buildTestTarball(t, map[string]string{
 		"splice-x/cluster/compose/localnet/compose.yaml": "services: {}\n",
 	})
@@ -528,7 +437,6 @@ func TestResolveUpstreamThenFetch_RecordsTOFU(t *testing.T) {
 		t.Fatalf("Fetch (TOFU) failed: %v", err)
 	}
 
-	// The resolved cache must now carry the computed ContentSHA.
 	cache, err := ReadResolvedCache()
 	if err != nil {
 		t.Fatalf("ReadResolvedCache: %v", err)
@@ -540,22 +448,17 @@ func TestResolveUpstreamThenFetch_RecordsTOFU(t *testing.T) {
 	if len(hit.ContentSHA) != 64 {
 		t.Fatalf("TOFU ContentSHA not recorded into resolved cache: %q", hit.ContentSHA)
 	}
-	// The on-disk marker must match what was recorded.
 	marker, _ := os.ReadFile(filepath.Join(projectDir, contentSHAMarker))
 	if strings.TrimSpace(string(marker)) != hit.ContentSHA {
 		t.Errorf("marker %q != recorded ContentSHA %q", marker, hit.ContentSHA)
 	}
 
-	// Second Fetch with the now-recorded ContentSHA must verify clean
-	// against the cached tree (the "verify thereafter" half of TOFU).
-	verified := hit // carries the recorded ContentSHA
+	verified := hit
 	if _, err := Fetch(context.Background(), verified.Version, cacheRoot, nil); err != nil {
 		t.Errorf("second Fetch (verify-thereafter) failed: %v", err)
 	}
 }
 
-// buildTestTarball returns a gzipped tar archive containing the named
-// entries. Directories are inferred from key prefixes.
 func buildTestTarball(t *testing.T, entries map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -585,9 +488,6 @@ func buildTestTarball(t *testing.T, entries map[string]string) []byte {
 	return buf.Bytes()
 }
 
-// TestCacheHitIsValid pins cacheHitIsValid's branches — in particular
-// the uncurated trust-on-first-use cache-HIT path (wantContentSHA==""
-// with a marker present), which no Fetch-level test exercises.
 func TestCacheHitIsValid(t *testing.T) {
 	writeMarker := func(dir, sha string) {
 		if err := os.WriteFile(filepath.Join(dir, contentSHAMarker), []byte(sha+"\n"), 0o644); err != nil {

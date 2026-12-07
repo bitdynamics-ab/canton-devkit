@@ -15,13 +15,9 @@ func argvContains(args []string, want string) bool {
 	return false
 }
 
-// TestForceStop_LabelOnly verifies the force teardown is by project label
-// only: it must NOT pass the -f compose files or --env-file (whose
-// interpolation is exactly what fails on a wedged instance), and it sets
-// --timeout to SIGKILL stuck containers.
 func TestForceStop_LabelOnly(t *testing.T) {
 	rec := &recorder{}
-	c := runnerForWiring(t, rec) // deliberately HAS ComposeFiles + EnvFiles set
+	c := runnerForWiring(t, rec)
 	if err := c.ForceStop(context.Background(), false); err != nil {
 		t.Fatalf("ForceStop: %v", err)
 	}
@@ -46,7 +42,6 @@ func TestForceStop_LabelOnly(t *testing.T) {
 	}
 }
 
-// TestForceStop_RemoveVolumes adds --volumes when asked (the remove path).
 func TestForceStop_RemoveVolumes(t *testing.T) {
 	rec := &recorder{}
 	c := runnerForWiring(t, rec)

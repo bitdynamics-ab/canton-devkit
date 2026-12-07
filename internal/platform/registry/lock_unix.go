@@ -9,14 +9,6 @@ import (
 	"syscall"
 )
 
-// Lock acquires an exclusive advisory lock on the per-instance lock file,
-// blocking concurrent `localnet up`/`down` against the same instance from
-// the same host. The returned release function must be called via defer.
-// The Windows counterpart (LockFileEx) lives in lock_windows.go.
-//
-// The lock file lives at .locks/<name>.lock under the registry root
-// (outside the instance data dir) so Delete can RemoveAll the data dir
-// while this lock is still held.
 func Lock(name string) (release func(), err error) {
 	if err := ValidateName(name); err != nil {
 		return nil, err
@@ -31,9 +23,6 @@ func Lock(name string) (release func(), err error) {
 		return nil, fmt.Errorf("open lock %s: %w", path, err)
 	}
 
-	// LOCK_EX | LOCK_NB — fail immediately rather than block, so the
-	// CLI prints a clean "another op in progress" message instead of
-	// hanging.
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if err == syscall.EWOULDBLOCK {

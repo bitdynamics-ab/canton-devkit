@@ -6,11 +6,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// TestProjectTransactionEvents pins the shared create/archive/exercise
-// projection both the CLI Explorer and the Web UI transactions handler
-// consume. The bug it guards: the CLI used to discard every per-event
-// detail (it printed only the event COUNT), so `contracts watch` was
-// useless as a live create/archive tail.
 func TestProjectTransactionEvents(t *testing.T) {
 	tx := &lapiv2.Transaction{
 		Events: []*lapiv2.Event{

@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestInstance_RoundTrips proves Instance survives a marshal +
-// unmarshal cycle without field loss. Cheap regression guard for
-// JSON tag typos — the most common source of CLI/Web-UI shape drift.
 func TestInstance_RoundTrips(t *testing.T) {
 	in := Instance{
 		Name:           "demo",
@@ -35,10 +32,6 @@ func TestInstance_RoundTrips(t *testing.T) {
 	}
 }
 
-// TestInstance_OmitEmpty verifies optional fields don't pollute the
-// JSON output for a freshly created `localnet list` entry. The Web
-// UI's network panel + grep-friendly CLI both care that an empty
-// Services/Endpoints slice doesn't appear as null/[] noise.
 func TestInstance_OmitEmpty(t *testing.T) {
 	buf, err := json.Marshal(Instance{Name: "x", Status: "stopped"})
 	if err != nil {
@@ -52,19 +45,12 @@ func TestInstance_OmitEmpty(t *testing.T) {
 	}
 }
 
-// TestSchemaVersion_NonZero is a sanity guard against accidentally
-// shipping a 0 value (which would null-coalesce in many JS readers
-// and look like "not set").
 func TestSchemaVersion_NonZero(t *testing.T) {
 	if SchemaVersion <= 0 {
 		t.Errorf("SchemaVersion must be >0, got %d", SchemaVersion)
 	}
 }
 
-// TestPreflight_OmitsRemediationOnPass is the negative space of the
-// friendly-error renderer: a passing check must not carry a
-// remediation list, or the CLI will helpfully suggest fixes for
-// non-problems.
 func TestPreflight_OmitsRemediationOnPass(t *testing.T) {
 	c := PreflightCheck{Label: "Disk", Result: "pass"}
 	buf, _ := json.Marshal(c)

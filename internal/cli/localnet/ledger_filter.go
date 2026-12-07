@@ -6,12 +6,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
-// Party + template filter construction lives in the neutral
-// internal/platform/canton/ledger package so the CLI and the Web UI Explorer
-// handlers share one decoder and `--party`/`--template` behave
-// identically on both surfaces. These thin wrappers give the CLI
-// commands and tests package-local names.
-
 // buildEventFormat — see ledger.BuildEventFormat.
 func buildEventFormat(parties, templates []string, verbose bool) *lapiv2.EventFormat {
 	return ledger.BuildEventFormat(parties, templates, verbose)

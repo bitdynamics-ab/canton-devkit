@@ -1,16 +1,3 @@
-// Package skills owns the build-time-embedded AI-agent skill
-// documents shipped with canton-devkit and the logic to list, read,
-// and install them.
-//
-// The skill docs are editor-agnostic markdown describing safe
-// `dpm localnet` workflows. Both surfaces consume this package so
-// they never drift (CLI ↔ Web UI parity):
-//   - the CLI `localnet skills list/install` command, and
-//   - the Web UI Agent Skills screen's `/api/skills` handler.
-//
-// The docs live in ./docs/*.md, co-located with this file so the
-// //go:embed directive stays inside the package directory (Go
-// forbids `..` in embed patterns).
 package skills
 
 import (
@@ -23,24 +10,20 @@ import (
 	"strings"
 )
 
+// The docs live in ./docs/*.md, co-located with this file so the
+// //go:embed directive stays inside the package directory (Go
+// forbids `..` in embed patterns).
+//
 //go:embed docs/*.md
 var docsFS embed.FS
 
-// Skill is one embedded skill document.
 type Skill struct {
-	// Filename is the doc's base name, e.g. "dar-upload.md".
-	Filename string `json:"filename"`
-	// Name is the `name:` frontmatter field (skill identifier).
-	Name string `json:"name"`
-	// Description is the `description:` frontmatter field.
+	Filename    string `json:"filename"`
+	Name        string `json:"name"`
 	Description string `json:"description"`
-	// Body is the full markdown (including frontmatter) — what gets
-	// written on install and rendered in the UI.
-	Body string `json:"body"`
+	Body        string `json:"body"`
 }
 
-// List returns every embedded skill, sorted by filename for stable
-// output across CLI and UI.
 func List() ([]Skill, error) {
 	entries, err := fs.ReadDir(docsFS, "docs")
 	if err != nil {
@@ -67,9 +50,6 @@ func List() ([]Skill, error) {
 	return out, nil
 }
 
-// parseFrontmatter extracts the `name:` and `description:` values from
-// a leading `---`-delimited YAML frontmatter block. Returns empty
-// strings when absent — the doc is still usable, just unlabeled.
 func parseFrontmatter(body string) (name, description string) {
 	lines := strings.Split(body, "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
@@ -89,7 +69,6 @@ func parseFrontmatter(body string) (name, description string) {
 	return name, description
 }
 
-// Target identifies a supported agent skill directory.
 type Target string
 
 const (
@@ -97,13 +76,6 @@ const (
 	TargetCodex  Target = "codex"
 )
 
-// TargetDir resolves the on-disk skills directory for a target,
-// honoring the agent's conventional location under the user's home:
-//
-//	claude → ~/.claude/skills
-//	codex  → ~/.codex/skills
-//
-// A non-empty override wins (used by the CLI's --dir flag and tests).
 func TargetDir(t Target, override string) (string, error) {
 	if override != "" {
 		return override, nil
@@ -122,27 +94,11 @@ func TargetDir(t Target, override string) (string, error) {
 	}
 }
 
-// InstallResult reports the outcome of an Install call.
 type InstallResult struct {
-	// Written are the SKILL.md paths created or updated.
 	Written []string `json:"written"`
-	// Skipped are paths that already exist with DIFFERENT content and
-	// were left untouched because force was false. Re-run with force
-	// to overwrite them.
 	Skipped []string `json:"skipped,omitempty"`
 }
 
-// Install writes every embedded skill into dir (created if missing).
-// Each skill lands in its own subdirectory named after the doc (minus
-// .md), matching the agent-skill convention of one directory per skill
-// containing a SKILL.md.
-//
-// Clobber safety: a destination that already exists with
-// DIFFERENT content is NOT overwritten unless force is true — instead
-// its path is returned in Skipped. This protects a user's hand-edited
-// SKILL.md from silently vanishing on a re-install (CLI or one-click
-// Web UI). Identical content is a no-op rewrite (counted as Written),
-// so re-running to pick up DevKit updates stays frictionless.
 func Install(dir string, force bool) (InstallResult, error) {
 	var res InstallResult
 	if dir == "" {
@@ -163,7 +119,6 @@ func Install(dir string, force bool) (InstallResult, error) {
 		dest := filepath.Join(skillDir, "SKILL.md")
 		if !force {
 			if existing, rerr := os.ReadFile(dest); rerr == nil && string(existing) != s.Body {
-				// Present + differs + no force → preserve the user's edit.
 				res.Skipped = append(res.Skipped, dest)
 				continue
 			}

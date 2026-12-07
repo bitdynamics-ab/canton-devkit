@@ -11,20 +11,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Lock acquires an exclusive lock on the per-instance lock file, blocking
-// concurrent `localnet up`/`down` against the same instance from the same
-// host — the Windows counterpart to the Unix flock in lock_unix.go.
-//
-// We use windows.LockFileEx with LOCKFILE_EXCLUSIVE_LOCK |
-// LOCKFILE_FAIL_IMMEDIATELY (the non-blocking variant) so the CLI prints
-// a clean "instance is busy" message instead of hanging, matching the
-// LOCK_EX|LOCK_NB behaviour on Unix. The OS releases the lock byte-range
-// automatically when the handle is closed or the process exits, so there
-// is no stale-lock file to recover after a crash.
-//
-// The lock file lives at .locks/<name>.lock under the registry root
-// (outside the instance data dir) so Delete can RemoveAll the data dir
-// while this lock is still held — Windows cannot unlink an open file.
+// The OS releases the lock byte-range automatically when the handle is
+// closed or the process exits, so there is no stale-lock file to recover
+// after a crash.
 func Lock(name string) (release func(), err error) {
 	if err := ValidateName(name); err != nil {
 		return nil, err
@@ -58,10 +47,6 @@ func Lock(name string) (release func(), err error) {
 	}, nil
 }
 
-// lockBytesLow / lockBytesHigh describe the byte range to lock. We lock a
-// single sentinel byte (range [0,1)) rather than the whole file — the
-// file is empty and used only as a lock token, so one byte is enough and
-// avoids overflow math on the high dword.
 const (
 	lockBytesLow  = 1
 	lockBytesHigh = 0

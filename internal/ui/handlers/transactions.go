@@ -54,11 +54,6 @@ func MountTransactions(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/instances/{name}/transactions/{update_id}/replay", handleTxReplay)
 }
 
-// The transaction list row + event shapes are shared with the CLI
-// `tx ls --format json` via internal/platform/api/types
-// (apitypes.TransactionRow / TransactionEvent / TransactionsListResponse),
-// so the two surfaces can never drift.
-
 func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {

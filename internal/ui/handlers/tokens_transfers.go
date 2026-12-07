@@ -7,11 +7,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
-// Pending transfer-offers HTTP surface. Delegates to
-// token.RunListPendingTransfers — the same function the CLI `token
-// transfers` verb calls — so CLI ↔ Web UI parity is automatic and the
-// shared shape flows through internal/platform/api/types.
-
 // handlePendingTransfersList — GET /api/tokens/transfers?instance=[&party=].
 // ACS-scans the TransferInstruction interface for the pending-offers list.
 // Every active TransferInstruction is a still-pending offer (acceptance

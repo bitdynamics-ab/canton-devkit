@@ -5,12 +5,9 @@ import (
 	"testing"
 )
 
-// TestRecordInstallOnce_FiresOncePerMachine verifies the device-count
-// proxy increments dpm/install exactly once no matter how many times it's
-// called, and persists the once-flag.
 func TestRecordInstallOnce_FiresOncePerMachine(t *testing.T) {
 	sandbox(t)
-	t.Setenv("CI", "") // ensure non-CI
+	t.Setenv("CI", "")
 	Install(NewSink("dev"))
 
 	for i := 0; i < 5; i++ {
@@ -31,9 +28,6 @@ func TestRecordInstallOnce_FiresOncePerMachine(t *testing.T) {
 	}
 }
 
-// TestRecordInstallOnce_SkipsCI verifies a CI host is NOT counted (and the
-// flag is left unset, since CI configs are ephemeral) — otherwise every
-// CI job would look like a fresh install.
 func TestRecordInstallOnce_SkipsCI(t *testing.T) {
 	sandbox(t)
 	t.Setenv("CI", "true")
@@ -51,7 +45,6 @@ func TestRecordInstallOnce_SkipsCI(t *testing.T) {
 	}
 }
 
-// TestAllowlist_Install pins that the install buckets are recordable.
 func TestAllowlist_Install(t *testing.T) {
 	for _, os := range []string{"linux", "darwin", "windows"} {
 		if !allowed("dpm/install", os) {

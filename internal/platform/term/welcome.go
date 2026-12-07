@@ -7,69 +7,33 @@ import (
 	"time"
 )
 
-// WelcomeScreen renders the post-`localnet up` "ready" surface — a brand
-// lockup + endpoint cards + try-next cheat sheet. The whole screen is
-// printed at once so the layout doesn't flicker when piped to less,
-// and so non-TTY consumers (CI logs, `up | tee build.log`) capture a
-// single coherent block.
-//
-// The renderer composes vertical bands separated by blank lines:
-// lockup, one-line ✦ summary, primary CTA (exactly one — secondary
-// actions belong in "Try next"), endpoint cards grouped by Category,
-// try-next cheat sheet (keep ≤6 rows; glance-and-scan, not help),
-// and a dim state-path footer.
-//
-// On non-TTY writers the same structural content is emitted without
-// ANSI styling, OSC 8 hyperlinks, or the ASCII lockup (replaced by a
-// one-line `=== canton-devkit ===` header), keeping
-// `localnet up > log.txt` greppable.
 type WelcomeScreen struct {
-	// InstanceName — the registry-registered `--name` value.
-	InstanceName string
-	// SpliceVersion — the Splice tag this instance is running.
+	InstanceName  string
 	SpliceVersion string
-	// Elapsed — wall-clock time from "Starting Canton LocalNet" to
-	// "ready". Optional; pass 0 to omit.
-	Elapsed time.Duration
-	// Endpoints — ordered list of services to surface. Caller is
-	// responsible for grouping in the desired display order; the
-	// renderer just walks the slice and inserts the section header
-	// when the Category column changes.
-	Endpoints []Endpoint
-	// StatePath — absolute path to state.json (shown as dim footer).
-	StatePath string
-	// TryNext — ordered list of follow-up commands. Pass nil to
-	// suppress the section.
-	TryNext []NextStep
+	Elapsed       time.Duration
+	Endpoints     []Endpoint
+	StatePath     string
+	TryNext       []NextStep
 }
 
-// Endpoint is one row in the endpoint cards section.
 type Endpoint struct {
-	Category string // section header — "WEB UIs", "INFRASTRUCTURE", etc.
-	Label    string // human label — "Wallet (app-user)", "Postgres".
-	URL      string // displayed URL — also wrapped in OSC 8 on TTY.
-	External bool   // true → render `↗` glyph; false → omit (for sockets, paths).
+	Category string
+	Label    string
+	URL      string
+	External bool
 }
 
-// NextStep is one row in the "Try next" cheat sheet.
 type NextStep struct {
-	Label   string // short verb — "Status", "Env", "Live ACS".
-	Command string // exact copy-pasteable command.
+	Label   string
+	Command string
 }
 
-// canonicalLockup is the multi-line brand ASCII for `canton-devkit`,
-// produced once via `figlet -f slant "canton-devkit"` and committed so
-// the binary doesn't depend on figlet at runtime. Trailing whitespace
-// trimmed line-by-line so terminals don't render long blank stripes.
 const canonicalLockup = `            _                          _            _ _    _ _
    ___ __ _ _ __ | |_ ___  _ __        __| | _____   _| | _(_) |_
   / __/ _` + "`" + ` | '_ \| __/ _ \| '_ \ _____ / _` + "`" + ` |/ _ \ \ / / |/ / | __|
  | (_| (_| | | | | || (_) | | | |_____| (_| |  __/\ V /|   <| | |_
   \___\__,_|_| |_|\__\___/|_| |_|      \__,_|\___| \_/ |_|\_\_|\__|`
 
-// Render writes the welcome screen to w. TTY-detection is delegated
-// to ShouldColor(w) — same gate the rest of the term/ package uses, so
-// `NO_COLOR=1` users get the plain variant without lockup ANSI.
 func (s WelcomeScreen) Render(w io.Writer) {
 	if !ShouldColor(w) {
 		s.renderPlain(w)
@@ -79,13 +43,11 @@ func (s WelcomeScreen) Render(w io.Writer) {
 }
 
 func (s WelcomeScreen) renderRich(w io.Writer) {
-	// 1. Lockup — single colour over the whole multi-line block.
 	for _, line := range strings.Split(canonicalLockup, "\n") {
 		_, _ = fmt.Fprintln(w, Brandc(line))
 	}
 	_, _ = fmt.Fprintln(w)
 
-	// 2. One-line summary.
 	parts := []string{
 		Brandc("✦"),
 		Bold(fmt.Sprintf("%q is ready", s.InstanceName)),
@@ -99,17 +61,14 @@ func (s WelcomeScreen) renderRich(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  "+strings.Join(parts, "  "))
 	_, _ = fmt.Fprintln(w)
 
-	// 3. Primary CTA — single brand-coloured action.
 	_, _ = fmt.Fprintln(w,
 		"  "+Brandc("→")+"  "+Bold("Open dashboard")+
 			"      "+osc8("http://localhost:7777", "http://localhost:7777"))
 	_, _ = fmt.Fprintln(w, "     "+Dimc("(canton-devkit localnet ui)"))
 	_, _ = fmt.Fprintln(w)
 
-	// 4. Endpoint cards (grouped by Category transitions).
 	s.renderEndpoints(w)
 
-	// 5. Try-next cheat sheet.
 	if len(s.TryNext) > 0 {
 		_, _ = fmt.Fprintln(w, "  "+Dimc("── ")+Bold("TRY NEXT")+" "+
 			Dimc(strings.Repeat("─", maxTryNextHeaderPad)))
@@ -127,7 +86,6 @@ func (s WelcomeScreen) renderRich(w io.Writer) {
 		_, _ = fmt.Fprintln(w)
 	}
 
-	// 6. State footer.
 	if s.StatePath != "" {
 		_, _ = fmt.Fprintln(w, "  "+Dimc("State: "+s.StatePath))
 	}
@@ -137,8 +95,6 @@ func (s WelcomeScreen) renderEndpoints(w io.Writer) {
 	if len(s.Endpoints) == 0 {
 		return
 	}
-	// First pass: max label width across all endpoints, for column
-	// alignment.
 	labelW := 0
 	for _, e := range s.Endpoints {
 		if n := VisibleLen(e.Label); n > labelW {
@@ -149,7 +105,7 @@ func (s WelcomeScreen) renderEndpoints(w io.Writer) {
 	for _, e := range s.Endpoints {
 		if e.Category != currentCat {
 			if currentCat != "" {
-				_, _ = fmt.Fprintln(w) // blank line between groups
+				_, _ = fmt.Fprintln(w)
 			}
 			currentCat = e.Category
 			_, _ = fmt.Fprintln(w, "  "+Dimc("── ")+Bold(e.Category)+" "+
@@ -230,8 +186,6 @@ func osc8(url, text string) string {
 	return "\x1b]8;;" + url + "\x07" + text + "\x1b]8;;\x07"
 }
 
-// humanDuration formats a Duration as a compact two-unit string:
-// `1m 47s`, `12s`, `2h 5m`.
 func humanDuration(d time.Duration) string {
 	if d < time.Second {
 		return "<1s"
@@ -255,9 +209,6 @@ func humanDuration(d time.Duration) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
-// Padding constants — tuned so headers reach approximately column 72
-// regardless of the longest section title. Centralised so any future
-// glyph or section change shifts both sections in lockstep.
 const (
 	maxSectionHeaderPad = 68
 	maxTryNextHeaderPad = 60

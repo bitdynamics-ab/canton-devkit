@@ -7,17 +7,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// Shared party + template filter construction for the Explorer
-// surfaces.
-//
-// Both the CLI (`contracts ls`, `contracts watch`, `tx ls`) and the
-// Web UI handlers (contracts.go, transactions.go) need to translate a
-// party set + a list of "Module:Entity" / "pkg:Module:Entity"
-// template strings into the proto EventFormat / UpdateFormat shapes.
-// Hosting it here lets the CLI and the UI share one decoder so
-// `--party`/`--template` behave identically and can never drift,
-// instead of each surface hand-rolling its own FiltersByParty map.
-
 // BuildTemplateFilters parses user-supplied template selectors into
 // the proto Filters shape. Accepts:
 //
@@ -58,7 +47,6 @@ func BuildTemplateFilters(templates []string) (*lapiv2.Filters, error) {
 		var pkg, mod, entity string
 		switch len(parts) {
 		case 2:
-			// "Module:Entity" — no package pin.
 			mod, entity = parts[0], parts[1]
 		case 3:
 			pkg, mod, entity = parts[0], parts[1], parts[2]
@@ -97,10 +85,6 @@ func packageRef(pkg string) string {
 	return "#" + pkg
 }
 
-// isHexPackageID reports whether s is a concrete Daml-LF package-id: the
-// 64-char hex SHA-256 of the package. Package names never take this
-// shape, so a match means the caller pinned an exact package id rather
-// than a name to resolve.
 func isHexPackageID(s string) bool {
 	if len(s) != 64 {
 		return false
@@ -113,14 +97,6 @@ func isHexPackageID(s string) bool {
 	return true
 }
 
-// BuildEventFormat constructs the EventFormat that ActiveContracts +
-// Updates take. Semantics:
-//
-//	parties nil/empty → FiltersForAnyParty wildcard.
-//	parties non-empty → FiltersByParty with one entry per party, each
-//	                    applying the same template filter (or a
-//	                    per-party wildcard when none).
-//
 // Wire-shape contract (the bug this guards against): Canton's Ledger
 // API v2 request validation REJECTS an EventFormat whose
 // FiltersByParty is empty AND whose FiltersForAnyParty is nil
@@ -130,11 +106,6 @@ func isHexPackageID(s string) bool {
 // participant gates by the JWT's own claim. So the flag-less default
 // path emits FiltersForAnyParty: &Filters{}, never nil; likewise a
 // party with no template maps to &Filters{}, never a nil value.
-//
-// A template-parse error is swallowed (returns the wildcard) because
-// callers validate `templates` separately at the input layer and we
-// prefer a wildcard response over silently returning nothing. Use
-// [BuildTemplateFilters] directly when you need the parse error.
 func BuildEventFormat(parties, templates []string, verbose bool) *lapiv2.EventFormat {
 	tplFilters, _ := BuildTemplateFilters(templates)
 	if len(parties) == 0 {
@@ -160,11 +131,6 @@ func BuildEventFormat(parties, templates []string, verbose bool) *lapiv2.EventFo
 	}
 }
 
-// BuildUpdateFormat wraps an EventFormat in an UpdateFormat with the
-// given TransactionShape. Pass TRANSACTION_SHAPE_ACS_DELTA for the
-// flat create/archive projection (`tx ls` / `contracts watch` / the
-// UI transactions table) or TRANSACTION_SHAPE_LEDGER_EFFECTS for the
-// hierarchical exercise tree (`tx replay` / the per-party projection).
 func BuildUpdateFormat(parties, templates []string, verbose bool, shape lapiv2.TransactionShape) *lapiv2.UpdateFormat {
 	return &lapiv2.UpdateFormat{
 		IncludeTransactions: &lapiv2.TransactionFormat{

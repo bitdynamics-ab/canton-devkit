@@ -14,44 +14,20 @@ import (
 	"time"
 )
 
-// recorder captures every *exec.Cmd that ComposeRunner.command() builds.
-// We use this in lieu of writing a fake docker binary to a temp dir
-// because:
-//
-//   - The wiring assertions we need to verify (project name, compose
-//     files, env files, WorkDir, Env, argv order) are all observable on
-//     the *exec.Cmd struct — no need to actually run docker.
-//   - The behaviour assertions (WaitForHealthy under exited/unhealthy/
-//     starting/healthy/no-services) are exercised against classifyHealth
-//     directly, which keeps test runtime <50ms and removes any reliance
-//     on a shell being present.
-//
-// For methods that consume the command's stdout (healthSnapshot,
-// Endpoints, DiscoverPort) we still need a real *exec.Cmd that produces
-// scripted output — see scriptedCmd, which uses /bin/sh -c. Those tests
-// are skipped on platforms without /bin/sh; the wiring tests cover the
-// same surface portably.
 type recorder struct {
 	calls []*exec.Cmd
 }
 
 func (r *recorder) factory(ctx context.Context, name string, arg ...string) *exec.Cmd {
-	// Use `true` (POSIX) — it succeeds with empty output. Wiring tests
-	// don't invoke .Run/.Output, so even on Windows where `true` isn't
-	// guaranteed this never executes.
 	cmd := exec.CommandContext(ctx, "true")
 	cmd.Args = append([]string{name}, arg...)
 	r.calls = append(r.calls, cmd)
 	return cmd
 }
 
-// scriptedRecorder is the variant used by behaviour tests: it returns a
-// real *exec.Cmd that, when .Output() runs, emits the scripted stdout
-// and exits with the scripted code.
 type scriptedRecorder struct {
-	calls []*exec.Cmd
-	argvs [][]string // logical docker argv, captured separately because
-	// cmd.Args belongs to /bin/sh for real execution.
+	calls  []*exec.Cmd
+	argvs  [][]string
 	script func(args []string) (stdout string, exitCode int)
 }
 
@@ -69,11 +45,6 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// runnerForWiring builds a ComposeRunner with realistic config and a
-// recorder factory whose returned cmd.Run() succeeds. WorkDir is an
-// always-existing t.TempDir() so no method short-circuits on a chdir
-// failure; the Dir assertion in TestEveryMethodPropagatesWorkDirAndEnv
-// compares against the same value rather than a hard-coded path.
 func runnerForWiring(t *testing.T, rec *recorder) *ComposeRunner {
 	t.Helper()
 	return &ComposeRunner{
@@ -98,8 +69,6 @@ func assertArgvContains(t *testing.T, got []string, want []string, label string)
 	}
 }
 
-// --- wiring: argv shape + propagation ------------------------------------
-
 func TestUpArgvIncludesProjectFilesAndEnvFiles(t *testing.T) {
 	rec := &recorder{}
 	c := runnerForWiring(t, rec)
@@ -119,7 +88,6 @@ func TestUpArgvIncludesProjectFilesAndEnvFiles(t *testing.T) {
 		"up", "-d",
 	}, "Up")
 
-	// -f order matters for "later overrides earlier" semantics.
 	if i, j := indexOf(argv, "compose.yaml"), indexOf(argv, "overlay.yaml"); i > j {
 		t.Errorf("compose files out of order: %v", argv)
 	}
@@ -134,9 +102,6 @@ func TestEveryMethodPropagatesWorkDirAndEnv(t *testing.T) {
 		{"Down", func(c *ComposeRunner) { _ = c.Down(context.Background()) }},
 		{"Restart", func(c *ComposeRunner) { _ = c.Restart(context.Background()) }},
 	}
-	// healthSnapshot / Endpoints / DiscoverPort require .Output(), which
-	// invokes the underlying command. Those are covered by the
-	// scriptedRecorder tests below, which also assert Dir/Env there.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := &recorder{}
@@ -175,11 +140,6 @@ func TestDownArgvShape(t *testing.T) {
 	}, "Down")
 }
 
-// TestStopTeardownIsProjectLabelOnly pins that Stop() (and therefore
-// `localnet down` / `remove` / the Web UI Stop action that route through
-// it) tears down by Docker PROJECT LABEL only — it MUST NOT pass `-f`
-// compose files, `--env-file`, or `--profile`.
-//
 // Why this is load-bearing: every Splice LocalNet service is
 // profile-gated. When `-f` is present, `docker compose down` applies
 // profile filtering and removes only non-profiled / enabled-profile
@@ -217,11 +177,6 @@ func TestStopTeardownIsProjectLabelOnly(t *testing.T) {
 	}
 }
 
-// TestStopContainersAndStartAreProjectLabelOnly pins that
-// StopContainers() and Start() (the `localnet stop` / `localnet start`
-// fast paths + the Web UI Stop/Start actions) target the project by
-// LABEL only — no `-f` compose files, `--env-file`, or `--profile`.
-//
 // Same rationale as TestStopTeardownIsProjectLabelOnly: Splice services
 // are profile-gated, so a `-f`-driven `compose stop`/`start` would apply
 // profile filtering and no-op on the whole (empty) profile set. See
@@ -258,10 +213,6 @@ func TestStopContainersAndStartAreProjectLabelOnly(t *testing.T) {
 	}
 }
 
-// TestWorkDirOrFallback pins that a recorded WorkDir which no longer
-// exists (e.g. the shared Splice cache dir was pruned) falls back to a
-// neutral temp dir instead of being chdir'd into — otherwise the
-// label-only teardown's exec fails and remove could orphan containers.
 func TestWorkDirOrFallback(t *testing.T) {
 	existing := t.TempDir()
 	if got := workDirOrFallback(existing); got != existing {
@@ -276,9 +227,6 @@ func TestWorkDirOrFallback(t *testing.T) {
 	}
 }
 
-// TestRemainingContainers_FiltersByProjectAndParsesIDs pins that the
-// helper queries `docker ps` by the compose project label and splits the
-// id list — the signal remove uses to avoid orphaning containers.
 func TestRemainingContainers_FiltersByProjectAndParsesIDs(t *testing.T) {
 	if _, err := os.Stat("/bin/sh"); err != nil {
 		t.Skip("no /bin/sh for scripted docker fake")
@@ -340,7 +288,6 @@ func TestRestartArgvWithServices(t *testing.T) {
 	argv := argvOf(rec.calls[0])
 	assertArgvContains(t, argv, []string{"restart", "canton", "splice"}, "Restart(services)")
 
-	// Service args must follow "restart" in order.
 	ri := indexOf(argv, "restart")
 	if ri < 0 || ri+2 >= len(argv) {
 		t.Fatalf("restart not found or not enough trailing args: %v", argv)
@@ -349,8 +296,6 @@ func TestRestartArgvWithServices(t *testing.T) {
 		t.Errorf("service args out of order: got %v after 'restart'", argv[ri+1:])
 	}
 }
-
-// --- behaviour: classifyHealth parser ------------------------------------
 
 func TestClassifyHealth(t *testing.T) {
 	tests := []struct {
@@ -388,10 +333,6 @@ func TestClassifyHealth(t *testing.T) {
 			wantReady: false,
 		},
 		{
-			// Mirror case: an unhealthy snapshot should not lock the
-			// poller into a fatal state — once the service recovers,
-			// the next snapshot lands in the healthy bucket and the
-			// poller succeeds.
 			name:      "unhealthy_recovers_to_healthy",
 			raw:       "canton\trunning\thealthy\nsplice\trunning\thealthy\n",
 			wantReady: true,
@@ -448,8 +389,6 @@ func TestClassifyHealth(t *testing.T) {
 		})
 	}
 }
-
-// --- behaviour: WaitForHealthy + DiscoverPort + Endpoints via /bin/sh -----
 
 func skipIfNoShell(t *testing.T) {
 	t.Helper()
@@ -587,10 +526,6 @@ func TestEndpointsParsesNamePublishersPairs(t *testing.T) {
 	skipIfNoShell(t)
 	rec := &scriptedRecorder{
 		script: func(args []string) (string, int) {
-			// Tab-separated: matches the {{.Name}}\t{{.Publishers}}
-			// format the runner asks for. The nginx line carries TWO
-			// comma-separated publishers to verify multi-publisher
-			// services land in one value rather than being truncated.
 			return "canton\t0.0.0.0:54321->4001/tcp\n" +
 				"nginx\t0.0.0.0:60001->2000/tcp, 0.0.0.0:60002->3000/tcp\n", 0
 		},
@@ -648,8 +583,6 @@ func TestPsUsesComposeRunnerCommandSeam(t *testing.T) {
 	}
 }
 
-// Confirm scripted commands also receive WorkDir/Env — covers the
-// Endpoints / healthSnapshot / DiscoverPort paths end-to-end.
 func TestScriptedCommandsAlsoPropagateDirAndEnv(t *testing.T) {
 	skipIfNoShell(t)
 	rec := &scriptedRecorder{
@@ -677,8 +610,6 @@ func TestScriptedCommandsAlsoPropagateDirAndEnv(t *testing.T) {
 	}
 }
 
-// --- helpers -------------------------------------------------------------
-
 func indexOf(s []string, v string) int {
 	for i, x := range s {
 		if x == v {
@@ -695,10 +626,6 @@ func indexOf(s []string, v string) int {
 // HEALTHCHECK probe so docker stays at `starting` forever; the
 // fallback lets WaitForHealthy probe `/api/validator/readyz` from
 // outside and proceed when the validator actually responds.
-//
-// The gate has to be narrow: any other non-ready service (canton,
-// postgres, nginx, wallet) must keep the fallback OFF so a real
-// failure elsewhere doesn't get masked.
 func TestAllBlockersAreSpliceStarting(t *testing.T) {
 	tests := []struct {
 		name string
@@ -708,7 +635,7 @@ func TestAllBlockersAreSpliceStarting(t *testing.T) {
 		{
 			name: "all_healthy_no_blockers",
 			raw:  "v2-canton\trunning\thealthy\nv2-splice\trunning\thealthy\n",
-			want: false, // no blockers at all — caller already accepted; this returns false
+			want: false,
 		},
 		{
 			name: "only_splice_starting_fires",
@@ -747,9 +674,6 @@ func TestAllBlockersAreSpliceStarting(t *testing.T) {
 	}
 }
 
-// TestSpliceContainerName covers the tiny helper that finds the
-// `*-splice` container name in a ps snapshot — the input to the
-// `docker exec` probe.
 func TestSpliceContainerName(t *testing.T) {
 	tests := []struct {
 		name string

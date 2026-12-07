@@ -11,10 +11,6 @@ import (
 	"testing"
 )
 
-// TestSignTokenContract pins the (algorithm, secret) pair to Splice's
-// dev-only "unsafe" HS256 contract. If upstream Splice ever changes
-// the secret or algorithm, this test fails loudly so DevKit's
-// `localnet creds` doesn't silently start emitting invalid JWTs.
 func TestSignTokenContract(t *testing.T) {
 	tok, err := SignToken(CredentialInputs{
 		Role:     RoleSV,
@@ -29,7 +25,6 @@ func TestSignTokenContract(t *testing.T) {
 		t.Fatalf("want JWT with 3 parts, got %d (%q)", len(parts), tok)
 	}
 
-	// Header must specify HS256.
 	hdrJSON, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +37,6 @@ func TestSignTokenContract(t *testing.T) {
 		t.Errorf("alg = %q, want HS256", hdr["alg"])
 	}
 
-	// Signature must validate against the "unsafe" secret.
 	want := hmac.New(sha256.New, []byte("unsafe"))
 	want.Write([]byte(parts[0] + "." + parts[1]))
 	wantSig := base64.RawURLEncoding.EncodeToString(want.Sum(nil))
@@ -50,7 +44,6 @@ func TestSignTokenContract(t *testing.T) {
 		t.Errorf("signature mismatch")
 	}
 
-	// Payload round-trips.
 	payloadJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
 		t.Fatal(err)

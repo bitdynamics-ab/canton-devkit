@@ -5,24 +5,6 @@ import (
 	"strings"
 )
 
-// Section renders a brand-colored, uppercased, underline-separated
-// header followed by indented children — matches the JSX Section
-// component:
-//
-//	SERVICES                    auto-refresh 2s
-//	─────────────────────────────────────────────
-//	  ✓  canton-domain ...
-//	  ✓  participant-alice ...
-//
-// right is optional dim trailing text on the header row (the
-// "auto-refresh 2s" hint in the mockup). Pass "" to omit.
-// children is a pre-rendered block — typically the join of
-// several Step/KV/Table lines.
-//
-// width controls the underline length in cells. Pass 0 for the
-// auto-size default (VisibleLen(title)+len(right)+4, clamped to
-// 20..80) so the separator tracks the header instead of truncating
-// long titles or wasting space on short ones.
 func Section(title, right, children string, width int) string {
 	var head strings.Builder
 	head.WriteString(S().
@@ -46,8 +28,6 @@ func Section(title, right, children string, width int) string {
 	return fmt.Sprintf("%s\n%s\n%s", head.String(), sep, indent(children, 2))
 }
 
-// indent prefixes every non-empty line in s with n spaces. Used by
-// Section to set off children visually under the header.
 func indent(s string, n int) string {
 	if s == "" {
 		return ""

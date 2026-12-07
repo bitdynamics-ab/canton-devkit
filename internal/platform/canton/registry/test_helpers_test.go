@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// dialAgainst spins up a test HTTP server and returns a Client wired to
-// it. Used by client_cancel_test.go and other low-level client tests.
 func dialAgainst(t *testing.T, h http.Handler) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)

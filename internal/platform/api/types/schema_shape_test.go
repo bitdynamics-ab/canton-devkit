@@ -8,19 +8,6 @@ import (
 	"testing"
 )
 
-// TestSchemaShape_GoldenPinsFieldLevelShape is the field-level
-// structural pin. The other schema-pin layers only check that the
-// SchemaVersion constant matches and each response carries the field;
-// none catch a field ADDED, REMOVED, RENAMED, or RETYPED on a shared
-// struct — the most common way the Go wire shape drifts from
-// frontend/src/api.ts's hand-written interfaces while SchemaVersion
-// stays at 1, so the frontend mis-decodes at runtime with no CI signal.
-//
-// This reflects over every shared shape (and embedded external types
-// like skills.Skill), renders a canonical json-key+Go-kind signature in
-// declaration order, and diffs it against the committed golden. On
-// failure the message tells the contributor to mirror the change in
-// api.ts, bump SchemaVersion if wire-breaking, and regenerate the golden.
 func TestSchemaShape_GoldenPinsFieldLevelShape(t *testing.T) {
 	got := schemaShape(schemaShapeRoots())
 	if got != wantSchemaShape {
@@ -40,10 +27,6 @@ func TestSchemaShape_GoldenPinsFieldLevelShape(t *testing.T) {
 	}
 }
 
-// schemaShapeRoots is the hand-enumerated set of shared shapes whose
-// field-level layout we pin. Nested types are reached transitively by
-// the walker; only add top-level (unreferenced) shapes here. A new
-// exported shape not listed escapes the pin.
 func schemaShapeRoots() []any {
 	return []any{
 		ContractsListResponse{},
@@ -77,11 +60,6 @@ func schemaShapeRoots() []any {
 	}
 }
 
-// schemaShape renders a deterministic, diff-friendly signature for the
-// root types and every struct reachable from them — one block per
-// struct (sorted by type name), fields in declaration order as
-// `json_key kind`. Keyed on the JSON tag, not the Go field name, since
-// a tag rename is a wire break and a Go-only rename is not.
 func schemaShape(roots []any) string {
 	seen := map[reflect.Type]string{}
 	var visit func(t reflect.Type)
@@ -93,7 +71,7 @@ func schemaShape(roots []any) string {
 		if _, ok := seen[t]; ok {
 			return
 		}
-		seen[t] = "" // mark before recursing to break cycles
+		seen[t] = ""
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s {\n", typeName(t))
 		for i := 0; i < t.NumField(); i++ {
@@ -103,7 +81,7 @@ func schemaShape(roots []any) string {
 			}
 			key := jsonKey(f)
 			if key == "-" {
-				continue // explicitly excluded from the wire
+				continue
 			}
 			fmt.Fprintf(&b, "  %s %s\n", key, kindOf(f.Type))
 			visit(f.Type)
@@ -123,8 +101,6 @@ func schemaShape(roots []any) string {
 	return strings.Join(blocks, "\n\n")
 }
 
-// deref unwraps pointer and (single-level) slice/array element types so
-// the underlying struct is reached for recursion.
 func deref(t reflect.Type) reflect.Type {
 	for {
 		switch t.Kind() {
@@ -138,8 +114,6 @@ func deref(t reflect.Type) reflect.Type {
 	}
 }
 
-// kindOf renders a field type's shape: scalars as their kind, containers
-// with element/key kinds spelled out so a []string→[]int retype is caught.
 func kindOf(t reflect.Type) string {
 	switch t.Kind() {
 	case reflect.Pointer:
@@ -172,9 +146,6 @@ func jsonKey(f reflect.StructField) string {
 	return tag
 }
 
-// typeName is the package-qualified type name (e.g. "types.Instance",
-// "skills.Skill") so cross-package embeds are unambiguous in the
-// golden.
 func typeName(t reflect.Type) string {
 	pkg := t.PkgPath()
 	if i := strings.LastIndexByte(pkg, '/'); i >= 0 {
@@ -186,8 +157,6 @@ func typeName(t reflect.Type) string {
 	return pkg + "." + t.Name()
 }
 
-// wantSchemaShape is the committed golden. Regenerate from a failing
-// run's GOT block — only after the api.ts mirror + SchemaVersion bump.
 const wantSchemaShape = `skills.Skill {
   filename string
   name string

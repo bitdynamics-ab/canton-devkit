@@ -9,19 +9,14 @@ import (
 	"strings"
 )
 
-// channel is the release channel. main() sets it from its own
-// -ldflags "-X main.channel=stable|nightly" build var via SetChannel.
-// Defaults to "dev" for a local `go build`.
 var channel = "dev"
 
-// SetChannel records the release channel (called once by main at start).
 func SetChannel(c string) {
 	if c != "" {
 		channel = c
 	}
 }
 
-// Channel returns the build channel, normalized to the allow-list.
 func Channel() string {
 	switch channel {
 	case "stable", "nightly":
@@ -31,10 +26,6 @@ func Channel() string {
 	}
 }
 
-// RecordContext increments the per-invocation context counters that are
-// cheap to determine (no Docker calls): channel, os, arch, ci, llm_agent.
-// docker_engine / compose_version_bucket / doctor_fail are emitted by the
-// code that already computes them (preflight / doctor), not here.
 func RecordContext() {
 	Inc("dpm/channel", Channel())
 	Inc("dpm/os", normOS(runtime.GOOS))
@@ -48,7 +39,7 @@ func normOS(goos string) string {
 	case "linux", "darwin", "windows":
 		return goos
 	default:
-		return "" // dropped by the allow-list
+		return ""
 	}
 }
 
@@ -68,15 +59,11 @@ func boolStr(b bool) string {
 	return "false"
 }
 
-// detectCI reports whether we're running in CI, from the de-facto-standard
-// CI env var (set by GitHub Actions, GitLab, CircleCI, etc.).
 func detectCI() bool {
 	v := os.Getenv("CI")
 	return v != "" && v != "0" && v != "false"
 }
 
-// detectAgent buckets the running LLM coding agent from well-known env
-// vars. Unknown/none → "none" (never "other").
 func detectAgent() string {
 	switch {
 	case os.Getenv("CLAUDECODE") != "" || os.Getenv("CLAUDE_CODE") != "":
@@ -92,9 +79,6 @@ func detectAgent() string {
 	}
 }
 
-// ComposeBucket maps a `docker compose version --short` string to the
-// allow-listed bucket (matching the preflight buckets). Empty version →
-// "" (dropped).
 func ComposeBucket(version string) string {
 	v := strings.TrimPrefix(strings.TrimSpace(version), "v")
 	maj, min, ok := majorMinor(v)
@@ -124,8 +108,6 @@ func majorMinor(v string) (int, int, bool) {
 	return maj, min, true
 }
 
-// NormEngine clamps a detected docker engine to the allow-list; unknown →
-// "other", empty → "" (dropped).
 func NormEngine(e string) string {
 	switch e {
 	case "docker", "colima", "orbstack", "podman", "other":
@@ -137,8 +119,6 @@ func NormEngine(e string) string {
 	}
 }
 
-// Slug lowercases and hyphenates a doctor check label into a stable
-// bucket id for dpm/doctor_fail (e.g. "Docker Compose v2" → "docker-compose-v2").
 func Slug(label string) string {
 	var b strings.Builder
 	prevHyphen := false
@@ -157,8 +137,6 @@ func Slug(label string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// debugDump writes the JSON that WOULD be sent for the run's counters to
-// stderr and skips the network (DPM_TELEMETRY_DEBUG=1).
 func debugDump(period string, counters map[string]map[string]int) {
 	b, _ := json.MarshalIndent(map[string]any{
 		"schema_version": SchemaVersion,

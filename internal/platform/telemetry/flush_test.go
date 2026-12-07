@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// TestFlushNow_ShipsCurrentAndPast verifies FlushNow uploads EVERY period
-// file — including the current, still-open period (the differentiator
-// from tryUpload, which skips the current period) — and removes each on
-// success.
 func TestFlushNow_ShipsCurrentAndPast(t *testing.T) {
 	sandbox(t)
 	var mu sync.Mutex
@@ -30,7 +26,6 @@ func TestFlushNow_ShipsCurrentAndPast(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(envEndpoint, srv.URL)
 
-	// One completed past period + the current (open) period.
 	past := &PeriodAggregate{SchemaVersion: SchemaVersion, Period: "2000-01-01", Granularity: "daily",
 		Counters: map[string]map[string]int{"dpm/command": {"up": 1}}}
 	if err := savePeriod(past); err != nil {
@@ -58,7 +53,6 @@ func TestFlushNow_ShipsCurrentAndPast(t *testing.T) {
 	if !got[cur] {
 		t.Error("current (open) period was not shipped — FlushNow must include it")
 	}
-	// Both files removed after success.
 	if _, err := os.Stat(periodFilePath("2000-01-01")); !os.IsNotExist(err) {
 		t.Error("past file not removed after flush")
 	}
@@ -67,12 +61,10 @@ func TestFlushNow_ShipsCurrentAndPast(t *testing.T) {
 	}
 }
 
-// TestFlushNow_NoCollector returns ErrNoCollector so the CLI can advise
-// the user instead of silently no-op'ing.
 func TestFlushNow_NoCollector(t *testing.T) {
 	sandbox(t)
-	t.Setenv(envEndpoint, "") // explicitly no endpoint
-	endpoint = ""             // and no baked default
+	t.Setenv(envEndpoint, "")
+	endpoint = ""
 	if _, err := FlushNow(); err != ErrNoCollector {
 		t.Errorf("FlushNow with no endpoint = %v, want ErrNoCollector", err)
 	}

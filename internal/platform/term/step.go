@@ -6,9 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// StepKind selects the glyph + color a Step row renders with. The set
-// mirrors terminal.jsx::Sym keys: check / cross / warn / pending /
-// busy. Adding a new kind is one line here and one entry in Glyphs.
 type StepKind int
 
 const (
@@ -19,17 +16,6 @@ const (
 	StepBusy
 )
 
-// Step renders one row inside a preflight / down / dar-upload list,
-// matching the JSX Step({icon,label,detail,time}) component in
-// terminal.jsx:
-//
-//	✓  Docker daemon                v25.0.5            0.2s
-//
-// label is the principal text; detail is dim trailing text (e.g. the
-// version string); elapsed is the faint trailing time. Either detail
-// or elapsed may be empty; they are simply omitted. elapsed is not
-// right-aligned to a hard column because terminal width is unknown at
-// this layer — two-space separation keeps the line scannable.
 func Step(kind StepKind, label, detail, elapsed string) string {
 	var icon string
 	switch kind {
@@ -57,12 +43,6 @@ func Step(kind StepKind, label, detail, elapsed string) string {
 	return b.String()
 }
 
-// KV renders one "key: value" pair with a fixed-width dim key column.
-// Mirrors terminal.jsx::KV. keyWidth is the left-column width in
-// runes; pass 0 to default to 14 (the JSX default).
-//
-// Padding is measured in RUNES (not bytes) so multi-byte keys like
-// "日本" align with ASCII keys of the same visual width.
 func KV(key string, value string, keyWidth int) string {
 	if keyWidth <= 0 {
 		keyWidth = 14
@@ -74,13 +54,6 @@ func KV(key string, value string, keyWidth int) string {
 	return Dimc(k) + "  " + Textc(value)
 }
 
-// Prompt renders a zsh-ish prompt + command:
-//
-//	dev@devnet:~/canton-app ❯ dpm localnet up hubble
-//
-// Used to head a transcript-style screen. The actual command is
-// printed bright; surrounding chrome (user@host:dir ❯) is colored.
-// Mirrors terminal.jsx::Prompt.
 func Prompt(user, host, dir, cmd string) string {
 	if user == "" {
 		user = "dev"

@@ -95,8 +95,6 @@ func TestFirstLine(t *testing.T) {
 }
 
 func TestRunPreflightWithoutDockerSkipsDownstream(t *testing.T) {
-	// We can't easily un-install docker, so just verify the structure:
-	// if checkDockerCLI fails, the report has SKIPs for daemon/compose/memory.
 	cli := CheckResult{Name: "Docker CLI", Status: StatusFail}
 	r := &Report{Results: []CheckResult{
 		cli,

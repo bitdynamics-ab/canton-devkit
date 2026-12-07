@@ -7,13 +7,9 @@ import (
 
 var uuidV4Re = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-// withCleanEnv points the telemetry dir at a temp dir and clears the CI
-// env so installID() is not gated off; t.Setenv auto-restores.
 func withCleanEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv(envDir, t.TempDir())
-	// Clear the common CI signals so the test host's own CI environment
-	// (if any) doesn't suppress the token.
 	for _, k := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "CIRCLECI", "JENKINS_URL", "TF_BUILD"} {
 		t.Setenv(k, "")
 	}
@@ -28,11 +24,9 @@ func TestInstallID_MintedOnceAndStable(t *testing.T) {
 	if !uuidV4Re.MatchString(id1) {
 		t.Errorf("installID() = %q, not a UUIDv4", id1)
 	}
-	// Stable across calls — persisted in config, not re-minted.
 	if id2 := installID(); id2 != id1 {
 		t.Errorf("installID() not stable: %q then %q", id1, id2)
 	}
-	// And it actually landed in the consent file.
 	if c := loadConsent(); c.InstallID != id1 {
 		t.Errorf("InstallID not persisted: config has %q, want %q", c.InstallID, id1)
 	}
@@ -73,14 +67,12 @@ func TestSetEnabledOff_ClearsInstallID(t *testing.T) {
 	if id == "" {
 		t.Fatal("setup: empty id")
 	}
-	// Turning telemetry off must clear the token (privacy promise in docs).
 	if err := SetEnabled(false); err != nil {
 		t.Fatalf("SetEnabled(false): %v", err)
 	}
 	if c := loadConsent(); c.InstallID != "" {
 		t.Errorf("telemetry off did not clear install id: %q", c.InstallID)
 	}
-	// Re-enabling mints a fresh token, not the old one.
 	if err := SetEnabled(true); err != nil {
 		t.Fatalf("SetEnabled(true): %v", err)
 	}

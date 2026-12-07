@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// useTmpRoot points the registry at a temp dir for the test's lifetime
-// and returns a cleanup func.
 func useTmpRoot(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
@@ -74,22 +72,9 @@ func TestStatePerms(t *testing.T) {
 	}
 }
 
-// TestAtomicWriteSurvivesPanicBeforeRename proves the real atomicity
-// guarantee: a process crash between the temp-file write and the
-// os.Rename leaves the on-disk state.json untouched and no temp file
-// behind.
-//
-// We simulate the crash by setting `forceFailBeforeRename` to a
-// function that panics. The deferred cleanup in atomicWrite runs
-// through the panic (Go semantics) and removes the orphan temp file
-// because `committed` is still false. The canonical state.json is
-// either absent (first write) or contains the prior payload
-// (subsequent write) — never half-written.
 func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 	useTmpRoot(t)
 
-	// First, write a known-good payload so we have an "original" to
-	// prove was preserved.
 	if err := Write(NewState("alice", "0.6.4")); err != nil {
 		t.Fatal(err)
 	}
@@ -98,12 +83,9 @@ func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Arm the fault. The function panics between Close and Rename.
 	forceFailBeforeRename = func() { panic("simulated crash") }
 	defer func() { forceFailBeforeRename = nil }()
 
-	// Run Write inside a recover so the test process survives the
-	// simulated crash.
 	func() {
 		defer func() {
 			if r := recover(); r == nil {
@@ -113,8 +95,6 @@ func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 		_ = Write(NewState("alice", "0.6.5-attempted-crash"))
 	}()
 
-	// Invariant 1: state.json on disk MUST still contain the original
-	// payload (no half-written or partial overwrite).
 	currentBytes, err := os.ReadFile(PathFor("alice"))
 	if err != nil {
 		t.Fatalf("state.json gone after simulated crash: %v", err)
@@ -124,8 +104,6 @@ func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 			originalBytes, currentBytes)
 	}
 
-	// Invariant 2: no orphan temp file in the instance directory. The
-	// deferred cleanup must have removed it even though we panicked.
 	entries, err := os.ReadDir(DataDirFor("alice"))
 	if err != nil {
 		t.Fatal(err)
@@ -136,9 +114,6 @@ func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 		}
 	}
 
-	// Invariant 3: post-crash recovery — disarming the fault and
-	// retrying must produce a working write. Proves the fault hook
-	// is the only thing keeping us from succeeding.
 	forceFailBeforeRename = nil
 	if err := Write(NewState("alice", "0.6.5")); err != nil {
 		t.Fatalf("re-Write after recovery: %v", err)
@@ -152,9 +127,6 @@ func TestAtomicWriteSurvivesPanicBeforeRename(t *testing.T) {
 	}
 }
 
-// TestAtomicWrite_NoOrphanTempOnFirstWriteCrash covers the
-// edge case: the very first Write crashes (no existing state.json).
-// state.json must remain absent and no temp file may leak.
 func TestAtomicWrite_NoOrphanTempOnFirstWriteCrash(t *testing.T) {
 	useTmpRoot(t)
 
@@ -169,8 +141,6 @@ func TestAtomicWrite_NoOrphanTempOnFirstWriteCrash(t *testing.T) {
 	if _, err := os.Stat(PathFor("alice")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("state.json should not exist after crashed first write, got err=%v", err)
 	}
-	// Instance dir may exist (we MkdirAll before atomicWrite) but
-	// must contain no temp files.
 	entries, _ := os.ReadDir(DataDirFor("alice"))
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".tmp-state-") {
@@ -179,15 +149,6 @@ func TestAtomicWrite_NoOrphanTempOnFirstWriteCrash(t *testing.T) {
 	}
 }
 
-// TestAtomicWriteFsyncsBeforeRename is the durability regression for the
-// power-loss gap: atomicWrite must fsync the temp file's contents BEFORE
-// the rename (so a crash can't persist the directory entry ahead of the
-// data) and fsync the parent dir AFTER the rename (so the rename itself
-// is durable). We can't observe fsync directly from a unit test, but we
-// CAN assert the observable contract that the fix preserves: the
-// committed file is complete and readable, the parent directory holds
-// no staging leftovers, and fsyncDir succeeds on a real directory (it
-// errors if atomicWrite ever passed it a path it can't open).
 func TestAtomicWriteFsyncsBeforeRename(t *testing.T) {
 	useTmpRoot(t)
 
@@ -197,7 +158,6 @@ func TestAtomicWriteFsyncsBeforeRename(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	// File is fully written (the Sync()+rename path completed).
 	got, err := Read("durable")
 	if err != nil {
 		t.Fatalf("Read after durable write: %v", err)
@@ -206,7 +166,6 @@ func TestAtomicWriteFsyncsBeforeRename(t *testing.T) {
 		t.Errorf("durable write lost ports: %v", got.Ports)
 	}
 
-	// No staging temp file survived the rename + dir fsync.
 	entries, err := os.ReadDir(DataDirFor("durable"))
 	if err != nil {
 		t.Fatal(err)
@@ -217,9 +176,6 @@ func TestAtomicWriteFsyncsBeforeRename(t *testing.T) {
 		}
 	}
 
-	// fsyncDir must succeed on the directory atomicWrite syncs. On
-	// Windows this is a documented no-op; on Unix it opens+fsyncs the
-	// handle. Either way it must not error for a real directory.
 	if err := fsyncDir(DataDirFor("durable")); err != nil {
 		t.Errorf("fsyncDir on a real directory failed: %v", err)
 	}
@@ -242,11 +198,9 @@ func TestRejectsFutureSchema(t *testing.T) {
 
 func TestDeleteIsIdempotent(t *testing.T) {
 	useTmpRoot(t)
-	// Delete-before-create
 	if err := Delete("ghost"); err != nil {
 		t.Errorf("delete missing should be ok: %v", err)
 	}
-	// Create then delete twice
 	if err := Write(NewState("alice", "0.6.4")); err != nil {
 		t.Fatal(err)
 	}
@@ -300,11 +254,6 @@ func TestIndexTracksMultipleInstances(t *testing.T) {
 	}
 }
 
-// TestLockExcludesConcurrentOps is the cross-platform lock contract:
-// a second Lock() on a held instance fails immediately, and the lock is
-// re-acquirable after release. It deliberately runs on Windows too
-// (lock_windows.go implements the same fail-fast semantics via
-// LockFileEx) — do not reintroduce a `t.Skip` there.
 func TestLockExcludesConcurrentOps(t *testing.T) {
 	useTmpRoot(t)
 
@@ -327,11 +276,6 @@ func TestLockExcludesConcurrentOps(t *testing.T) {
 	rel2()
 }
 
-// TestDeleteWhileLockedSucceeds is the regression for Windows remove:
-// Delete must RemoveAll the instance data dir while Lock still holds
-// the open handle. That only works because the lock lives outside the
-// data dir (.locks/<name>.lock). Runs on all platforms — do not skip
-// on Windows.
 func TestDeleteWhileLockedSucceeds(t *testing.T) {
 	useTmpRoot(t)
 
@@ -388,15 +332,6 @@ func TestConcurrentWritesDifferentInstancesAllSucceed(t *testing.T) {
 	}
 }
 
-// --- Path-traversal hardening -----------------------
-
-// TestValidateName_RejectsUnsafeNames covers every category of input
-// that could let a `--name` value escape the registry root or break
-// downstream tooling. Each case must fail with ErrInvalidName.
-//
-// This is the primary defense against path traversal: a Delete with
-// --name=../x would otherwise make os.RemoveAll target a path outside
-// ~/.canton-devkit/localnet/.
 func TestValidateName_RejectsUnsafeNames(t *testing.T) {
 	cases := []struct {
 		name string
@@ -420,14 +355,10 @@ func TestValidateName_RejectsUnsafeNames(t *testing.T) {
 		{"a;b", "shell metachar"},
 		{"a$b", "shell metachar"},
 		{`a"b`, "shell metachar"},
-		// DNS-label policy: uppercase, underscore, trailing
-		// hyphen all rejected so the name is safe to embed as a
-		// hostname in the future {service}.{instance}.localhost model.
 		{"MyStack", "uppercase rejected (not DNS-label)"},
 		{"my_stack", "underscore rejected (not DNS-label)"},
 		{"name-", "trailing hyphen (not DNS-label)"},
 		{"_leading", "leading underscore (not DNS-label)"},
-		// 64-char name (one over the DNS-label limit of 63).
 		{strings.Repeat("a", 64), "over 63-char DNS-label length"},
 	}
 	for _, c := range cases {
@@ -444,8 +375,6 @@ func TestValidateName_RejectsUnsafeNames(t *testing.T) {
 	}
 }
 
-// TestValidateName_AcceptsRealisticNames complements the negative test:
-// every name a user might plausibly pick must pass.
 func TestValidateName_AcceptsRealisticNames(t *testing.T) {
 	good := []string{
 		"alice",
@@ -455,7 +384,7 @@ func TestValidateName_AcceptsRealisticNames(t *testing.T) {
 		"my-stack",
 		"dev2",
 		"a",
-		"1", // single-digit also valid as DNS label
+		"1",
 		strings.Repeat("a", 63),
 	}
 	for _, name := range good {
@@ -465,18 +394,10 @@ func TestValidateName_AcceptsRealisticNames(t *testing.T) {
 	}
 }
 
-// TestDelete_CannotEscapeRegistryRoot is the end-to-end proof:
-// attempting Delete with a traversal name returns ErrInvalidName
-// instead of calling os.RemoveAll on a path outside Root().
-//
-// Verifies behaviourally — a "sentinel" file lives in a sibling
-// directory; if Delete were buggy it would be removed.
 func TestDelete_CannotEscapeRegistryRoot(t *testing.T) {
 	registryRoot := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", registryRoot)
 
-	// Set up a sentinel file in a sibling directory. A successful
-	// traversal Delete would land on this path.
 	parentDir := filepath.Dir(registryRoot)
 	sentinel := filepath.Join(parentDir, "sentinel.txt")
 	if err := os.WriteFile(sentinel, []byte("must-not-be-deleted"), 0o644); err != nil {
@@ -484,7 +405,6 @@ func TestDelete_CannotEscapeRegistryRoot(t *testing.T) {
 	}
 	defer func() { _ = os.Remove(sentinel) }()
 
-	// What an attacker might try.
 	hostileNames := []string{
 		"../sentinel.txt",
 		"..",
@@ -503,7 +423,6 @@ func TestDelete_CannotEscapeRegistryRoot(t *testing.T) {
 		})
 	}
 
-	// Sentinel must still exist.
 	if _, err := os.Stat(sentinel); err != nil {
 		t.Errorf("sentinel was removed despite validation — %v", err)
 	}

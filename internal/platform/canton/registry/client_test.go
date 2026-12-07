@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestDial_RejectsBadConfig pins the cheap user-error cases. Empty
-// BaseURL, unparseable URL, and non-http(s) scheme all fail at
-// construction so the first request doesn't surface a cryptic error.
 func TestDial_RejectsBadConfig(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -36,12 +33,6 @@ func TestDial_RejectsBadConfig(t *testing.T) {
 	}
 }
 
-// TestGetDsoInfo_HappyPath exercises the canonical Splice connectivity
-// smoke endpoint end-to-end through an httptest server stub. Asserts:
-//   - request path matches the documented Splice route
-//   - typed response decode preserves the JSON dso_party_id field
-//   - bearer token reaches the server's Authorization header
-//   - User-Agent and Accept headers are wired
 func TestGetDsoInfo_HappyPath(t *testing.T) {
 	var capturedAuth, capturedUA, capturedAccept, capturedPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,11 +74,6 @@ func TestGetDsoInfo_HappyPath(t *testing.T) {
 	}
 }
 
-// TestGetDsoInfo_OmitsAuthHeaderWhenTokenSourceNil — the "public scan
-// endpoint" branch: omitting Token means no Authorization header. This
-// matters because some Splice scan endpoints behave subtly differently
-// when an unauthenticated client hits them (no party filtering) — the
-// contract is "we send no header" not "we send Bearer empty".
 func TestGetDsoInfo_OmitsAuthHeaderWhenTokenSourceNil(t *testing.T) {
 	var captured string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +83,7 @@ func TestGetDsoInfo_OmitsAuthHeaderWhenTokenSourceNil(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := Dial(DialOptions{BaseURL: srv.URL}) // no Token
+	c, err := Dial(DialOptions{BaseURL: srv.URL})
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -109,10 +95,6 @@ func TestGetDsoInfo_OmitsAuthHeaderWhenTokenSourceNil(t *testing.T) {
 	}
 }
 
-// TestGetDsoInfo_TokenSourceErrorPropagates — token-source failure
-// (e.g. splice.SignToken errors loading a role) MUST surface to the
-// caller; the HTTP request MUST NOT fire without auth. Symmetric with
-// internal/platform/canton/ledger's TokenSourceErrorPropagates test.
 func TestGetDsoInfo_TokenSourceErrorPropagates(t *testing.T) {
 	var hits int
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -136,10 +118,6 @@ func TestGetDsoInfo_TokenSourceErrorPropagates(t *testing.T) {
 	}
 }
 
-// TestGetDsoInfo_Non2xxYieldsAPIError pins the typed-error contract.
-// Splice errors are often informative (4xx with a JSON body explaining
-// the rejection); APIError preserves the body so callers can decode
-// the typed Splice error shape themselves.
 func TestGetDsoInfo_Non2xxYieldsAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -164,13 +142,8 @@ func TestGetDsoInfo_Non2xxYieldsAPIError(t *testing.T) {
 	}
 }
 
-// TestGetDsoInfo_BodyTruncatedAt4KiB locks in the APIError memory-safety
-// contract — a misbehaving server returning a 1 GiB error body must not
-// OOM the client. The bounded read in doJSON's non-2xx branch is the
-// guard.
 func TestGetDsoInfo_BodyTruncatedAt4KiB(t *testing.T) {
-	// Generate a payload bigger than the limit.
-	big := strings.Repeat("X", 8<<10) // 8 KiB
+	big := strings.Repeat("X", 8<<10)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte(big))

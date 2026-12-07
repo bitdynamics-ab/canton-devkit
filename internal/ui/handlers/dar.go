@@ -1,11 +1,5 @@
 // Web UI DAR Manager handlers.
 //
-// Wraps the Canton Admin API (`internal/platform/canton/admin`) so the
-// browser can list uploaded DAR packages without speaking gRPC
-// directly. Auth is handled here: the participant admin port +
-// JWT come from `registry.Read(name)`, so the browser doesn't
-// need either. CSRF is the global same-Origin gate.
-//
 // Endpoints
 //
 //	GET /api/instances/{name}/dar?role=<app_user|app_provider|sv>

@@ -295,11 +295,6 @@ func handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("ok"))
 }
 
-// versionPayload is the handshake the Web UI uses on first load to
-// confirm it's talking to a compatible backend. SchemaVersion mirrors
-// internal/platform/api/types.SchemaVersion so a frontend bundled for v1 can
-// refuse to talk to a v2 backend (or vice versa) with a clear error
-// instead of silently mis-decoding responses.
 type versionPayload struct {
 	Name          string `json:"name"`
 	SchemaVersion int    `json:"schema_version"`

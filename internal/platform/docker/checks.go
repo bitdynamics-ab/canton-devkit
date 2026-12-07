@@ -100,7 +100,7 @@ func parseMajor(version string) (int, error) {
 // Desktop's smallest slider increment (0.1 GB) — a user who sets
 // exactly the required amount should never be failed by overhead
 // alone.
-const memoryTolerance uint64 = 100_000_000 // 100 MB
+const memoryTolerance uint64 = 100_000_000
 
 // checkDockerMemory verifies the Docker daemon has enough memory.
 // This check exists primarily for macOS (and Windows), where Docker

@@ -8,14 +8,9 @@ import (
 	"testing"
 )
 
-// TestUploadPeriod_RetriesWithoutInstallIDOn400 covers the
-// collector-rollout safety net: a collector predating install_id rejects
-// the unknown field with 400 (DisallowUnknownFields). uploadPeriod must
-// retry ONCE without the token so the counters still land — losing only
-// the unique-install dedup, not the counts.
 func TestUploadPeriod_RetriesWithoutInstallIDOn400(t *testing.T) {
 	sandbox(t)
-	t.Setenv("CI", "") // non-CI so installID() mints a token
+	t.Setenv("CI", "")
 
 	var mu sync.Mutex
 	var sawToken, sawNoToken bool
@@ -31,7 +26,7 @@ func TestUploadPeriod_RetriesWithoutInstallIDOn400(t *testing.T) {
 		}
 		mu.Unlock()
 		if hasID {
-			w.WriteHeader(http.StatusBadRequest) // old collector behaviour
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -55,12 +50,9 @@ func TestUploadPeriod_RetriesWithoutInstallIDOn400(t *testing.T) {
 	}
 }
 
-// TestUploadPeriod_No400RetryLoopInCI verifies that with no token (CI),
-// a 400 surfaces as an error and is NOT retried — the fallback is gated on
-// a token having been sent.
 func TestUploadPeriod_No400RetryLoopInCI(t *testing.T) {
 	sandbox(t)
-	t.Setenv("CI", "true") // installID() returns "" → no token in the body
+	t.Setenv("CI", "true")
 
 	var mu sync.Mutex
 	calls := 0

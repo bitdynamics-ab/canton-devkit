@@ -5,15 +5,8 @@ import (
 	"testing"
 )
 
-// TestBuildTemplateFilters_PackageRef pins the package-selector
-// normalisation Canton's LF-v2 Ledger API (Splice 0.6.x) requires: a
-// bare package name is emitted as a "#name" reference the participant
-// resolves by name, a "#name" or a concrete 64-hex package-id passes
-// through unchanged, and the package-less "Module:Entity" form leaves
-// PackageId empty. Both the CLI (`contracts`/`tx`) and the Web UI
-// Explorer share this builder, so the fix lands on both surfaces.
 func TestBuildTemplateFilters_PackageRef(t *testing.T) {
-	hexID := strings.Repeat("a1", 32) // 64 lowercase-hex chars
+	hexID := strings.Repeat("a1", 32)
 	cases := []struct {
 		name    string
 		in      string
@@ -74,10 +67,6 @@ func TestBuildTemplateFilters_PackageRef(t *testing.T) {
 	}
 }
 
-// TestIsHexPackageID guards the exact-pin vs package-name decision: only
-// a 64-char hex string is a concrete package-id, so a bare name, a
-// "#name", a wrong-length hex, or a non-hex 64-char string is treated as
-// a name to reference instead.
 func TestIsHexPackageID(t *testing.T) {
 	hexID := strings.Repeat("a1", 32)
 	cases := []struct {
@@ -85,13 +74,13 @@ func TestIsHexPackageID(t *testing.T) {
 		want bool
 	}{
 		{hexID, true},
-		{strings.ToUpper(hexID), true}, // uppercase hex still a package-id
+		{strings.ToUpper(hexID), true},
 		{"splice-amulet", false},
 		{"#splice-amulet", false},
 		{"", false},
-		{hexID[:63], false},      // 63 chars
-		{hexID + "0", false},     // 65 chars
-		{"g" + hexID[1:], false}, // non-hex char
+		{hexID[:63], false},
+		{hexID + "0", false},
+		{"g" + hexID[1:], false},
 	}
 	for _, tc := range cases {
 		if got := isHexPackageID(tc.in); got != tc.want {

@@ -8,9 +8,6 @@ import (
 	"syscall"
 )
 
-// availableDiskBytes returns the bytes available to the unprivileged user on
-// the filesystem holding path. If path does not yet exist, the nearest
-// existing ancestor is used so the caller doesn't have to mkdir first.
 func availableDiskBytes(path string) (uint64, error) {
 	target := path
 	for {

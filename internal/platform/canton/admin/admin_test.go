@@ -13,15 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// stubPackageService is an in-memory PackageServiceServer used by every
-// test in this file. Each method returns canned responses and records
-// the requests it saw; tests inspect the recordings to assert the right
-// request fields were wired.
-//
-// Only the methods the CLI dar/package commands exercise are
-// implemented. The embedded UnimplementedPackageServiceServer makes the
-// others return codes.Unimplemented — exactly what should happen if a
-// command starts calling a method it shouldn't.
 type stubPackageService struct {
 	adminproto.UnimplementedPackageServiceServer
 
@@ -79,9 +70,6 @@ func (s *stubPackageService) UnvetDar(_ context.Context, req *adminproto.UnvetDa
 	return &adminproto.UnvetDarResponse{}, nil
 }
 
-// newStubClient spins up an in-process gRPC server backed by stub and
-// returns a *Client connected to it via bufconn. Caller owns calling
-// client.Close() in a defer.
 func newStubClient(t *testing.T, stub *stubPackageService) *Client {
 	t.Helper()
 
@@ -261,10 +249,6 @@ func TestUnvetDar(t *testing.T) {
 }
 
 func TestBearerTokenCarriedInMetadata(t *testing.T) {
-	// Verify the PerRPCCredentials wire-up sends "authorization: Bearer <token>"
-	// even on insecure channels (Splice LocalNet plaintext is the common case).
-	// Done at the metadata layer so a future change to grpc package won't
-	// silently break the auth header.
 	cfg := Config{Token: "test-token", Insecure: true}
 	creds := bearerToken(cfg.Token, cfg.Insecure)
 	md, err := creds.GetRequestMetadata(context.Background())

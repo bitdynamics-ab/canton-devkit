@@ -33,10 +33,6 @@ import (
 //	    actionResults   : [TokenStandardActionResult]
 //	    outputHoldingMap : HoldingMap
 
-// batchResult / batchActionResult mirror internal/platform/api/types.BatchResult /
-// BatchActionResult (same JSON tags) to keep this package free of an
-// api/types import. Adding a field requires updating both; schema_shape_test
-// pins the api/types side.
 type batchResult struct {
 	UpdateID string              `json:"update_id"`
 	Actions  []batchActionResult `json:"actions"`

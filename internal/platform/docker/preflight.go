@@ -11,19 +11,11 @@ import (
 
 const preflightCheckTimeout = 10 * time.Second
 
-// DefaultMinDiskBytes / DefaultMinMemoryBytes are the shared
-// resource thresholds used by BOTH `localnet up` preflight and
-// `localnet doctor`. They MUST be equal across the two surfaces —
-// the `doctor && up` shell-gating contract ("doctor must not fail
-// on a host where `up` would pass") relies on it.
-// TestThresholdParity_DoctorMatchesUp pins the equality. To change
-// a threshold, edit it ONCE here so the gate stays consistent.
 const (
-	DefaultMinDiskBytes   uint64 = 10_000_000_000 // 10 GB
-	DefaultMinMemoryBytes uint64 = 4_000_000_000  // 4 GB
+	DefaultMinDiskBytes   uint64 = 10_000_000_000
+	DefaultMinMemoryBytes uint64 = 4_000_000_000
 )
 
-// Status describes the outcome of a single preflight check.
 type Status int
 
 const (
@@ -47,7 +39,6 @@ func (s Status) String() string {
 	return "?"
 }
 
-// CheckResult is the outcome of one named check.
 type CheckResult struct {
 	Name        string
 	Status      Status
@@ -55,18 +46,13 @@ type CheckResult struct {
 	Remediation string
 }
 
-// Report aggregates all preflight check results.
 type Report struct {
 	Results        []CheckResult
 	DockerVersion  string
 	ComposeVersion string
-	// DockerEngine is the detected engine flavor (docker / colima /
-	// orbstack / podman / other / ""), used for anonymous telemetry. Best
-	// effort; empty when the daemon is down or undetectable.
-	DockerEngine string
+	DockerEngine   string
 }
 
-// OK reports whether every check passed or was skipped.
 func (r *Report) OK() bool {
 	for _, c := range r.Results {
 		if c.Status == StatusFail {
@@ -76,7 +62,6 @@ func (r *Report) OK() bool {
 	return true
 }
 
-// HasWarnings reports whether any check returned a warning.
 func (r *Report) HasWarnings() bool {
 	for _, c := range r.Results {
 		if c.Status == StatusWarn {
@@ -86,8 +71,6 @@ func (r *Report) HasWarnings() bool {
 	return false
 }
 
-// Write renders the report to w. Failures and warnings always include
-// remediation hints; passing checks render as a single status line.
 func (r *Report) Write(w io.Writer) {
 	for _, c := range r.Results {
 		_, _ = fmt.Fprintf(w, "  [%s] %s", c.Status, c.Name)
@@ -103,32 +86,16 @@ func (r *Report) Write(w io.Writer) {
 	}
 }
 
-// Options controls which checks run and the thresholds applied.
-//
-// We deliberately do NOT preflight TCP ports: DevKit allocates host ports
-// for the user (ephemerally via net.Listen(":0")) so port availability is
-// never a precondition of `localnet up`.
 type Options struct {
-	// DataDir is the path whose filesystem is checked for free space.
-	DataDir string
-	// MinDiskBytes is the minimum free disk required. 0 disables the check.
-	MinDiskBytes uint64
-	// MinMemoryBytes is the minimum Docker daemon memory required. 0 disables.
-	MinMemoryBytes uint64
-	// RecommendedMemoryBytes is the threshold below which the memory
-	// check emits a WARN even when the minimum passes. 0 disables.
-	// Used by the per-version preflight gate so a host that *barely*
-	// meets the floor still gets a heads-up that it'll run hot. Must
-	// be >= MinMemoryBytes — otherwise it's silently ignored.
+	DataDir                string
+	MinDiskBytes           uint64
+	MinMemoryBytes         uint64
 	RecommendedMemoryBytes uint64
 }
 
-// RunPreflight runs all preflight checks and returns a Report. It never
-// modifies the host; failing checks emit remediation hints only.
 func RunPreflight(ctx context.Context, opts Options) *Report {
 	report := &Report{}
 
-	// Docker CLI must exist before any other docker-* check can run.
 	cliResult := checkDockerCLI()
 	report.Results = append(report.Results, cliResult)
 	if cliResult.Status == StatusFail {
@@ -160,11 +127,6 @@ func RunPreflight(ctx context.Context, opts Options) *Report {
 	return report
 }
 
-// detectDockerEngine identifies the engine flavor from the active docker
-// context's endpoint socket — colima / orbstack / podman have recognizable
-// socket paths; otherwise plain docker. Returns "" on any failure. Used
-// only for anonymous telemetry (no host/path is ever recorded — just the
-// flavor string).
 func detectDockerEngine(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, preflightCheckTimeout)
 	defer cancel()

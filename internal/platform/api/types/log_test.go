@@ -5,14 +5,12 @@ import (
 	"time"
 )
 
-// TestLogLine_ParsedTime covers the three-cell decision table:
-// empty input / valid RFC3339Nano / malformed.
 func TestLogLine_ParsedTime(t *testing.T) {
 	cases := []struct {
 		name    string
 		in      string
 		wantOK  bool
-		wantStr string // formatted RFC3339Nano of the expected parsed value; "" when wantOK=false
+		wantStr string
 	}{
 		{"empty", "", false, ""},
 		{

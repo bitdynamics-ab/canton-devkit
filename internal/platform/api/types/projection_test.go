@@ -6,15 +6,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// registryToAPI is the SINGLE SOURCE OF TRUTH for the projection
-// from registry.Status (the on-disk lifecycle enum) to the
-// types.Instance.Status string emitted on the public wire. Every
-// CLI status/list response + future Web UI handler renders one
-// of these strings.
-//
-// Adding a new registry.Status constant MUST also add an entry
-// here, or TestStatus_ProjectionLockedToRegistry fails — guards
-// against silent enum drift.
 var registryToAPI = map[registry.Status]string{
 	registry.StatusCreating: "creating",
 	registry.StatusRunning:  "running",
@@ -24,20 +15,7 @@ var registryToAPI = map[registry.Status]string{
 	registry.StatusPartial:  "partial",
 }
 
-// TestStatus_ProjectionLockedToRegistry pins the registry → API
-// projection.
-//
-// The failure mode this catches: a future change adds a new
-// `registry.StatusXxx` constant (e.g. `StatusMigrating`) but
-// forgets to teach the CLI / Web UI handler what string to
-// render. Without this test, the new state would surface as the
-// raw enum integer or a default-fallback rendering, breaking the
-// status display silently.
 func TestStatus_ProjectionLockedToRegistry(t *testing.T) {
-	// Hand-enumerate the registry constants we know about. If a
-	// new one is added, this list must be updated AND the
-	// registryToAPI map above must gain an entry — the test
-	// won't silently pass.
 	all := []registry.Status{
 		registry.StatusCreating,
 		registry.StatusRunning,
@@ -57,9 +35,6 @@ func TestStatus_ProjectionLockedToRegistry(t *testing.T) {
 		}
 	}
 
-	// Symmetric: every entry in the map must reference a real
-	// registry.Status constant. A typo on the registry side
-	// (e.g. removing a constant) shows up here too.
 	for k := range registryToAPI {
 		found := false
 		for _, s := range all {

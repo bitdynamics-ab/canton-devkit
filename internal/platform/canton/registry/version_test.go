@@ -2,12 +2,8 @@ package registry
 
 import "testing"
 
-// TestRegistryEndpointVersioning pins that the transfer-instruction
-// registry paths carry the Client's configured generation segment —
-// v1 for CIP-0056 tokens (Amulet on a stable release), v2 by default —
-// and that the instruction id is url-escaped.
 func TestRegistryEndpointVersioning(t *testing.T) {
-	v2, err := Dial(DialOptions{BaseURL: "http://x"}) // empty Version → v2 default
+	v2, err := Dial(DialOptions{BaseURL: "http://x"})
 	if err != nil {
 		t.Fatal(err)
 	}

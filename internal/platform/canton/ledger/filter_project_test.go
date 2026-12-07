@@ -6,10 +6,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// TestBuildEventFormat_Wildcard pins that the flag-less default emits
-// a NON-NIL FiltersForAnyParty (the participant rejects an EventFormat
-// with both filter maps empty). The shared builder is consumed by both
-// the CLI and the Web UI Explorer, so this invariant guards both.
 func TestBuildEventFormat_Wildcard(t *testing.T) {
 	ef := BuildEventFormat(nil, nil, true)
 	if ef.GetFiltersForAnyParty() == nil {
@@ -23,9 +19,6 @@ func TestBuildEventFormat_Wildcard(t *testing.T) {
 	}
 }
 
-// TestBuildEventFormat_ByPartyWithTemplate pins that a party set + a
-// template selector builds a FiltersByParty entry per party, each
-// carrying the template cumulative filter.
 func TestBuildEventFormat_ByPartyWithTemplate(t *testing.T) {
 	ef := BuildEventFormat([]string{"alice", "bob"}, []string{"Token:Holding"}, false)
 	byParty := ef.GetFiltersByParty()
@@ -49,10 +42,7 @@ func TestBuildEventFormat_ByPartyWithTemplate(t *testing.T) {
 	}
 }
 
-// TestBuildTemplateFilters_Forms covers the accepted template syntaxes
-// and the reject path.
 func TestBuildTemplateFilters_Forms(t *testing.T) {
-	// "Module:Entity" — no package pin.
 	f, err := BuildTemplateFilters([]string{"Token:Holding"})
 	if err != nil {
 		t.Fatalf("Module:Entity: %v", err)
@@ -61,8 +51,7 @@ func TestBuildTemplateFilters_Forms(t *testing.T) {
 	if tid.GetPackageId() != "" || tid.GetModuleName() != "Token" || tid.GetEntityName() != "Holding" {
 		t.Errorf("Module:Entity parsed wrong: %+v", tid)
 	}
-	// "pkg:Module:Entity" — a bare package name becomes a "#name"
-	// LF-v2 package-name reference.
+
 	f, err = BuildTemplateFilters([]string{"mypkg:Token:Holding"})
 	if err != nil {
 		t.Fatalf("pkg:Module:Entity: %v", err)
@@ -71,18 +60,16 @@ func TestBuildTemplateFilters_Forms(t *testing.T) {
 	if tid.GetPackageId() != "#mypkg" {
 		t.Errorf("package id = %q, want #mypkg", tid.GetPackageId())
 	}
-	// nil/empty → nil, no error.
+
 	if f, err := BuildTemplateFilters(nil); f != nil || err != nil {
 		t.Errorf("empty template should yield (nil,nil), got (%v,%v)", f, err)
 	}
-	// A single-segment value is rejected.
+
 	if _, err := BuildTemplateFilters([]string{"NoColon"}); err == nil {
 		t.Error("single-segment template should be rejected")
 	}
 }
 
-// TestBuildUpdateFormat_Shape pins that the TransactionShape selector
-// is honoured — replay needs LEDGER_EFFECTS, the table needs ACS_DELTA.
 func TestBuildUpdateFormat_Shape(t *testing.T) {
 	uf := BuildUpdateFormat([]string{"alice"}, nil, true,
 		lapiv2.TransactionShape_TRANSACTION_SHAPE_LEDGER_EFFECTS)
@@ -92,10 +79,6 @@ func TestBuildUpdateFormat_Shape(t *testing.T) {
 	}
 }
 
-// TestProjectReplayEvents pins the replay-specific projection: it
-// carries NodeID + the exercised choice detail that the flat
-// ProjectTransactionEvents omits, so the per-party `tx replay` tree
-// renders on both the CLI and Web UI from one decoder.
 func TestProjectReplayEvents(t *testing.T) {
 	tx := &lapiv2.Transaction{
 		Events: []*lapiv2.Event{
@@ -134,9 +117,6 @@ func TestProjectReplayEvents(t *testing.T) {
 	}
 }
 
-// TestRecordToMap pins the shared payload decoder both surfaces use so
-// `contracts ls --format json` and the UI drawer render field values
-// identically.
 func TestRecordToMap(t *testing.T) {
 	rec := &lapiv2.Record{
 		Fields: []*lapiv2.RecordField{

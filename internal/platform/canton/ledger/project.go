@@ -6,20 +6,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// Shared per-event projection for transaction updates.
-//
-// Both the CLI Explorer (`contracts watch`, `tx ls`,
-// internal/cli/localnet/contracts.go) and the Web UI transactions
-// handler (internal/ui/handlers/transactions.go projectUpdate) need
-// to walk a transaction's events and pull out the create/archive/
-// exercise discriminator, contract id, template id and witnesses.
-// Hosting the projection here gives both surfaces one decoder so they
-// can never drift on which events they surface.
-
-// EventKind is the create/archive/exercise discriminator of a
-// projected ledger event. Stable string values — they are emitted in
-// the CLI's `--format json` and the Web UI's JSON, so renaming one is
-// a wire break.
 type EventKind string
 
 const (
@@ -28,30 +14,20 @@ const (
 	EventExercised EventKind = "exercised"
 )
 
-// EventSummary is the flattened view of one CreatedEvent /
-// ArchivedEvent / ExercisedEvent. Fields not applicable to a kind are
-// left zero (e.g. Choice/Consuming are exercise-only; Signatories is
-// create-only).
 type EventSummary struct {
 	Kind       EventKind
 	ContractID string
 	TemplateID string
 	Witnesses  []string
 
-	// Created-only.
 	Signatories []string
 	Observers   []string
 
-	// Exercised-only.
 	Choice        string
 	ActingParties []string
 	Consuming     bool
 }
 
-// ProjectTransactionEvents flattens a transaction's events into
-// EventSummary rows in their original order. Events the proto carries
-// that aren't one of created/archived/exercised are skipped. A nil
-// transaction yields a nil slice.
 func ProjectTransactionEvents(tx *lapiv2.Transaction) []EventSummary {
 	if tx == nil {
 		return nil
@@ -94,29 +70,18 @@ func ProjectTransactionEvents(tx *lapiv2.Transaction) []EventSummary {
 	return out
 }
 
-// ReplayEvent is the flattened view of one event in a REPLAYED
-// transaction (TRANSACTION_SHAPE_LEDGER_EFFECTS). Unlike EventSummary
-// — which projects the flat ACS-delta shape `tx ls` / `contracts
-// watch` use — replay carries the NodeID and the exercised-choice
-// detail so the per-party visibility projection renders the full
-// tree. Both the CLI `tx replay` and the Web UI replay endpoint build
-// their wire rows from this so they can never drift on which fields a
-// replay surfaces.
 type ReplayEvent struct {
 	Kind          EventKind
 	NodeID        int32
 	ContractID    string
 	TemplateID    string
-	Choice        string   // exercised only
-	ActingParties []string // exercised only
-	Consuming     bool     // exercised only
-	Signatories   []string // created only
-	Observers     []string // created only
+	Choice        string
+	ActingParties []string
+	Consuming     bool
+	Signatories   []string
+	Observers     []string
 }
 
-// ProjectReplayEvents flattens a replayed transaction's events into
-// ReplayEvent rows in their original (tree-walk) order. A nil
-// transaction yields a nil slice.
 func ProjectReplayEvents(tx *lapiv2.Transaction) []ReplayEvent {
 	if tx == nil {
 		return nil
@@ -159,8 +124,6 @@ func ProjectReplayEvents(tx *lapiv2.Transaction) []ReplayEvent {
 	return out
 }
 
-// identString renders a proto Identifier as "package:Module:Entity"
-// — the canonical form both surfaces show. Empty string for a nil id.
 func identString(id *lapiv2.Identifier) string {
 	if id == nil {
 		return ""
@@ -168,13 +131,6 @@ func identString(id *lapiv2.Identifier) string {
 	return id.GetPackageId() + ":" + id.GetModuleName() + ":" + id.GetEntityName()
 }
 
-// RecordToMap converts a Daml-LF Record proto into a JSON-friendly
-// map[string]any, recursing into nested records and lists. Shared by
-// the Web UI Explorer (contract drawer + ACS payload preview) and the
-// CLI `contracts ls --format json` so both decode payloads
-// identically. Best-effort: value kinds the decoder hasn't
-// enumerated fall back to their textual proto form rather than
-// panicking. Returns nil for a nil record.
 func RecordToMap(r *lapiv2.Record) map[string]any {
 	if r == nil {
 		return nil
@@ -186,8 +142,6 @@ func RecordToMap(r *lapiv2.Record) map[string]any {
 	return out
 }
 
-// ValueToAny converts a single Daml-LF Value proto into a
-// JSON-friendly Go value. See [RecordToMap].
 func ValueToAny(v *lapiv2.Value) any {
 	if v == nil {
 		return nil
@@ -225,7 +179,6 @@ func ValueToAny(v *lapiv2.Value) any {
 		}
 		return ValueToAny(opt)
 	default:
-		// Variants, enums, maps, GenMap — proto-textual fallback.
 		b, _ := json.Marshal(v.Sum)
 		return string(b)
 	}

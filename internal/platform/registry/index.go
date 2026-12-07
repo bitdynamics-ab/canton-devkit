@@ -11,13 +11,8 @@ import (
 	"time"
 )
 
-// indexFile is the directory listing of all known instances. It's a
-// derived view: each entry can be reconstructed from <name>/state.json,
-// but we keep this denormalised index so `localnet list` is O(1) per
-// instance instead of O(n) directory scans.
 const indexFileName = "index.json"
 
-// IndexEntry is the small slice of state surfaced in `localnet list`.
 type IndexEntry struct {
 	Name          string `json:"name"`
 	SpliceVersion string `json:"splice_version"`
@@ -26,8 +21,6 @@ type IndexEntry struct {
 	UpdatedAt     string `json:"updated_at"`
 }
 
-// Index is the on-disk format. The wrapping struct (rather than a bare
-// array) lets us add fields later without a schema break.
 type Index struct {
 	SchemaVersion int          `json:"schema_version"`
 	Entries       []IndexEntry `json:"entries"`
@@ -37,8 +30,6 @@ func indexPath() string {
 	return filepath.Join(Root(), indexFileName)
 }
 
-// ReadIndex loads the index file. Returns an empty Index (no error) when
-// the file doesn't exist yet.
 func ReadIndex() (*Index, error) {
 	data, err := os.ReadFile(indexPath())
 	if err != nil {
@@ -57,9 +48,6 @@ func ReadIndex() (*Index, error) {
 	return &idx, nil
 }
 
-// indexAdd upserts an entry derived from s. The whole read-modify-write
-// runs under withIndexLock so concurrent ups of *different* instances
-// each see a consistent prior view.
 func indexAdd(s *State) error {
 	return withIndexLock(func() error {
 		idx, err := ReadIndex()
@@ -99,7 +87,6 @@ func indexAdd(s *State) error {
 	})
 }
 
-// indexRemove deletes the named entry. No-op if the index file is missing.
 func indexRemove(name string) error {
 	return withIndexLock(func() error {
 		if _, statErr := os.Stat(indexPath()); statErr != nil {

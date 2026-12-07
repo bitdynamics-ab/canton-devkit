@@ -9,24 +9,11 @@ import (
 	"testing"
 )
 
-// TestThresholdParity_DoctorMatchesUp pins the `doctor && up`
-// shell-gating contract: BOTH surfaces must use the same Min*
-// threshold numbers. The DefaultMin*Bytes constants in this package
-// are shared by both sites, and this test enforces that nobody
-// re-introduces drift by hand-rolling literals on either site.
-//
-// Strategy: parse up.go and localnet/doctor.go for the docker.Options
-// struct literals they pass to RunPreflight; any MinMemoryBytes / MinDiskBytes
-// value that is neither shared DefaultMin*Bytes nor the version-aware splice
-// helper used by both surfaces is a regression.
 func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 	root := repoRoot(t)
 	files := []string{
 		filepath.Join(root, "internal", "localnet", "up.go"),
 		filepath.Join(root, "internal", "localnet", "doctor.go"),
-		// The Web UI preflight handler builds the same PreflightReport
-		// and must use the same thresholds, or the CLI gate (`up`/
-		// `doctor`) and the Create dialog's pre-flight gate (UI) drift.
 		filepath.Join(root, "internal", "ui", "handlers", "preflight.go"),
 	}
 
@@ -35,12 +22,6 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 		"MinDiskBytes":   "DefaultMinDiskBytes",
 	}
 
-	// up.go uses splice.MinMemoryFor(version) /
-	// splice.RecommendedMemoryFor(version) instead of the literal
-	// docker.DefaultMin*Bytes. Allowed by the parity contract because
-	// the splice helpers are invariant-pinned to be >= DefaultMin*Bytes
-	// for every catalogued version — they can only RAISE the floor
-	// above the doctor gate, never lower it.
 	allowedCalls := map[string]struct{}{
 		"splice.MinMemoryFor":         {},
 		"splice.RecommendedMemoryFor": {},
@@ -50,8 +31,6 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			body, err := os.ReadFile(path)
 			if err != nil {
-				// Skip rather than fail when the file is absent on this
-				// branch; the parity check fires once it exists.
 				if os.IsNotExist(err) {
 					t.Skipf("%s not present on this branch — skipping; parity enforced when the file exists", path)
 				}
@@ -75,14 +54,9 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 				if !watched {
 					return true
 				}
-				// Allow either docker.DefaultMin* or bare
-				// DefaultMin* (in case some future code lives
-				// inside the docker package itself).
 				if usesAllowedSelector(kv.Value, wantSel) {
 					return true
 				}
-				// also allow a call to one of the
-				// splice.{Min,Recommended}MemoryFor helpers.
 				if call, ok := kv.Value.(*ast.CallExpr); ok {
 					if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 						if x, ok := sel.X.(*ast.Ident); ok {
@@ -93,7 +67,6 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 						}
 					}
 				}
-				// Drift detected — produce a useful error with the literal we found.
 				literal := exprLiteral(kv.Value)
 				t.Errorf("%s:%d: %s = %s — must reference docker.%s or the shared splice helper to keep `doctor && up` in sync",
 					filepath.Base(path), fset.Position(kv.Pos()).Line,
@@ -103,9 +76,6 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 		})
 	}
 
-	// Cross-check the constants are positive and within sane
-	// dev-machine bounds — a 0 would silently disable the check
-	// in both surfaces.
 	if DefaultMinDiskBytes == 0 || DefaultMinMemoryBytes == 0 {
 		t.Errorf("DefaultMin* must be >0; got disk=%d memory=%d",
 			DefaultMinDiskBytes, DefaultMinMemoryBytes)
@@ -116,8 +86,6 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 	}
 }
 
-// usesAllowedSelector returns true if expr is either
-// `docker.<name>` or bare `<name>`.
 func usesAllowedSelector(expr ast.Expr, name string) bool {
 	switch e := expr.(type) {
 	case *ast.SelectorExpr:
@@ -128,10 +96,6 @@ func usesAllowedSelector(expr ast.Expr, name string) bool {
 	return false
 }
 
-// exprLiteral renders a small ast.Expr back as text for the
-// error message. We handle the only two shapes we actually
-// expect (BasicLit and BinaryExpr like "4 * 1024 * 1024 * 1024")
-// because go/printer would add a transitive dep we don't want.
 func exprLiteral(expr ast.Expr) string {
 	switch e := expr.(type) {
 	case *ast.BasicLit:

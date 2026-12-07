@@ -11,7 +11,6 @@ import (
 
 func TestListUpstreamTags(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Mirror the actual GitHub response shape.
 		payload := []map[string]any{
 			{"name": "0.6.4", "commit": map[string]string{"sha": "578b7822d62947763a48334d556aefebc7ffacec"}},
 			{"name": "0.6.3", "commit": map[string]string{"sha": "6d50c039641736b6df5358af2b1fc6c123f28e18"}},
@@ -31,7 +30,6 @@ func TestListUpstreamTags(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("expected 3 tags, got %d", len(got))
 	}
-	// Descending order.
 	if got[0].Tag != "0.6.4" {
 		t.Errorf("expected newest first; got[0]=%v", got[0])
 	}
@@ -60,13 +58,10 @@ func TestListUpstreamTags_HandlesRateLimit(t *testing.T) {
 }
 
 func TestCrossReferenceUpstream(t *testing.T) {
-	// Mock upstream: 0.6.4 (matches catalogue), 0.6.3 (catalogued but
-	// drifted to a different commit), 0.7.0-new (available but not
-	// catalogued). Catalogued 0.5.18 missing from upstream → catalogued-only.
 	upstreamPayload := []map[string]any{
 		{"name": "0.7.0-new", "commit": map[string]string{"sha": "ffffffffffffffffffffffffffffffffffffffff"}},
 		{"name": "0.6.4", "commit": map[string]string{"sha": SupportedVersions["0.6.4"].Commit}},
-		{"name": "0.6.3", "commit": map[string]string{"sha": "0000000000000000000000000000000000000000"}}, // drifted
+		{"name": "0.6.3", "commit": map[string]string{"sha": "0000000000000000000000000000000000000000"}},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(upstreamPayload)

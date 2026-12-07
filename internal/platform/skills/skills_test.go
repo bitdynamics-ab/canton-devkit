@@ -12,7 +12,6 @@ func TestListReturnsAllSixSkills(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	// The bundled catalogue ships exactly these six skill docs.
 	want := map[string]bool{
 		"localnet-lifecycle.md": false,
 		"dar-upload.md":         false,
@@ -25,8 +24,6 @@ func TestListReturnsAllSixSkills(t *testing.T) {
 		if _, ok := want[s.Filename]; ok {
 			want[s.Filename] = true
 		}
-		// Every doc must carry frontmatter name + description so both
-		// the CLI list and the UI cards render meaningfully.
 		if s.Name == "" {
 			t.Errorf("%s has no name frontmatter", s.Filename)
 		}
@@ -117,9 +114,6 @@ func TestInstallReinstallIdenticalIsNoConflict(t *testing.T) {
 	if _, err := Install(dir, false); err != nil {
 		t.Fatalf("first install: %v", err)
 	}
-	// Re-install over identical content: everything counts as written
-	// (idempotent), nothing skipped — picking up DevKit updates stays
-	// frictionless.
 	res, err := Install(dir, false)
 	if err != nil {
 		t.Fatalf("second install: %v", err)
@@ -140,7 +134,6 @@ func TestInstallPreservesLocalEditsWithoutForce(t *testing.T) {
 		t.Fatalf("edit: %v", err)
 	}
 
-	// Without --force: the edited file must be PRESERVED + reported skipped.
 	res, err := Install(dir, false)
 	if err != nil {
 		t.Fatalf("reinstall: %v", err)
@@ -158,7 +151,6 @@ func TestInstallPreservesLocalEditsWithoutForce(t *testing.T) {
 		t.Errorf("edited file not reported in Skipped: %v", res.Skipped)
 	}
 
-	// With force=true: the edit is overwritten back to the bundled body.
 	res2, err := Install(dir, true)
 	if err != nil {
 		t.Fatalf("force reinstall: %v", err)
@@ -172,11 +164,9 @@ func TestInstallPreservesLocalEditsWithoutForce(t *testing.T) {
 }
 
 func TestTargetDir(t *testing.T) {
-	// Override wins.
 	if got, _ := TargetDir(TargetClaude, "/tmp/x"); got != "/tmp/x" {
 		t.Errorf("override ignored: %q", got)
 	}
-	// Known targets resolve under home.
 	home, _ := os.UserHomeDir()
 	if got, _ := TargetDir(TargetClaude, ""); got != filepath.Join(home, ".claude", "skills") {
 		t.Errorf("claude dir = %q", got)
@@ -184,7 +174,6 @@ func TestTargetDir(t *testing.T) {
 	if got, _ := TargetDir(TargetCodex, ""); got != filepath.Join(home, ".codex", "skills") {
 		t.Errorf("codex dir = %q", got)
 	}
-	// Unknown target errors.
 	if _, err := TargetDir(Target("bogus"), ""); err == nil {
 		t.Error("expected error for unknown target")
 	}

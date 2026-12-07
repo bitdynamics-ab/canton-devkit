@@ -1,9 +1,3 @@
-// Package darops holds the neutral DAR-management business logic
-// shared by both the CLI (`internal/cli/localnet/dar`) and the Web UI
-// handlers (`internal/ui/handlers/dar.go`). Centralising the role →
-// port/JWT lookup, the per-participant vetting probe, and the upload
-// fan-out here keeps the two surfaces' guards and wire shapes from
-// drifting. The shared wire structs live in internal/platform/api/types.
 package darops
 
 import (

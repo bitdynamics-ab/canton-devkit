@@ -12,11 +12,6 @@ import (
 	"testing"
 )
 
-// TestMajorFromTag pins the tag → adapter-major parse since it routes
-// every uncurated bring-up to the correct internal/platform/splice/v0X
-// implementation. Tagged Splice releases are "0.N.M[-suffix]" — the
-// regex must match all three shapes and reject anything that isn't a
-// semver-shaped prefix.
 func TestMajorFromTag(t *testing.T) {
 	cases := []struct {
 		in, want string
@@ -37,9 +32,6 @@ func TestMajorFromTag(t *testing.T) {
 	}
 }
 
-// TestResolvedCache_RoundTrip verifies that a write followed by a
-// read returns the same entries, and that LookupResolved finds them.
-// Uses a temp HOME so we don't touch the real ~/.canton-devkit/cache.
 func TestResolvedCache_RoundTrip(t *testing.T) {
 	withTempCache(t)
 
@@ -65,11 +57,6 @@ func TestResolvedCache_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestResolvedCache_MissingFile is the first-run path: no cache on
-// disk → empty cache, no error. Anything else would force every
-// fresh install through a network round-trip even for repeat curated
-// queries (which never hit the cache anyway, but the API should be
-// forgiving).
 func TestResolvedCache_MissingFile(t *testing.T) {
 	withTempCache(t)
 	got, err := ReadResolvedCache()
@@ -81,17 +68,12 @@ func TestResolvedCache_MissingFile(t *testing.T) {
 	}
 }
 
-// TestResolveUpstream_HitsCacheOnSecondCall locks in the "don't
-// re-hit GitHub if we've already resolved this tag" guarantee. We
-// run a fake GitHub server, count its hits, and assert the second
-// ResolveUpstream call doesn't increment the counter.
 func TestResolveUpstream_HitsCacheOnSecondCall(t *testing.T) {
 	withTempCache(t)
 
 	var hits int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
-		// Lightweight tag → object.type=="commit" → no second hop.
 		if !strings.HasSuffix(r.URL.Path, "/0.7.0-alpha.4") {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
@@ -127,9 +109,6 @@ func TestResolveUpstream_HitsCacheOnSecondCall(t *testing.T) {
 	}
 }
 
-// TestResolveUpstream_404PropagatesCleanly proves that a typo or
-// truly-missing tag surfaces a clear error mentioning "not found"
-// — not a generic decode error.
 func TestResolveUpstream_404PropagatesCleanly(t *testing.T) {
 	withTempCache(t)
 
@@ -150,15 +129,9 @@ func TestResolveUpstream_404PropagatesCleanly(t *testing.T) {
 	}
 }
 
-// TestResolveOrUpstream_DefaultPathOnlyCurated proves the audited
-// default: without allowUncurated=true, an uncurated tag is
-// rejected with a hint about the --allow-uncurated opt-in, and we
-// never reach the network. This is the security floor of the
-// two-layer model — users who don't opt in stay in the catalogue.
 func TestResolveOrUpstream_DefaultPathOnlyCurated(t *testing.T) {
 	withTempCache(t)
 
-	// Sabotage the endpoint so a stray network call would fail loudly.
 	origEndpoint := upstreamTagRefEndpoint
 	upstreamTagRefEndpoint = "http://127.0.0.1:1/should-never-be-hit/"
 	defer func() { upstreamTagRefEndpoint = origEndpoint }()
@@ -178,10 +151,6 @@ func TestResolveOrUpstream_DefaultPathOnlyCurated(t *testing.T) {
 	}
 }
 
-// TestResolveOrUpstream_OptInFallsThrough is the symmetric case:
-// allowUncurated=true + uncurated tag → goes through ResolveUpstream
-// and returns fromUpstream=true so the orchestrator can print the
-// "this is uncurated" warning.
 func TestResolveOrUpstream_OptInFallsThrough(t *testing.T) {
 	withTempCache(t)
 
@@ -205,10 +174,6 @@ func TestResolveOrUpstream_OptInFallsThrough(t *testing.T) {
 	}
 }
 
-// TestResolveOrUpstream_CuratedTagSkipsNetwork is the fast-path
-// guarantee: even with allowUncurated=true, a curated tag must not
-// touch the network. Otherwise the option becomes a perf regression
-// for the common case.
 func TestResolveOrUpstream_CuratedTagSkipsNetwork(t *testing.T) {
 	withTempCache(t)
 
@@ -229,21 +194,13 @@ func TestResolveOrUpstream_CuratedTagSkipsNetwork(t *testing.T) {
 	}
 }
 
-// TestResolveForOperation_ThreeTiers pins the operability contract: an
-// already-running instance must stay operable from a fresh shell across
-// all three resolution tiers — curated catalogue, resolved cache, and
-// bare Major-from-tag inference — where Resolve alone would reject the
-// uncurated tag with ErrUncuratedTag and strand down/restart/logs/remove.
 func TestResolveForOperation_ThreeTiers(t *testing.T) {
 	withTempCache(t)
 
-	// Tier 1: curated tag resolves from the catalogue.
 	if v, err := ResolveForOperation(LatestAlias); err != nil || v.Tag != LatestAlias {
 		t.Errorf("curated: got (%+v, %v), want tag %q", v, err, LatestAlias)
 	}
 
-	// Tier 2: an uncurated tag recorded in the resolved cache resolves
-	// to the cached Version (with its Major).
 	c := &ResolvedVersionCache{Entries: []ResolvedVersion{
 		{Version: Version{Tag: "0.7.0-alpha.4", Commit: "abc123", Major: "0.7"}},
 	}}
@@ -255,29 +212,22 @@ func TestResolveForOperation_ThreeTiers(t *testing.T) {
 		t.Errorf("cached: got (%+v, %v), want Major 0.7 commit abc123", v, err)
 	}
 
-	// Tier 3: an uncurated tag NOT in the cache still yields a Version
-	// carrying the Major inferred from the tag, so the adapter resolves.
 	v, err = ResolveForOperation("0.10.0-rc.1")
 	if err != nil || v.Major != "0.10" {
 		t.Errorf("inferred: got (%+v, %v), want Major 0.10", v, err)
 	}
 
-	// A genuinely unparseable tag is the only error case.
 	if _, err := ResolveForOperation("not-a-version"); err == nil {
 		t.Error("expected error for an unparseable version tag")
 	}
 }
 
-// withTempCache redirects CacheRoot to a per-test temp dir so we
-// never read or write the user's real ~/.canton-devkit/cache.
 func withTempCache(t *testing.T) {
 	t.Helper()
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
-	// On macOS UserHomeDir consults $HOME first; this is enough.
 	if got := filepath.Dir(ResolvedCachePath()); !strings.HasPrefix(got, tmp) {
 		t.Fatalf("HOME override didn't take effect: cache path %q does not start with %q", got, tmp)
 	}
-	// Ensure no stale file in case the previous test polluted CWD-based fallback.
 	_ = os.Remove(ResolvedCachePath())
 }
