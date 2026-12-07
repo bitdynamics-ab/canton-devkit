@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -65,13 +66,13 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 
 	if err := ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -80,11 +81,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		_, _ = fmt.Fprintf(errw,
 			"No instance named %q is registered. Run `localnet up %s` first.\n",
 			opts.Name, opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	// Validate requested services against the live compose project
@@ -111,7 +112,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 					_, _ = fmt.Fprintf(errw,
 						"unknown service %q for instance %q. Known services: %s\n",
 						svc, state.Name, strings.Join(names, ", "))
-					return ExitUserError
+					return exitcode.ExitUserError
 				}
 			}
 		}
@@ -148,19 +149,19 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 	if err := runner.Restart(ctx, opts.Services...); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw,
 			"%s\nIf containers were removed, run `localnet up %s` instead.\n",
 			err, state.Name)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	if !opts.SkipWait {
 		if err := runner.WaitForHealthy(ctx); err != nil {
 			if ctx.Err() != nil {
 				_, _ = fmt.Fprintln(errw, "Interrupted while waiting for services to become healthy")
-				return ExitTimeout
+				return exitcode.ExitTimeout
 			}
 			// NOTE: we intentionally do NOT re-capture Canton ports
 			// on the readiness-timeout path. The containers aren't
@@ -172,7 +173,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			_, _ = fmt.Fprintf(errw, "Services did not become healthy after restart: %s\n", err)
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 	}
 
@@ -188,5 +189,5 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 	}
 
 	_, _ = fmt.Fprintf(out, "Canton LocalNet %q restarted.\n", state.Name)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }

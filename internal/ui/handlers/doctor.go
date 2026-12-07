@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -48,13 +49,13 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := splice.Resolve(version); err != nil {
 		if errors.Is(err, splice.ErrUncuratedTag) {
-			WriteErrorWithCode(w, http.StatusBadRequest,
-				ErrCodeInvalidRequest,
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
 				"unknown splice version: "+version,
 				"call GET /api/splice/versions for the curated list")
 			return
 		}
-		WriteError(w, http.StatusBadRequest, "resolve splice version", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "resolve splice version", err)
 		return
 	}
 
@@ -66,8 +67,8 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("port_base"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			WriteErrorWithCode(w, http.StatusBadRequest,
-				ErrCodeInvalidRequest,
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
 				"port_base must be an integer: "+raw,
 				"pass a numeric ?port_base= (the host port block that up --port-base N would claim)")
 			return
@@ -86,10 +87,10 @@ func handleDoctor(w http.ResponseWriter, r *http.Request) {
 		// Resolution already passed above, so a non-nil error here is a
 		// server-side collector failure (e.g. catalogue read) — 500,
 		// cause logged not shipped.
-		WriteError(w, http.StatusInternalServerError, "run doctor checks", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "run doctor checks", err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, asDoctorReport(report))
+	httpjson.WriteJSON(w, http.StatusOK, asDoctorReport(report))
 }
 
 // asDoctorReport stamps a doctor-specific summary onto a passing report

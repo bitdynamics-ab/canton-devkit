@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 )
 
 // handlePendingTransfersList — GET /api/tokens/transfers?instance=[&party=].
@@ -14,13 +15,13 @@ import (
 func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -38,7 +39,7 @@ func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []types.TransferSummary{}
 	}
-	WriteJSON(w, http.StatusOK, types.PendingTransfersResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.PendingTransfersResponse{
 		SchemaVersion:    types.SchemaVersion,
 		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
 		PendingTransfers: rows,

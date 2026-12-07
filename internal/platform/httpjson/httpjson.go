@@ -1,4 +1,4 @@
-package handlers
+package httpjson
 
 import (
 	"encoding/json"

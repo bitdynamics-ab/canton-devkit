@@ -16,9 +16,9 @@ import (
 	"time"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -64,25 +64,25 @@ Exit codes:
 			if proj == "" {
 				wd, err := os.Getwd()
 				if err != nil {
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				proj = wd
 			}
 			if _, err := os.Stat(filepath.Join(proj, "daml.yaml")); err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"dar watch: no daml.yaml in %s — pass --project\n", proj)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			tool, err := pickBuilder(builder)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
 			client, err := conn.connect(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar watch: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer func() { _ = client.Close() }()
 
@@ -98,7 +98,7 @@ Exit codes:
 			// retry loop).
 			lastHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, vet, pub, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			if err != nil {
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 
 			tick := time.NewTicker(interval)

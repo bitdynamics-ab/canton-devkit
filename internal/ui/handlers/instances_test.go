@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -193,7 +194,7 @@ func TestDetail_UnknownNameReturns404(t *testing.T) {
 		t.Errorf("status = %d, want 404", resp.StatusCode)
 	}
 	// Error body shape pin — frontend toasts read `error` field.
-	var body ErrorBody
+	var body httpjson.ErrorBody
 	_ = json.NewDecoder(resp.Body).Decode(&body)
 	if body.Error == "" {
 		t.Error("error body missing `error` field — frontend can't render toast")

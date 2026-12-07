@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -72,7 +73,7 @@ func RunRemove(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 	targets, err := removeTargets(opts)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if len(targets) == 0 {
 		if opts.All {
@@ -80,21 +81,21 @@ func RunRemove(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 		} else {
 			_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to remove.\n", opts.Name)
 		}
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
-	exit := ExitSuccess
+	exit := exitcode.ExitSuccess
 	removed := 0
 	for _, name := range targets {
 		code := removeOne(ctx, out, errw, opts, name)
 		switch code {
-		case ExitSuccess:
+		case exitcode.ExitSuccess:
 			removed++
-		case ExitUserError:
+		case exitcode.ExitUserError:
 			// Refused (running, no --force). Keep going through the
 			// rest of an --all sweep but remember the soft failure.
-			if exit == ExitSuccess {
-				exit = ExitUserError
+			if exit == exitcode.ExitSuccess {
+				exit = exitcode.ExitUserError
 			}
 		default:
 			// Hard failure trumps a soft refusal.
@@ -147,7 +148,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 	indexed, err := removeIndexHasEntry(name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s: read registry index: %s\n", name, err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	if opts.DryRun {
@@ -156,13 +157,13 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 
 	if !indexed {
 		_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to remove.\n", name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	release, err := registry.Lock(name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s: %s\n", name, err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -172,30 +173,30 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 		// manual rm, etc.). Scrub the index idempotently.
 		if delErr := registry.Delete(name); delErr != nil {
 			_, _ = fmt.Fprintf(errw, "%s: scrub orphan entry: %s\n", name, delErr)
-			return ExitRuntimeFailure
+			return exitcode.ExitRuntimeFailure
 		}
 		_, _ = fmt.Fprintf(out, "Scrubbed orphan registry entry %q.\n", name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s: read state: %s\n", name, err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	running := state.Status == registry.StatusRunning
 	if running && !opts.Force {
 		if opts.ConfirmStop == nil {
 			_, _ = fmt.Fprintf(errw, "%s\n", runningRefusedMessage(name))
-			return ExitUserError
+			return exitcode.ExitUserError
 		}
 		ok, cerr := opts.ConfirmStop(name)
 		if cerr != nil {
 			_, _ = fmt.Fprintf(errw, "%s: %s\n", name, cerr)
-			return ExitUserError
+			return exitcode.ExitUserError
 		}
 		if !ok {
 			_, _ = fmt.Fprintf(out, "Left %q running — nothing removed.\n", name)
-			return ExitUserError
+			return exitcode.ExitUserError
 		}
 	}
 
@@ -236,7 +237,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 				"%s: docker compose down failed during --force remove: %s\n"+
 					"Registry state preserved; retry once the host is healthy.\n",
 				name, derr)
-			return ExitRuntimeFailure
+			return exitcode.ExitRuntimeFailure
 		}
 		// Non-running instance: the down failure is usually "no such
 		// project" because containers are already gone — in which case
@@ -251,7 +252,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 					"%s: docker compose down failed and %d container(s) still exist for project %q — "+
 						"registry entry preserved so they aren't orphaned. Retry once docker is healthy: %s\n",
 					name, len(remaining), state.ComposeProject, derr)
-				return ExitRuntimeFailure
+				return exitcode.ExitRuntimeFailure
 			}
 		}
 		// Containers confirmed gone (or unverifiable) — proceed to scrub.
@@ -262,7 +263,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 
 	if err := registry.Delete(name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s: remove instance state: %s\n", name, err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	// Deregister from the shared observability stack and tear it
@@ -271,7 +272,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 	_ = DeregisterInstanceAndTeardownIfIdle(ctx, name, io.Discard)
 
 	_, _ = fmt.Fprintf(out, "Removed %q.\n", name)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 func runningRefusedMessage(name string) string {
@@ -297,23 +298,23 @@ func removeIndexHasEntry(name string) (bool, error) {
 func dryRunRemoveOne(out io.Writer, errw io.Writer, opts *RemoveOptions, name string, indexed bool) int {
 	if !indexed {
 		_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to remove.\n", name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	state, err := registry.Read(name)
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(out, "would scrub orphan registry entry %q (state.json missing)\n", name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s: read state: %s\n", name, err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	running := state.Status == registry.StatusRunning
 	if running && !opts.Force && opts.ConfirmStop == nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", runningRefusedMessage(name))
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	extra := ""
@@ -326,5 +327,5 @@ func dryRunRemoveOne(out io.Writer, errw io.Writer, opts *RemoveOptions, name st
 	_, _ = fmt.Fprintf(out,
 		"would remove %q%s: state.json + data dir %s + docker resources for project %s\n",
 		name, extra, state.DataDir, state.ComposeProject)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }

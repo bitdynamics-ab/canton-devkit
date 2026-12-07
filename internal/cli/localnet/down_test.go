@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -39,7 +40,7 @@ func TestDown_NotFoundIsIdempotentSuccess(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, DownOptions{Name: "ghost"})
-	if code != localnet.ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("code = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !strings.Contains(out.String(), "Nothing to do") {
@@ -61,7 +62,7 @@ func TestDown_AlreadyStoppedIsNoOpSuccess(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, DownOptions{Name: "demo"})
-	if code != localnet.ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("code = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if called {
@@ -96,7 +97,7 @@ func TestDown_HappyPath_StatusStoppingBeforeCompose(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, DownOptions{Name: "demo"})
-	if code != localnet.ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("code = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if observed != registry.StatusStopping {
@@ -126,9 +127,9 @@ func TestDown_ComposeFailureMarksFailedExits4(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, DownOptions{Name: "demo"})
-	if code != localnet.ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code = %d, want ExitRuntimeFailure (%d); stderr=%q",
-			code, localnet.ExitRuntimeFailure, errBuf.String())
+			code, exitcode.ExitRuntimeFailure, errBuf.String())
 	}
 	got, err := registry.Read("demo")
 	if err != nil {
@@ -160,9 +161,9 @@ func TestDown_InterruptionMarksPartialExits3(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(ctx, &out, &errBuf, DownOptions{Name: "demo"})
-	if code != localnet.ExitTimeout {
+	if code != exitcode.ExitTimeout {
 		t.Fatalf("code = %d, want ExitTimeout (%d); stderr=%q",
-			code, localnet.ExitTimeout, errBuf.String())
+			code, exitcode.ExitTimeout, errBuf.String())
 	}
 	got, err := registry.Read("demo")
 	if err != nil {
@@ -303,10 +304,10 @@ func TestDown_LockAcquiredBeforeStateBranch(t *testing.T) {
 	// Lock-first contract: with the bug, code would be ExitSuccess
 	// (short-circuit on the stale Stopped read). With the fix, the
 	// lock attempt fails first and surfaces as ExitUserError.
-	if code == localnet.ExitSuccess {
+	if code == exitcode.ExitSuccess {
 		t.Fatalf("RunDown returned ExitSuccess while lock was held — short-circuited on state before Lock (lock-ordering regression). stderr=%q", errBuf.String())
 	}
-	if code != localnet.ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunDown returned %d, want ExitUserError; stderr=%q", code, errBuf.String())
 	}
 	if stopperRan {

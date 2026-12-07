@@ -13,6 +13,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -355,7 +356,7 @@ func TestTokens_MissingInstanceIs400(t *testing.T) {
 // TestMapTokenError_DefaultIs400WithCause pins main's policy: a
 // non-gRPC orchestration error is user-actionable (bad amount,
 // unknown party, malformed instrument id), so it surfaces as 400
-// with the cause string — `writeError`'s 5xx-only redaction would
+// with the cause string — `httpjson.WriteError`'s 5xx-only redaction would
 // hide context the user needs. gRPC paths (Unavailable, Internal,
 // InvalidArgument) are exercised in their dedicated mint tests
 // where sanitize400 masks party-id fingerprints on the 400 branch.
@@ -367,7 +368,7 @@ func TestMapTokenError_DefaultIs400WithCause(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), ErrCodeInvalidRequest) {
+	if !strings.Contains(rec.Body.String(), httpjson.ErrCodeInvalidRequest) {
 		t.Errorf("body should carry INVALID_REQUEST code; got %s", rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "non-negative decimal") {
@@ -651,8 +652,8 @@ func TestHandleTokenTransferPlan_InvalidAmountReturnsStructuredError(t *testing.
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if got.Code != ErrCodeInvalidRequest {
-		t.Errorf("code = %q, want %q", got.Code, ErrCodeInvalidRequest)
+	if got.Code != httpjson.ErrCodeInvalidRequest {
+		t.Errorf("code = %q, want %q", got.Code, httpjson.ErrCodeInvalidRequest)
 	}
 	if !strings.Contains(got.Error, "not a valid decimal") {
 		t.Errorf("error = %q, want decimal validation error", got.Error)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -49,12 +50,12 @@ ExitPreflightFail semantics).`,
 			default:
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"--format must be table or json (got %q)\n", format)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			rep, err := doctorCollectFn(cmd.Context(), localnet.DoctorOptions{Version: version, PortBase: portBase})
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			switch format {
 			case "", "table":
@@ -64,7 +65,7 @@ ExitPreflightFail semantics).`,
 					// Print the underlying error so partial JSON writes are diagnosable.
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 						"write JSON output: %s\n", err)
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 			}
 			if !rep.OK {
@@ -77,7 +78,7 @@ ExitPreflightFail semantics).`,
 						}
 					}
 				}
-				return localnet.AsExitError(localnet.ExitPreflightFail)
+				return exitcode.AsExitError(exitcode.ExitPreflightFail)
 			}
 			return nil
 		},

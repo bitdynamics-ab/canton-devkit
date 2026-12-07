@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -39,7 +40,7 @@ func TestRemoveInstance_DelegatesToLocalnetRemove(t *testing.T) {
 		if opts.Force {
 			t.Error("remove must not force unless the caller asked for it")
 		}
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	})
 
 	req, err := http.NewRequest(http.MethodDelete, srv.URL+"/api/instances/old-test", nil)
@@ -70,7 +71,7 @@ func TestRemoveInstance_RunningInstanceRemovedWithForce(t *testing.T) {
 	forced := false
 	srv := serveRemoveHandler(t, func(_ context.Context, _, _ io.Writer, opts *localnet.RemoveOptions) int {
 		forced = opts.Force
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	})
 
 	req, err := http.NewRequest(http.MethodDelete, srv.URL+"/api/instances/live-force?force=true", nil)
@@ -97,7 +98,7 @@ func TestRemoveInstance_RunningInstanceRefusedBeforeRemoval(t *testing.T) {
 
 	srv := serveRemoveHandler(t, func(context.Context, io.Writer, io.Writer, *localnet.RemoveOptions) int {
 		t.Fatal("remove service must not be called for a running instance")
-		return localnet.ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	})
 
 	req, err := http.NewRequest(http.MethodDelete, srv.URL+"/api/instances/live-test", nil)

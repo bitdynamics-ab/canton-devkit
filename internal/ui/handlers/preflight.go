@@ -9,6 +9,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -42,18 +43,18 @@ func handlePreflight(w http.ResponseWriter, r *http.Request) {
 	v, err := splice.Resolve(version)
 	if err != nil {
 		if errors.Is(err, splice.ErrUncuratedTag) {
-			WriteErrorWithCode(w, http.StatusBadRequest,
-				ErrCodeInvalidRequest,
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
 				"unknown splice version: "+version,
 				"call GET /api/splice/versions for the curated list")
 			return
 		}
-		WriteError(w, http.StatusBadRequest, "resolve splice version", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "resolve splice version", err)
 		return
 	}
 
 	report := runPreflightForVersion(r.Context(), v)
-	WriteJSON(w, http.StatusOK, report)
+	httpjson.WriteJSON(w, http.StatusOK, report)
 }
 
 // resolveForGate resolves the version handleCreate should feed to the

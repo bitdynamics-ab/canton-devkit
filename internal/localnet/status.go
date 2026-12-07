@@ -13,6 +13,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
@@ -34,10 +35,10 @@ func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusO
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
 			_, _ = fmt.Fprintf(errw, "no LocalNet instance named %q\nRun `dpm localnet list` to see available instances.\n", opts.Name)
-			return ExitUserError
+			return exitcode.ExitUserError
 		}
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	switch {
@@ -53,13 +54,13 @@ func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusO
 	case "json":
 		if err := writeStatusJSON(out, inst); err != nil {
 			_, _ = fmt.Fprintf(errw, "%s\n", err)
-			return ExitRuntimeFailure
+			return exitcode.ExitRuntimeFailure
 		}
 	default:
 		_, _ = fmt.Fprintf(errw, "--format must be table or json (got %q)\n", opts.Format)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 // CollectStatus is the exported entry point for non-CLI callers.

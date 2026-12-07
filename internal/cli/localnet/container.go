@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -73,13 +74,13 @@ func buildContainerList() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			state, err := resolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 			defer cancel()
@@ -87,7 +88,7 @@ func buildContainerList() *cobra.Command {
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 					"docker probe failed: "+err.Error())
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			out := cmd.OutOrStdout()
 			if format == "json" {
@@ -188,13 +189,13 @@ func buildContainerRestart() *cobra.Command {
 			state, err := resolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			serviceOrContainer := args[1]
 			if !validServiceArg.MatchString(serviceOrContainer) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 					"invalid container/service name (alphanumeric + . _ - only)")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			// Resolve service name → actual container name (the
 			// CLI accepts either; the Web UI always passes the
@@ -205,13 +206,13 @@ func buildContainerRestart() *cobra.Command {
 			containerName, err := resolveContainerName(ctx, state.ComposeProject, serviceOrContainer)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			restartCtx, cancelR := context.WithTimeout(cmd.Context(), 30*time.Second)
 			defer cancelR()
 			if err := containers.Restart(restartCtx, containerName); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), term.Step(term.StepCheck,
 				"restarted "+containerName, "", ""))
@@ -236,20 +237,20 @@ func buildContainerLogs() *cobra.Command {
 			state, err := resolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			serviceOrContainer := args[1]
 			if !validServiceArg.MatchString(serviceOrContainer) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 					"invalid container/service name (alphanumeric + . _ - only)")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 			defer cancel()
 			containerName, err := resolveContainerName(ctx, state.ComposeProject, serviceOrContainer)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			logsCtx, cancelL := context.WithTimeout(cmd.Context(), 15*time.Second)
 			defer cancelL()
@@ -265,7 +266,7 @@ func buildContainerLogs() *cobra.Command {
 			}
 			if err != nil && body == "" {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			return nil
 		},

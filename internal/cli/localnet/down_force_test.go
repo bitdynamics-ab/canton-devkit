@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -30,7 +30,7 @@ func TestDown_ForceReachesStopper(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, DownOptions{Name: "demo", Force: true})
-	if code != localnet.ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("code = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !called {

@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
@@ -55,13 +55,13 @@ identifiers and is not designed for LAN-wide exposure.`,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Every error path from this command must wrap with
-			// localnet.AsExitError so the outer cobra/app exit-code
+			// exitcode.AsExitError so the outer cobra/app exit-code
 			// plumbing surfaces the right numeric code (ExitCodeError
 			// must not silently collapse through wrappers).
 			assets, err := ui.AssetsHandler()
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "load embedded assets: %s\n", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			// Placeholder-bundle guard. If the binary was built
 			// without `make frontend`, the embedded dist
@@ -107,9 +107,9 @@ identifiers and is not designed for LAN-wide exposure.`,
 				// without flag) is ExitUserError; everything else
 				// (port in use, EACCES) is ExitRuntimeFailure.
 				if errors.Is(err, ui.ErrNonLoopbackBind) {
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			url := fmt.Sprintf("http://%s/", addr)
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), term.Step(term.StepCheck,
@@ -149,9 +149,9 @@ identifiers and is not designed for LAN-wide exposure.`,
 					// Deadline exceeded mid-drain → ExitTimeout
 					// (matches the down command's convention).
 					if shutdownCtx.Err() != nil {
-						return localnet.AsExitError(localnet.ExitTimeout)
+						return exitcode.AsExitError(exitcode.ExitTimeout)
 					}
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 				// Close the SSE hub explicitly: http.Server.Shutdown
 				// doesn't drain SSE streams, so without Hub.Close a
@@ -167,7 +167,7 @@ identifiers and is not designed for LAN-wide exposure.`,
 				if err != nil {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 						"server error: %s\n", err)
-					return localnet.AsExitError(localnet.ExitRuntimeFailure)
+					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 				return nil
 			}

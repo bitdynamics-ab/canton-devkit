@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
@@ -37,29 +38,29 @@ would be removed.`,
 			switch {
 			case opts.All && (hasPos || hasFlag):
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--all and an instance name are mutually exclusive")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			case opts.All:
 				// name stays empty; RunRemove walks every instance.
 			case !hasPos && !hasFlag:
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"instance name required: `localnet %s <name>` (or --name), or --all for every instance\n", cmd.Name())
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			default:
 				name, err := resolveName(cmd, args)
 				if err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				if err := localnet.ValidateName(name); err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 				opts.Name = name
 			}
 			if !opts.Force {
 				opts.ConfirmStop = confirmStopPrompt(cmd.InOrStdin(), cmd.ErrOrStderr())
 			}
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunRemove(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}

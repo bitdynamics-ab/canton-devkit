@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -23,12 +24,12 @@ restart). Use --service to restart only specific compose services.`,
 			name, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
 			if err := localnet.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			// Format-validate each --service up front (cheap, no
 			// docker) — same regex container/logs use. RunRestart
@@ -37,10 +38,10 @@ restart). Use --service to restart only specific compose services.`,
 				if !validServiceArg.MatchString(svc) {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 						"invalid --service %q: must be a compose service name (alphanumeric, dot, dash, underscore)\n", svc)
-					return localnet.AsExitError(localnet.ExitUserError)
+					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
 			}
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunRestart(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}

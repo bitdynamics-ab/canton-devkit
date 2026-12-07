@@ -1,4 +1,4 @@
-package localnet
+package exitcode
 
 import "fmt"
 

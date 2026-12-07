@@ -1,0 +1,3 @@
+internal/localnet/exitcode.go -> internal/platform/exitcode
+internal/localnet/format.go -> internal/platform/outputformat
+internal/ui/handlers/httpjson.go -> internal/platform/httpjson

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -23,10 +24,10 @@ CPU. Resume with 'localnet resume' — no boot cost, no port changes. The
 			name, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunPause(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}
@@ -50,10 +51,10 @@ were frozen, with no readiness wait and unchanged ports.`,
 			name, err := resolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
-			return localnet.AsExitError(
+			return exitcode.AsExitError(
 				localnet.RunResume(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}

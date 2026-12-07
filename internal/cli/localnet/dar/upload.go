@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 
 	cdkdar "github.com/bitdynamics-ab/canton-devkit/internal/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
 )
@@ -54,20 +54,20 @@ Exit codes:
 			path, err := filepath.Abs(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			// Bounded read — refuses DARs over MaxDARBytes before
 			// allocating the buffer.
 			data, err := cdkdar.ReadDARFile(path)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar upload: %s\n", err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
 			roles, err := targetRoles(&conn, allPpt)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
 			worst := 0
@@ -89,7 +89,7 @@ Exit codes:
 				}
 			}
 			if worst > 0 {
-				return localnet.AsExitError(worst)
+				return exitcode.AsExitError(worst)
 			}
 			return nil
 		},
@@ -119,7 +119,7 @@ func uploadOnce(
 	client, err := conn.connect(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "  dar upload: %s\n", err)
-		return localnet.ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer func() { _ = client.Close() }()
 
@@ -130,7 +130,7 @@ func uploadOnce(
 		})
 		if err != nil {
 			_, _ = fmt.Fprintf(errw, "  dry-run failed: %s\n", err)
-			return localnet.ExitRuntimeFailure
+			return exitcode.ExitRuntimeFailure
 		}
 		_, _ = fmt.Fprintf(out, "  validated — main package id: %s\n", resp.GetMainPackageId())
 		return 0
@@ -146,7 +146,7 @@ func uploadOnce(
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "  upload failed: %s\n", err)
-		return localnet.ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 	for _, id := range resp.GetDarIds() {
 		_, _ = fmt.Fprintf(out, "  uploaded: %s\n", id)

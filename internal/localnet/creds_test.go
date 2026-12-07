@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -61,7 +62,7 @@ func TestRunCreds_TableIncludesJWTs(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-table", Format: "table"})
-	if code != ExitSuccess {
+	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunCreds = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	stdout := out.String()
@@ -83,7 +84,7 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 	t.Run("env", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "env", Role: "app-user"})
-		if code != ExitSuccess {
+		if code != exitcode.ExitSuccess {
 			t.Fatalf("RunCreds env = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		want := "export AUTH_APP_USER_TOKEN=\"app-user-token\"\n"
@@ -95,7 +96,7 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 	t.Run("json", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "json", Role: "sv"})
-		if code != ExitSuccess {
+		if code != exitcode.ExitSuccess {
 			t.Fatalf("RunCreds json = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		var got []registry.Credential
@@ -110,7 +111,7 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 	t.Run("raw", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "raw", Role: "app-provider"})
-		if code != ExitSuccess {
+		if code != exitcode.ExitSuccess {
 			t.Fatalf("RunCreds raw = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		if out.String() != "app-provider-token\n" {
@@ -124,7 +125,7 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunCreds(&out, &errBuf, &CredsOptions{Name: "missing", Format: "table"})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunCreds missing = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 
@@ -136,7 +137,7 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 	out.Reset()
 	errBuf.Reset()
 	code = RunCreds(&out, &errBuf, &CredsOptions{Name: "empty-creds", Format: "table"})
-	if code != ExitUserError {
+	if code != exitcode.ExitUserError {
 		t.Fatalf("RunCreds empty creds = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 }

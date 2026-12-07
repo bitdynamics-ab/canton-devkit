@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
@@ -72,9 +72,9 @@ func (a *App) Run(args []string) int {
 	code := 0
 	if err != nil {
 		// Subcommands that need a specific process exit code (e.g. 2 for
-		// preflight failure) wrap it in localnet.ExitCodeError. Propagate
+		// preflight failure) wrap it in exitcode.ExitCodeError. Propagate
 		// without printing — those subcommands own their stderr already.
-		var ece localnet.ExitCodeError
+		var ece exitcode.ExitCodeError
 		if errors.As(err, &ece) {
 			code = int(ece)
 		} else {

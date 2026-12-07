@@ -6,6 +6,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -33,7 +34,7 @@ func TestRunPause_FreezesRunningInstance(t *testing.T) {
 		}),
 	}
 	var out, errb bytes.Buffer
-	if exit := RunPause(context.Background(), &out, &errb, opts); exit != ExitSuccess {
+	if exit := RunPause(context.Background(), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunPause exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !called {
@@ -54,7 +55,7 @@ func TestRunResume_RequiresPaused(t *testing.T) {
 		}),
 	}
 	var out, errb bytes.Buffer
-	if exit := RunResume(context.Background(), &out, &errb, opts); exit != ExitUserError {
+	if exit := RunResume(context.Background(), &out, &errb, opts); exit != exitcode.ExitUserError {
 		t.Fatalf("resume of a running instance should be a user error, got exit=%d", exit)
 	}
 }
@@ -71,10 +72,10 @@ func TestRunPause_RoundTrip(t *testing.T) {
 		}
 	}
 	var b bytes.Buffer
-	if RunPause(context.Background(), &b, &b, mk()) != ExitSuccess {
+	if RunPause(context.Background(), &b, &b, mk()) != exitcode.ExitSuccess {
 		t.Fatal("pause failed")
 	}
-	if RunResume(context.Background(), &b, &b, mk()) != ExitSuccess {
+	if RunResume(context.Background(), &b, &b, mk()) != exitcode.ExitSuccess {
 		t.Fatalf("resume failed: %s", b.String())
 	}
 	if s, _ := registry.Read("demo"); s.Status != registry.StatusRunning {

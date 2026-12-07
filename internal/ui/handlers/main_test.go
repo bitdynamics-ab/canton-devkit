@@ -8,6 +8,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -48,7 +49,7 @@ func TestMain(m *testing.M) {
 	// default no-op keeps any test from stranding a real Canton stack.
 	// Tests asserting on bring-up override this with a recording stub.
 	runUp = func(context.Context, localnet.Progress, *localnet.UpOptions) int {
-		return localnet.ExitSuccess
+		return exitcode.ExitSuccess
 	}
 
 	code := m.Run()

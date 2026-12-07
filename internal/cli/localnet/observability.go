@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -128,7 +130,7 @@ func buildObservabilityDisable() *cobra.Command {
 			state, err := resolveMetricsInstance(name)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			cur := localnet.ReadObservabilityState(state)
 			wantProm := cur.Prometheus && !selProm
@@ -155,13 +157,13 @@ func buildObservabilityStatus() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			state, err := resolveMetricsInstance(name)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			cur := localnet.ReadObservabilityState(state)
 			if format == "json" {
@@ -186,7 +188,7 @@ func runObservabilityToggle(cmd *cobra.Command, name, format string, wantProm, w
 	state, err := resolveMetricsInstance(name)
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-		return localnet.AsExitError(localnet.ExitUserError)
+		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 	return runObservabilityToggleResolved(cmd, state, format, wantProm, wantGraf)
 }
@@ -195,7 +197,7 @@ func runObservabilityToggle(cmd *cobra.Command, name, format string, wantProm, w
 // validate format + running precondition, hold the per-instance lock,
 // call the neutral localnet.SetObservability, and render the result.
 func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, format string, wantProm, wantGraf bool) error {
-	if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+	if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 		return err
 	}
 	if state.Status != registry.StatusRunning {
@@ -203,7 +205,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 			"instance %q is not running (status=%s) — bring it up first with "+
 				"`dpm localnet up %s` (the observability profile is re-enabled automatically once it has been set once)\n",
 			state.Name, state.Status, state.Name)
-		return localnet.AsExitError(localnet.ExitUserError)
+		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 
 	// Per-instance lock — same CAS the UI handler and `up` hold so we
@@ -212,7 +214,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	if lerr != nil {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 			"instance %q is busy — another operation holds the lock; retry once it finishes\n", state.Name)
-		return localnet.AsExitError(localnet.ExitUserError)
+		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 	defer release()
 
@@ -220,7 +222,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	fresh, err := registry.Read(state.Name)
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "re-read state: "+err.Error())
-		return localnet.AsExitError(localnet.ExitRuntimeFailure)
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 	}
 	state = fresh
 
@@ -230,7 +232,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	res, err := localnet.SetObservability(ctx, state, wantProm, wantGraf, cmd.ErrOrStderr())
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "observability toggle failed: "+err.Error())
-		return localnet.AsExitError(localnet.ExitRuntimeFailure)
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 	}
 
 	if format == "json" {

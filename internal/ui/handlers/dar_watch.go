@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
@@ -97,16 +98,16 @@ func handleDARWatchPublish(hub watchHub) http.HandlerFunc {
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&body); err != nil {
-			WriteError(w, http.StatusBadRequest, "decode body", err)
+			httpjson.WriteError(w, http.StatusBadRequest, "decode body", err)
 			return
 		}
 		if err := registry.ValidateName(body.Instance); err != nil {
-			WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+			httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 			return
 		}
 		if !validWatchEvents[body.Event] {
-			WriteErrorWithCode(w, http.StatusBadRequest,
-				ErrCodeInvalidRequest,
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
 				"unknown event: "+body.Event,
 				"event must be one of rebuild_started, rebuild_finished, upload_finished, watch_started, watch_stopped")
 			return
@@ -126,7 +127,7 @@ func handleDARWatchPublish(hub watchHub) http.HandlerFunc {
 
 		payload, err := json.Marshal(body)
 		if err != nil {
-			WriteError(w, http.StatusInternalServerError, "marshal event", err)
+			httpjson.WriteError(w, http.StatusInternalServerError, "marshal event", err)
 			return
 		}
 		// Publish to both the per-DAR topic and the wildcard topic,
@@ -155,18 +156,18 @@ func handleDARWatchEvents(hub watchHub) http.HandlerFunc {
 		instance := r.URL.Query().Get("instance")
 		dar := r.URL.Query().Get("dar")
 		if err := registry.ValidateName(instance); err != nil {
-			WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+			httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 			return
 		}
 		if dar != "" && !looksLikePackageID(dar) && dar != "*" {
-			WriteErrorWithCode(w, http.StatusBadRequest,
-				ErrCodeInvalidRequest, "invalid dar id")
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest, "invalid dar id")
 			return
 		}
 
 		flusher, ok := w.(http.Flusher)
 		if !ok {
-			WriteError(w, http.StatusInternalServerError, "streaming unsupported", nil)
+			httpjson.WriteError(w, http.StatusInternalServerError, "streaming unsupported", nil)
 			return
 		}
 		h := w.Header()

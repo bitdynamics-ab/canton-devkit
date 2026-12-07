@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -309,8 +310,8 @@ func TestTxReplay_NotFound(t *testing.T) {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
 	}
 	body := readErrBody(t, resp)
-	if got := toStr(body["code"]); got != ErrCodeNotFound {
-		t.Errorf("code = %q, want %s", got, ErrCodeNotFound)
+	if got := toStr(body["code"]); got != httpjson.ErrCodeNotFound {
+		t.Errorf("code = %q, want %s", got, httpjson.ErrCodeNotFound)
 	}
 }
 

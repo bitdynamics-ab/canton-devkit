@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -73,12 +74,12 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 
 	if err := ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -87,21 +88,21 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 		_, _ = fmt.Fprintf(errw,
 			"No instance named %q is registered. Run `localnet up %s` first.\n",
 			opts.Name, opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 	if state.Status == registry.StatusStopped {
 		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already stopped.\n", state.Name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	if state.Status != registry.StatusRunning && state.Status != registry.StatusPaused {
 		_, _ = fmt.Fprintf(errw,
 			"Instance %q is %s, not running — cannot stop it. Use `localnet down %s` to tear it down.\n",
 			state.Name, state.Status, state.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	_, _ = fmt.Fprintf(out, "Stopping Canton LocalNet %q...\n", state.Name)
@@ -131,12 +132,12 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose stop — retry once the host is idle")
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
 		state.Status = registry.StatusFailed
 		_ = registry.Write(state)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	state.Status = registry.StatusStopped
@@ -146,7 +147,7 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 	_, _ = fmt.Fprintf(out,
 		"Canton LocalNet %q stopped (containers preserved). Run `localnet start %s` to resume.\n",
 		state.Name, state.Name)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 // RunStart brings an instance to `running`, whatever its current state:
@@ -167,7 +168,7 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 
 	if err := ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	runUp := opts.runUp
@@ -186,18 +187,18 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	if state.Status == registry.StatusRunning {
 		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already running.\n", state.Name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	if state.Status == registry.StatusPaused {
 		_, _ = fmt.Fprintf(errw,
 			"Instance %q is paused, not stopped. Run `localnet resume %s` (or `unpause`) to continue it.\n",
 			state.Name, state.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	// stopped / failed / partial: decide fast-start vs up-fallback by
@@ -232,7 +233,7 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -258,19 +259,19 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 	if err := runner.Start(ctx); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose start — retry once the host is idle")
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw,
 			"%s\nIf containers were removed, run `localnet up %s` instead.\n",
 			err, state.Name)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	if !opts.SkipWait {
 		if err := runner.WaitForHealthy(ctx); err != nil {
 			if ctx.Err() != nil {
 				_, _ = fmt.Fprintln(errw, "Interrupted while waiting for services to become healthy")
-				return ExitTimeout
+				return exitcode.ExitTimeout
 			}
 			// Containers aren't healthy yet; leave port re-capture to
 			// the background reconciler once the instance reaches
@@ -278,7 +279,7 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 			_, _ = fmt.Fprintf(errw, "Services did not become healthy after start: %s\n", err)
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 	}
 
@@ -293,5 +294,5 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 	}
 
 	_, _ = fmt.Fprintf(out, "Canton LocalNet %q started.\n", state.Name)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }

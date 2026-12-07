@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -33,11 +34,11 @@ func RunLogs(ctx context.Context, out io.Writer, errw io.Writer, opts *LogsOptio
 	state, err := registry.Read(opts.Name)
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(errw, "No instance named %q is registered.\n", opts.Name)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	// `logs` only needs the already-created containers for this Compose
@@ -63,12 +64,12 @@ func RunLogs(ctx context.Context, out io.Writer, errw io.Writer, opts *LogsOptio
 	}
 	if err := run(ctx, args, "", nil, out, errw); err != nil {
 		if ctx.Err() != nil {
-			return ExitSuccess // graceful Ctrl-C
+			return exitcode.ExitSuccess // graceful Ctrl-C
 		}
 		_, _ = fmt.Fprintf(errw, "docker compose logs: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }
 
 func runDockerLogs(ctx context.Context, args []string, dir string, env []string, out io.Writer, errw io.Writer) error {

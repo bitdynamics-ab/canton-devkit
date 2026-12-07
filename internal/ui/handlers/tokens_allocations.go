@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 )
 
 // handleTokenAllocate — POST /api/tokens/{symbol}/allocate. Creates a V2
@@ -15,7 +16,7 @@ import (
 func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -27,7 +28,7 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		Committed          bool   `json:"committed"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -48,7 +49,7 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "allocate")
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"allocation_id":  id,
 	})
@@ -59,13 +60,13 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -83,7 +84,7 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []types.AllocationSummary{}
 	}
-	WriteJSON(w, http.StatusOK, types.AllocationsResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.AllocationsResponse{
 		SchemaVersion:    types.SchemaVersion,
 		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
 		Allocations:      rows,
@@ -114,7 +115,7 @@ func runAllocationActionHandler(
 ) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)

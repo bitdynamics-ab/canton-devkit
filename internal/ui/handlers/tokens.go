@@ -14,6 +14,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 	"google.golang.org/grpc/codes"
@@ -83,7 +84,7 @@ func aliasMap(instance string) map[string]string {
 func handlePartiesList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -94,10 +95,10 @@ func handlePartiesList(w http.ResponseWriter, r *http.Request) {
 		Endpoint: liveLedgerEndpoint(instance, role),
 	})
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "list parties", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "list parties", err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"parties":        parties,
 	})
@@ -106,7 +107,7 @@ func handlePartiesList(w http.ResponseWriter, r *http.Request) {
 func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var req struct {
@@ -114,7 +115,7 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 		Role  string `json:"role"`
 	}
 	if err := decodeJSON(r.Body, &req); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := req.Role
@@ -123,7 +124,7 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -134,13 +135,13 @@ func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "party new")
 		return
 	}
-	WriteJSON(w, http.StatusCreated, ref)
+	httpjson.WriteJSON(w, http.StatusCreated, ref)
 }
 
 func handlePartiesRemove(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	if err := token.RunPartyRemove(instance, r.PathValue("alias")); err != nil {
@@ -159,10 +160,10 @@ func handlePartiesRemove(w http.ResponseWriter, r *http.Request) {
 func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	WriteJSON(w, http.StatusOK, types.TokenIdentityResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.TokenIdentityResponse{
 		SchemaVersion:  types.SchemaVersion,
 		Instance:       instance,
 		AvailableRoles: token.Roles(),
@@ -173,7 +174,7 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 func handleTokensList(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	// Shared live-then-recorded decision + wire shape (token.ListInstruments,
@@ -188,26 +189,26 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 		Endpoint: endpoint,
 	})
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "list tokens", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "list tokens", err)
 		return
 	}
 	// Echo the endpoint contract so the Web UI payload matches `token ls
 	// --format json` (empty endpoint = recorded/offline fallback).
 	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role}
-	WriteJSON(w, http.StatusOK, resp)
+	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
 // handleTokenMatrix returns the party × instrument balance matrix.
 func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -215,10 +216,10 @@ func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 		Instance: instance, Role: role, Insecure: true, Endpoint: ep,
 	})
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "balance matrix", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "balance matrix", err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"matrix":         matrix,
 		"aliases":        aliasMap(instance),
@@ -228,16 +229,16 @@ func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 func handleTokenDetail(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	sym := r.PathValue("symbol")
 	ref, err := token.ResolveBySymbol(instance, sym)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusNotFound, "INSTRUMENT_NOT_FOUND", err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusNotFound, "INSTRUMENT_NOT_FOUND", err.Error())
 		return
 	}
-	WriteJSON(w, http.StatusOK, ref)
+	httpjson.WriteJSON(w, http.StatusOK, ref)
 }
 
 // handleTokenSummary returns the instrument KPI view: total supply,
@@ -246,13 +247,13 @@ func handleTokenDetail(w http.ResponseWriter, r *http.Request) {
 func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -268,10 +269,10 @@ func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 		Instrument: instrumentID,
 	})
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "instrument summary", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "instrument summary", err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"summary":        summary,
 		"aliases":        aliasMap(instance),
@@ -284,13 +285,13 @@ func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
 		return
 	}
@@ -310,10 +311,10 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		Instrument: instrumentID, Limit: limit,
 	})
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "token activity", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "token activity", err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": types.SchemaVersion,
 		"events":         res.Events,
 		"truncated":      res.Truncated,
@@ -328,7 +329,7 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	// Resolve the endpoint once and thread it via opts.Endpoint, rather
@@ -354,7 +355,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 			mapTokenError(w, cerr, "holdings")
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 			"schema_version": types.SchemaVersion,
 			"contracts":      contracts,
 		})
@@ -372,7 +373,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	if endpoint != "" {
 		source = token.SourceLedger
 	}
-	WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
+	httpjson.WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
 		SchemaVersion:    types.SchemaVersion,
 		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role},
 		Source:           types.HoldingSource(source),
@@ -404,12 +405,12 @@ func toHoldings(rows []token.BalanceRow) []types.TokenHolding {
 func handleTokensCreate(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var req types.TokenCreateRequest
 	if err := decodeJSON(r.Body, &req); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	// Thread Endpoint+Role so the UI's create path matches the CLI: a
@@ -431,7 +432,7 @@ func handleTokensCreate(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "create")
 		return
 	}
-	WriteJSON(w, http.StatusCreated, res.Response())
+	httpjson.WriteJSON(w, http.StatusCreated, res.Response())
 }
 
 // handleTokensDemo provisions a live demo token in one call (issuer →
@@ -444,7 +445,7 @@ func handleTokensCreate(w http.ResponseWriter, r *http.Request) {
 func handleTokensDemo(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var req struct {
@@ -453,7 +454,7 @@ func handleTokensDemo(w http.ResponseWriter, r *http.Request) {
 		Decimals      int    `json:"decimals"`
 	}
 	if err := decodeJSON(r.Body, &req); err != nil && !errors.Is(err, io.EOF) {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -470,13 +471,13 @@ func handleTokensDemo(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "demo")
 		return
 	}
-	WriteJSON(w, http.StatusCreated, res)
+	httpjson.WriteJSON(w, http.StatusCreated, res)
 }
 
 func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -484,7 +485,7 @@ func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 		Amount string `json:"amount"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -505,7 +506,7 @@ func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -518,7 +519,7 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 		Reason     string `json:"reason"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -538,7 +539,7 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 			mapTokenError(w, perr, "transfer plan")
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 			"schema_version": types.SchemaVersion,
 			"plan":           plan,
 		})
@@ -563,7 +564,7 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 		mapTokenError(w, err, "transfer")
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version":          types.SchemaVersion,
 		"transfer_instruction_id": extractEmittedID(buf.String()),
 		// settled → the UI skips the Accept step (auto-accept chained it,
@@ -596,7 +597,7 @@ func extractEmittedID(emitted string) string {
 func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -605,13 +606,13 @@ func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 		Source string `json:"source"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 			"no live ledger endpoint for instance "+instance)
 		return
 	}
@@ -630,7 +631,7 @@ func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -652,7 +653,7 @@ func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
 func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 	instance, err := instanceFromQuery(r)
 	if err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	var body struct {
@@ -660,7 +661,7 @@ func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 		Amount string `json:"amount"`
 	}
 	if err := decodeJSON(r.Body, &body); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
 	role := roleFromQuery(r)
@@ -779,31 +780,31 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 	case errors.Is(err, token.ErrTokenDARUnavailable):
 		// Example DAR not published for this Splice version: actionable
 		// 412 (message names the remedy) rather than a raw upstream 404.
-		WriteErrorWithCode(w, http.StatusPreconditionFailed,
+		httpjson.WriteErrorWithCode(w, http.StatusPreconditionFailed,
 			"TEST_TOKEN_DAR_UNAVAILABLE", err.Error())
 	case errors.Is(err, token.ErrNeedsV2LocalNet):
-		WriteErrorWithCode(w, http.StatusPreconditionFailed,
+		httpjson.WriteErrorWithCode(w, http.StatusPreconditionFailed,
 			"NEEDS_V2_LOCALNET", err.Error())
 	case errors.Is(err, token.ErrUnresolvedLedgerEndpoint):
-		WriteErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED", err.Error())
 	case errors.Is(err, token.ErrUnsupportedOnInstrument):
-		WriteErrorWithCode(w, http.StatusUnprocessableEntity,
+		httpjson.WriteErrorWithCode(w, http.StatusUnprocessableEntity,
 			"UNSUPPORTED_ON_INSTRUMENT", err.Error())
 	case errors.Is(err, token.ErrSupplyCapExceeded):
-		WriteErrorWithCode(w, http.StatusUnprocessableEntity,
+		httpjson.WriteErrorWithCode(w, http.StatusUnprocessableEntity,
 			"SUPPLY_CAP_EXCEEDED", err.Error())
 	case errors.Is(err, token.ErrSymbolInUse):
-		WriteErrorWithCode(w, http.StatusConflict,
+		httpjson.WriteErrorWithCode(w, http.StatusConflict,
 			"SYMBOL_IN_USE", err.Error())
 	case errors.Is(err, token.ErrAliasInvalid):
-		WriteErrorWithCode(w, http.StatusBadRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			"ALIAS_INVALID", err.Error())
 	case errors.Is(err, token.ErrAliasInUse):
-		WriteErrorWithCode(w, http.StatusConflict,
+		httpjson.WriteErrorWithCode(w, http.StatusConflict,
 			"ALIAS_IN_USE", err.Error())
 	case errors.Is(err, token.ErrAliasUnknown):
-		WriteErrorWithCode(w, http.StatusNotFound,
+		httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 			"ALIAS_UNKNOWN", err.Error())
 	default:
 		// Off-ledger token-registry 4xx: preserve the upstream status
@@ -812,8 +813,8 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 		var apiErr *regclient.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 {
 			reason := registryErrorReason(apiErr)
-			WriteErrorWithCode(w, apiErr.StatusCode,
-				CodeForStatus(apiErr.StatusCode), reason)
+			httpjson.WriteErrorWithCode(w, apiErr.StatusCode,
+				httpjson.CodeForStatus(apiErr.StatusCode), reason)
 			return
 		}
 		// Live submits fail as gRPC status errors — map their codes to
@@ -821,25 +822,25 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 		if s, ok := status.FromError(err); ok && s.Code() != codes.OK {
 			switch s.Code() {
 			case codes.NotFound:
-				WriteErrorWithCode(w, http.StatusNotFound, "NOT_FOUND", s.Message())
+				httpjson.WriteErrorWithCode(w, http.StatusNotFound, "NOT_FOUND", s.Message())
 			case codes.PermissionDenied, codes.Unauthenticated:
-				WriteErrorWithCode(w, http.StatusForbidden, "PERMISSION_DENIED", s.Message())
+				httpjson.WriteErrorWithCode(w, http.StatusForbidden, "PERMISSION_DENIED", s.Message())
 			case codes.InvalidArgument:
 				// Upstream message may embed a party id — mask the fingerprint.
-				WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, sanitize400(s.Message()))
+				httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, sanitize400(s.Message()))
 			case codes.Unavailable, codes.DeadlineExceeded:
 				// Participant unreachable/slow — redact per 5xx contract, log the cause.
-				WriteError(w, http.StatusServiceUnavailable, op, err)
+				httpjson.WriteError(w, http.StatusServiceUnavailable, op, err)
 			default:
 				// Internal / Unknown — a server-side failure; redact like any 5xx.
-				WriteError(w, http.StatusBadGateway, op, err)
+				httpjson.WriteError(w, http.StatusBadGateway, op, err)
 			}
 			return
 		}
 		// Non-gRPC orchestration error: user-actionable (bad amount,
-		// unknown party). Surface the cause — writeError would redact it
+		// unknown party). Surface the cause — httpjson.WriteError would redact it
 		// to the op name, unhelpful for a 400.
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 	}
 }
 

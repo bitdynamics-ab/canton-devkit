@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -54,7 +55,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return ExitUserError
+		return exitcode.ExitUserError
 	}
 	defer release()
 
@@ -68,11 +69,11 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 			_, _ = fmt.Fprintf(errw, "Warning: could not scrub orphan registry entry: %s\n", delErr)
 		}
 		_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to do.\n", opts.Name)
-		return ExitSuccess
+		return exitcode.ExitSuccess
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	_, _ = fmt.Fprintf(out, "Stopping Canton LocalNet %q (Splice %s)...\n",
@@ -130,7 +131,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose down — retry once the host is idle")
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
-			return ExitTimeout
+			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw,
 			"docker compose down failed: %s\nRegistry state preserved at %s. "+
@@ -140,7 +141,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 		if werr := registry.Write(state); werr != nil {
 			_, _ = fmt.Fprintf(errw, "Warning: could not persist failed state: %s\n", werr)
 		}
-		return ExitRuntimeFailure
+		return exitcode.ExitRuntimeFailure
 	}
 
 	state.Status = registry.StatusStopped
@@ -155,5 +156,5 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 	_ = DeregisterInstanceAndTeardownIfIdle(ctx, state.Name, io.Discard)
 
 	_, _ = fmt.Fprintf(out, "Canton LocalNet %q stopped.\n", state.Name)
-	return ExitSuccess
+	return exitcode.ExitSuccess
 }

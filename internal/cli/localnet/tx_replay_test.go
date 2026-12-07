@@ -8,15 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 )
 
 // isExitCode reports whether err is an ExitCodeError matching code.
 func isExitCode(err error, code int) bool {
-	var ec localnet.ExitCodeError
+	var ec exitcode.ExitCodeError
 	if !errors.As(err, &ec) {
 		return false
 	}
@@ -112,7 +111,7 @@ func TestTxReplay_RequiresIDOrOffset(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when neither --id nor --offset is set")
 	}
-	if !isExitCode(err, localnet.ExitUserError) {
+	if !isExitCode(err, exitcode.ExitUserError) {
 		t.Errorf("err = %v, want ExitUserError", err)
 	}
 	if !strings.Contains(stderr, "one of --id or --offset") {
@@ -129,7 +128,7 @@ func TestTxReplay_RejectsBothIDAndOffset(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when both --id and --offset are set")
 	}
-	if !isExitCode(err, localnet.ExitUserError) {
+	if !isExitCode(err, exitcode.ExitUserError) {
 		t.Errorf("err = %v, want ExitUserError", err)
 	}
 	if !strings.Contains(stderr, "mutually exclusive") {
@@ -219,7 +218,7 @@ func TestTxReplay_LedgerErrorIsRuntimeFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected runtime failure")
 	}
-	if !isExitCode(err, localnet.ExitRuntimeFailure) {
+	if !isExitCode(err, exitcode.ExitRuntimeFailure) {
 		t.Errorf("err = %v, want ExitRuntimeFailure", err)
 	}
 	if !strings.Contains(stderr, "NOT_FOUND") {
@@ -244,7 +243,7 @@ func TestTxReplay_NilTransactionIsUserError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected user error for empty response")
 	}
-	if !isExitCode(err, localnet.ExitUserError) {
+	if !isExitCode(err, exitcode.ExitUserError) {
 		t.Errorf("err = %v, want ExitUserError", err)
 	}
 	if !strings.Contains(stderr, "no transaction") {
@@ -260,7 +259,7 @@ func TestTxReplay_NegativeOffsetRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected user error for negative offset")
 	}
-	if !isExitCode(err, localnet.ExitUserError) {
+	if !isExitCode(err, exitcode.ExitUserError) {
 		t.Errorf("err = %v, want ExitUserError", err)
 	}
 	if !strings.Contains(stderr, "--offset must be >= 0") {

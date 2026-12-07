@@ -23,6 +23,7 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
@@ -57,7 +58,7 @@ func MountTransactions(mux *http.ServeMux) {
 func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -65,8 +66,8 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		role = "app-provider"
 	}
 	if !validRole[role] {
-		WriteErrorWithCode(w, http.StatusBadRequest,
-			ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,
 			"role must be one of app-user, app-provider, sv")
 		return
@@ -89,20 +90,20 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	reqParties := splitCSV(r.URL.Query()["party"])
 	reqTemplates := splitCSV(r.URL.Query()["template"])
 	if _, err := ledger.BuildTemplateFilters(reqTemplates); err != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest,
 			"invalid template filter: "+err.Error(),
 			"template accepts #pkg-name:Module:Entity (package-name reference) or <pkg-id>:Module:Entity (exact pin)")
 		return
 	}
 	fromOff, fromSet, ferr := parseOffsetParam(r.URL.Query().Get("from"))
 	if ferr != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest,
 			"invalid from: "+ferr.Error())
 		return
 	}
 	toOff, toSet, terr := parseOffsetParam(r.URL.Query().Get("to"))
 	if terr != nil {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest,
 			"invalid to: "+terr.Error())
 		return
 	}
@@ -110,18 +111,18 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	state, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			WriteErrorWithCode(w, http.StatusNotFound,
-				ErrCodeNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
 				"instance "+name+" not registered")
 			return
 		}
-		WriteError(w, http.StatusInternalServerError, "read state", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
 	portKey := "participant_ledger_" + role
 	ledgerPort, hasPort := state.Ports[portKey]
 	if !hasPort || ledgerPort == 0 {
-		WriteErrorWithCode(w, http.StatusServiceUnavailable,
+		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED",
 			"instance "+name+" was started before participant ports were recorded",
 			"restart the instance to capture all Canton API ports")
@@ -129,7 +130,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	}
 	cred, hasCred := state.Credentials[role]
 	if !hasCred {
-		WriteError(w, http.StatusInternalServerError,
+		httpjson.WriteError(w, http.StatusInternalServerError,
 			"no JWT recorded for role "+role,
 			fmt.Errorf("missing credential for role %q", role))
 		return
@@ -144,7 +145,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		PlainText: true,
 	})
 	if err != nil {
-		WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
 		return
 	}
 	defer func() { _ = client.Close() }()
@@ -167,17 +168,17 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		resolved, err := client.ResolveActAndReadParties(ctx)
 		if err != nil {
 			if isPermissionDenied(err) {
-				WriteErrorWithCode(w, http.StatusServiceUnavailable,
+				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"EXPLORER_NEEDS_PARTY_JWT",
 					"participant denied user-rights lookup",
 					"the JWT's user has no party-rights — grant actAs/readAs via UserManagementService")
 				return
 			}
-			WriteError(w, http.StatusBadGateway, "resolve party rights", err)
+			httpjson.WriteError(w, http.StatusBadGateway, "resolve party rights", err)
 			return
 		}
 		if len(resolved) == 0 {
-			WriteErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"this JWT has no party-rights",
 				"grant actAs/readAs rights to the user via UserManagementService")
@@ -187,7 +188,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	}
 	end, err := client.LedgerEnd(ctx)
 	if err != nil {
-		WriteError(w, http.StatusBadGateway, "ledger end probe", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "ledger end probe", err)
 		return
 	}
 
@@ -211,13 +212,13 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if beginExclusive > endInc {
-		WriteErrorWithCode(w, http.StatusBadRequest, ErrCodeInvalidRequest,
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest,
 			fmt.Sprintf("from %d must be <= to %d", beginExclusive, endInc))
 		return
 	}
 	// Stream context is derived from the request context so we can
 	// cancel mid-iteration at the streamCap wall without disturbing
-	// the rest of the handler (the parent ctx still drives writeJSON).
+	// the rest of the handler (the parent ctx still drives httpjson.WriteJSON).
 	streamCtx, cancelStream := context.WithCancel(ctx)
 	defer cancelStream()
 	stream, err := client.Updates(streamCtx, ledger.UpdatesRequest{
@@ -231,13 +232,13 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if isPermissionDenied(err) {
-			WriteErrorWithCode(w, http.StatusServiceUnavailable,
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied the updates stream",
 				"the JWT's party rights don't grant read access — see ")
 			return
 		}
-		WriteError(w, http.StatusBadGateway, "open updates stream", err)
+		httpjson.WriteError(w, http.StatusBadGateway, "open updates stream", err)
 		return
 	}
 
@@ -294,13 +295,13 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			if isPermissionDenied(item.Err) {
-				WriteErrorWithCode(w, http.StatusServiceUnavailable,
+				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"EXPLORER_NEEDS_PARTY_JWT",
 					"participant denied mid-stream",
 					"the JWT's party rights don't grant read access")
 				return
 			}
-			WriteError(w, http.StatusBadGateway, "updates stream", item.Err)
+			httpjson.WriteError(w, http.StatusBadGateway, "updates stream", item.Err)
 			return
 		}
 		if row := projectUpdate(item.Value); row != nil {
@@ -334,7 +335,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	// inspected; window_truncated is true when we stopped before
 	// reaching EOF (streamCap / deadline), so the rows are the newest
 	// of a clipped scan rather than the complete recent history.
-	WriteJSON(w, http.StatusOK, apitypes.TransactionsListResponse{
+	httpjson.WriteJSON(w, http.StatusOK, apitypes.TransactionsListResponse{
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
 		Role:            role,

@@ -46,8 +46,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -90,26 +91,26 @@ func MountSnapshots(mux *http.ServeMux) {
 //	   Content-Disposition: attachment; filename="pebble-2026-05-26.tgz"
 //	   <tar bytes>
 //
-// Errors map to the standard errorBody JSON taxonomy. The most
+// Errors map to the standard httpjson.ErrorBody JSON taxonomy. The most
 // common 4xx are NOT_FOUND (instance not in registry) and
 // INVALID_REQUEST (instance name fails validation).
 func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 	_, err := registry.Read(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			WriteErrorWithCode(w, http.StatusNotFound,
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 				"INSTANCE_NOT_FOUND",
 				"instance not registered",
 				"Run `dpm localnet list` to see available instances.",
 			)
 			return
 		}
-		WriteError(w, http.StatusInternalServerError, "read registry", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "read registry", err)
 		return
 	}
 
@@ -118,7 +119,7 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	// stream the result to the response on success.
 	tmp, err := os.CreateTemp("", "dpm-snapshot-*.tgz")
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "create temp", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "create temp", err)
 		return
 	}
 	tmpPath := tmp.Name()
@@ -139,27 +140,27 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), snapshotTimeout)
 	defer cancel()
 	exit := snapshot.RunSnapshot(ctx, io.Discard, &errBuf, name, tmpPath)
-	if exit != localnet.ExitSuccess {
+	if exit != exitcode.ExitSuccess {
 		// A user error (e.g. the instance isn't running, which a database
 		// snapshot requires) maps to 400; everything else is a 500.
 		status := http.StatusInternalServerError
-		if exit == localnet.ExitUserError {
+		if exit == exitcode.ExitUserError {
 			status = http.StatusBadRequest
 		}
-		WriteError(w, status,
+		httpjson.WriteError(w, status,
 			"snapshot failed", errors.New(strings.TrimSpace(errBuf.String())))
 		return
 	}
 
 	f, err := os.Open(tmpPath)
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "open snapshot", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "open snapshot", err)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	stat, err := f.Stat()
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "stat snapshot", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "stat snapshot", err)
 		return
 	}
 
@@ -209,21 +210,21 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
-				ErrCodeRequestTooLarge,
+			httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
+				httpjson.ErrCodeRequestTooLarge,
 				"snapshot upload exceeds size limit",
 				fmt.Sprintf("Max upload is %d MiB.", restoreUploadMax>>20),
 			)
 			return
 		}
-		WriteError(w, http.StatusBadRequest, "parse multipart", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "parse multipart", err)
 		return
 	}
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	force := r.FormValue("force") == "true"
 	if err := registry.ValidateName(name); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
 
@@ -236,7 +237,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 		var altErr error
 		file, header, altErr = r.FormFile("from")
 		if altErr != nil {
-			WriteError(w, http.StatusBadRequest,
+			httpjson.WriteError(w, http.StatusBadRequest,
 				"missing snapshot upload",
 				fmt.Errorf("provide the snapshot tarball as multipart field 'file' (or its alias 'from'): %w", err))
 			return
@@ -244,7 +245,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 	if header.Size == 0 {
-		WriteError(w, http.StatusBadRequest, "file is empty", nil)
+		httpjson.WriteError(w, http.StatusBadRequest, "file is empty", nil)
 		return
 	}
 
@@ -254,7 +255,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	// extra bytes past the body cap.
 	tmpPath, err := spoolToTemp(file, restoreUploadMax)
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, "spool upload", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "spool upload", err)
 		return
 	}
 	defer func() { _ = os.Remove(tmpPath) }()
@@ -263,7 +264,7 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
 	defer cancel()
 	exit := snapshot.RunRestore(ctx, io.Discard, &errBuf, name, tmpPath, force)
-	if exit != localnet.ExitSuccess {
+	if exit != exitcode.ExitSuccess {
 		// User-error exits map to 400. Anything else is a
 		// server-side failure (docker outage, disk full,
 		// corrupt archive that passed header validation but
@@ -271,15 +272,15 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 		// errBuf, so the client gets a stable shape and the
 		// distinction lands in the access log.
 		status := http.StatusInternalServerError
-		if exit == localnet.ExitUserError {
+		if exit == exitcode.ExitUserError {
 			status = http.StatusBadRequest
 		}
-		WriteError(w, status, "restore failed",
+		httpjson.WriteError(w, status, "restore failed",
 			errors.New(strings.TrimSpace(errBuf.String())))
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"name":     name,
 		"restored": true,
 	})

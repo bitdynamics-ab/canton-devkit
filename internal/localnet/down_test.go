@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -43,7 +44,7 @@ func TestRunDown_PersistsStoppingBeforeCompose(t *testing.T) {
 	}
 
 	var out, errBuf bytes.Buffer
-	if code := RunDown(context.Background(), &out, &errBuf, opts); code != ExitSuccess {
+	if code := RunDown(context.Background(), &out, &errBuf, opts); code != exitcode.ExitSuccess {
 		t.Fatalf("RunDown = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if observed != registry.StatusStopping {
@@ -72,7 +73,7 @@ func TestRunDown_PreservesStateOnComposeFailure(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(context.Background(), &out, &errBuf, opts)
-	if code != ExitRuntimeFailure {
+	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunDown = %d, want ExitRuntimeFailure; stderr=%q", code, errBuf.String())
 	}
 
@@ -119,7 +120,7 @@ func TestRunDown_InterruptionExitsTimeout(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunDown(ctx, &out, &errBuf, opts)
-	if code != ExitTimeout {
+	if code != exitcode.ExitTimeout {
 		t.Fatalf("RunDown = %d, want ExitTimeout; stderr=%q", code, errBuf.String())
 	}
 	s, err := registry.Read(name)
@@ -147,7 +148,7 @@ func TestRunDown_HappyPathPreservesRegistry(t *testing.T) {
 	}
 
 	var out, errBuf bytes.Buffer
-	if code := RunDown(context.Background(), &out, &errBuf, opts); code != ExitSuccess {
+	if code := RunDown(context.Background(), &out, &errBuf, opts); code != exitcode.ExitSuccess {
 		t.Fatalf("RunDown = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	s, err := registry.Read(name)
@@ -182,7 +183,7 @@ func TestRunDown_NeverRemovesVolumes(t *testing.T) {
 	}
 
 	var out, errBuf bytes.Buffer
-	if code := RunDown(context.Background(), &out, &errBuf, opts); code != ExitSuccess {
+	if code := RunDown(context.Background(), &out, &errBuf, opts); code != exitcode.ExitSuccess {
 		t.Fatalf("RunDown = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	if !called {

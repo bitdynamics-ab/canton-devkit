@@ -14,6 +14,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
@@ -51,29 +53,29 @@ func buildContractsLs() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			if _, err := buildTemplateFilters(templates); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			client, cleanup, err := dialLedger(cmd.Context(), instance, endpoint, token, role)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer cleanup()
 
 			end, err := client.LedgerEnd(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "ledger end query failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			effParties, err := resolveDefaultParties(cmd.Context(), cmd.ErrOrStderr(), client, parties)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			req := ledger.ActiveContractsRequest{
 				ActiveAtOffset: end.Offset,
@@ -82,7 +84,7 @@ func buildContractsLs() *cobra.Command {
 			stream, err := client.ActiveContracts(cmd.Context(), req)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "ACS request failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			return renderACSStream(cmd.OutOrStdout(), instance, effParties, templates, end.Offset, format, stream)
 		},
@@ -116,29 +118,29 @@ func buildContractsWatch() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			if _, err := buildTemplateFilters(templates); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			client, cleanup, err := dialLedger(cmd.Context(), instance, endpoint, token, role)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer cleanup()
 
 			end, err := client.LedgerEnd(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "ledger end query failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			effParties, err := resolveDefaultParties(cmd.Context(), cmd.ErrOrStderr(), client, parties)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			req := ledger.UpdatesRequest{
 				BeginExclusive: end.Offset,
@@ -147,7 +149,7 @@ func buildContractsWatch() *cobra.Command {
 			stream, err := client.Updates(cmd.Context(), req)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "update stream failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			return renderUpdateStream(cmd.OutOrStdout(), instance, effParties, format, stream, limit)
 		},
@@ -200,35 +202,35 @@ func buildTxLs() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			if _, err := buildTemplateFilters(templates); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			client, cleanup, err := dialLedger(cmd.Context(), instance, endpoint, token, role)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer cleanup()
 			end, err := client.LedgerEnd(cmd.Context())
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "ledger end query failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			fromSet := cmd.Flags().Changed("from")
 			toSet := cmd.Flags().Changed("to")
 			begin, endIncl, err := resolveOffsetWindow(fromOff, toOff, fromSet, toSet, end.Offset)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			effParties, err := resolveDefaultParties(cmd.Context(), cmd.ErrOrStderr(), client, parties)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			req := ledger.UpdatesRequest{
 				BeginExclusive: begin,
@@ -238,7 +240,7 @@ func buildTxLs() *cobra.Command {
 			stream, err := client.Updates(cmd.Context(), req)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "update stream failed:", err)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			return renderUpdateList(cmd.OutOrStdout(), instance, effParties, format, stream, limit, begin, *endIncl)
 		},
@@ -292,27 +294,27 @@ func buildTxReplay() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := localnet.ValidateFormat(format, "text", "json"); err != nil {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
 			haveID := strings.TrimSpace(updateID) != ""
 			haveOff := cmd.Flags().Changed("offset")
 			if !haveID && !haveOff {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "tx replay: one of --id or --offset is required")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if haveID && haveOff {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "tx replay: --id and --offset are mutually exclusive")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			if haveOff && offset < 0 {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "tx replay: --offset must be >= 0")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			client, cleanup, err := dialTxReplayLedgerFn(cmd.Context(), instance, endpoint, token, role)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			defer cleanup()
 
@@ -339,11 +341,11 @@ func buildTxReplay() *cobra.Command {
 			}
 			if rerr != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "tx replay failed:", rerr)
-				return localnet.AsExitError(localnet.ExitRuntimeFailure)
+				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 			if resp == nil || resp.GetTransaction() == nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "tx replay: no transaction at the requested id/offset")
-				return localnet.AsExitError(localnet.ExitUserError)
+				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			return renderTxReplay(cmd.OutOrStdout(), instance, parties, format, resp.GetTransaction())
 		},

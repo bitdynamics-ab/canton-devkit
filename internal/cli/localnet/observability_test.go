@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -131,8 +131,8 @@ func TestObservabilityEnable_RejectsNotRunning(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error enabling observability on a stopped instance")
 	}
-	var ec localnet.ExitCodeError
-	if !errors.As(err, &ec) || int(ec) != localnet.ExitUserError {
+	var ec exitcode.ExitCodeError
+	if !errors.As(err, &ec) || int(ec) != exitcode.ExitUserError {
 		t.Fatalf("expected ExitUserError, got %v", err)
 	}
 	if !strings.Contains(errBuf.String(), "is not running") {
@@ -151,8 +151,8 @@ func TestObservabilityEnable_UnknownInstance(t *testing.T) {
 	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{"enable", "--name", "ghost"})
 	err := cmd.Execute()
-	var ec localnet.ExitCodeError
-	if !errors.As(err, &ec) || int(ec) != localnet.ExitUserError {
+	var ec exitcode.ExitCodeError
+	if !errors.As(err, &ec) || int(ec) != exitcode.ExitUserError {
 		t.Fatalf("expected ExitUserError for unknown instance, got %v (stderr=%q)", err, errBuf.String())
 	}
 }

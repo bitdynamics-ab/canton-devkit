@@ -12,6 +12,8 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
@@ -69,7 +71,7 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tc.wantCode, rec.Body.String())
 			}
-			var body ErrorBody
+			var body httpjson.ErrorBody
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode error body: %v\nraw: %s", err, rec.Body.String())
 			}
@@ -119,7 +121,7 @@ func TestCreate_NoHubReturns503(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503", rec.Code)
 	}
-	var body ErrorBody
+	var body httpjson.ErrorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -185,7 +187,7 @@ func TestCreate_DuplicateNameReturns409(t *testing.T) {
 	t.Cleanup(func() { runUp = origUp })
 	runUp = func(ctx context.Context, _ localnet.Progress, _ *localnet.UpOptions) int {
 		<-ctx.Done()
-		return localnet.ExitUserError
+		return exitcode.ExitUserError
 	}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
@@ -204,7 +206,7 @@ func TestCreate_DuplicateNameReturns409(t *testing.T) {
 	if rec2.Code != http.StatusConflict {
 		t.Errorf("second POST status = %d, want 409", rec2.Code)
 	}
-	var body ErrorBody
+	var body httpjson.ErrorBody
 	if err := json.Unmarshal(rec2.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
