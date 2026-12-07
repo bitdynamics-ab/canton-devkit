@@ -43,16 +43,6 @@ type UpOptions struct {
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeOps
 }
 
-func ValidateName(name string) error {
-	if name == "" {
-		return fmt.Errorf("--name is required")
-	}
-	if err := registry.ValidateName(name); err != nil {
-		return fmt.Errorf("--name %w", err)
-	}
-	return nil
-}
-
 func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

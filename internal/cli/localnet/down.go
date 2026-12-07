@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -61,13 +62,13 @@ normal path needs — and SIGKILLs containers that won't stop.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resolved, err := resolveName(cmd, args)
+			resolved, err := instancename.ResolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
-			if err := localnet.ValidateName(name); err != nil {
+			if err := instancename.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}

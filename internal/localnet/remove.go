@@ -10,6 +10,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -128,7 +129,7 @@ func removeTargets(opts *RemoveOptions) ([]string, error) {
 	if opts.Name == "" {
 		return nil, fmt.Errorf("provide --name <instance> or --all")
 	}
-	if err := ValidateName(opts.Name); err != nil {
+	if err := instancename.ValidateName(opts.Name); err != nil {
 		return nil, err
 	}
 	return []string{opts.Name}, nil

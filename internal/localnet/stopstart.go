@@ -10,6 +10,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -72,7 +73,7 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := ValidateName(opts.Name); err != nil {
+	if err := instancename.ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
 		return exitcode.ExitUserError
 	}
@@ -166,7 +167,7 @@ func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *Sta
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := ValidateName(opts.Name); err != nil {
+	if err := instancename.ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
 		return exitcode.ExitUserError
 	}

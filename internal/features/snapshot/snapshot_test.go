@@ -19,17 +19,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// ---- helpers ----
-
-func installFake(t *testing.T, fa *FakeArchiver) {
+func installFake(t *testing.T, fa *fakeArchiver) {
 	t.Helper()
-	restore := SetArchiverForTest(fa)
+	restore := setArchiverForTest(fa)
 	t.Cleanup(restore)
 }
 
-// seedInstance writes a registry record with a fully-populated set of
-// ports + credentials, so the round-trip can assert each survives the
-// embedded state.json.
 func seedInstance(t *testing.T, name, version string, status registry.Status) {
 	t.Helper()
 	s := registry.NewState(name, version)
@@ -57,8 +52,6 @@ func sha256Of(b []byte) string {
 	return "sha256:" + hex.EncodeToString(h[:])
 }
 
-// validHeader builds a schema-2 header whose Database descriptor matches
-// dump (correct size + SHA).
 func validHeader(name, version string, dump []byte) types.Snapshot {
 	return types.Snapshot{
 		SchemaVersion: snapshotSchemaVersion,
@@ -78,8 +71,6 @@ func validHeader(name, version string, dump []byte) types.Snapshot {
 	}
 }
 
-// writeArchive crafts an archive with the exact (header, state, dump)
-// given — used to build malformed archives the happy path can't.
 func writeArchive(t *testing.T, dst string, header types.Snapshot, state *registry.State, dump []byte) {
 	t.Helper()
 	f, err := os.Create(dst)
@@ -112,8 +103,6 @@ func writeArchive(t *testing.T, dst string, header types.Snapshot, state *regist
 	}
 }
 
-// stateFor returns a registry.State matching seedInstance, for embedding
-// in a hand-crafted archive.
 func stateFor(t *testing.T, name, version string) *registry.State {
 	t.Helper()
 	s := registry.NewState(name, version)
@@ -124,44 +113,36 @@ func stateFor(t *testing.T, name, version string) *registry.State {
 	return s
 }
 
-// ---- snapshot ----
-
 func TestSnapshot_RoundTrip(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusRunning)
 
 	dump := []byte("-- pg_dumpall --clean\nCREATE DATABASE x;\n")
-	faSnap := &FakeArchiver{Dump: dump, DBCount: 3}
+	faSnap := &fakeArchiver{Dump: dump, DBCount: 3}
 	installFake(t, faSnap)
 
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 	if _, err := os.Stat(dest); err != nil {
 		t.Fatalf("archive not written: %v", err)
 	}
-	// The snapshot must quiesce writers for the dump (no-writes single-step
-	// backup) and resume them after.
 	if !faSnap.Quiesced || !faSnap.Resumed {
 		t.Errorf("snapshot must quiesce+resume writers: quiesced=%v resumed=%v", faSnap.Quiesced, faSnap.Resumed)
 	}
 
-	// Restore into a FRESH registry root. Restore requires the target
-	// instance to already exist (it was `up`, so its Compose volume
-	// exists) — so seed a STOPPED `demo` before restoring.
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
-	fa2 := &FakeArchiver{}
+	fa2 := &fakeArchiver{}
 	installFake(t, fa2)
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dest, false); code != exitcode.ExitSuccess {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dest, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code=%d stderr=%q", code, errBuf.String())
 	}
 
-	// The dump streamed into RestoreInto byte-for-byte, into the right volume.
 	if !bytes.Equal(fa2.Restored, dump) {
 		t.Errorf("restored dump mismatch: got %q want %q", fa2.Restored, dump)
 	}
@@ -169,7 +150,6 @@ func TestSnapshot_RoundTrip(t *testing.T) {
 		t.Errorf("restore volume = %q, want canton-demo_postgres", fa2.RestoredVolume)
 	}
 
-	// Registry re-populated from embedded state.json.
 	got, err := registry.Read("demo")
 	if err != nil {
 		t.Fatalf("registry not re-registered: %v", err)
@@ -191,10 +171,10 @@ func TestSnapshot_RoundTrip(t *testing.T) {
 func TestSnapshot_RefusesStoppedInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 
 	var out, errBuf bytes.Buffer
-	code := RunSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz"))
+	code := runSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz"))
 	if code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
@@ -205,24 +185,21 @@ func TestSnapshot_RefusesStoppedInstance(t *testing.T) {
 
 func TestSnapshot_NotFoundIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitUserError {
+	if code := runSnapshot(context.Background(), &out, &errBuf, "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 }
 
-// TestSnapshot_ResumesWritersOnDumpFailure pins that a failed dump still
-// unpauses the node containers — otherwise a snapshot error would leave
-// the instance frozen.
 func TestSnapshot_ResumesWritersOnDumpFailure(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusRunning)
-	fa := &FakeArchiver{DumpErr: errors.New("pg_dumpall boom")}
+	fa := &fakeArchiver{DumpErr: errors.New("pg_dumpall boom")}
 	installFake(t, fa)
 
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz")); code == exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz")); code == exitcode.ExitSuccess {
 		t.Fatal("expected failure on dump error")
 	}
 	if !fa.Quiesced || !fa.Resumed {
@@ -230,17 +207,15 @@ func TestSnapshot_ResumesWritersOnDumpFailure(t *testing.T) {
 	}
 }
 
-// ---- restore refusals ----
-
 func TestRestore_RefusesVolumeFormatArchive(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "v1.tgz")
-	h := types.Snapshot{SchemaVersion: 1, Instance: "demo", SpliceVersion: "0.6.4"} // Database == nil
+	h := types.Snapshot{SchemaVersion: 1, Instance: "demo", SpliceVersion: "0.6.4"}
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), []byte("ignored"))
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "predates the database-dump format") {
@@ -250,7 +225,7 @@ func TestRestore_RefusesVolumeFormatArchive(t *testing.T) {
 
 func TestRestore_RefusesNewerSchema(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "newer.tgz")
 	dump := []byte("dump")
 	h := validHeader("demo", "0.6.4", dump)
@@ -258,7 +233,7 @@ func TestRestore_RefusesNewerSchema(t *testing.T) {
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "newer than") {
@@ -269,13 +244,13 @@ func TestRestore_RefusesNewerSchema(t *testing.T) {
 func TestRestore_RefusesRunningInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusRunning)
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "a.tgz")
 	dump := []byte("dump")
 	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "running") {
@@ -284,14 +259,14 @@ func TestRestore_RefusesRunningInstance(t *testing.T) {
 }
 
 func TestRestore_RefusesUnknownInstance(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // empty registry — no instance
-	installFake(t, &FakeArchiver{})
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "a.tgz")
 	dump := []byte("dump")
 	writeArchive(t, dst, validHeader("ghost", "0.6.4", dump), stateFor(t, "ghost", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "ghost", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "ghost", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError (instance never up)", code)
 	}
 	if !strings.Contains(errBuf.String(), "not found") || !strings.Contains(errBuf.String(), "localnet up") {
@@ -301,20 +276,19 @@ func TestRestore_RefusesUnknownInstance(t *testing.T) {
 
 func TestRestore_RefusesSpliceVersionMismatch(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.3", registry.StatusStopped) // existing is 0.6.3
-	installFake(t, &FakeArchiver{})
+	seedInstance(t, "demo", "0.6.3", registry.StatusStopped)
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "a.tgz")
 	dump := []byte("dump")
-	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump) // snapshot is 0.6.4
+	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError (mismatch without --force)", code)
 	}
-	// --force overrides.
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, true); code != exitcode.ExitSuccess {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, true); code != exitcode.ExitSuccess {
 		t.Fatalf("force restore code=%d stderr=%q", code, errBuf.String())
 	}
 }
@@ -322,13 +296,13 @@ func TestRestore_RefusesSpliceVersionMismatch(t *testing.T) {
 func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
-	installFake(t, &FakeArchiver{Running: true}) // docker still shows a live container
+	installFake(t, &fakeArchiver{Running: true})
 	dst := filepath.Join(t.TempDir(), "a.tgz")
 	dump := []byte("dump")
 	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 	if !strings.Contains(errBuf.String(), "running containers") {
@@ -339,15 +313,15 @@ func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 func TestRestore_VerifiesContentSHA(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
-	installFake(t, &FakeArchiver{})
+	installFake(t, &fakeArchiver{})
 	dst := filepath.Join(t.TempDir(), "tamper.tgz")
 	dump := []byte("the real dump bytes")
 	h := validHeader("demo", "0.6.4", dump)
-	h.Database.ContentSHA = "sha256:deadbeef" // recorded SHA doesn't match the dump
+	h.Database.ContentSHA = "sha256:deadbeef"
 	writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), dump)
 
 	var out, errBuf bytes.Buffer
-	if code := RunRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitRuntimeFailure {
+	if code := runRestore(context.Background(), &out, &errBuf, "demo", dst, false); code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code=%d want ExitRuntimeFailure (SHA mismatch)", code)
 	}
 	if !strings.Contains(errBuf.String(), "SHA mismatch") {
@@ -357,27 +331,22 @@ func TestRestore_VerifiesContentSHA(t *testing.T) {
 
 func TestRestore_CrossNameRewritesProject(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	// Snapshot "demo" running, restore as "clone".
 	seedInstance(t, "demo", "0.6.4", registry.StatusRunning)
 	dump := []byte("-- dump\n")
-	installFake(t, &FakeArchiver{Dump: dump, DBCount: 2})
+	installFake(t, &fakeArchiver{Dump: dump, DBCount: 2})
 	dst := filepath.Join(t.TempDir(), "demo.tgz")
 	var out, errBuf bytes.Buffer
-	if code := RunSnapshot(context.Background(), &out, &errBuf, "demo", dst); code != exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", dst); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 
-	// Cross-name restore still requires the TARGET name to already exist
-	// (it was `up`, so `canton-clone_postgres` exists). Seed a stopped
-	// `clone`; the embedded snapshot name stays `demo`, so the rename
-	// warning still fires below.
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "clone", "0.6.4", registry.StatusStopped)
-	fa2 := &FakeArchiver{}
+	fa2 := &fakeArchiver{}
 	installFake(t, fa2)
 	out.Reset()
 	errBuf.Reset()
-	if code := RunRestore(context.Background(), &out, &errBuf, "clone", dst, false); code != exitcode.ExitSuccess {
+	if code := runRestore(context.Background(), &out, &errBuf, "clone", dst, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code=%d stderr=%q", code, errBuf.String())
 	}
 	if fa2.RestoredVolume != "canton-clone_postgres" {
@@ -394,8 +363,6 @@ func TestRestore_CrossNameRewritesProject(t *testing.T) {
 		t.Errorf("cross-name fields not rewritten: %+v", got)
 	}
 }
-
-// ---- units ----
 
 func TestNonIgnorableRestoreErrors(t *testing.T) {
 	stderr := strings.Join([]string{

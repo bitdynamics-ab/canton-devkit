@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
@@ -48,7 +49,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
 	handlers.MountMetrics(mux)
-	handlers.MountSnapshots(mux)
+	snapshot.Mount(mux)
 	handlers.MountDAR(mux, hub)
 	handlers.MountContracts(mux)
 	handlers.MountTransactions(mux)

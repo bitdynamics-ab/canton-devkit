@@ -27,135 +27,62 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-// Implements `dpm localnet snapshot` + `restore`.
-//
-// A LocalNet keeps all of its state (ledger, contracts, parties, node
-// identities/keys) in a single PostgreSQL container. So a snapshot is a
-// logical `pg_dumpall` of that Postgres, and a restore loads it back,
-// the backup/restore method Canton and Splice document for
-// participant/synchronizer nodes. This decouples snapshot/restore from
-// the docker-compose volume layout (no volume-name discovery, no
-// compose-label re-stamping) and makes archives portable across
-// Postgres point releases.
-//
-// Key safety properties:
-//
-//  1. Zip Slip on restore is rejected: only the strict entry path
-//     `database/dumpall.sql` is honoured.
-//  2. Nothing is buffered whole in RAM: pg_dumpall streams to a temp
-//     file then into the archive on capture, and the archive streams
-//     to psql on restore.
-//  3. registry.State is captured as the SECOND archive entry so a
-//     restored snapshot is bringable; restore re-registers via
-//     registry.Write.
-//  4. Content is verified: streaming sha256 on both writer + reader;
-//     mismatch aborts.
-//  5. Splice-version mismatch is refused (unless --force).
-//
-// On-disk layout (strict order):
-//
-//	snapshot.tgz
-//	├── snapshot.json        (types.Snapshot header, FIRST)
-//	├── state.json           (registry.State, SECOND)
-//	└── database/dumpall.sql (pg_dumpall --clean --if-exists, THIRD)
-
 const (
-	// snapshotSchemaVersion is 2: v1 was the volume-tar format. A v1
-	// archive (Database == nil) is refused rather than mis-restored.
 	snapshotSchemaVersion = 2
 
 	archiveHeaderName = "snapshot.json"
 	archiveStateName  = "state.json"
 	archiveDumpName   = "database/dumpall.sql"
 
-	// pgDataDir is where the Postgres image stores PGDATA; the volume
-	// mounted here is what restore loads into.
 	pgDataDir = "/var/lib/postgresql/data"
 
-	// maxDump caps the dump entry so a hostile header can't fill the
-	// staging disk. 64 GiB is far above any realistic LocalNet logical
-	// dump (a fresh instance is ~100 MB; a heavily-used one ~1 GB).
 	maxDump = 64 << 30
 )
 
-// pgInfo is what ResolvePostgres discovers about a running instance's
-// Postgres, recorded into the snapshot header so restore can rebuild
-// the throwaway loader without the instance being up.
 type pgInfo struct {
 	Container    string
 	User         string
 	Image        string
-	VolumeSuffix string // compose volume key: docker volume name minus the "<project>_" prefix
+	VolumeSuffix string
 }
 
-// pgArchiver is the seam tests fake; production uses dockerPgArchiver.
-// All methods stream so neither side holds the dump in memory.
 type pgArchiver interface {
-	// ResolvePostgres finds the running Postgres container for the
-	// compose project and reports the user/image/volume restore needs.
 	ResolvePostgres(ctx context.Context, composeProject string) (pgInfo, error)
-	// AnyContainerRunning reports whether any container of the project
-	// is up — a guard so restore never starts a second writer against a
-	// volume an instance is still using.
 	AnyContainerRunning(ctx context.Context, composeProject string) (bool, error)
-	// Quiesce pauses every container of the project EXCEPT pgContainer so
-	// no node writes to Postgres while the dump runs — Canton's rule for a
-	// single-step whole-cluster backup ("make sure no component writes to
-	// the database while the backup is in progress"). It returns an
-	// idempotent resume func that unpauses them; callers defer it so the
-	// instance is never left paused on an error path.
 	Quiesce(ctx context.Context, composeProject, pgContainer string) (resume func(), err error)
-	// DumpAll streams `pg_dumpall --clean --if-exists` to w.
 	DumpAll(ctx context.Context, container, user string, w io.Writer) error
-	// CountDatabases reports the number of application databases (for
-	// the success banner); best-effort, 0 on error.
 	CountDatabases(ctx context.Context, container, user string) int
-	// RestoreInto loads r (a pg_dumpall stream) into the named volume by
-	// running a throwaway Postgres container from image, as user. It
-	// returns an error only on a genuine failure — the two deterministic
-	// role lines (the connection role can't drop or re-create itself)
-	// are ignored.
 	RestoreInto(ctx context.Context, image, volume, user string, r io.Reader) error
-	// VolumeStorageAvailableBytes reports free space on Docker's volume
-	// store (where the restored database lands), which on macOS/Windows
-	// is inside the Docker VM and invisible to a host statfs.
 	VolumeStorageAvailableBytes(ctx context.Context) (uint64, error)
 }
 
 var archiverFn pgArchiver = dockerPgArchiver{}
 
-// SetArchiverForTest swaps the docker-backed archiver for a fake and
-// returns a restore func. Used by callers in other packages (the Web UI
-// snapshot handler tests) to exercise the happy path without docker.
-func SetArchiverForTest(a pgArchiver) (restore func()) {
+func setArchiverForTest(a pgArchiver) (restore func()) {
 	prev := archiverFn
 	archiverFn = a
 	return func() { archiverFn = prev }
 }
 
-// FakeArchiver is an in-memory pgArchiver for tests — including tests in
-// other packages (the Web UI snapshot handler), which can't name the
-// unexported pgArchiver/pgInfo. Configure the dump it emits and inspect
-// what a restore received. Production code never uses it.
-type FakeArchiver struct {
+type fakeArchiver struct {
 	Image, User    string
-	Dump           []byte // DumpAll writes this (defaults to a stub dump)
-	DumpErr        error  // if set, DumpAll returns it
+	Dump           []byte
+	DumpErr        error
 	DBCount        int
-	Running        bool   // AnyContainerRunning result
-	RestoreErr     error  // if set, RestoreInto returns it
-	Restored       []byte // captures the bytes RestoreInto received
-	RestoredVolume string // captures the restore target volume
-	Quiesced       bool   // set true when Quiesce was called
-	Resumed        bool   // set true when the resume func ran
+	Running        bool
+	RestoreErr     error
+	Restored       []byte
+	RestoredVolume string
+	Quiesced       bool
+	Resumed        bool
 }
 
-func (f *FakeArchiver) Quiesce(context.Context, string, string) (func(), error) {
+func (f *fakeArchiver) Quiesce(context.Context, string, string) (func(), error) {
 	f.Quiesced = true
 	return func() { f.Resumed = true }, nil
 }
 
-func (f *FakeArchiver) ResolvePostgres(_ context.Context, project string) (pgInfo, error) {
+func (f *fakeArchiver) ResolvePostgres(_ context.Context, project string) (pgInfo, error) {
 	user := f.User
 	if user == "" {
 		user = "cnadmin"
@@ -168,11 +95,11 @@ func (f *FakeArchiver) ResolvePostgres(_ context.Context, project string) (pgInf
 		VolumeSuffix: "postgres"}, nil
 }
 
-func (f *FakeArchiver) AnyContainerRunning(context.Context, string) (bool, error) {
+func (f *fakeArchiver) AnyContainerRunning(context.Context, string) (bool, error) {
 	return f.Running, nil
 }
 
-func (f *FakeArchiver) DumpAll(_ context.Context, _, _ string, w io.Writer) error {
+func (f *fakeArchiver) DumpAll(_ context.Context, _, _ string, w io.Writer) error {
 	if f.DumpErr != nil {
 		return f.DumpErr
 	}
@@ -184,9 +111,9 @@ func (f *FakeArchiver) DumpAll(_ context.Context, _, _ string, w io.Writer) erro
 	return err
 }
 
-func (f *FakeArchiver) CountDatabases(context.Context, string, string) int { return f.DBCount }
+func (f *fakeArchiver) CountDatabases(context.Context, string, string) int { return f.DBCount }
 
-func (f *FakeArchiver) RestoreInto(_ context.Context, _, volume, _ string, r io.Reader) error {
+func (f *fakeArchiver) RestoreInto(_ context.Context, _, volume, _ string, r io.Reader) error {
 	if f.RestoreErr != nil {
 		return f.RestoreErr
 	}
@@ -199,18 +126,11 @@ func (f *FakeArchiver) RestoreInto(_ context.Context, _, volume, _ string, r io.
 	return nil
 }
 
-func (f *FakeArchiver) VolumeStorageAvailableBytes(context.Context) (uint64, error) {
+func (f *fakeArchiver) VolumeStorageAvailableBytes(context.Context) (uint64, error) {
 	return 1 << 50, nil
 }
 
-// RunSnapshot streams a snapshot to dest. The instance must be running
-// (pg_dumpall reads from a live Postgres). Two-pass: dump to an
-// intermediate temp file (so the header can carry size + SHA), then
-// write header → state.json → dump into the real archive in strict
-// order.
-func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest string) int {
-	// Per-instance exclusive lock — the SAME one `up`/`down` hold, so a
-	// snapshot taken while the instance is being torn down refuses.
+func runSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest string) int {
 	release, lockErr := registry.Lock(name)
 	if lockErr != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", lockErr)
@@ -228,7 +148,6 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 		return exitcode.ExitRuntimeFailure
 	}
 
-	// pg_dumpall reads from a live Postgres, so the instance must be up.
 	if state.Status != registry.StatusRunning {
 		_, _ = fmt.Fprintf(errw,
 			"instance %q is not running — a database snapshot reads from a live Postgres. "+
@@ -247,19 +166,12 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 		name, term.Amberc("--to"), dest)))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Reading registry state", state.ComposeProject, ""))
 
-	// Quiesce writers before the dump. pg_dumpall is a single-step
-	// whole-cluster backup, and Canton's rule for that path is that no
-	// component writes to the database while the backup is in progress.
-	// With the node containers paused, every database is frozen at one
-	// instant, so the cross-database ordering invariant holds (the
-	// participant is never more recent than the sequencer, which would be
-	// a ledger fork) and the capture is application-consistent.
 	resume, qErr := archiverFn.Quiesce(ctx, state.ComposeProject, pg.Container)
 	if qErr != nil {
 		_, _ = fmt.Fprintf(errw, "quiesce writers: %s\n", qErr)
 		return exitcode.ExitRuntimeFailure
 	}
-	defer resume() // idempotent safety net; also called right after the dump
+	defer resume()
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Paused writers", "consistent capture", ""))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Dumping Postgres", pg.Container, ""))
 
@@ -276,15 +188,13 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 		}
 	}()
 
-	// Pass 1: stream pg_dumpall to an intermediate temp file, hashing
-	// and size-capping as we go.
 	dumpPath, written, sum, err := streamDumpToTemp(ctx, pg, filepath.Dir(tmp))
 	if err != nil {
 		_ = f.Close()
 		_, _ = fmt.Fprintf(errw, "dump database: %s\n", err)
 		return exitcode.ExitRuntimeFailure
 	}
-	resume() // dump captured: resume writers now (the deferred resume becomes a no-op)
+	resume()
 	defer func() { _ = os.Remove(dumpPath) }()
 
 	header := types.Snapshot{
@@ -304,7 +214,6 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 		},
 	}
 
-	// Pass 2: header → state.json → dump, in strict order.
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
 
@@ -360,8 +269,6 @@ func RunSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 	return exitcode.ExitSuccess
 }
 
-// streamDumpToTemp runs DumpAll into a temp file under dir, computing
-// sha256 and a size ceiling as it goes.
 func streamDumpToTemp(ctx context.Context, pg pgInfo, dir string) (string, int64, string, error) {
 	dumpFile, err := os.CreateTemp(dir, "snap-dump-*.sql")
 	if err != nil {
@@ -392,12 +299,7 @@ func streamDumpToTemp(ctx context.Context, pg pgInfo, dir string) (string, int64
 	return dumpPath, capW.written, "sha256:" + hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
-// RunRestore loads a snapshot's database dump back into the instance's
-// Postgres volume. The instance must NOT be running (a restore drops
-// and recreates every database; a live node would block it). The
-// restore runs a throwaway Postgres against the data volume — no nodes,
-// so no connections — then leaves the instance stopped for `up`.
-func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src string, force bool) int {
+func runRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src string, force bool) int {
 	release, lockErr := registry.Lock(name)
 	if lockErr != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", lockErr)
@@ -456,18 +358,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		fmt.Sprintf("schema %d · %d database(s) · captured %s",
 			meta.SchemaVersion, meta.Database.DatabaseCount, meta.CreatedAt), ""))
 
-	// The instance must already be registered — restore loads a dump into
-	// the instance's EXISTING Postgres volume, and that volume only exists
-	// (as a Docker-Compose-owned volume) after at least one `up`. Restoring
-	// into a never-`up` instance would force the loader to create the volume
-	// out of band (`docker run -v <vol>:...`), producing a volume Compose
-	// does not own — which `down --volumes` / `remove --force` then refuse
-	// to reclaim, stranding it. So require a prior `up` and never create a
-	// volume here. (Includes cross-name restore: the target name must have
-	// been `up` too.) See docs/limitations.md "Restore requires a prior up".
-	//
-	// Distinguish ErrNotFound from every other error so a permission/parse
-	// failure can't be mistaken for "not registered".
 	existing, rerr := registry.Read(name)
 	if rerr != nil && !errors.Is(rerr, registry.ErrNotFound) {
 		_, _ = fmt.Fprintf(errw, "read existing registry state for %q: %s\n", name, rerr)
@@ -492,9 +382,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		return exitcode.ExitUserError
 	}
 
-	// Build the registry record we'll commit only after a successful
-	// load. On cross-name restore the compose-project / network /
-	// container-prefix are rewritten to the target, matching up.go.
 	toWrite := *embedded
 	toWrite.Name = name
 	toWrite.Status = registry.StatusStopped
@@ -508,8 +395,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		toWrite.ContainerPrefix = name + "-"
 	}
 
-	// Hard guard: never start a second writer. If any container of the
-	// target project is still up (a stale/half-down instance), refuse.
 	if running, _ := archiverFn.AnyContainerRunning(ctx, toWrite.ComposeProject); running {
 		_, _ = fmt.Fprintf(errw,
 			"instance %q still has running containers — run `localnet down %s` first\n",
@@ -517,15 +402,11 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		return exitcode.ExitUserError
 	}
 
-	// Disk preflight against Docker's volume store (where the restored
-	// database lands), falling back to the host fs holding the archive.
 	volAvail, volAvailErr := archiverFn.VolumeStorageAvailableBytes(ctx)
 	if volAvailErr != nil {
 		volAvail, _ = availableDiskBytes(filepath.Dir(src))
 	}
 	if volAvail > 0 {
-		// A restored database is roughly the dump size; add a 50% margin
-		// for indexes/WAL the load rebuilds.
 		need := meta.Database.SizeBytes + meta.Database.SizeBytes/2
 		if need > 0 && volAvail < uint64(need) {
 			_, _ = fmt.Fprintf(errw,
@@ -536,8 +417,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		}
 	}
 
-	// Find the dump entry and stream it into the restore loader while
-	// re-hashing to verify ContentSHA.
 	hdr, err := tr.Next()
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "read dump entry: %s\n", err)
@@ -562,7 +441,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		_, _ = fmt.Fprintf(errw, "restore database: %s\n", err)
 		return exitcode.ExitRuntimeFailure
 	}
-	// Drain any trailing bytes so the hash covers the whole entry.
 	_, _ = io.Copy(io.Discard, tee)
 	got := "sha256:" + hex.EncodeToString(hasher.Sum(nil))
 	if meta.Database.ContentSHA != "" && got != meta.Database.ContentSHA {
@@ -572,7 +450,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 		return exitcode.ExitRuntimeFailure
 	}
 
-	// Commit the registry only after a successful load.
 	if err := registry.Write(&toWrite); err != nil {
 		_, _ = fmt.Fprintf(errw, "register restored instance: %s\n", err)
 		return exitcode.ExitRuntimeFailure
@@ -591,7 +468,6 @@ func RunRestore(ctx context.Context, out io.Writer, errw io.Writer, name, src st
 	return exitcode.ExitSuccess
 }
 
-// readSnapshotHeader pulls the FIRST tar entry (snapshot.json).
 func readSnapshotHeader(tr *tar.Reader) (*types.Snapshot, error) {
 	hdr, err := tr.Next()
 	if err != nil {
@@ -614,7 +490,6 @@ func readSnapshotHeader(tr *tar.Reader) (*types.Snapshot, error) {
 	return &meta, nil
 }
 
-// readEmbeddedState pulls the SECOND tar entry (state.json).
 func readEmbeddedState(tr *tar.Reader) (*registry.State, error) {
 	hdr, err := tr.Next()
 	if err != nil {
@@ -637,14 +512,10 @@ func readEmbeddedState(tr *tar.Reader) (*registry.State, error) {
 	return &s, nil
 }
 
-// validArchiveDumpPath is the Zip Slip gate: the dump entry must be
-// exactly archiveDumpName, nothing else.
 func validArchiveDumpPath(name string) bool {
 	return name == archiveDumpName && path.Clean(name) == name
 }
 
-// streamTarEntry copies bodyPath into tw as `name`. `size` is trusted
-// (the caller just wrote bodyPath) to avoid a TOCTOU stat.
 func streamTarEntry(tw *tar.Writer, name, bodyPath string, size int64) error {
 	if err := tw.WriteHeader(&tar.Header{
 		Name: name, Size: size, Mode: 0o600, ModTime: time.Now().UTC(),
@@ -660,7 +531,6 @@ func streamTarEntry(tw *tar.Writer, name, bodyPath string, size int64) error {
 	return err
 }
 
-// writeTarEntry is the small-body sibling — header + state.json.
 func writeTarEntry(tw *tar.Writer, name string, body []byte) error {
 	if err := tw.WriteHeader(&tar.Header{
 		Name: name, Size: int64(len(body)), Mode: 0o600, ModTime: time.Now().UTC(),
@@ -671,8 +541,6 @@ func writeTarEntry(tw *tar.Writer, name string, body []byte) error {
 	return err
 }
 
-// cappedWriter enforces a max byte ceiling so a runaway dump can't fill
-// the staging disk.
 type cappedWriter struct {
 	inner    io.Writer
 	max      int64
@@ -694,8 +562,6 @@ func (c *cappedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// dockerPgArchiver — production pgArchiver. Talks to docker / postgres
-// via the docker CLI.
 type dockerPgArchiver struct{}
 
 func (dockerPgArchiver) ResolvePostgres(ctx context.Context, composeProject string) (pgInfo, error) {
@@ -707,7 +573,6 @@ func (dockerPgArchiver) ResolvePostgres(ctx context.Context, composeProject stri
 	if container == "" {
 		return pgInfo{}, fmt.Errorf("no running postgres container for project %q", composeProject)
 	}
-	// First line only, in case of replicas.
 	if i := strings.IndexByte(container, '\n'); i >= 0 {
 		container = container[:i]
 	}
@@ -753,9 +618,6 @@ func (dockerPgArchiver) Quiesce(ctx context.Context, composeProject, pgContainer
 	if len(nodes) == 0 {
 		return func() {}, nil
 	}
-	// Freeze the node processes (SIGSTOP) so nothing writes to Postgres
-	// during the dump. Postgres itself is left running so pg_dumpall can
-	// read. Pause is instant and keeps ports bound — no reboot cost.
 	if err := exec.CommandContext(ctx, "docker", append([]string{"pause"}, nodes...)...).Run(); err != nil {
 		_ = exec.Command("docker", append([]string{"unpause"}, nodes...)...).Run()
 		return func() {}, fmt.Errorf("pause node containers: %w", err)
@@ -763,8 +625,6 @@ func (dockerPgArchiver) Quiesce(ctx context.Context, composeProject, pgContainer
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			// Detached from ctx: we must unpause even if the dump's context
-			// was cancelled (e.g. a timeout), or the instance is left frozen.
 			_ = exec.Command("docker", append([]string{"unpause"}, nodes...)...).Run()
 		})
 	}, nil
@@ -794,16 +654,8 @@ func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, user str
 		return fmt.Errorf("incomplete restore target (image=%q volume=%q user=%q)", image, volume, user)
 	}
 	tmpName := "dpm-restore-pg-" + sanitizeContainerName(volume)
-	// Clear any leftover from a previous interrupted restore.
 	_ = exec.CommandContext(ctx, "docker", "rm", "-f", tmpName).Run()
 
-	// Throwaway Postgres on the target volume. RunRestore guarantees the
-	// volume already exists (Compose created it on a prior `up`), so this
-	// never brings a volume into being out of band. HOST_AUTH_METHOD=trust
-	// is kept as a belt-and-braces: if the volume's data dir is somehow
-	// uninitialised, Postgres initialises without a password and accepts
-	// the local psql connection; for an already-initialised volume (the
-	// normal case) the env is ignored.
 	if err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", tmpName,
 		"-v", volume+":"+pgDataDir,
 		"-e", "POSTGRES_USER="+user,
@@ -829,10 +681,6 @@ func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, user str
 		return fmt.Errorf("restore Postgres did not become ready")
 	}
 
-	// Load the dump. ON_ERROR_STOP=0 because pg_dumpall --clean emits a
-	// DROP/CREATE for the connection role, which deterministically fails
-	// (a role can't drop itself / already exists); we scan stderr and
-	// fail only on errors outside that allowlist.
 	var errBuf bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", tmpName,
 		"psql", "-U", user, "-d", "postgres", "-v", "ON_ERROR_STOP=0")
@@ -848,9 +696,6 @@ func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, user str
 	return nil
 }
 
-// nonIgnorableRestoreErrors returns the psql ERROR/FATAL lines that are
-// NOT the two deterministic connection-role lines a `pg_dumpall --clean`
-// restore always emits.
 func nonIgnorableRestoreErrors(stderr, user string) []string {
 	roleExists := `role "` + user + `" already exists`
 	var bad []string
@@ -880,8 +725,6 @@ func (dockerPgArchiver) VolumeStorageAvailableBytes(ctx context.Context) (uint64
 	return parseDfAvailableKB(string(out))
 }
 
-// parseDfAvailableKB extracts the Available column (1K-blocks) from
-// POSIX `df -Pk` output and returns it as bytes.
 func parseDfAvailableKB(dfOut string) (uint64, error) {
 	for _, line := range strings.Split(strings.TrimSpace(dfOut), "\n") {
 		fields := strings.Fields(line)
@@ -897,8 +740,6 @@ func parseDfAvailableKB(dfOut string) (uint64, error) {
 	return 0, fmt.Errorf("df output not parseable: %q", dfOut)
 }
 
-// dockerExecOut runs `docker exec <container> <args...>` and returns
-// trimmed stdout, or "" on error.
 func dockerExecOut(ctx context.Context, container string, args ...string) string {
 	full := append([]string{"exec", container}, args...)
 	out, err := exec.CommandContext(ctx, "docker", full...).Output()
@@ -908,8 +749,6 @@ func dockerExecOut(ctx context.Context, container string, args ...string) string
 	return strings.TrimSpace(string(out))
 }
 
-// sanitizeContainerName keeps a docker-safe suffix for the throwaway
-// container name.
 func sanitizeContainerName(s string) string {
 	var b strings.Builder
 	for _, r := range s {

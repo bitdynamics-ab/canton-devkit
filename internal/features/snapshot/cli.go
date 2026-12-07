@@ -1,24 +1,14 @@
-// Cobra wrappers for `dpm localnet snapshot` + `restore`.
-//
-// The orchestrators live in internal/localnet/snapshot so the UI
-// handlers (internal/ui/handlers/snapshots.go) can call the same code
-// paths; keeping them here would force an ui→handlers→cli/localnet
-// import cycle.
-//
-// Keep this file thin: flag parsing + delegate. Anything more belongs
-// in the snapshot package alongside the streaming/tar code.
-package localnet
+package snapshot
 
 import (
 	"fmt"
 
-	corelocalnet "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/spf13/cobra"
 )
 
-func buildSnapshot() *cobra.Command {
+func Command() *cobra.Command {
 	var name, to string
 	cmd := &cobra.Command{
 		Use:   "snapshot [name]",
@@ -44,13 +34,13 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resolved, err := resolveName(cmd, args)
+			resolved, err := instancename.ResolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
-			if err := corelocalnet.ValidateName(name); err != nil {
+			if err := instancename.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
@@ -59,7 +49,7 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			return exitcode.AsExitError(
-				snapshot.RunSnapshot(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), name, to))
+				runSnapshot(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), name, to))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to snapshot. Can also be passed as a positional argument.")
@@ -68,7 +58,7 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 	return cmd
 }
 
-func buildRestore() *cobra.Command {
+func RestoreCommand() *cobra.Command {
 	var name, from string
 	var force bool
 	cmd := &cobra.Command{
@@ -92,13 +82,13 @@ it on the restored database.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resolved, err := resolveName(cmd, args)
+			resolved, err := instancename.ResolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
-			if err := corelocalnet.ValidateName(name); err != nil {
+			if err := instancename.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
@@ -107,7 +97,7 @@ it on the restored database.`,
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			return exitcode.AsExitError(
-				snapshot.RunRestore(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
+				runRestore(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
 					name, from, force))
 		},
 	}
