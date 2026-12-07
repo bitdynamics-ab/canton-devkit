@@ -12,6 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -64,7 +65,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := ValidateName(opts.Name); err != nil {
+	if err := instancename.ValidateName(opts.Name); err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
 		return exitcode.ExitUserError
 	}

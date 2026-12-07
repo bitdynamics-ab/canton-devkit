@@ -1,0 +1,2 @@
+internal/cli/localnet/resolvename.go -> internal/platform/instancename
+internal/localnet/validatename.go -> internal/platform/instancename

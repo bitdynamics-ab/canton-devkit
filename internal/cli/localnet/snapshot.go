@@ -12,9 +12,9 @@ package localnet
 import (
 	"fmt"
 
-	corelocalnet "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/spf13/cobra"
 )
 
@@ -44,13 +44,13 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resolved, err := resolveName(cmd, args)
+			resolved, err := instancename.ResolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
-			if err := corelocalnet.ValidateName(name); err != nil {
+			if err := instancename.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
@@ -92,13 +92,13 @@ it on the restored database.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			resolved, err := resolveName(cmd, args)
+			resolved, err := instancename.ResolveName(cmd, args)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			name = resolved
-			if err := corelocalnet.ValidateName(name); err != nil {
+			if err := instancename.ValidateName(name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}

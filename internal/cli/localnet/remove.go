@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
@@ -46,12 +47,12 @@ would be removed.`,
 					"instance name required: `localnet %s <name>` (or --name), or --all for every instance\n", cmd.Name())
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			default:
-				name, err := resolveName(cmd, args)
+				name, err := instancename.ResolveName(cmd, args)
 				if err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 					return exitcode.AsExitError(exitcode.ExitUserError)
 				}
-				if err := localnet.ValidateName(name); err != nil {
+				if err := instancename.ValidateName(name); err != nil {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 					return exitcode.AsExitError(exitcode.ExitUserError)
 				}

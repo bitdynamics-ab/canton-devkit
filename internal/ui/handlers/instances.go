@@ -19,6 +19,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/httpsec"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
@@ -117,7 +118,7 @@ var (
 func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if err := localnet.ValidateName(name); err != nil {
+		if err := instancename.ValidateName(name); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
 			return
@@ -378,7 +379,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		if err := localnet.ValidateName(req.Name); err != nil {
+		if err := instancename.ValidateName(req.Name); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error(),
@@ -503,7 +504,7 @@ type downRequest struct{}
 func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if err := localnet.ValidateName(name); err != nil {
+		if err := instancename.ValidateName(name); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
@@ -595,7 +596,7 @@ func profilesFromComposeFiles(files []string) []string {
 func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if err := localnet.ValidateName(name); err != nil {
+		if err := instancename.ValidateName(name); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())
@@ -1335,7 +1336,7 @@ func (r observabilityToggleRequest) resolveTargets() (prom, graf bool, ok bool) 
 func handleObservabilityToggle() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if err := localnet.ValidateName(name); err != nil {
+		if err := instancename.ValidateName(name); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				"invalid instance name: "+err.Error())

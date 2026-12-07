@@ -210,7 +210,7 @@ func TestDown_DefaultStopPassesEnvFiles(t *testing.T) {
 }
 
 // TestDown_InvalidNameRejected covers the cobra-layer validation
-// (delegates to localnet.ValidateName). A name with a slash should
+// (delegates to instancename.ValidateName). A name with a slash should
 // never reach RunDown — the command must reject at the flag.
 func TestDown_InvalidNameRejected(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())

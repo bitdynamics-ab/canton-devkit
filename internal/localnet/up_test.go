@@ -15,51 +15,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-func TestValidateName(t *testing.T) {
-	// DNS-label form: lowercase a-z0-9-, no leading/trailing
-	// hyphen, 1-63 chars. ValidateName delegates to
-	// registry.ValidateName so the rule is enforced in exactly one
-	// place; this test pins the wrapper's contract (empty-string
-	// message + error propagation).
-	valid := []string{"alice", "alice-net", "a", "a-b-c", "test123"}
-	for _, n := range valid {
-		if err := ValidateName(n); err != nil {
-			t.Errorf("expected %q valid, got %v", n, err)
-		}
-	}
-
-	invalid := []string{
-		"",                       // empty -> --name is required
-		"-alice",                 // leading hyphen
-		"alice-",                 // trailing hyphen
-		"has space",              // space
-		"has_underscore",         // underscore (rejected by DNS-label rule)
-		"Test123",                // uppercase (rejected by DNS-label rule)
-		"slash/in",               // path separator
-		string(make([]byte, 64)), // length / NUL
-	}
-	for _, n := range invalid {
-		if err := ValidateName(n); err == nil {
-			t.Errorf("expected %q invalid", n)
-		}
-	}
-}
-
-// TestValidateName_DelegatesToRegistry locks in the single-source-of-
-// truth contract: a name that registry.ValidateName rejects must also
-// be rejected by the CLI wrapper. Catches the regression where
-// someone re-introduces a divergent ad-hoc check in this package.
-func TestValidateName_DelegatesToRegistry(t *testing.T) {
-	for _, n := range []string{"MyStack", "my_stack", "..", "a/b"} {
-		if registry.ValidateName(n) == nil {
-			t.Fatalf("test premise broken: registry.ValidateName accepts %q", n)
-		}
-		if ValidateName(n) == nil {
-			t.Errorf("localnet.ValidateName accepted %q but registry rejects it (policies diverged)", n)
-		}
-	}
-}
-
 // TestRunUp_RejectsConcurrentSameNameOp covers the concurrent-`up`
 // contract: a second `localnet up` against the same name must
 // return ExitUserError immediately when another op is holding the
