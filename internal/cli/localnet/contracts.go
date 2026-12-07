@@ -21,14 +21,14 @@ import (
 // the JSON output of `contracts ls`, `contracts watch`, `tx ls`,
 // `tx replay`. Bumped only on breaking shape changes (renames,
 // field removals). Adding a field is non-breaking. Mirrors the
-// SchemaVersion constant in internal/api/types for HTTP shapes.
+// SchemaVersion constant in internal/platform/api/types for HTTP shapes.
 const contractsTxSchemaVersion = 1
 
 func buildContracts() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "contracts",
 		Short:         "Operate on the participant's Active Contract Set (ACS)",
-		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads. The same internal/canton/ledger package backs both the CLI and the Web UI surfaces.",
+		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads. The same internal/platform/canton/ledger package backs both the CLI and the Web UI surfaces.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

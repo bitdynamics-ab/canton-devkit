@@ -55,7 +55,7 @@ func MountTransactions(mux *http.ServeMux) {
 }
 
 // The transaction list row + event shapes are shared with the CLI
-// `tx ls --format json` via internal/api/types
+// `tx ls --format json` via internal/platform/api/types
 // (apitypes.TransactionRow / TransactionEvent / TransactionsListResponse),
 // so the two surfaces can never drift.
 

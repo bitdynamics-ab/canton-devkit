@@ -62,7 +62,7 @@ const localNetUnsafeDevOnlySecret = "unsafe"
 // how RunUp / RunCreds own their errw plumbing).
 const DevSecretWarning = "warning: signing JWTs with Splice LocalNet's hardcoded " +
 	`"unsafe" dev secret. Tokens are valid ONLY against a LocalNet ` +
-	"instance — never reuse this signer for production. See internal/splice/jwt.go."
+	"instance — never reuse this signer for production. See internal/platform/splice/jwt.go."
 
 // Role identifies one of the JWT-issuing logical accounts in the
 // Splice LocalNet topology. Names mirror what's documented in

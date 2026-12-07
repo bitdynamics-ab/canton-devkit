@@ -31,7 +31,7 @@ func PartyHintFor(name string) string {
 // Adapter abstracts the per-major-version differences in how the Splice
 // LocalNet compose project is invoked. One Adapter implementation per
 // supported Splice major (0.5.x, 0.6.x, …) lives under
-// internal/splice/v0X/.
+// internal/platform/splice/v0X/.
 //
 // The contract is intentionally narrow: each method returns the bits
 // that `localnet up` needs to assemble the canonical `docker compose`

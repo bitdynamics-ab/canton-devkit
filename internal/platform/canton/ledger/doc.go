@@ -24,8 +24,8 @@
 // The Daml Ledger API v2 expects a bearer JWT on every RPC (the participant's
 // auth-service validates it). The client takes a [TokenSource] interface so
 // production callers can inject splice.SignToken (LocalNet's "unsafe" dev
-// signer documented in internal/splice/jwt.go) and tests can pass static
-// stubs. The interface keeps internal/canton/ledger reusable for any future
+// signer documented in internal/platform/splice/jwt.go) and tests can pass static
+// stubs. The interface keeps internal/platform/canton/ledger reusable for any future
 // non-LocalNet ledger.
 //
 // # Stream shape

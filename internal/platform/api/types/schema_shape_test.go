@@ -26,7 +26,7 @@ func TestSchemaShape_GoldenPinsFieldLevelShape(t *testing.T) {
 	if got != wantSchemaShape {
 		t.Errorf("shared API shape drifted from the golden.\n\n"+
 			"A field was added/removed/renamed/retyped on a shape in\n"+
-			"internal/api/types (or a type it embeds). This is the exact\n"+
+			"internal/platform/api/types (or a type it embeds). This is the exact\n"+
 			"drift class that silently breaks frontend/src/api.ts decoding\n"+
 			"while SchemaVersion stays at %d.\n\n"+
 			"If the change is intentional:\n"+

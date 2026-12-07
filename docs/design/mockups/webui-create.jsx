@@ -1,5 +1,5 @@
 // Create LocalNet flow — modal wizard, SSE-driven live progress, error states.
-// Grounded in canton-devkit/internal/localnet/up.go and internal/docker.
+// Grounded in canton-devkit/internal/localnet/up.go and internal/platform/docker.
 //
 // • Name validation: DNS-label regex from registry.validInstanceName
 // • Version picker: catalogue + upstream rows from splice.CrossReferenceUpstream

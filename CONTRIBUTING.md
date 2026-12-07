@@ -99,12 +99,12 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
 internal/app/           wiring of features into the CLI and HTTP server
 ```
 
-The repo is migrating to this layout one feature at a time. Until a package has moved, its current path holds the same role: `internal/registry`, `internal/docker`, `internal/splice`, `internal/canton`, `internal/api/types`, `internal/telemetry` are platform; `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
+The repo is migrating to this layout one feature at a time. Shared packages already live in `internal/platform/`. Until a feature has moved, its current path holds the same role: `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
 
 ### Rules
 
@@ -137,7 +137,7 @@ If unsure, default to "both."
 
 When the work spans both:
 
-- **Share the data shape** via `internal/api/types/` so the CLI's `--json` flag and the Web UI's REST/SSE payload emit the same Go struct. Drift between the two shapes is what `internal/api/types/schema_pin_test.go` exists to catch.
+- **Share the data shape** via `internal/platform/api/types/` so the CLI's `--json` flag and the Web UI's REST/SSE payload emit the same Go struct. Drift between the two shapes is what `internal/platform/api/types/schema_pin_test.go` exists to catch.
 - **Share the business logic** by putting it in the feature's engine and calling it from both the CLI command and the HTTP handler. Code that more than one feature needs goes to platform (see "Architecture"). Do not duplicate the logic in `internal/cli/localnet/*.go` and `internal/ui/handlers/*.go`.
 - **Mirror the verbs.** If the UI gets `POST /api/instances/{name}/containers/{c}/restart`, the CLI should get `dpm localnet container restart <inst> <c>`. The CLI name is a wrapper around the same handler logic; both pass through the same shared function.
 - **Mirror the guards.** If the Web UI refuses to start an instance because Docker is unreachable, `dpm localnet up` must refuse it with the same preflight code. If one surface warns about low memory, the other warns too. Don't let one surface be lenient where the other is strict.

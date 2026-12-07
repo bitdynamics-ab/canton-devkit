@@ -15,7 +15,7 @@ import (
 
 // TokenSource produces a fresh bearer JWT for the per-request
 // `Authorization: Bearer <token>` header. Same contract as
-// [internal/canton/ledger.TokenSource] — implementations MUST be
+// [internal/platform/canton/ledger.TokenSource] — implementations MUST be
 // goroutine-safe. We deliberately don't share the type across
 // packages: the two packages are independent dependencies of higher
 // layers, and a shared types package just to host this interface

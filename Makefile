@@ -28,7 +28,7 @@ build:
 	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY_NAME) ./cmd/canton-devkit
 
 skills:
-	@set -eu; for source in internal/skills/docs/*.md; do \
+	@set -eu; for source in internal/platform/skills/docs/*.md; do \
 		name=$$(basename "$$source" .md); \
 		dest="skills/canton-devkit-$$name"; \
 		mkdir -p "$$dest"; \

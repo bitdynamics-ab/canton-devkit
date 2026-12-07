@@ -7,7 +7,7 @@
 //
 // Design rules:
 //
-//  1. JSON tags use snake_case; matches internal/registry.State on
+//  1. JSON tags use snake_case; matches internal/platform/registry.State on
 //     disk and frontend/src/api.ts.
 //  2. Schema versioned per top-level response (`schema_version` int)
 //     so a future field rename is detectable. The field-level shape
@@ -17,7 +17,7 @@
 //     in CI rather than at the user's runtime.
 //  3. Pure data, no business logic — keeps the package importable
 //     from any layer without inviting circular deps with
-//     internal/registry.
+//     internal/platform/registry.
 //  4. Mirrors registry.State and registry.Credential for the
 //     instance-shaped responses, but lives in its own package so the
 //     public CLI/Web-UI contract is reviewable independently and

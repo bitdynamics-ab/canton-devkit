@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Compute the deterministic tree SHA-256 over a directory's files.
-# Used to populate Version.ContentSHA in internal/splice/versions.go
+# Used to populate Version.ContentSHA in internal/platform/splice/versions.go
 # for a new Splice catalogue entry.
 #
-# Algorithm mirrors internal/splice.computeTreeSHA: walk the tree, sort
+# Algorithm mirrors internal/platform/splice.computeTreeSHA: walk the tree, sort
 # entries by forward-slash relative path, then SHA-256 over the
 # concatenation of `<rel-path>\0<size>\0<content>` triples.
 #

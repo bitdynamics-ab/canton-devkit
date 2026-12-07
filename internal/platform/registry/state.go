@@ -127,7 +127,7 @@ type State struct {
 }
 
 // TokenRef is the on-disk shape of a registered V2 token instrument.
-// MIRRORS internal/api/types.TokenRef (same JSON tags); redeclared here
+// MIRRORS internal/platform/api/types.TokenRef (same JSON tags); redeclared here
 // rather than imported so registry stays free of an upward api/types
 // dependency (a cycle risk). api/types is the source of truth — adding
 // a field requires updating both.
@@ -144,7 +144,7 @@ type TokenRef struct {
 
 // PartyRef is one registered party alias → its allocated on-ledger
 // party id, plus the role whose participant hosts it. MIRRORS
-// internal/api/types.PartyRef (same JSON tags); kept here so the
+// internal/platform/api/types.PartyRef (same JSON tags); kept here so the
 // registry package stays free of an upward api/types dependency. Adding
 // a field requires updating both.
 type PartyRef struct {

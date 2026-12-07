@@ -10,7 +10,7 @@ import (
 // Pending transfer-offers HTTP surface. Delegates to
 // token.RunListPendingTransfers — the same function the CLI `token
 // transfers` verb calls — so CLI ↔ Web UI parity is automatic and the
-// shared shape flows through internal/api/types.
+// shared shape flows through internal/platform/api/types.
 
 // handlePendingTransfersList — GET /api/tokens/transfers?instance=[&party=].
 // ACS-scans the TransferInstruction interface for the pending-offers list.

@@ -21,7 +21,7 @@ var allowedCounters = map[string]map[string]struct{}{
 	"dpm/llm_agent":              set("claude", "copilot", "cursor", "gemini", "none"),
 	"dpm/docker_engine":          set("docker", "colima", "orbstack", "podman", "other"),
 	"dpm/compose_version_bucket": set("v2.20-", "v2.20-v2.27", "v2.28+"),
-	"dpm/doctor_fail":            nil, // check IDs from internal/docker/checks.go, validated at runtime
+	"dpm/doctor_fail":            nil, // check IDs from internal/platform/docker/checks.go, validated at runtime
 	"dpm/token_action":           set(tokenActions...),
 	"dpm/ui_feature":             set(uiFeatures...),
 	"dpm/install":                set("linux", "darwin", "windows"), // once per machine (first non-CI run) — device-count proxy
@@ -66,7 +66,7 @@ func set(items ...string) map[string]struct{} {
 
 // allowed reports whether (chart, bucket) is recordable. dpm/command_exit
 // accepts "<verb>/<ok|fail>"; dpm/doctor_fail accepts any non-empty check
-// id (the doctor allow-list lives in internal/docker, validated there).
+// id (the doctor allow-list lives in internal/platform/docker, validated there).
 func allowed(chart, bucket string) bool {
 	buckets, ok := allowedCounters[chart]
 	if !ok {

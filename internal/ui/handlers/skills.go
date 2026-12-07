@@ -1,7 +1,7 @@
 // Web UI Agent Skills screen backend.
 //
 // Serves the same embedded skill docs the CLI `localnet skills`
-// command ships (internal/skills), so the two surfaces never drift.
+// command ships (internal/platform/skills), so the two surfaces never drift.
 // The browser can browse the docs and trigger a one-click install
 // into the user's agent skills directory.
 package handlers

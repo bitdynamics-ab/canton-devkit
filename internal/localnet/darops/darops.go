@@ -3,7 +3,7 @@
 // handlers (`internal/ui/handlers/dar.go`). Centralising the role →
 // port/JWT lookup, the per-participant vetting probe, and the upload
 // fan-out here keeps the two surfaces' guards and wire shapes from
-// drifting. The shared wire structs live in internal/api/types.
+// drifting. The shared wire structs live in internal/platform/api/types.
 package darops
 
 import (

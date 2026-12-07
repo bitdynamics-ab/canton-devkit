@@ -16,7 +16,7 @@ import (
 )
 
 // SchemaVersion is the handlers-package mirror of
-// internal/api/types.SchemaVersion; a parity test in
+// internal/platform/api/types.SchemaVersion; a parity test in
 // schema_pin_test.go asserts the two stay equal. Every top-level
 // response in this package carries this version.
 const SchemaVersion = 1
@@ -31,14 +31,14 @@ const SchemaVersion = 1
 //
 // The JWT and app-config are derived from the per-instance state.json
 // (party IDs, endpoint ports) and signed with Splice LocalNet's
-// shared dev secret via internal/splice.SignToken. The same secret
+// shared dev secret via internal/platform/splice.SignToken. The same secret
 // the CLI's `localnet env` and the embedded Canton participant use,
 // so a JWT issued here Just Works against the running ledger.
 //
 // # Security posture
 //
 // JWTs returned here are dev-only (HS256 with a hardcoded shared
-// secret — see internal/splice/jwt.go). The UI is loopback-only at
+// secret — see internal/platform/splice/jwt.go). The UI is loopback-only at
 // the server layer, so the JWT never crosses the network.
 // The "warning: shared dev secret" string already lives in the
 // splice package; the frontend renders it on the Developer Setup

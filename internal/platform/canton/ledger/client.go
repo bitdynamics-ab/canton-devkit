@@ -17,7 +17,7 @@ import (
 // to validate. Implementations MUST be safe for concurrent use.
 //
 // For LocalNet, production callers wrap splice.SignToken (see
-// internal/splice/jwt.go) — the HS256-with-"unsafe"-secret dev signer that
+// internal/platform/splice/jwt.go) — the HS256-with-"unsafe"-secret dev signer that
 // the participant's auth-service is configured to accept. Tests pass static
 // stubs.
 //

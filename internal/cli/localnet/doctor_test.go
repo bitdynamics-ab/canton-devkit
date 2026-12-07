@@ -168,7 +168,7 @@ func TestDoctor_PassesVersionToCollector(t *testing.T) {
 }
 
 // TestDoctor_CategoriserUpstreamNames uses the REAL Name strings
-// produced by internal/docker/checks.go. If a future docker package
+// produced by internal/platform/docker/checks.go. If a future docker package
 // change renames a check, this test fails here, forcing the
 // categoriser keywords to be updated rather than silently dumping the
 // renamed check into "Other".

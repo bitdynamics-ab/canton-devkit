@@ -33,7 +33,7 @@ import (
 //	    actionResults   : [TokenStandardActionResult]
 //	    outputHoldingMap : HoldingMap
 
-// batchResult / batchActionResult mirror internal/api/types.BatchResult /
+// batchResult / batchActionResult mirror internal/platform/api/types.BatchResult /
 // BatchActionResult (same JSON tags) to keep this package free of an
 // api/types import. Adding a field requires updating both; schema_shape_test
 // pins the api/types side.

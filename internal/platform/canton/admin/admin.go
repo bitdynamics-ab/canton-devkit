@@ -30,7 +30,7 @@ type Config struct {
 	// Token is an optional bearer token. Sent as "authorization:
 	// Bearer <token>" on every RPC when non-empty. Splice LocalNet
 	// uses HS256-signed JWTs with the "unsafe" dev secret — see
-	// internal/splice/jwt.go for the signer.
+	// internal/platform/splice/jwt.go for the signer.
 	Token string
 	// Insecure, when true, disables TLS. Splice LocalNet runs
 	// plaintext gRPC by default, so this is the common case for dev

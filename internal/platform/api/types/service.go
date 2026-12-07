@@ -7,7 +7,7 @@ package types
 // "starting", "disabled"} — superset of docker compose's own
 // status because we collapse "running+healthy" and surface
 // "syncing" specifically (initial bring-up state we report to the
-// user; see internal/docker/compose.go classifyHealth).
+// user; see internal/platform/docker/compose.go classifyHealth).
 type ServiceStatus struct {
 	Name    string `json:"name"`
 	Image   string `json:"image"`
@@ -56,8 +56,8 @@ type Party struct {
 }
 
 // Credential mirrors registry.Credential. Re-declared in this
-// package so internal/api/types stays free of an
-// internal/registry import (which would invite a cycle once handlers
+// package so internal/platform/api/types stays free of an
+// internal/platform/registry import (which would invite a cycle once handlers
 // in internal/ui import both packages).
 type Credential struct {
 	Role     string `json:"role"`

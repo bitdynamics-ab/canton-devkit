@@ -15,19 +15,14 @@ linters:
         domain-platform:
           list-mode: lax
           files:
-            - "**/internal/registry/**"
-            - "**/internal/splice/**"
-            - "**/internal/docker/**"
-            - "**/internal/canton/**"
-            - "**/internal/api/types/**"
-            - "**/internal/telemetry/**"
+            - "**/internal/platform/**"
           deny:
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/localnet
-              desc: domain/platform packages must not import internal/localnet
+              desc: internal/platform must not import internal/localnet
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
-              desc: domain/platform packages must not import internal/cli
+              desc: internal/platform must not import internal/cli
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
-              desc: domain/platform packages must not import internal/ui
+              desc: internal/platform must not import internal/ui
         localnet:
           list-mode: lax
           files:
@@ -41,7 +36,7 @@ linters:
       analyze-types: true
       forbid:
         - pattern: ^registry\.Write$
-          pkg: ^github\.com/bitdynamics-ab/canton-devkit/internal/registry$
+          pkg: ^github\.com/bitdynamics-ab/canton-devkit/internal/platform/registry$
           msg: registry state is written only by internal/localnet
   exclusions:
     rules:

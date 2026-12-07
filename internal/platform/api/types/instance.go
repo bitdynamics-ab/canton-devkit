@@ -2,7 +2,7 @@ package types
 
 // Instance is the public shape returned by `localnet status --json`
 // and `GET /api/instances/:name`. It is a projection of
-// internal/registry.State + live `docker compose ps` data.
+// internal/platform/registry.State + live `docker compose ps` data.
 //
 // Field selection: anything an external script or the Web UI needs.
 // Things that are pure internal bookkeeping (LastHealthCheckAt,

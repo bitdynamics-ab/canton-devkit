@@ -16,10 +16,10 @@ on:
       # component template (packaging/component_test.go), and the
       # copy-pasteable CI examples. A doc-only edit that breaks a flag
       # reference used to merge with zero CI; these patterns close that.
-      - "internal/skills/docs/**"
+      - "internal/platform/skills/docs/**"
       - "packaging/**"
       - "examples/**"
-      - "internal/splice/versions.json"
+      - "internal/platform/splice/versions.json"
       - "assets/**"
       - "internal/ui/dist/**"
   push:
@@ -37,10 +37,10 @@ on:
       # Keep in sync with the pull_request paths above: skill docs,
       # the DPM component template, and the CI examples are all guarded
       # by Go tests that otherwise never run on a doc-only push.
-      - "internal/skills/docs/**"
+      - "internal/platform/skills/docs/**"
       - "packaging/**"
       - "examples/**"
-      - "internal/splice/versions.json"
+      - "internal/platform/splice/versions.json"
       - "assets/**"
       - "internal/ui/dist/**"
 

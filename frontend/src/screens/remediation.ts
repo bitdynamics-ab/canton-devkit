@@ -69,7 +69,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
       };
     case "CANTON_OOM":
       // Memory thresholds are NOT hard-coded in copy: the per-version
-      // numbers live in internal/splice/versions.json and surface in
+      // numbers live in internal/platform/splice/versions.json and surface in
       // the pre-flight panel, so pointing the user there keeps the
       // displayed numbers and the catalogue in sync.
       return {

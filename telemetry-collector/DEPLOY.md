@@ -221,7 +221,7 @@ wired for it.** `.github/workflows/release.yml` builds stable binaries
 with:
 
 ```
--ldflags "... -X github.com/bitdynamics-ab/canton-devkit/internal/telemetry.endpoint=${TELEMETRY_ENDPOINT}"
+-ldflags "... -X github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry.endpoint=${TELEMETRY_ENDPOINT}"
 ```
 
 where `TELEMETRY_ENDPOINT` comes from the repo variable `vars.TELEMETRY_ENDPOINT`.

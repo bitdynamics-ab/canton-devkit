@@ -173,7 +173,7 @@ func goPathOf(t *testing.T, name string) string {
 
 // findMockupFile resolves docs/design/mockups/<name> relative to
 // this test file's directory. Walks up until it finds a docs/
-// sibling — robust to refactors that move internal/ui/term/.
+// sibling — robust to refactors that move internal/platform/term/.
 func findMockupFile(t *testing.T, name string) string {
 	t.Helper()
 	_, this, _, ok := runtime.Caller(0)

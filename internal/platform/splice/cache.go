@@ -19,7 +19,7 @@ import (
 // overlay env is written to ~/.canton-devkit/localnet/<name>/.
 //
 // We use ~/.canton-devkit (not ~/.canton): the latter is reserved by
-// upstream Canton tooling. Matches internal/registry.Root().
+// upstream Canton tooling. Matches internal/platform/registry.Root().
 func CacheRoot() string {
 	home, err := os.UserHomeDir()
 	if err != nil {

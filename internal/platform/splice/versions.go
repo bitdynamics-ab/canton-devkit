@@ -38,7 +38,7 @@ type Version struct {
 	Commit     string `json:"commit"`      // immutable git commit SHA the tag pointed to
 	ContentSHA string `json:"content_sha"` // sha-256 of the extracted localnet subtree (sorted, path+content)
 	Size       int64  `json:"size"`
-	Major      string `json:"major"` // routes to internal/splice/v0X adapter
+	Major      string `json:"major"` // routes to internal/platform/splice/v0X adapter
 
 	// MinMemoryBytes overrides the code default min for this entry;
 	// 0 means no override. Values use decimal GB (1 GB = 10^9 bytes) so

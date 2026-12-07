@@ -78,7 +78,7 @@ describe("remediationForCode", () => {
   });
 
   it("CANTON_OOM remediation does NOT hard-code the 12 GiB / 8 GiB numbers", () => {
-    // The thresholds live in internal/splice/versions.json; the
+    // The thresholds live in internal/platform/splice/versions.json; the
     // UI copy MUST refer users to the pre-flight panel (which
     // surfaces the catalogue numbers) rather than restating them.
     // A regression here would re-introduce string drift between

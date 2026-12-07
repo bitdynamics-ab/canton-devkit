@@ -8,7 +8,7 @@ These files are **acceptance specs**, not shipping code:
 
 - CLI mockups (`screens-*.jsx`, `terminal.jsx`) define the visual contract that
   the Go commands in [`internal/cli/localnet/`](../../../internal/cli/localnet/)
-  reproduce via [`internal/ui/term/`](../../../internal/ui/term/) primitives.
+  reproduce via [`internal/platform/term/`](../../../internal/platform/term/) primitives.
 - Web UI mockups (`webui-*.jsx`, `webui-shell.jsx`) are lifted into the real
   Vite + React frontend under `frontend/` (M2 / Phase 2 of the integration
   plan), then refactored to consume live data from `internal/ui/handlers`.
@@ -16,7 +16,7 @@ These files are **acceptance specs**, not shipping code:
 Editing notes:
 
 - `terminal.jsx` token palette (`TERM.*`) is mirrored in
-  `internal/ui/term/color.go`. Keep them in sync.
+  `internal/platform/term/color.go`. Keep them in sync.
 - The `design-canvas.jsx` viewer is in-house tooling; it is not part of the
   shipping Web UI bundle and stays under this directory.
 
@@ -29,7 +29,7 @@ implementation update show up as a visible row gap.
 
 | Mockup | Implementation |
 |---|---|
-| `terminal.jsx` | `internal/ui/term/{color,style,box,section,step,table,spinner}.go` |
+| `terminal.jsx` | `internal/platform/term/{color,style,box,section,step,table,spinner}.go` |
 | `screens-lifecycle.jsx` (ScreenUp) | `internal/localnet/up.go` |
 | `screens-lifecycle.jsx` (ScreenStatus) | `internal/cli/localnet/status.go` |
 | `screens-lifecycle.jsx` (ScreenDoctor) | `internal/cli/localnet/doctor.go` |

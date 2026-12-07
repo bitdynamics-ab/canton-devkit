@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Add a new Splice version to internal/splice/versions.json.
+# Add a new Splice version to internal/platform/splice/versions.json.
 #
 # Usage:
 #   scripts/add-splice-version.sh <tag>
@@ -9,11 +9,11 @@
 #
 # What it does:
 #   1. Resolves <tag> → commit SHA via the GitHub REST API (peels
-#      annotated tags the same way internal/splice/resolver.go does).
+#      annotated tags the same way internal/platform/splice/resolver.go does).
 #   2. Downloads the source archive at that commit.
 #   3. Extracts the cluster/compose/localnet/ subtree to a scratch dir.
 #   4. Computes the deterministic ContentSHA via scripts/compute-tree-sha.sh.
-#   5. Inserts a new entry into internal/splice/versions.json.
+#   5. Inserts a new entry into internal/platform/splice/versions.json.
 #   6. Prints the diff. Does NOT git-add or git-commit — that's deliberate
 #      so a maintainer reviews the change before it lands.
 #
@@ -32,7 +32,7 @@ fi
 tag="$1"
 
 repo="canton-network/splice"
-versions_json="internal/splice/versions.json"
+versions_json="internal/platform/splice/versions.json"
 api="https://api.github.com"
 
 token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"

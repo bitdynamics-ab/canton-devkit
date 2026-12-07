@@ -25,7 +25,7 @@ type CompletionsRequest struct {
 	// UserId is the application/user identifier the submitter authenticated
 	// as. Must match what was on the submission. LocalNet's role-based
 	// JWTs (sv-user / app-provider-user / app-user-user from
-	// internal/splice/jwt.go) carry the user-id as the `sub` claim.
+	// internal/platform/splice/jwt.go) carry the user-id as the `sub` claim.
 	UserId string
 
 	// Parties are the actAs parties to filter for. The participant returns

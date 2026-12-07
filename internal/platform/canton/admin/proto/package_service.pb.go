@@ -1562,7 +1562,7 @@ const file_package_service_proto_rawDesc = "" +
 	"\bListDars\x12>.com.digitalasset.canton.admin.participant.v30.ListDarsRequest\x1a?.com.digitalasset.canton.admin.participant.v30.ListDarsResponse\x12\x9d\x01\n" +
 	"\x0eGetDarContents\x12D.com.digitalasset.canton.admin.participant.v30.GetDarContentsRequest\x1aE.com.digitalasset.canton.admin.participant.v30.GetDarContentsResponse\x12\x85\x01\n" +
 	"\x06VetDar\x12<.com.digitalasset.canton.admin.participant.v30.VetDarRequest\x1a=.com.digitalasset.canton.admin.participant.v30.VetDarResponse\x12\x8b\x01\n" +
-	"\bUnvetDar\x12>.com.digitalasset.canton.admin.participant.v30.UnvetDarRequest\x1a?.com.digitalasset.canton.admin.participant.v30.UnvetDarResponseBPZNgithub.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto;adminprotob\x06proto3"
+	"\bUnvetDar\x12>.com.digitalasset.canton.admin.participant.v30.UnvetDarRequest\x1a?.com.digitalasset.canton.admin.participant.v30.UnvetDarResponseBYZWgithub.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto;adminprotob\x06proto3"
 
 var (
 	file_package_service_proto_rawDescOnce sync.Once

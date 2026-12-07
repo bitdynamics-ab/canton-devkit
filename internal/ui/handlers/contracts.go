@@ -1,6 +1,6 @@
 // Web UI Explorer handlers.
 //
-// Wraps the Canton Ledger API v2 (`internal/canton/ledger`) so the
+// Wraps the Canton Ledger API v2 (`internal/platform/canton/ledger`) so the
 // browser can read an Active Contract Set snapshot without speaking
 // gRPC directly. Auth + endpoint discovery happens here: the
 // participant ledger port + JWT come from `registry.Read(name)`,
@@ -95,7 +95,7 @@ const (
 )
 
 // The ACS row + list response shapes are shared with the CLI
-// `contracts ls --format json` via internal/api/types
+// `contracts ls --format json` via internal/platform/api/types
 // (apitypes.ContractRow / ContractsListResponse), so the two surfaces
 // can never drift and TestSchemaShape_GoldenPinsFieldLevelShape pins
 // the field layout against frontend/src/api.ts.

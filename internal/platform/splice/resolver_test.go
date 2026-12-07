@@ -13,7 +13,7 @@ import (
 )
 
 // TestMajorFromTag pins the tag → adapter-major parse since it routes
-// every uncurated bring-up to the correct internal/splice/v0X
+// every uncurated bring-up to the correct internal/platform/splice/v0X
 // implementation. Tagged Splice releases are "0.N.M[-suffix]" — the
 // regex must match all three shapes and reject anything that isn't a
 // semver-shaped prefix.

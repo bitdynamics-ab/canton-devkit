@@ -5,7 +5,7 @@ syntax = "proto3";
 
 package com.digitalasset.canton.admin.participant.v30;
 
-option go_package = "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto;adminproto";
+option go_package = "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto;adminproto";
 
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";

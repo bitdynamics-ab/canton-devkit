@@ -6,7 +6,7 @@
 //
 // Run with:
 //
-//	go test -tags=integration ./internal/canton/...
+//	go test -tags=integration ./internal/platform/canton/...
 //
 // The tests SKIP cleanly if the expected LocalNet isn't reachable, so a
 // developer who hasn't started one doesn't see a confusing failure.

@@ -112,7 +112,7 @@ func TestGetDsoInfo_OmitsAuthHeaderWhenTokenSourceNil(t *testing.T) {
 // TestGetDsoInfo_TokenSourceErrorPropagates — token-source failure
 // (e.g. splice.SignToken errors loading a role) MUST surface to the
 // caller; the HTTP request MUST NOT fire without auth. Symmetric with
-// internal/canton/ledger's TokenSourceErrorPropagates test.
+// internal/platform/canton/ledger's TokenSourceErrorPropagates test.
 func TestGetDsoInfo_TokenSourceErrorPropagates(t *testing.T) {
 	var hits int
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

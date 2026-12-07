@@ -11,9 +11,9 @@
 //	*    /api/validator/v0/...   — per-tenant; wallet, transfers, ANS, token ops
 //	*    /                       — UI assets (wallet, scan, ANS web UIs)
 //	grpc grpc-ledger-api.localhost — Canton Ledger API gRPC (covered by
-//	                                  internal/canton/ledger, not this package)
+//	                                  internal/platform/canton/ledger, not this package)
 //	http json-ledger-api.localhost — Canton Ledger API JSON
-//	                                  (covered by internal/canton/ledger if/when needed)
+//	                                  (covered by internal/platform/canton/ledger if/when needed)
 //
 // The CIP-0112 token "registry" is the scan app's `/v0/featured-apps`
 // + token-instrument endpoints; per-wallet token operations live on
@@ -57,9 +57,9 @@
 //
 // # Auth
 //
-// Identical model to [internal/canton/ledger]: the [TokenSource]
+// Identical model to [internal/platform/canton/ledger]: the [TokenSource]
 // interface returns a fresh bearer JWT per-request. Production wraps
-// [internal/splice.SignToken]; tests pass [StaticToken].
+// [internal/platform/splice.SignToken]; tests pass [StaticToken].
 //
 // # Tests
 //
