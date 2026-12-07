@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
 // TestCodedError_RoundTrip pins the WithCode/CodeOf contract:

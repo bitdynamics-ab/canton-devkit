@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // MountPreflight installs GET /api/preflight.

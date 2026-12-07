@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // TestComposeEnvForInstance_NilState verifies a clear error for nil state.

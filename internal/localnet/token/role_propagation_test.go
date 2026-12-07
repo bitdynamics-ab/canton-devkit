@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // TestRolePropagation_MintBurnAccept covers the endpoint-contract

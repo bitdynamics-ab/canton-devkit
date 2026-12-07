@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
 // Progress abstracts `RunUp` progress reporting so the CLI can emit

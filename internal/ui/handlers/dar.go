@@ -1,11 +1,5 @@
 // Web UI DAR Manager handlers.
 //
-// Wraps the Canton Admin API (`internal/canton/admin`) so the
-// browser can list uploaded DAR packages without speaking gRPC
-// directly. Auth is handled here: the participant admin port +
-// JWT come from `registry.Read(name)`, so the browser doesn't
-// need either. CSRF is the global same-Origin gate.
-//
 // Endpoints
 //
 //	GET /api/instances/{name}/dar?role=<app_user|app_provider|sv>
@@ -28,11 +22,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/darops"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // darRequestTimeout caps each DAR-list request. Canton's ListDars

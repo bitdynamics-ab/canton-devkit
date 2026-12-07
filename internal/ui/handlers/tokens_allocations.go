@@ -5,14 +5,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
-
-// V2 DvP allocation HTTP surface. Every handler delegates to
-// internal/localnet/token.RunX — the same functions the CLI verbs call — so
-// CLI ↔ Web UI parity is automatic and shared JSON shapes flow through
-// internal/api/types.
 
 // handleTokenAllocate — POST /api/tokens/{symbol}/allocate. Creates a V2
 // allocation from the authorizer's holdings and returns the resulting

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	cregistry "github.com/bitdynamics-ab/canton-devkit/internal/canton/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	cregistry "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 

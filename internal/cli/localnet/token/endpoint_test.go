@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	localtoken "github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
 )
 

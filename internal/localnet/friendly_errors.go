@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
 // Friendly-error wrapper: ErrorCode + Remediation list +

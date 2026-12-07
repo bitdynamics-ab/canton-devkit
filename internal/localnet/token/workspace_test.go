@@ -3,7 +3,7 @@ package token
 import (
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // sample holdings: bob holds MYT across 3 UTXOs + Amulet in 1; alice holds Amulet.

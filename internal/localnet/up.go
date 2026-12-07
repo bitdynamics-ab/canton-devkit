@@ -11,12 +11,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
-	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
 // Exit codes. Stable across releases — scripts can depend on them.

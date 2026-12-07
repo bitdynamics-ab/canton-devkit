@@ -9,16 +9,12 @@ import (
 	"net/http"
 	"sort"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-// SchemaVersion is the handlers-package mirror of
-// internal/api/types.SchemaVersion; a parity test in
-// schema_pin_test.go asserts the two stay equal. Every top-level
-// response in this package carries this version.
 const SchemaVersion = 1
 
 // MountAuth installs the auth/credential routes backing the
@@ -28,21 +24,6 @@ const SchemaVersion = 1
 //	GET  /api/instances/{name}/app-config — export endpoints + JWT
 //	                                         in one of several
 //	                                         well-known formats
-//
-// The JWT and app-config are derived from the per-instance state.json
-// (party IDs, endpoint ports) and signed with Splice LocalNet's
-// shared dev secret via internal/splice.SignToken. The same secret
-// the CLI's `localnet env` and the embedded Canton participant use,
-// so a JWT issued here Just Works against the running ledger.
-//
-// # Security posture
-//
-// JWTs returned here are dev-only (HS256 with a hardcoded shared
-// secret — see internal/splice/jwt.go). The UI is loopback-only at
-// the server layer, so the JWT never crosses the network.
-// The "warning: shared dev secret" string already lives in the
-// splice package; the frontend renders it on the Developer Setup
-// card.
 func MountAuth(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/instances/{name}/jwt", handleIssueJWT)
 	mux.HandleFunc("GET /api/instances/{name}/app-config", handleAppConfig)

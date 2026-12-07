@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
 func installFakeDoctorProber(t *testing.T, fn func(ctx context.Context, opts docker.Options) *docker.Report) {
@@ -167,17 +167,6 @@ func TestDoctor_PassesVersionToCollector(t *testing.T) {
 	}
 }
 
-// TestDoctor_CategoriserUpstreamNames uses the REAL Name strings
-// produced by internal/docker/checks.go. If a future docker package
-// change renames a check, this test fails here, forcing the
-// categoriser keywords to be updated rather than silently dumping the
-// renamed check into "Other".
-//
-// Specifically guards two tricky cases:
-// - "Docker memory" → must land in Resources (not System: the
-// categoriser must check "memory" before "docker")
-// - "Host prerequisites (linux)" → must land in System (not Other,
-// which would happen if no keyword matched)
 func TestDoctor_CategoriserUpstreamNames(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{

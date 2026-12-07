@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // Shared env export. Both the CLI (`dpm localnet env`) and the Web UI

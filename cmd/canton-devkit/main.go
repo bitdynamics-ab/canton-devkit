@@ -5,7 +5,7 @@ import (
 	"runtime/debug"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli"
-	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 // version, commit, and channel are injected at release-build time via

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
@@ -33,10 +33,6 @@ import (
 //	    actionResults   : [TokenStandardActionResult]
 //	    outputHoldingMap : HoldingMap
 
-// batchResult / batchActionResult mirror internal/api/types.BatchResult /
-// BatchActionResult (same JSON tags) to keep this package free of an
-// api/types import. Adding a field requires updating both; schema_shape_test
-// pins the api/types side.
 type batchResult struct {
 	UpdateID string              `json:"update_id"`
 	Actions  []batchActionResult `json:"actions"`

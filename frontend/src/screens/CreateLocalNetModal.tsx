@@ -23,9 +23,6 @@ import {
   useCreateProgress,
 } from "./useCreateProgress";
 
-// Stages: form → submitting → progress (with done/failed/cancelled
-// sub-states). RFC 1123 DNS-label rule from internal/registry; the
-// server re-validates, so this is advisory only.
 const NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 interface Props {

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 // TestTelemetry_MetaCommandsExcludedFromAdoption pins the signal-quality

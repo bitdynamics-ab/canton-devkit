@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/telemetry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 const appName = "canton-devkit"

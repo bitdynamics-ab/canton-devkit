@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	regclient "github.com/bitdynamics-ab/canton-devkit/internal/canton/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/token"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 // TestVersion_MatchesTypesSchema is the contract that keeps the

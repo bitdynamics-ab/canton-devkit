@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/skills"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 	"github.com/spf13/cobra"
 )
 

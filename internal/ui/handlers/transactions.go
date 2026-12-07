@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
@@ -53,11 +53,6 @@ func MountTransactions(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/instances/{name}/transactions", handleTransactionsList)
 	mux.HandleFunc("GET /api/instances/{name}/transactions/{update_id}/replay", handleTxReplay)
 }
-
-// The transaction list row + event shapes are shared with the CLI
-// `tx ls --format json` via internal/api/types
-// (apitypes.TransactionRow / TransactionEvent / TransactionsListResponse),
-// so the two surfaces can never drift.
 
 func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")

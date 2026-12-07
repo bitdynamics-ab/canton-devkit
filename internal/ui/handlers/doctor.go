@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // MountDoctor installs GET /api/doctor — the Web UI counterpart of

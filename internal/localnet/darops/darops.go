@@ -1,9 +1,3 @@
-// Package darops holds the neutral DAR-management business logic
-// shared by both the CLI (`internal/cli/localnet/dar`) and the Web UI
-// handlers (`internal/ui/handlers/dar.go`). Centralising the role →
-// port/JWT lookup, the per-participant vetting probe, and the upload
-// fan-out here keeps the two surfaces' guards and wire shapes from
-// drifting. The shared wire structs live in internal/api/types.
 package darops
 
 import (
@@ -12,10 +6,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/admin"
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/canton/admin/proto"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc"
 )
 

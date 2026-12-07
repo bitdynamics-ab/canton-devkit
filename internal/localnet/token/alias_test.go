@@ -3,7 +3,7 @@ package token
 import (
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 func seedPartyInstance(t *testing.T, name string) {

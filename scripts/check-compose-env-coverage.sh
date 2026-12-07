@@ -68,7 +68,7 @@ referenced=$(
 )
 
 # Vars DevKit's adapter.OverlayEnv() always sets. Mirrors the common
-# subset of internal/splice/v05/adapter.go and v06/adapter.go.
+# subset of internal/platform/splice/v05/adapter.go and v06/adapter.go.
 overlay_env=(
   LOCALNET_DIR LOCALNET_ENV_DIR IMAGE_TAG DOCKER_NETWORK PARTY_HINT
   TEST_PORT

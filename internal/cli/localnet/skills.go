@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	api "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/skills"
+	api "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 	"github.com/spf13/cobra"
 )
 

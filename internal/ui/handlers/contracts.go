@@ -1,11 +1,5 @@
 // Web UI Explorer handlers.
 //
-// Wraps the Canton Ledger API v2 (`internal/canton/ledger`) so the
-// browser can read an Active Contract Set snapshot without speaking
-// gRPC directly. Auth + endpoint discovery happens here: the
-// participant ledger port + JWT come from `registry.Read(name)`,
-// so the browser doesn't need either.
-//
 // Endpoints
 //
 //	GET /api/instances/{name}/contracts?role=<app-user|app-provider|sv>&limit=N
@@ -41,9 +35,9 @@ import (
 	"strconv"
 	"time"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -93,12 +87,6 @@ const (
 	// invisible to the client.
 	contractsStreamHeartbeat = 25 * time.Second
 )
-
-// The ACS row + list response shapes are shared with the CLI
-// `contracts ls --format json` via internal/api/types
-// (apitypes.ContractRow / ContractsListResponse), so the two surfaces
-// can never drift and TestSchemaShape_GoldenPinsFieldLevelShape pins
-// the field layout against frontend/src/api.ts.
 
 func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")

@@ -1,17 +1,12 @@
 // Web UI Agent Skills screen backend.
-//
-// Serves the same embedded skill docs the CLI `localnet skills`
-// command ships (internal/skills), so the two surfaces never drift.
-// The browser can browse the docs and trigger a one-click install
-// into the user's agent skills directory.
 package handlers
 
 import (
 	"encoding/json"
 	"net/http"
 
-	api "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/skills"
+	api "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/skills"
 )
 
 // MountSkills installs the Agent Skills endpoints. Hub-independent

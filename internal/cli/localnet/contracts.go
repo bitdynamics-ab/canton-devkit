@@ -11,24 +11,19 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"github.com/spf13/cobra"
 
-	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-// contractsTxSchemaVersion is the wire-stable schema version for
-// the JSON output of `contracts ls`, `contracts watch`, `tx ls`,
-// `tx replay`. Bumped only on breaking shape changes (renames,
-// field removals). Adding a field is non-breaking. Mirrors the
-// SchemaVersion constant in internal/api/types for HTTP shapes.
 const contractsTxSchemaVersion = 1
 
 func buildContracts() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "contracts",
 		Short:         "Operate on the participant's Active Contract Set (ACS)",
-		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads. The same internal/canton/ledger package backs both the CLI and the Web UI surfaces.",
+		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads. The same internal/platform/canton/ledger package backs both the CLI and the Web UI surfaces.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

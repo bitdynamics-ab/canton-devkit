@@ -28,10 +28,6 @@ import (
 // or a bug.
 const maxBodyBytes = 1 << 20
 
-// Payload is the wire shape the CLI uploader POSTs. Field names match
-// internal/telemetry's uploadPeriod body. The legacy v1 "week" key is
-// accepted as a fallback for Period so a mixed fleet mid-rollout still
-// ingests.
 type Payload struct {
 	SchemaVersion int                       `json:"schema_version"`
 	Period        string                    `json:"period"`

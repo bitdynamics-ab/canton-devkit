@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
 func TestPreflightReportFromDocker_CategorisesUpstreamNames(t *testing.T) {

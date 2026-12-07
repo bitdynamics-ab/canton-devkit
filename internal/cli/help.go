@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
 
@@ -18,10 +18,6 @@ const narrowFallbackCols = 50
 // (e.g. piped output).
 const helpDefaultCols = 80
 
-// helpCols resolves the terminal width for the help template from
-// $COLUMNS, falling back to helpDefaultCols if absent or unparseable.
-// Kept private rather than in internal/ui/term: pulling golang.org/x/term
-// just to measure one command's layout isn't worth the dependency.
 func helpCols() int {
 	v := os.Getenv("COLUMNS")
 	if v == "" {

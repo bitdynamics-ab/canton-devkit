@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 // OverlayEnvFile is the filename written to each instance's DataDir at
