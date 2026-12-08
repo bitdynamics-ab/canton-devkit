@@ -1,29 +1,4 @@
-// Web UI Explorer handlers.
-//
-// Endpoints
-//
-//	GET /api/instances/{name}/contracts?role=<app-user|app-provider|sv>&limit=N
-//	  → 200 {schema_version, instance, role, ledger_end, contracts: [{
-//	          contract_id, template_id, payload, signatories, observers,
-//	          created_at, package_name, package_version
-//	        }]}
-//	  → 503 PARTICIPANT_PORT_NOT_RECORDED if state.json predates
-//	    participant-port capture.
-//	An ACS snapshot at ledger end. limit defaults to 100; cap is 1000
-//	(server-side defence). No filters by template/party — the JWT's
-//	claim already filters server-side.
-//
-//	GET /api/instances/{name}/contracts/stream?role=<…>
-//	  → 200 text/event-stream of `event: contracts` frames carrying
-//	    {"event":"created|archived", …} as the participant's
-//	    UpdateService publishes them. Hard-capped at maxStreamEvents per
-//	    subscription; a final {"event":"truncated"} frame precedes close.
-//
-//	GET /api/instances/{name}/contracts/{contract_id}?role=<…>
-//	  → 200 {schema_version, instance, role, contract: {…}} — a deep view
-//	    of one contract (CreatedEvent payload + ArchivedEvent, if any)
-//	    backing the contract-detail drawer.
-package handlers
+package ledger
 
 import (
 	"context"
@@ -45,10 +20,6 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// isPermissionDenied is the gRPC error-classifier the Explorer
-// uses to recognise the "user-id JWT can't see this party's
-// contracts" case. Returns false for non-gRPC errors (already
-// handled as a generic 502).
 func isPermissionDenied(err error) bool {
 	s, ok := status.FromError(err)
 	return ok && s.Code() == codes.PermissionDenied
@@ -60,33 +31,17 @@ const (
 	contractsMaxLimit       = 1000
 )
 
-// MountContracts installs the Explorer endpoints on mux. Pure
-// gRPC call, hub-independent.
-//
-// Endpoints:
-//   - GET /api/instances/{name}/contracts                — ACS snapshot
-//   - GET /api/instances/{name}/contracts/stream         — SSE live updates
-//   - GET /api/instances/{name}/contracts/{contract_id}  — contract detail
-//
-// The /stream path is matched first by Go 1.22 stdlib mux (more
-// specific routes win), so {contract_id} never captures "stream".
-func MountContracts(mux *http.ServeMux) {
+func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/instances/{name}/contracts", handleContractsList)
 	mux.HandleFunc("GET /api/instances/{name}/contracts/stream", handleContractsStream)
 	mux.HandleFunc("GET /api/instances/{name}/contracts/{contract_id}", handleContractDetail)
+	mux.HandleFunc("GET /api/instances/{name}/transactions", handleTransactionsList)
+	mux.HandleFunc("GET /api/instances/{name}/transactions/{update_id}/replay", handleTxReplay)
 }
 
 const (
-	// maxStreamEvents caps the number of SSE events a single
-	// /contracts/stream subscription will emit before closing with a
-	// `truncated` final event — one browser tab can't OOM the UI
-	// server with an unbounded stream. 10k events at the
-	// typical ~120-byte JSON payload is ~1.2 MB per client.
 	maxStreamEvents = 10_000
-	// contractsStreamHeartbeat is the keep-alive cadence on the SSE
-	// stream. Idle proxies / browser tabs drop a TCP connection
-	// after ~60s; a 25s SSE comment keeps the socket warm and is
-	// invisible to the client.
+
 	contractsStreamHeartbeat = 25 * time.Second
 )
 
@@ -128,7 +83,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	client, err := ledger.Dial(ctx, ledger.DialOptions{
 		Endpoint:  endpoint,
 		Token:     tok,
-		PlainText: true, // Splice LocalNet
+		PlainText: true,
 	})
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadGateway, "dial canton ledger", err)
@@ -136,31 +91,18 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// Snapshot the ACS at ledger end. ActiveAtOffset = LedgerEnd so
-	// the snapshot reflects the latest state; passing 0 would also
-	// work but uses an undefined "begin" sentinel.
 	end, err := client.LedgerEnd(ctx)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadGateway, "ledger end probe", err)
 		return
 	}
 
-	// resolve the JWT's user-id → set of parties it can
-	// actAs / readAs. Splice LocalNet signs user-id JWTs by
-	// default, so PartyManagementService.ListKnownParties would
-	// PermissionDenied (admin claim required) and a wildcard
-	// FiltersForAnyParty filter would too. UserManagementService
-	// is the right API: it returns the rights attached to the
-	// token's own user, which we map to a party set.
 	parties, err := client.ResolveActAndReadParties(ctx)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadGateway, "resolve user rights", err)
 		return
 	}
 	if len(parties) == 0 {
-		// Token has no party rights — surface the friendly empty
-		// state rather than fail. Common for a freshly-created user
-		// that hasn't been granted actAs/readAs on any party yet.
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"EXPLORER_NEEDS_PARTY_JWT",
 			"this JWT has no party-rights",
@@ -172,9 +114,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	for _, p := range parties {
 		byParty[p] = &lapiv2.Filters{}
 	}
-	// Verbose=true asks the participant to include payload field
-	// labels — required for our typed payload preview; otherwise
-	// we'd get positional-only Record values.
+
 	stream, err := client.ActiveContracts(ctx, ledger.ActiveContractsRequest{
 		ActiveAtOffset: end.Offset,
 		EventFormat: &lapiv2.EventFormat{
@@ -194,12 +134,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(item.Err, io.EOF) {
 				break
 			}
-			// PermissionDenied on the ACS stream means the JWT can
-			// see the party (ListKnownParties returned it) but
-			// doesn't hold actAs/readAs rights for it — typical for
-			// the LocalNet user-id JWT. Surface the same structured
-			// "needs party rights" code so the frontend renders the
-			// friendly empty state instead of a 502.
+
 			if isPermissionDenied(item.Err) {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"EXPLORER_NEEDS_PARTY_JWT",
@@ -216,18 +151,13 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 			truncated = true
 			break
 		}
-		// Each ACS response carries a oneof — we only project
-		// ActiveContract entries in this MVP. Reassignments
-		// (incomplete assigned/unassigned) are skipped.
+
 		ac := item.Value.GetActiveContract()
 		if ac == nil || ac.CreatedEvent == nil {
 			continue
 		}
 		ev := ac.CreatedEvent
-		// nilToEmpty: Go marshals nil slices as JSON `null`, which
-		// then crashes the frontend with `null.length is undefined`
-		// on render. Convert to empty slice up-front so the wire
-		// contract is "always an array".
+
 		sigs := ev.GetSignatories()
 		if sigs == nil {
 			sigs = []string{}
@@ -242,7 +172,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 			Signatories:    sigs,
 			Observers:      obs,
 			PackageName:    ev.GetPackageName(),
-			PackageVersion: "", // CreatedEvent has no version; left empty in MVP
+			PackageVersion: "",
 		}
 		if ev.CreatedAt != nil {
 			row.CreatedAt = ev.CreatedAt.AsTime().Format(time.RFC3339)
@@ -253,8 +183,6 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 
-	// truncated:true means the participant had more matching contracts
-	// than the limit; the frontend shows a "showing first N" hint.
 	httpjson.WriteJSON(w, http.StatusOK, apitypes.ContractsListResponse{
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
@@ -266,11 +194,6 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// resolveLedgerForRole replicates the registry → port → JWT lookup
-// the snapshot and stream paths share. Returns the participant
-// endpoint, a TokenSource ready for ledger.Dial, and a true ok on
-// success. On failure it has already written a structured error
-// envelope to w; the caller just returns.
 func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint string, tok ledger.TokenSource, ok bool) {
 	state, err := registry.Read(name)
 	if err != nil {
@@ -304,36 +227,18 @@ func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint st
 	return "localhost:" + strconv.Itoa(ledgerPort), ledger.StaticToken(cred.JWT), true
 }
 
-// streamEventFrame is the JSON shape we publish for each
-// create/archive over /contracts/stream. Mirrors the snapshot's
-// contractRow projection so the frontend can apply the same de-dup
-// + render path on both surfaces.
 type streamEventFrame struct {
-	Event       string   `json:"event"` // "created" | "archived" | "truncated"
+	Event       string   `json:"event"`
 	ContractID  string   `json:"contract_id,omitempty"`
 	Template    string   `json:"template,omitempty"`
 	Signatories []string `json:"signatories,omitempty"`
 	Observers   []string `json:"observers,omitempty"`
 	Offset      int64    `json:"offset,omitempty"`
-	At          int64    `json:"at,omitempty"` // unix-ts seconds
+	At          int64    `json:"at,omitempty"`
 	UpdateID    string   `json:"update_id,omitempty"`
-	Reason      string   `json:"reason,omitempty"` // for "truncated"
+	Reason      string   `json:"reason,omitempty"`
 }
 
-// handleContractsStream serves Server-Sent Events over the
-// participant's UpdateService stream. One subscription per HTTP
-// request; the upstream gRPC stream is cancelled when the client
-// disconnects (ctx.WithCancel + defer cancel). Hard-capped at
-// maxStreamEvents events per subscription.
-//
-// Wire format (one frame per published payload):
-//
-//	event: contracts
-//	data: {"event":"created","contract_id":"…", …}
-//
-// A final synthetic `{"event":"truncated", …}` is emitted before
-// the connection closes when the cap is hit, so the frontend can
-// switch to its snapshot reconciliation path.
 func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -351,9 +256,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 			"role must be one of app-user, app-provider, sv")
 		return
 	}
-	// Parse `since` BEFORE we do any work that could fail with 5xx —
-	// it's pure input validation and should reject 400 before we dial
-	// the participant or look up credentials.
+
 	var sinceParsed int64
 	var sincePresent bool
 	if rawSince := r.URL.Query().Get("since"); rawSince != "" {
@@ -379,10 +282,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Bound the dial+resolve phase by a short timeout so a slow
-	// participant never holds the request open without surfacing
-	// progress. The streaming phase below runs on the parent r.Context()
-	// so it can outlive this timeout.
 	setupCtx, cancelSetup := context.WithTimeout(r.Context(), contractsRequestTimeout)
 	defer cancelSetup()
 
@@ -421,15 +320,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		byParty[p] = &lapiv2.Filters{}
 	}
 
-	// Resume offset: prefer the caller-supplied `since` query param
-	// (parsed at the top of the handler), which the Explorer screen
-	// threads from the snapshot endpoint's `ledger_end` response
-	// field. This closes the snapshot→stream handoff race: any
-	// create/archive between the snapshot's ledger_end and the
-	// stream's own LedgerEnd() probe would otherwise be skipped
-	// until the 30s reconciliation timer fires. When `since` is
-	// absent (older clients / direct curl), fall back to the live
-	// ledger end — strictly-live-tail semantics.
 	var beginExclusive int64
 	if sincePresent {
 		beginExclusive = sinceParsed
@@ -442,17 +332,12 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		beginExclusive = end.Offset
 	}
 
-	// Per-call cancel covers TWO scenarios:
-	//   1. Client disconnects (r.Context().Done()) → cancel propagates
-	//      to the upstream gRPC stream so we don't leak it.
-	//   2. We hit maxStreamEvents → we cancel to terminate the upstream
-	//      before returning the truncated frame.
 	streamCtx, cancelStream := context.WithCancel(r.Context())
 	defer cancelStream()
 
 	updates, err := client.Updates(streamCtx, ledger.UpdatesRequest{
 		BeginExclusive: beginExclusive,
-		// EndInclusive nil = tail forever (until ctx cancels).
+
 		UpdateFormat: &lapiv2.UpdateFormat{
 			IncludeTransactions: &lapiv2.TransactionFormat{
 				EventFormat: &lapiv2.EventFormat{
@@ -475,8 +360,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// SSE headers + immediate flush so the browser's onopen fires
-	// before the first event arrives.
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
@@ -489,12 +372,11 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 	defer heartbeat.Stop()
 
 	emitted := 0
-	// emit returns false when the cap is hit (the caller should
-	// flush a `truncated` frame and exit).
+
 	emit := func(p streamEventFrame) bool {
 		buf, err := json.Marshal(p)
 		if err != nil {
-			return true // skip; should never happen
+			return true
 		}
 		_, _ = fmt.Fprintf(w, "event: contracts\ndata: %s\n\n", buf)
 		flusher.Flush()
@@ -519,8 +401,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 					errors.Is(item.Err, context.DeadlineExceeded) {
 					return
 				}
-				// Mid-stream failure: surface as a final SSE error
-				// frame rather than a 502 (we've already 200'd).
+
 				_, _ = fmt.Fprintf(w, "event: error\ndata: %q\n\n", item.Err.Error())
 				flusher.Flush()
 				return
@@ -535,7 +416,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 				}
 			})
 			if !cont {
-				// Hit the cap — emit the truncated marker and bail.
 				_ = emitTruncated(w, flusher)
 				return
 			}
@@ -553,10 +433,6 @@ func emitTruncated(w http.ResponseWriter, flusher http.Flusher) error {
 	return err
 }
 
-// projectStreamEvents walks one GetUpdatesResponse and invokes
-// `out` for each create/archive event we care about. Reassignments
-// and topology updates are ignored — the contracts table only
-// cares about ACS deltas.
 func projectStreamEvents(resp *lapiv2.GetUpdatesResponse, out func(streamEventFrame)) {
 	if resp == nil {
 		return
@@ -604,14 +480,6 @@ func projectStreamEvents(resp *lapiv2.GetUpdatesResponse, out func(streamEventFr
 	}
 }
 
-// The contract-detail drawer payload (apitypes.ContractDetail /
-// ContractDetailResponse) is shared with the CLI and pinned by the
-// schema-shape golden.
-
-// handleContractDetail returns a deep view of one contract — the
-// CreatedEvent payload + the ArchivedEvent (if any) — using
-// EventQueryService.GetEventsByContractId. The same primitive `tx
-// replay` uses; we just project through the JWT's party set.
 func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
@@ -687,9 +555,6 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	if err != nil {
-		// NotFound from the participant means the JWT can't see this
-		// contract — surface as 404 so the frontend can render "not
-		// visible" instead of a generic 502.
 		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
 			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 				httpjson.ErrCodeNotFound,
@@ -733,9 +598,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		ae := av.GetArchivedEvent()
 		detail.Archived = true
 		detail.ArchivedOffset = ae.GetOffset()
-		// ArchivedEvent has no record_time / update_id directly;
-		// the wrapping Archived envelope carries the synchronizer
-		// but not the tx id, so only the offset is surfaced here.
+
 		if detail.TemplateID == "" {
 			detail.TemplateID = formatTemplateID(ae.GetTemplateId())
 		}
@@ -749,9 +612,6 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// formatTemplateID renders a proto Identifier as the canonical
-// "package_id:Module.Submodule:Entity" string the user sees in
-// Daml tooling. Empty string if the proto is nil.
 func formatTemplateID(id *lapiv2.Identifier) string {
 	if id == nil {
 		return ""
@@ -759,10 +619,6 @@ func formatTemplateID(id *lapiv2.Identifier) string {
 	return id.GetPackageId() + ":" + id.GetModuleName() + ":" + id.GetEntityName()
 }
 
-// recordToMap converts a Daml-LF Record proto into a JSON-friendly
-// map[string]any. Delegates to the shared ledger.RecordToMap so the
-// Web UI ACS payload preview + contract drawer and the CLI
-// `contracts ls --format json` decode payloads identically.
 func recordToMap(r *lapiv2.Record) map[string]any {
 	return ledger.RecordToMap(r)
 }

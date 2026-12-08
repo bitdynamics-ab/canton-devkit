@@ -41,7 +41,7 @@ implementation update show up as a visible row gap.
 | `screens-tokens-help.jsx` (ScreenError) | `internal/localnet/friendly_errors.go` |
 | `screens-tokens-help.jsx` (snapshot — derived) | `internal/features/snapshot/cli.go` |
 | `screens-dar.jsx` | `internal/features/dar/` |
-| `screens-contracts.jsx` | `internal/cli/localnet/contracts/` *(not landed)* |
+| `screens-contracts.jsx` | `internal/features/ledger/cli.go` |
 | `screens-tokens-help.jsx` (token wizard/actions) | `internal/cli/localnet/token/` *(not landed)* |
 | `webui-shell.jsx` | `frontend/src/shell/` *(not landed)* |
 | `webui-dashboard.jsx` | `frontend/src/dashboard/` *(not landed)* |

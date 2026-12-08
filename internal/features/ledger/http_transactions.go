@@ -1,15 +1,4 @@
-// Transactions + Timeline view backend.
-//
-// Wraps the Canton Ledger API v2 UpdateService. The Explorer
-// screen's Transactions and Timeline tabs are projections over
-// the same data; we expose a single endpoint that returns the
-// transaction list and let the frontend render either shape.
-//
-// Returns up to `limit` transactions ending at the participant's
-// current ledger end. Reassignments + topology events are
-// included as their own row kinds so the timeline can render the
-// full activity strip, not just submissions.
-package handlers
+package ledger
 
 import (
 	"context"
@@ -34,27 +23,8 @@ const (
 	transactionsDefaultLimit   = 100
 	transactionsMaxLimit       = 1000
 
-	// transactionsWindowSpan is how many offsets back from the ledger
-	// end the list scans by default. Canton offsets are
-	// participant-global (topology events, checkpoints, and other
-	// parties' transactions consume offsets between the caller's
-	// matches), so the window is generous enough that a filtered
-	// query still finds recent matches, while keeping the scan
-	// O(window) instead of O(full-history-from-0). Mirrors the CLI's
-	// defaultTxWindowSpan in internal/cli/localnet/contracts.go.
 	transactionsWindowSpan = 10_000
 )
-
-// MountTransactions installs the Explorer transactions endpoints.
-//
-//   - GET /api/instances/{name}/transactions
-//     — bounded list (party/template/from/to filters, like CLI `tx ls`)
-//   - GET /api/instances/{name}/transactions/{update_id}/replay
-//     — per-party visibility projection of one transaction (CLI `tx replay`)
-func MountTransactions(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/instances/{name}/transactions", handleTransactionsList)
-	mux.HandleFunc("GET /api/instances/{name}/transactions/{update_id}/replay", handleTxReplay)
-}
 
 func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -83,11 +53,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Filters — mirror the CLI `tx ls`'s --party / --template /
-	// --from / --to. `party` / `template` are repeatable
-	// (?party=a&party=b) AND comma-splittable; `from` / `to` are
-	// inclusive/exclusive offset bounds. Validate them BEFORE any
-	// gRPC work so a bad value fails 400 rather than 502.
 	reqParties := splitCSV(r.URL.Query()["party"])
 	reqTemplates := splitCSV(r.URL.Query()["template"])
 	if _, err := ledger.BuildTemplateFilters(reqTemplates); err != nil {
@@ -151,19 +116,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// Party scope: an explicit ?party is honoured verbatim (mirrors the
-	// CLI's `tx ls --party`). Otherwise — including a ?template with no
-	// ?party — project through the JWT's own act/read parties. Splice
-	// LocalNet signs user-id JWTs by default, so a bare wildcard would be
-	// PermissionDenied even with a template filter; resolving the user's
-	// concrete parties and applying the template per party is the shape
-	// that returns data.
-	//
-	// Disambiguate the three failure modes (mirrors
-	// handlers/contracts.go):
-	//   - transport / dial error  → 502 BAD_GATEWAY
-	//   - PermissionDenied        → 503 EXPLORER_NEEDS_PARTY_JWT
-	//   - no party rights granted → 503 EXPLORER_NEEDS_PARTY_JWT
 	effParties := reqParties
 	if len(reqParties) == 0 {
 		resolved, err := client.ResolveActAndReadParties(ctx)
@@ -193,12 +145,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Offset window. Mirrors the CLI's resolveOffsetWindow precedence:
-	//   - ?to set  → that exact end; otherwise the current ledger end.
-	//   - ?from set → that exact begin (so from=0 reads from genesis).
-	//   - ?from unset → a generous recent window
-	//     (end - transactionsWindowSpan), independent of limit, so a
-	//     sparse filtered match is still found without O(history) work.
 	endInc := end.Offset
 	if toSet {
 		endInc = toOff
@@ -217,17 +163,13 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("from %d must be <= to %d", beginExclusive, endInc))
 		return
 	}
-	// Stream context is derived from the request context so we can
-	// cancel mid-iteration at the streamCap wall without disturbing
-	// the rest of the handler (the parent ctx still drives httpjson.WriteJSON).
+
 	streamCtx, cancelStream := context.WithCancel(ctx)
 	defer cancelStream()
 	stream, err := client.Updates(streamCtx, ledger.UpdatesRequest{
 		BeginExclusive: beginExclusive,
 		EndInclusive:   &endInc,
-		// Shared filter builder so ?party/?template behave exactly like
-		// the CLI's flags. ACS_DELTA = the flat create/archive
-		// projection the table renders.
+
 		UpdateFormat: ledger.BuildUpdateFormat(effParties, reqTemplates, true,
 			lapiv2.TransactionShape_TRANSACTION_SHAPE_ACS_DELTA),
 	})
@@ -243,25 +185,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fixed-size ring buffer.
-	//
-	// Why we DON'T break at `count >= limit`: Updates returns rows in
-	// ASCENDING offset order, and we want the NEWEST `limit`
-	// transactions (that's what the table renders). Breaking at
-	// `count == limit` would return the OLDEST rows in the window.
-	// (Contracts/ACS doesn't have this trade-off: ACS is a snapshot,
-	// not a time-ordered stream, so its break-at-limit is correct.)
-	//
-	// What we DO bound:
-	//   1. Window — BeginExclusive floors the scan at a recent offset
-	//      (see above), so this is O(window) not O(history).
-	//   2. Memory — fixed ring of `limit` rows; new arrivals
-	//      overwrite the oldest.
-	//   3. Loop iterations — `streamCap` is a hard wall (sized at
-	//      max(100*limit, 10_000)); when it fires we set
-	//      windowTruncated so the client knows the scan was clipped.
-	//   4. Wall clock — `streamCtx` inherits the request's 15s
-	//      timeout; ctx.Err() is polled on every item.
 	streamCap := 100 * limit
 	if streamCap < 10_000 {
 		streamCap = 10_000
@@ -269,16 +192,9 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	buf := make([]apitypes.TransactionRow, limit)
 	head, count := 0, 0
 	processed := 0
-	// windowTruncated is true when we stopped before draining the
-	// window to EOF — either the streamCap wall or a mid-scan
-	// deadline. Surfaced to the client so the Explorer can show a
-	// "showing a partial window" hint instead of presenting clipped
-	// data as the complete recent history.
+
 	windowTruncated := false
 	for item := range stream {
-		// Honour parent-context cancellation promptly — a slow
-		// upstream shouldn't keep the goroutine alive past the
-		// request timeout.
 		if err := streamCtx.Err(); err != nil {
 			windowTruncated = true
 			break
@@ -287,10 +203,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(item.Err, io.EOF) {
 				break
 			}
-			// Treat our own cancellation (DeadlineExceeded /
-			// Canceled) as a non-error termination — we have
-			// whatever rows fit in the ring, but flag that the scan
-			// didn't reach EOF.
+
 			if errors.Is(item.Err, context.Canceled) || errors.Is(item.Err, context.DeadlineExceeded) {
 				windowTruncated = true
 				break
@@ -319,23 +232,17 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	// Unwrap the ring into chronological order (oldest first), then
-	// reverse below to newest-first for the table.
+
 	rows := make([]apitypes.TransactionRow, 0, count)
 	start := (head - count + limit) % limit
 	for i := 0; i < count; i++ {
 		rows = append(rows, buf[(start+i)%limit])
 	}
 
-	// Reverse so newest is first — the table reads top-to-bottom.
 	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
 		rows[i], rows[j] = rows[j], rows[i]
 	}
 
-	// scanned_from is the lower bound (exclusive) of the offset window
-	// inspected; window_truncated is true when we stopped before
-	// reaching EOF (streamCap / deadline), so the rows are the newest
-	// of a clipped scan rather than the complete recent history.
 	httpjson.WriteJSON(w, http.StatusOK, apitypes.TransactionsListResponse{
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
@@ -348,11 +255,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// eventKindAbbrev maps the shared projection's past-tense EventKind
-// ("created"/"archived"/"exercised") to the abbreviated form this
-// handler has always emitted on the wire ("create"/"archive"/
-// "exercise"). Kept stable so the frontend's existing render path
-// doesn't break; the CLI uses the past-tense form directly.
 func eventKindAbbrev(k ledger.EventKind) string {
 	switch k {
 	case ledger.EventCreated:
@@ -366,18 +268,11 @@ func eventKindAbbrev(k ledger.EventKind) string {
 	}
 }
 
-// projectUpdate folds the GetUpdatesResponse oneof into a unified
-// apitypes.TransactionRow. Returns nil for entries we don't surface
-// (currently only OffsetCheckpoint, since those are heartbeats not
-// state changes).
 func projectUpdate(resp *lapiv2.GetUpdatesResponse) *apitypes.TransactionRow {
 	if resp == nil {
 		return nil
 	}
 	if t := resp.GetTransaction(); t != nil {
-		// Shared per-event decoder (ledger.ProjectTransactionEvents) so
-		// the CLI Explorer (`contracts watch` / `tx ls`) and this
-		// handler agree on the create/archive/exercise projection.
 		summaries := ledger.ProjectTransactionEvents(t)
 		events := make([]apitypes.TransactionEvent, 0, len(summaries))
 		for _, s := range summaries {
@@ -427,14 +322,10 @@ func projectUpdate(resp *lapiv2.GetUpdatesResponse) *apitypes.TransactionRow {
 		}
 		return &row
 	}
-	// OffsetCheckpoint and unspecified kinds are skipped.
+
 	return nil
 }
 
-// splitCSV flattens repeated query values AND comma-separated values
-// into a trimmed, non-empty slice. So ?party=a,b&party=c yields
-// [a b c]. Mirrors the CLI's StringSliceVar comma semantics so the
-// two surfaces parse multi-value filters identically.
 func splitCSV(vals []string) []string {
 	out := make([]string, 0, len(vals))
 	for _, v := range vals {
@@ -447,10 +338,6 @@ func splitCSV(vals []string) []string {
 	return out
 }
 
-// parseOffsetParam parses an optional non-negative int64 offset query
-// param. Returns (0, false, nil) when the param is absent, (n, true,
-// nil) when present and valid, and an error for a malformed or
-// negative value so the handler can reject it 400.
 func parseOffsetParam(s string) (int64, bool, error) {
 	if s == "" {
 		return 0, false, nil

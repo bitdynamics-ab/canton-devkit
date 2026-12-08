@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"context"
@@ -13,9 +13,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
-// fakeUserMgmt serves ListUserRights so a real ledger.Client's
-// ResolveActAndReadParties resolves to a party set. Drives the
-// resolveDefaultParties branches without a live participant.
 type fakeUserMgmt struct {
 	adminv2.UnimplementedUserManagementServiceServer
 	parties []string
@@ -31,8 +28,6 @@ func (f *fakeUserMgmt) ListUserRights(_ context.Context, _ *adminv2.ListUserRigh
 	return &adminv2.ListUserRightsResponse{Rights: rights}, nil
 }
 
-// dialFakeUserMgmt boots an in-process gRPC UserManagementService on a
-// loopback port and returns a connected ledger.Client.
 func dialFakeUserMgmt(t *testing.T, parties []string) *ledger.Client {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -55,11 +50,6 @@ func dialFakeUserMgmt(t *testing.T, parties []string) *ledger.Client {
 	return client
 }
 
-// TestResolveDefaultParties covers the parity helper:
-// no --party projects through the JWT's resolved parties (even when a
-// --template is present, so a user-id token isn't PermissionDenied); an
-// explicit --party is honoured verbatim; and an empty/failed resolution
-// falls back to the wildcard so admin tokens still work.
 func TestResolveDefaultParties(t *testing.T) {
 	t.Run("no party → resolved JWT parties", func(t *testing.T) {
 		client := dialFakeUserMgmt(t, []string{"alice", "bob"})
@@ -84,7 +74,7 @@ func TestResolveDefaultParties(t *testing.T) {
 	})
 
 	t.Run("no resolved parties → wildcard fallback (warns, no error)", func(t *testing.T) {
-		client := dialFakeUserMgmt(t, nil) // JWT has no party rights
+		client := dialFakeUserMgmt(t, nil)
 		got, err := resolveDefaultParties(context.Background(), io.Discard, client, nil)
 		if err != nil {
 			t.Fatalf("resolveDefaultParties should not fail on empty rights: %v", err)

@@ -1,4 +1,4 @@
-package handlers
+package ledger
 
 import (
 	"encoding/json"
@@ -11,24 +11,25 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// Error-path coverage for the Explorer handlers
-// (handlers/contracts.go + handlers/transactions.go). These
-// exercise every validation/lookup branch above the gRPC dial
-// without needing a real Canton ledger:
-//
-//   - 400 on invalid instance name
-//   - 404 on unknown registered instance
-//   - 400 on invalid role
-//   - 503 PARTICIPANT_PORT_NOT_RECORDED when state.json lacks the
-//     participant_ledger_<role> port (the capture didn't
-//     run yet for this instance)
-//   - 500 when state.json has a port but no JWT for the role
+func seedInstanceWithPorts(t *testing.T, name, version string, ports map[string]int, status registry.Status) {
+	t.Helper()
+	s := registry.NewState(name, version)
+	s.ComposeProject = "canton-" + name
+	s.DockerNetwork = name
+	s.ContainerPrefix = name + "-"
+	s.ProjectDir = t.TempDir()
+	s.DataDir = t.TempDir()
+	s.Ports = ports
+	s.Status = status
+	if err := registry.Write(s); err != nil {
+		t.Fatalf("seed %q: %v", name, err)
+	}
+}
 
 func contractsTxMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	MountContracts(mux)
-	MountTransactions(mux)
+	Mount(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -48,7 +49,7 @@ func readErrBody(t *testing.T, resp *http.Response) map[string]any {
 	return out
 }
 
-func TestContracts_InvalidName(t *testing.T) {
+func TestMountContracts_InvalidName(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 
@@ -62,7 +63,7 @@ func TestContracts_InvalidName(t *testing.T) {
 	}
 }
 
-func TestContracts_UnknownInstance(t *testing.T) {
+func TestMountContracts_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 
@@ -76,9 +77,9 @@ func TestContracts_UnknownInstance(t *testing.T) {
 	}
 }
 
-func TestContracts_InvalidRole(t *testing.T) {
+func TestMountContracts_InvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -97,11 +98,10 @@ func TestContracts_InvalidRole(t *testing.T) {
 	}
 }
 
-func TestContracts_MissingParticipantPort(t *testing.T) {
+func TestMountContracts_MissingParticipantPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	// No participant_ledger_app-user port — instance came up before
-	// captured Canton ports.
-	seedInstance(t, "demo", "0.6.4",
+
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4485},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -120,19 +120,14 @@ func TestContracts_MissingParticipantPort(t *testing.T) {
 	}
 }
 
-// TestContracts_DefaultRoleIsAppProvider pins the Explorer empty-role
-// fallback: omitting ?role= looks up participant_ledger_app-provider
-// (same default as the CLI and shared ResolveLedgerEndpoint), not
-// app-user.
-func TestContracts_DefaultRoleIsAppProvider(t *testing.T) {
+func TestMountContracts_DefaultRoleIsAppProvider(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 
-	// Only an app-user port → omit-role must 503 (looking up provider).
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
-	resp, err := http.Get(srv.URL + "/api/instances/demo/contracts") // no ?role=
+	resp, err := http.Get(srv.URL + "/api/instances/demo/contracts")
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -145,10 +140,8 @@ func TestContracts_DefaultRoleIsAppProvider(t *testing.T) {
 		t.Errorf("error code = %q, want PARTICIPANT_PORT_NOT_RECORDED", got)
 	}
 
-	// Provider port present, no JWT → 500 names app-provider (proves
-	// the default role, not app-user, was selected).
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-provider": 9999},
 		registry.StatusRunning)
 	resp, err = http.Get(srv.URL + "/api/instances/demo/contracts")
@@ -165,10 +158,10 @@ func TestContracts_DefaultRoleIsAppProvider(t *testing.T) {
 	}
 }
 
-func TestContracts_MissingCredential(t *testing.T) {
+func TestMountContracts_MissingCredential(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	// Port present but no JWT recorded.
-	seedInstance(t, "demo", "0.6.4",
+
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -183,11 +176,7 @@ func TestContracts_MissingCredential(t *testing.T) {
 	}
 }
 
-// Transactions handler mirrors contracts — same validation order,
-// same lookups. Cover the same matrix so any future divergence
-// surfaces immediately. (CLI ↔ Web UI parity rule.)
-
-func TestTransactions_InvalidName(t *testing.T) {
+func TestMountTransactions_InvalidName(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/.../transactions")
@@ -200,7 +189,7 @@ func TestTransactions_InvalidName(t *testing.T) {
 	}
 }
 
-func TestTransactions_UnknownInstance(t *testing.T) {
+func TestMountTransactions_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/nobody/transactions")
@@ -213,9 +202,9 @@ func TestTransactions_UnknownInstance(t *testing.T) {
 	}
 }
 
-func TestTransactions_InvalidRole(t *testing.T) {
+func TestMountTransactions_InvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -229,9 +218,9 @@ func TestTransactions_InvalidRole(t *testing.T) {
 	}
 }
 
-func TestTransactions_MissingParticipantPort(t *testing.T) {
+func TestMountTransactions_MissingParticipantPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4485},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -249,13 +238,7 @@ func TestTransactions_MissingParticipantPort(t *testing.T) {
 	}
 }
 
-// ── stream + contract-detail endpoint guards ───────────────────
-//
-// The new SSE stream and contract-detail endpoints share the same
-// validation prefix as the snapshot path. Mirror the matrix so any
-// future drift surfaces immediately.
-
-func TestContractsStream_InvalidName(t *testing.T) {
+func TestMountContractsStream_InvalidName(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/UPPERCASE/contracts/stream")
@@ -268,7 +251,7 @@ func TestContractsStream_InvalidName(t *testing.T) {
 	}
 }
 
-func TestContractsStream_UnknownInstance(t *testing.T) {
+func TestMountContractsStream_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/nobody/contracts/stream")
@@ -281,9 +264,9 @@ func TestContractsStream_UnknownInstance(t *testing.T) {
 	}
 }
 
-func TestContractsStream_InvalidSince(t *testing.T) {
+func TestMountContractsStream_InvalidSince(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -307,9 +290,9 @@ func TestContractsStream_InvalidSince(t *testing.T) {
 	}
 }
 
-func TestContractsStream_InvalidRole(t *testing.T) {
+func TestMountContractsStream_InvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -323,9 +306,9 @@ func TestContractsStream_InvalidRole(t *testing.T) {
 	}
 }
 
-func TestContractsStream_MissingParticipantPort(t *testing.T) {
+func TestMountContractsStream_MissingParticipantPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4485},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -343,7 +326,7 @@ func TestContractsStream_MissingParticipantPort(t *testing.T) {
 	}
 }
 
-func TestContractDetail_InvalidName(t *testing.T) {
+func TestMountContractDetail_InvalidName(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/UPPER/contracts/abc:1")
@@ -356,7 +339,7 @@ func TestContractDetail_InvalidName(t *testing.T) {
 	}
 }
 
-func TestContractDetail_UnknownInstance(t *testing.T) {
+func TestMountContractDetail_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := contractsTxMux(t)
 	resp, err := http.Get(srv.URL + "/api/instances/nobody/contracts/abc:1")
@@ -369,9 +352,9 @@ func TestContractDetail_UnknownInstance(t *testing.T) {
 	}
 }
 
-func TestContractDetail_InvalidRole(t *testing.T) {
+func TestMountContractDetail_InvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"participant_ledger_app-user": 9999},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -385,9 +368,9 @@ func TestContractDetail_InvalidRole(t *testing.T) {
 	}
 }
 
-func TestContractDetail_MissingParticipantPort(t *testing.T) {
+func TestMountContractDetail_MissingParticipantPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4485},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
@@ -405,26 +388,13 @@ func TestContractDetail_MissingParticipantPort(t *testing.T) {
 	}
 }
 
-// TestContractDetail_RoutedDistinctFromStream pins the
-// route-precedence: /contracts/stream must hit handleContractsStream,
-// not handleContractDetail with contract_id="stream". Both pass
-// validation up to the dial; the discriminator is the 503 code we
-// surface for the stream path's setup phase vs the detail path's.
-// We assert the two paths return distinct responses for the same
-// stub instance configuration to catch a future stdlib-mux change
-// that re-orders matches.
-func TestContractDetail_RoutedDistinctFromStream(t *testing.T) {
+func TestMountContractDetail_RoutedDistinctFromStream(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstance(t, "demo", "0.6.4",
+	seedInstanceWithPorts(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4485},
 		registry.StatusRunning)
 	srv := contractsTxMux(t)
 
-	// Both should 503 with PARTICIPANT_PORT_NOT_RECORDED — but the
-	// router has to dispatch to the right handler for the precondition
-	// to even apply. If `/stream` collapsed onto the {contract_id}
-	// route we'd still get a 503, but a future regression where the
-	// stream handler short-circuits earlier would surface here.
 	for _, path := range []string{
 		"/api/instances/demo/contracts/stream?role=app-user",
 		"/api/instances/demo/contracts/somecid?role=app-user",

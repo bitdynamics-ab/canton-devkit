@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
@@ -64,8 +65,8 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildMetrics())
 	localnet.AddCommand(buildObservability())
 
-	localnet.AddCommand(buildContracts())
-	localnet.AddCommand(buildTx())
+	localnet.AddCommand(ledger.ContractsCommand())
+	localnet.AddCommand(ledger.TxCommand())
 
 	// DAR admin and Token Standard commands live in their own
 	// subpackages, each owning its command tree.

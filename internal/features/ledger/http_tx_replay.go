@@ -1,18 +1,4 @@
-// Web UI tx-replay handler — the per-party visibility projection.
-//
-// GET /api/instances/{name}/transactions/{update_id}/replay
-//
-//	?role=<app-user|app-provider|sv>   (default app-provider)
-//	?party=<id>[&party=…]              (default: the JWT's own parties)
-//
-// Fetches one transaction by its update id with the LEDGER_EFFECTS
-// shape (exercised choices, not just the ACS delta) and projects it
-// through the requested party set. Querying the SAME transaction as
-// different parties yields different event sets — that is the
-// per-party visibility projection. The CLI's `dpm localnet tx replay
-// --id <id>` is the mirror verb; both build their wire rows from
-// ledger.ProjectReplayEvents so they can never drift.
-package handlers
+package ledger
 
 import (
 	"context"
@@ -52,9 +38,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 			"role must be one of app-user, app-provider, sv")
 		return
 	}
-	// Explicit ?party overrides the JWT-derived projection so a user
-	// can ask "what did party P see in this transaction?" — the whole
-	// point of replay. Comma + repeat semantics match the list handler.
+
 	reqParties := splitCSV(r.URL.Query()["party"])
 
 	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
@@ -76,10 +60,6 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// Resolve the party set the projection runs through. An explicit
-	// ?party is honoured verbatim; otherwise project through the JWT's
-	// own act/read parties (Splice signs user-id tokens, so a bare
-	// wildcard PermissionDenies).
 	effParties := reqParties
 	if len(effParties) == 0 {
 		resolved, err := client.ResolveActAndReadParties(ctx)
@@ -104,9 +84,6 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		effParties = resolved
 	}
 
-	// LEDGER_EFFECTS so exercised choices are visible, not just the
-	// ACS delta — shared filter builder so ?party behaves like the
-	// CLI's --party.
 	uf := ledger.BuildUpdateFormat(effParties, nil, true,
 		lapiv2.TransactionShape_TRANSACTION_SHAPE_LEDGER_EFFECTS)
 
@@ -115,8 +92,6 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 		UpdateFormat: uf,
 	})
 	if err != nil {
-		// NotFound means no transaction at that id is visible to this
-		// party set — render "not visible" rather than a generic 502.
 		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
 			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 				httpjson.ErrCodeNotFound,
@@ -135,8 +110,6 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	}
 	txn := resp.GetTransaction()
 	if txn == nil {
-		// A reassignment/topology update at this id has no event tree
-		// to replay — same "not a transaction" shape the CLI returns.
 		httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 			httpjson.ErrCodeNotFound,
 			"no transaction at the requested update id")
@@ -160,9 +133,6 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
-// projectReplayRows maps the shared ledger.ReplayEvent projection to
-// the wire shape. Shared with the CLI `tx replay` (renderTxReplay)
-// via ledger.ProjectReplayEvents.
 func projectReplayRows(txn *lapiv2.Transaction) []apitypes.TxReplayEvent {
 	summaries := ledger.ProjectReplayEvents(txn)
 	rows := make([]apitypes.TxReplayEvent, 0, len(summaries))

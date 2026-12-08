@@ -112,7 +112,7 @@ The repo is migrating to this layout one feature at a time. Shared packages alre
 
 - `internal/features/<f>/`, package `<f>`, one package.
 - `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command. Wire it with one `AddCommand(<f>.Command())` line in `internal/cli/localnet/localnet.go`.
-- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own `AddCommand` line, as `snapshot.RestoreCommand()` does.
+- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own `AddCommand` line, as `snapshot.RestoreCommand()` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
 - `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs. Wire it with one `<f>.Mount(mux)` line in `internal/ui/router.go`.
 - Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
 - Export only what the wiring calls.
