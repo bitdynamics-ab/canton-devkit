@@ -1,0 +1,57 @@
+import com.digitalasset.canton.SynchronizerAlias
+import com.digitalasset.canton.topology.{PartyId, UniqueIdentifier}
+import java.nio.file.{Files, Paths}
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.zip.GZIPInputStream
+import scala.util.Using
+
+val party = PartyId(UniqueIdentifier.tryFromProtoPrimitive(sys.env("ACS_PARTY")))
+val sourceOffset = sys.env("ACS_SOURCE_OFFSET").toLong
+require(sourceOffset > 0, "Use a positive DevNet ledger offset")
+val mode = sys.env("ACS_MODE")
+require(Set("export", "import-disposable-localnet").contains(mode), "Invalid ACS_MODE")
+val sourceSynchronizer = devnet.synchronizers.id_of(SynchronizerAlias.tryCreate(sys.env("ACS_SOURCE_ALIAS")))
+val targetAlias = SynchronizerAlias.tryCreate(sys.env("ACS_TARGET_ALIAS"))
+val targetSynchronizer = localnet.synchronizers.list_registered() match {
+  case Seq((config, physicalId, _)) if config.synchronizerAlias == targetAlias =>
+    physicalId.toOption.getOrElse(sys.error("Connect LocalNet to its synchronizer at least once before the PoC")).logical
+  case _ => sys.error("Target must be registered with only its LocalNet synchronizer")
+}
+require(devnet.id != localnet.id, "Source and target must be different participants")
+require(sourceSynchronizer != targetSynchronizer, "Target must use a different synchronizer")
+if (mode == "import-disposable-localnet") {
+  require(localnet.synchronizers.list_connected().isEmpty, "Disconnect LocalNet before importing")
+}
+
+val outputDir = Files.createTempDirectory(
+  Paths.get(sys.env("ACS_OUTPUT_DIR")).toAbsolutePath,
+  "devnet-acs-",
+  PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")),
+)
+val snapshot = outputDir.resolve("snapshot.gz")
+val exportStarted = System.nanoTime()
+try {
+  devnet.repair.export_acs(
+    parties = Set(party),
+    ledgerOffset = sourceOffset,
+    exportFilePath = snapshot.toString,
+    synchronizerId = Some(sourceSynchronizer),
+    contractSynchronizerRenames = Map(sourceSynchronizer -> targetSynchronizer),
+  )
+  val hasContracts = Using.Manager { use =>
+    use(new GZIPInputStream(use(Files.newInputStream(snapshot)))).read() != -1
+  }.get
+  require(hasContracts, "No active contracts for this party, synchronizer and offset")
+} catch {
+  case scala.util.control.NonFatal(error) =>
+    Files.deleteIfExists(snapshot)
+    Files.deleteIfExists(outputDir)
+    throw error
+}
+println(s"Exported ${Files.size(snapshot)} bytes in ${(System.nanoTime() - exportStarted) / 1000000} ms: $snapshot")
+
+if (mode == "import-disposable-localnet") {
+  val importStarted = System.nanoTime()
+  localnet.repair.import_acs(importFilePath = snapshot.toString, workflowIdPrefix = "bit-439-acs")
+  println(s"Import accepted in ${(System.nanoTime() - importStarted) / 1000000} ms; verify the target Ledger API before calling the PoC successful")
+}
