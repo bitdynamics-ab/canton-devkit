@@ -1,4 +1,4 @@
-package handlers
+package ledger
 
 import (
 	"encoding/json"
@@ -11,25 +11,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Coverage for the new Explorer parity surfaces:
-//   - GET .../transactions party/template/from/to filters
-//   - GET .../transactions/{update_id}/replay per-party projection
-//
-// Both run against the in-process fakeParticipant from
-// explorer_happy_test.go so the filter the handler builds and the
-// replay projection are exercised end to end without a live Canton.
-
-// TestTransactions_FilterParamsBuildByPartyFilter pins that an
-// explicit ?party / ?template builds a FiltersByParty EventFormat with
-// the requested parties + a template cumulative filter — the parity
-// the CLI's `tx ls --party/--template` already had. With an
-// explicit party the handler must NOT consult the JWT's party rights
-// (so the fake's empty rights don't matter).
-func TestTransactions_FilterParamsBuildByPartyFilter(t *testing.T) {
+func TestMountTransactions_FilterParamsBuildByPartyFilter(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{
 		ledgerEnd: 50,
-		parties:   nil, // JWT has NO rights — explicit ?party must bypass this
+		parties:   nil,
 		updates:   []*lapiv2.GetUpdatesResponse{txUpdate(20, "tx-20", "c20")},
 	}
 	port := startFakeParticipant(t, fake)
@@ -57,7 +43,7 @@ func TestTransactions_FilterParamsBuildByPartyFilter(t *testing.T) {
 	if _, ok := byParty["bob"]; !ok {
 		t.Errorf("FiltersByParty missing bob: %v", byParty)
 	}
-	// The template filter must be attached to each party entry.
+
 	cum := byParty["alice"].GetCumulative()
 	if len(cum) == 0 || cum[0].GetTemplateFilter() == nil {
 		t.Errorf("alice filter has no template cumulative filter: %v", cum)
@@ -67,19 +53,11 @@ func TestTransactions_FilterParamsBuildByPartyFilter(t *testing.T) {
 	}
 }
 
-// TestTransactions_TemplateOnlyResolvesParties pins the fix for the
-// user-id-token wart: a ?template with NO ?party must resolve the JWT's
-// own parties and build a FiltersByParty EventFormat (the template
-// attached per party), NOT a bare FiltersForAnyParty wildcard — which a
-// Splice user-id JWT would be PermissionDenied on. Also pins that the
-// bare package name is emitted as an LF-v2 "#name" reference. Mirrors
-// the CLI's resolveDefaultParties + BuildTemplateFilters, keeping the
-// two surfaces in parity.
-func TestTransactions_TemplateOnlyResolvesParties(t *testing.T) {
+func TestMountTransactions_TemplateOnlyResolvesParties(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{
 		ledgerEnd: 50,
-		parties:   []string{"alice"}, // JWT resolves to alice
+		parties:   []string{"alice"},
 		updates:   []*lapiv2.GetUpdatesResponse{txUpdate(20, "tx-20", "c20")},
 	}
 	port := startFakeParticipant(t, fake)
@@ -116,10 +94,7 @@ func TestTransactions_TemplateOnlyResolvesParties(t *testing.T) {
 	}
 }
 
-// TestTransactions_FromToWindow pins that ?from/?to set the exact
-// scanned offset window (mirrors the CLI's --from/--to), overriding
-// the default recent window.
-func TestTransactions_FromToWindow(t *testing.T) {
+func TestMountTransactions_FromToWindow(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{
 		ledgerEnd: 9000,
@@ -146,7 +121,7 @@ func TestTransactions_FromToWindow(t *testing.T) {
 	if sf := got["scanned_from"].(float64); sf != 100 {
 		t.Errorf("scanned_from = %v, want 100 (explicit --from)", sf)
 	}
-	// The gRPC request must carry the exact window.
+
 	if be := fake.lastUpdatesReq.GetBeginExclusive(); be != 100 {
 		t.Errorf("BeginExclusive = %d, want 100", be)
 	}
@@ -155,11 +130,9 @@ func TestTransactions_FromToWindow(t *testing.T) {
 	}
 }
 
-// TestTransactions_BadFromTo400 pins that a non-integer ?from fails
-// 400 before any gRPC work (input validation parity with the CLI).
-func TestTransactions_BadFromTo400(t *testing.T) {
+func TestMountTransactions_BadFromTo400(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	seedInstanceWithCreds(t, "dev", 1) // port need not be live; we 400 first
+	seedInstanceWithCreds(t, "dev", 1)
 	srv := contractsTxMux(t)
 
 	resp, err := http.Get(srv.URL + "/api/instances/dev/transactions?role=app-user&from=notanumber")
@@ -172,17 +145,13 @@ func TestTransactions_BadFromTo400(t *testing.T) {
 	}
 }
 
-// TestTransactions_FromGreaterThanTo400 pins the begin>end guard.
-func TestTransactions_FromGreaterThanTo400(t *testing.T) {
+func TestMountTransactions_FromGreaterThanTo400(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{ledgerEnd: 9000, parties: []string{"alice"}}
 	port := startFakeParticipant(t, fake)
 	seedInstanceWithCreds(t, "dev", port)
 	srv := contractsTxMux(t)
 
-	// Explicit role=app-user matches seedInstanceWithCreds (app-user
-	// port+JWT). Omitting role would default to app-provider and 503
-	// before the from>to guard runs.
 	resp, err := http.Get(srv.URL + "/api/instances/dev/transactions?role=app-user&from=500&to=100")
 	if err != nil {
 		t.Fatalf("GET: %v", err)
@@ -193,8 +162,6 @@ func TestTransactions_FromGreaterThanTo400(t *testing.T) {
 	}
 }
 
-// replayUpdate builds a GetUpdateResponse carrying one transaction
-// with a create + a consuming exercise, for the replay handler.
 func replayUpdate(updateID string, offset int64) *lapiv2.GetUpdateResponse {
 	return &lapiv2.GetUpdateResponse{
 		Update: &lapiv2.GetUpdateResponse_Transaction{
@@ -224,15 +191,11 @@ func replayUpdate(updateID string, offset int64) *lapiv2.GetUpdateResponse {
 	}
 }
 
-// TestTxReplay_HappyPath drives the replay handler against the fake
-// and asserts the per-event projection (kind/node_id/choice), the
-// LEDGER_EFFECTS shape, and that an explicit ?party threads into the
-// EventFormat.
-func TestTxReplay_HappyPath(t *testing.T) {
+func TestMountTxReplay_HappyPath(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{
 		ledgerEnd: 50,
-		parties:   nil, // explicit ?party must bypass JWT rights
+		parties:   nil,
 		byID:      map[string]*lapiv2.GetUpdateResponse{"tx-42": replayUpdate("tx-42", 42)},
 	}
 	port := startFakeParticipant(t, fake)
@@ -280,21 +243,18 @@ func TestTxReplay_HappyPath(t *testing.T) {
 		t.Errorf("exercised node_id = %v, want 1", exercised["node_id"])
 	}
 
-	// The replay must request the LEDGER_EFFECTS shape, not ACS_DELTA.
 	shape := fake.lastUpdateByID.GetUpdateFormat().GetIncludeTransactions().GetTransactionShape()
 	if shape != lapiv2.TransactionShape_TRANSACTION_SHAPE_LEDGER_EFFECTS {
 		t.Errorf("replay shape = %v, want LEDGER_EFFECTS", shape)
 	}
-	// Explicit ?party must thread through to the EventFormat.
+
 	byParty := fake.lastUpdateByID.GetUpdateFormat().GetIncludeTransactions().GetEventFormat().GetFiltersByParty()
 	if _, ok := byParty["alice"]; !ok {
 		t.Errorf("replay EventFormat missing alice: %v", byParty)
 	}
 }
 
-// TestTxReplay_NotFound pins that an unknown update id surfaces a 404
-// (the participant's NotFound mapped to "not visible"), not a 502.
-func TestTxReplay_NotFound(t *testing.T) {
+func TestMountTxReplay_NotFound(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeParticipant{ledgerEnd: 50, parties: []string{"alice"}, byID: map[string]*lapiv2.GetUpdateResponse{}}
 	port := startFakeParticipant(t, fake)
@@ -315,11 +275,9 @@ func TestTxReplay_NotFound(t *testing.T) {
 	}
 }
 
-// TestTxReplay_NoPartyRights pins the EXPLORER_NEEDS_PARTY_JWT path
-// when no ?party is given and the JWT resolves to zero parties.
-func TestTxReplay_NoPartyRights(t *testing.T) {
+func TestMountTxReplay_NoPartyRights(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	fake := &fakeParticipant{ledgerEnd: 50, parties: nil} // no rights, no ?party
+	fake := &fakeParticipant{ledgerEnd: 50, parties: nil}
 	port := startFakeParticipant(t, fake)
 	seedInstanceWithCreds(t, "dev", port)
 	srv := contractsTxMux(t)

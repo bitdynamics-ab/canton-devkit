@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"os"
@@ -9,9 +9,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// seedLedgerInstance writes a registry state.json with the given
-// participant ledger ports + credentials so ResolveLedgerEndpoint has
-// something to read. Mirrors the seeding helpers in creds_test.go.
 func seedLedgerInstance(t *testing.T, name string, ports map[string]int, creds map[string]registry.Credential) *registry.State {
 	t.Helper()
 	s := registry.NewState(name, "0.6.4")
@@ -27,9 +24,6 @@ func seedLedgerInstance(t *testing.T, name string, ports map[string]int, creds m
 	return s
 }
 
-// writeAuthEnv populates env/<role>-auth-on.env files under projectDir
-// so the SignToken fallback path resolves. Same shape splice's
-// LoadCredentialInputs reads.
 func writeAuthEnv(t *testing.T, projectDir string) {
 	t.Helper()
 	envDir := filepath.Join(projectDir, "env")
@@ -48,11 +42,6 @@ func writeAuthEnv(t *testing.T, projectDir string) {
 	}
 }
 
-// TestResolveLedgerEndpoint_CapturedCreds is the primary happy path
-// with --endpoint omitted, the CLI must resolve the
-// participant ledger port AND the per-role JWT from the registry —
-// exactly what the Web UI already does — so the shipped skill
-// examples (`dpm localnet contracts watch --name dev`) work.
 func TestResolveLedgerEndpoint_CapturedCreds(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedLedgerInstance(t, "dev",
@@ -65,10 +54,9 @@ func TestResolveLedgerEndpoint_CapturedCreds(t *testing.T) {
 			"app-provider": {Role: "app-provider", JWT: "captured-app-provider-jwt"},
 		})
 
-	// Default role → app-provider (shared with token + Explorer surfaces).
-	got, err := ResolveLedgerEndpoint("dev", "")
+	got, err := resolveLedgerEndpoint("dev", "")
 	if err != nil {
-		t.Fatalf("ResolveLedgerEndpoint: %v", err)
+		t.Fatalf("resolveLedgerEndpoint: %v", err)
 	}
 	if got.Endpoint != "localhost:3901" {
 		t.Errorf("endpoint = %q, want localhost:3901", got.Endpoint)
@@ -80,52 +68,44 @@ func TestResolveLedgerEndpoint_CapturedCreds(t *testing.T) {
 		t.Errorf("role = %q, want app-provider (shared default)", got.Role)
 	}
 
-	// Explicit role selects the matching port + JWT.
-	got, err = ResolveLedgerEndpoint("dev", "app-user")
+	got, err = resolveLedgerEndpoint("dev", "app-user")
 	if err != nil {
-		t.Fatalf("ResolveLedgerEndpoint(app-user): %v", err)
+		t.Fatalf("resolveLedgerEndpoint(app-user): %v", err)
 	}
 	if got.Endpoint != "localhost:2901" || got.Token != "captured-app-user-jwt" {
 		t.Errorf("app-user resolved to %q / %q", got.Endpoint, got.Token)
 	}
 }
 
-// TestResolveLedgerEndpoint_SignTokenFallback covers the case the V2
-// alpha boot hits: creds capture raced, so state.Credentials is empty
-// even though up succeeded. The resolver must sign a fresh per-role
-// token from the cached project's env files rather than fail.
 func TestResolveLedgerEndpoint_SignTokenFallback(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := seedLedgerInstance(t, "dev",
 		map[string]int{"participant_ledger_app-user": 2901},
-		nil) // no captured credentials
+		nil)
 	writeAuthEnv(t, s.ProjectDir)
 
-	got, err := ResolveLedgerEndpoint("dev", "app-user")
+	got, err := resolveLedgerEndpoint("dev", "app-user")
 	if err != nil {
-		t.Fatalf("ResolveLedgerEndpoint: %v", err)
+		t.Fatalf("resolveLedgerEndpoint: %v", err)
 	}
 	if got.Endpoint != "localhost:2901" {
 		t.Errorf("endpoint = %q, want localhost:2901", got.Endpoint)
 	}
-	// SignToken produces a compact JWS (eyJ...).
+
 	if !strings.HasPrefix(got.Token, "eyJ") {
 		t.Errorf("token = %q, want a signed JWT (eyJ...)", got.Token)
 	}
 }
 
-// TestResolveLedgerEndpoint_DefaultInstance pins the `--name` help
-// promise ("default: the only registered instance") that was
-// implemented nowhere before.
 func TestResolveLedgerEndpoint_DefaultInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedLedgerInstance(t, "solo",
 		map[string]int{"participant_ledger_app-provider": 2901},
 		map[string]registry.Credential{"app-provider": {Role: "app-provider", JWT: "jwt"}})
 
-	got, err := ResolveLedgerEndpoint("", "") // no --name
+	got, err := resolveLedgerEndpoint("", "")
 	if err != nil {
-		t.Fatalf("ResolveLedgerEndpoint(default): %v", err)
+		t.Fatalf("resolveLedgerEndpoint(default): %v", err)
 	}
 	if got.Instance != "solo" {
 		t.Errorf("instance = %q, want solo (the only registered)", got.Instance)
@@ -144,7 +124,7 @@ func TestResolveLedgerEndpoint_DefaultInstanceAmbiguous(t *testing.T) {
 		map[string]int{"participant_ledger_app-user": 2902},
 		map[string]registry.Credential{"app-user": {JWT: "b"}})
 
-	_, err := ResolveLedgerEndpoint("", "")
+	_, err := resolveLedgerEndpoint("", "")
 	if err == nil {
 		t.Fatal("expected an error when multiple instances are registered and --name is omitted")
 	}
@@ -155,7 +135,7 @@ func TestResolveLedgerEndpoint_DefaultInstanceAmbiguous(t *testing.T) {
 
 func TestResolveLedgerEndpoint_NoInstances(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	_, err := ResolveLedgerEndpoint("", "")
+	_, err := resolveLedgerEndpoint("", "")
 	if err == nil {
 		t.Fatal("expected an error when no instances are registered")
 	}
@@ -164,16 +144,13 @@ func TestResolveLedgerEndpoint_NoInstances(t *testing.T) {
 	}
 }
 
-// TestResolveLedgerEndpoint_MissingPort surfaces the same remedy the
-// Web UI's PARTICIPANT_PORT_NOT_RECORDED gives: the instance pre-dates
-// port capture, so we point the user at a restart (or --endpoint).
 func TestResolveLedgerEndpoint_MissingPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedLedgerInstance(t, "dev",
-		map[string]int{"app_user_ui": 4485}, // no participant_ledger_* port
+		map[string]int{"app_user_ui": 4485},
 		map[string]registry.Credential{"app-user": {JWT: "jwt"}})
 
-	_, err := ResolveLedgerEndpoint("dev", "app-user")
+	_, err := resolveLedgerEndpoint("dev", "app-user")
 	if err == nil {
 		t.Fatal("expected an error when the participant ledger port is not recorded")
 	}
@@ -184,7 +161,7 @@ func TestResolveLedgerEndpoint_MissingPort(t *testing.T) {
 
 func TestResolveLedgerEndpoint_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	_, err := ResolveLedgerEndpoint("ghost", "app-user")
+	_, err := resolveLedgerEndpoint("ghost", "app-user")
 	if err == nil {
 		t.Fatal("expected an error for an unregistered instance")
 	}

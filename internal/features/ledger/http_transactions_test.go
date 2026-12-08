@@ -1,4 +1,4 @@
-package handlers
+package ledger
 
 import (
 	"context"
@@ -18,19 +18,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Explorer happy-path coverage for the Web UI transactions handler
-// (the only existing tests stopped at the pre-gRPC
-// validation branches). We run a real in-process gRPC participant on
-// a loopback TCP port — the handler dials `localhost:<port>` exactly
-// like production — so the newest-N ring buffer, the bounded scan
-// window, and the create/archive event projection are exercised
-// end to end without a live Canton.
-
-// fakeParticipant implements just enough of the Ledger API v2 surface
-// for the transactions handler: GetLedgerEnd + GetUpdates
-// (StateService is unrelated to updates, but the handler's LedgerEnd
-// probe lives there) and ListUserRights (UserManagementService) so
-// ResolveActAndReadParties returns a party set.
 type fakeParticipant struct {
 	lapiv2.UnimplementedStateServiceServer
 	lapiv2.UnimplementedUpdateServiceServer
@@ -38,17 +25,11 @@ type fakeParticipant struct {
 
 	ledgerEnd int64
 	parties   []string
-	// updates are sent in order on GetUpdates. They should be
-	// ascending-offset to mimic the real participant.
+
 	updates []*lapiv2.GetUpdatesResponse
 
-	// lastUpdatesReq captures the most recent GetUpdates request so a
-	// test can assert the party/template filter the handler built.
 	lastUpdatesReq *lapiv2.GetUpdatesRequest
 
-	// byID maps an update id → the response GetUpdateById should
-	// return; lastUpdateByIDReq captures the request for filter
-	// assertions. A missing id yields a NotFound (nil entry).
 	byID            map[string]*lapiv2.GetUpdateResponse
 	lastUpdateByID  *lapiv2.GetUpdateByIdRequest
 	updateByIDError error
@@ -89,8 +70,6 @@ func (f *fakeParticipant) GetUpdates(req *lapiv2.GetUpdatesRequest, stream grpc.
 	return nil
 }
 
-// startFakeParticipant boots the gRPC server on a loopback port and
-// returns the port. The server is torn down on test cleanup.
 func startFakeParticipant(t *testing.T, fake *fakeParticipant) int {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -106,9 +85,6 @@ func startFakeParticipant(t *testing.T, fake *fakeParticipant) int {
 	return lis.Addr().(*net.TCPAddr).Port
 }
 
-// seedInstanceWithCreds writes a registry state.json with the given
-// participant ledger port AND an app-user JWT, so the transactions
-// handler can dial the fake participant.
 func seedInstanceWithCreds(t *testing.T, name string, ledgerPort int) {
 	t.Helper()
 	s := registry.NewState(name, "0.6.4")
@@ -144,11 +120,7 @@ func txUpdate(offset int64, updateID, contractID string) *lapiv2.GetUpdatesRespo
 	}
 }
 
-// TestTransactions_HappyPath_NewestFirst drives the full handler
-// against the fake participant and asserts the response shape, the
-// newest-first ordering, the create-event projection, and the new
-// scanned_from / window_truncated fields.
-func TestTransactions_HappyPath_NewestFirst(t *testing.T) {
+func TestMountTransactions_HappyPath_NewestFirst(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	fake := &fakeParticipant{
@@ -181,9 +153,7 @@ func TestTransactions_HappyPath_NewestFirst(t *testing.T) {
 	if got["ledger_end"].(float64) != 50 {
 		t.Errorf("ledger_end = %v, want 50", got["ledger_end"])
 	}
-	// scanned_from must be a recent floor, NOT 0. With
-	// end=50 < window span, it clamps to 0 here — but the key must be
-	// present so the client knows the window.
+
 	if _, ok := got["scanned_from"]; !ok {
 		t.Error("response missing scanned_from")
 	}
@@ -195,7 +165,7 @@ func TestTransactions_HappyPath_NewestFirst(t *testing.T) {
 	if !ok || len(txns) != 3 {
 		t.Fatalf("transactions = %v, want 3", got["transactions"])
 	}
-	// Newest-first: offset 30 leads.
+
 	first := txns[0].(map[string]any)
 	if first["offset"].(float64) != 30 {
 		t.Errorf("first row offset = %v, want 30 (newest first)", first["offset"])
@@ -204,8 +174,7 @@ func TestTransactions_HappyPath_NewestFirst(t *testing.T) {
 	if last["offset"].(float64) != 10 {
 		t.Errorf("last row offset = %v, want 10", last["offset"])
 	}
-	// The create event must be projected (kind/contract_id/template) —
-	// not just an event count.
+
 	events, ok := first["events"].([]any)
 	if !ok || len(events) != 1 {
 		t.Fatalf("first row events = %v, want 1", first["events"])
@@ -222,11 +191,7 @@ func TestTransactions_HappyPath_NewestFirst(t *testing.T) {
 	}
 }
 
-// TestTransactions_HappyPath_NewestNWhenOverLimit pins the newest-N
-// ring semantics: when the participant has
-// more transactions than `limit`, the handler returns the NEWEST
-// `limit`, not the oldest — even though the stream arrives ascending.
-func TestTransactions_HappyPath_NewestNWhenOverLimit(t *testing.T) {
+func TestMountTransactions_HappyPath_NewestNWhenOverLimit(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	updates := make([]*lapiv2.GetUpdatesResponse, 0, 10)
@@ -254,7 +219,7 @@ func TestTransactions_HappyPath_NewestNWhenOverLimit(t *testing.T) {
 	if len(txns) != 3 {
 		t.Fatalf("got %d rows, want 3 (limit)", len(txns))
 	}
-	// Newest three are offsets 10, 9, 8 — NOT 1, 2, 3.
+
 	wantOffsets := []float64{10, 9, 8}
 	for i, w := range wantOffsets {
 		off := txns[i].(map[string]any)["offset"].(float64)
@@ -264,14 +229,7 @@ func TestTransactions_HappyPath_NewestNWhenOverLimit(t *testing.T) {
 	}
 }
 
-// TestTransactions_WindowFlooredAtRecentOffset is the direct
-// regression: on a long-lived ledger the scan must
-// start at a RECENT offset (end - window span), not 0. Before the
-// fix, BeginExclusive was hard-coded to 0, so a busy LocalNet would
-// process only the oldest streamCap updates and label ancient
-// activity "newest first". Here end is past the window span, so
-// scanned_from must be end-span, not 0.
-func TestTransactions_WindowFlooredAtRecentOffset(t *testing.T) {
+func TestMountTransactions_WindowFlooredAtRecentOffset(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	const end = transactionsWindowSpan + 100
 	fake := &fakeParticipant{
@@ -297,13 +255,9 @@ func TestTransactions_WindowFlooredAtRecentOffset(t *testing.T) {
 	}
 }
 
-// TestTransactions_HappyPath_NoPartyRights pins the EXPLORER_NEEDS_PARTY_JWT
-// path: when the JWT resolves to zero parties, the handler returns a
-// structured 503 (not a 502) so the frontend renders the friendly
-// empty state.
-func TestTransactions_HappyPath_NoPartyRights(t *testing.T) {
+func TestMountTransactions_HappyPath_NoPartyRights(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	fake := &fakeParticipant{ledgerEnd: 5, parties: nil} // no party rights
+	fake := &fakeParticipant{ledgerEnd: 5, parties: nil}
 	port := startFakeParticipant(t, fake)
 	seedInstanceWithCreds(t, "dev", port)
 	srv := contractsTxMux(t)

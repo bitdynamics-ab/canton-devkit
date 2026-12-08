@@ -1,10 +1,7 @@
-package localnet
+package ledger
 
 import "testing"
 
-// TestExplorerCLIRoleFlags_DefaultAppProvider pins contracts/tx --role
-// defaults to app-provider so they match the shared
-// ResolveLedgerEndpoint empty-role fallback (and the Web Explorer).
 func TestExplorerCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 	builders := []struct {
 		name string

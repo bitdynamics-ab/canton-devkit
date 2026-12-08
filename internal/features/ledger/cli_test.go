@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"strings"
@@ -7,19 +7,8 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// TestBuildEventFormat_PartyHandling pins the // `--party` is no longer silent. Empty parties → FiltersForAnyParty
-// (wildcard); non-empty → FiltersByParty with one entry per party.
 func TestBuildEventFormat_PartyHandling(t *testing.T) {
 	t.Run("no parties + no templates → wildcard is non-nil empty FiltersForAnyParty", func(t *testing.T) {
-		// Daml LF v2 contract: Canton REJECTS an EventFormat whose
-		// FiltersByParty is empty AND FiltersForAnyParty is nil
-		// (INVALID_ARGUMENT: "filtersByParty and filtersForAnyParty
-		// cannot both be empty"). The wildcard is a NON-NIL empty
-		// *Filters{} in FiltersForAnyParty — an empty Cumulative
-		// list defaults to a wildcard CumulativeFilter, which the
-		// participant gates by the JWT's claim. Pin that shape so
-		// the flag-less default never regresses to the rejected
-		// empty-EventFormat form.
 		f := buildEventFormat(nil, nil, true)
 		if len(f.FiltersByParty) != 0 {
 			t.Errorf("FiltersByParty should be empty (wildcard), got %d entries",
@@ -57,9 +46,7 @@ func TestBuildEventFormat_PartyHandling(t *testing.T) {
 			t.Errorf("missing alice entry; got keys %v",
 				keysOf(f.FiltersByParty))
 		}
-		// With no --template the per-party value must be a non-nil
-		// empty *Filters{} (wildcard), never nil — a nil map value
-		// is the rejected "party key with no filter" shape.
+
 		if v == nil {
 			t.Error("party filter value is nil; want non-nil empty Filters")
 		}
@@ -77,15 +64,12 @@ func TestBuildEventFormat_PartyHandling(t *testing.T) {
 	})
 }
 
-// TestBuildTemplateFilters_ParseShapes pins the --template flag
-// grammar. Reviewer asked for it to actually work — this locks
-// the contract.
 func TestBuildTemplateFilters_ParseShapes(t *testing.T) {
 	cases := []struct {
 		name       string
 		in         []string
 		wantErr    bool
-		wantPkg    string // for the first parsed filter
+		wantPkg    string
 		wantMod    string
 		wantEntity string
 		wantCount  int
@@ -190,9 +174,6 @@ func TestBuildTemplateFilters_ParseShapes(t *testing.T) {
 	}
 }
 
-// TestBuildUpdateFormat_HasACSDeltaShape pins that `tx ls` and
-// `contracts watch` request the flat ACS-delta transaction shape —
-// their use case is the ACS table, not the tree-shaped replay view.
 func TestBuildUpdateFormat_HasACSDeltaShape(t *testing.T) {
 	uf := buildUpdateFormat(nil, nil, true)
 	if uf.IncludeTransactions == nil {
@@ -205,10 +186,6 @@ func TestBuildUpdateFormat_HasACSDeltaShape(t *testing.T) {
 	}
 }
 
-// TestResolveOffsetWindow pins the --from/--to window semantics:
-// the default window is a generous fixed span DECOUPLED from --limit
-// (so filtered queries find sparse matches), and --from is a real
-// offset gated by `Changed` — `--from 0` reads from genesis.
 func TestResolveOffsetWindow(t *testing.T) {
 	const span = defaultTxWindowSpan
 	cases := []struct {
@@ -275,22 +252,17 @@ func TestResolveOffsetWindow(t *testing.T) {
 	}
 }
 
-// TestTruncMiddle keeps long contract IDs visually scannable while
-// preserving the distinguishing tail bits. Algorithm: when n>=5
-// the middle gets the ellipsis (so contract IDs with shared
-// prefixes stay distinguishable by tail); when n<5 we fall back
-// to a simple tail-truncate.
 func TestTruncMiddle(t *testing.T) {
 	cases := []struct {
 		in   string
 		n    int
 		want string
 	}{
-		{"short", 10, "short"},                   // fits
-		{"exactlength", 11, "exactlength"},       // exactly fits
-		{"abcdefghijklmnopqrst", 9, "abcd…qrst"}, // middle-trunc with keep=4 + tail=4
-		{"abcdefghij", 5, "ab…ij"},               // middle-trunc with keep=2 + tail=2
-		{"abc", 2, "a…"},                         // n<5 falls through to truncTail
+		{"short", 10, "short"},
+		{"exactlength", 11, "exactlength"},
+		{"abcdefghijklmnopqrst", 9, "abcd…qrst"},
+		{"abcdefghij", 5, "ab…ij"},
+		{"abc", 2, "a…"},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
@@ -299,7 +271,7 @@ func TestTruncMiddle(t *testing.T) {
 				t.Errorf("truncMiddle(%q, %d) = %q, want %q",
 					c.in, c.n, got, c.want)
 			}
-			_ = strings.Contains // keep import even if no contains check fires
+			_ = strings.Contains
 		})
 	}
 }

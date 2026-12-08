@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
@@ -52,8 +53,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountMetrics(mux)
 	snapshot.Mount(mux)
 	dar.Mount(mux, hub)
-	handlers.MountContracts(mux)
-	handlers.MountTransactions(mux)
+	ledger.Mount(mux)
 	skills.Mount(mux)
 	handlers.MountTokens(mux, hub)
 	// /events (SSE). Handler does its own Origin check (sse.go)

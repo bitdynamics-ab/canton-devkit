@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"bytes"
@@ -12,8 +12,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
-// txnUpdate builds a GetUpdatesResponse carrying one transaction with
-// a single create event, for the render tests.
 func txnUpdate(updateID string, offset int64, contractID string) *lapiv2.GetUpdatesResponse {
 	return &lapiv2.GetUpdatesResponse{
 		Update: &lapiv2.GetUpdatesResponse_Transaction{
@@ -32,8 +30,6 @@ func txnUpdate(updateID string, offset int64, contractID string) *lapiv2.GetUpda
 	}
 }
 
-// feedUpdates returns a closed channel pre-loaded with the given
-// updates — the same StreamItem shape client.Updates yields.
 func feedUpdates(updates ...*lapiv2.GetUpdatesResponse) <-chan ledger.StreamItem[*lapiv2.GetUpdatesResponse] {
 	ch := make(chan ledger.StreamItem[*lapiv2.GetUpdatesResponse], len(updates))
 	for _, u := range updates {
@@ -43,9 +39,6 @@ func feedUpdates(updates ...*lapiv2.GetUpdatesResponse) <-chan ledger.StreamItem
 	return ch
 }
 
-// TestRenderUpdateStream_PrintsPerEventDetail pins that
-// `contracts watch` must print the create/archive events
-// it streams (kind, template, contract id), not just the event COUNT.
 func TestRenderUpdateStream_PrintsPerEventDetail(t *testing.T) {
 	var out bytes.Buffer
 	stream := feedUpdates(txnUpdate("tx-1", 120, "00deadbeefcontractid"))
@@ -54,11 +47,11 @@ func TestRenderUpdateStream_PrintsPerEventDetail(t *testing.T) {
 		t.Fatalf("renderUpdateStream: %v", err)
 	}
 	got := out.String()
-	// The transaction header is still there.
+
 	if !strings.Contains(got, "offset=120") {
 		t.Errorf("missing transaction header; got:\n%s", got)
 	}
-	// Each event must get its own line — kind + template must show.
+
 	if !strings.Contains(got, "created") {
 		t.Errorf("missing create-event line; got:\n%s", got)
 	}
@@ -67,8 +60,6 @@ func TestRenderUpdateStream_PrintsPerEventDetail(t *testing.T) {
 	}
 }
 
-// TestRenderUpdateStream_JSONIncludesEvents pins that --format json
-// carries the projected events.
 func TestRenderUpdateStream_JSONIncludesEvents(t *testing.T) {
 	var out bytes.Buffer
 	stream := feedUpdates(txnUpdate("tx-1", 7, "cid-1"))
@@ -90,14 +81,9 @@ func TestRenderUpdateStream_JSONIncludesEvents(t *testing.T) {
 	}
 }
 
-// TestRenderUpdateList_NewestFirstAndScannedWindow pins that
-// `tx ls` must return the NEWEST `limit` rows (the
-// stream is ascending, so a naive first-N would return the oldest),
-// and it must print the scanned offset window so a filtered query that
-// finds nothing isn't mistaken for "no such transactions".
 func TestRenderUpdateList_NewestFirstAndScannedWindow(t *testing.T) {
 	var out bytes.Buffer
-	// Five transactions arrive oldest→newest (offsets 10..50).
+
 	stream := feedUpdates(
 		txnUpdate("tx-10", 10, "c10"),
 		txnUpdate("tx-20", 20, "c20"),
@@ -105,7 +91,7 @@ func TestRenderUpdateList_NewestFirstAndScannedWindow(t *testing.T) {
 		txnUpdate("tx-40", 40, "c40"),
 		txnUpdate("tx-50", 50, "c50"),
 	)
-	// limit=2 → keep the NEWEST two (40, 50), printed newest-first.
+
 	if err := renderUpdateList(&out, "dev", nil, "text", stream, 2, 5, 50); err != nil {
 		t.Fatalf("renderUpdateList: %v", err)
 	}
@@ -116,22 +102,19 @@ func TestRenderUpdateList_NewestFirstAndScannedWindow(t *testing.T) {
 	if strings.Contains(got, "offset=10") || strings.Contains(got, "offset=30") {
 		t.Errorf("did not expect the older rows; got:\n%s", got)
 	}
-	// Newest-first ordering: offset=50 appears before offset=40.
+
 	if strings.Index(got, "offset=50") > strings.Index(got, "offset=40") {
 		t.Errorf("rows not newest-first; got:\n%s", got)
 	}
-	// Scanned window footer is present.
+
 	if !strings.Contains(got, "scanned offsets (5, 50]") {
 		t.Errorf("missing scanned-window footer; got:\n%s", got)
 	}
 }
 
-// TestRenderUpdateList_EmptyShowsScannedWindow ensures a filtered query
-// that finds nothing tells the user WHAT was scanned, instead of a
-// bare "no transactions" that hides whether matches sit just outside.
 func TestRenderUpdateList_EmptyShowsScannedWindow(t *testing.T) {
 	var out bytes.Buffer
-	stream := feedUpdates() // nothing matched
+	stream := feedUpdates()
 	if err := renderUpdateList(&out, "dev", nil, "text", stream, 50, 100, 200); err != nil {
 		t.Fatalf("renderUpdateList: %v", err)
 	}
@@ -141,8 +124,6 @@ func TestRenderUpdateList_EmptyShowsScannedWindow(t *testing.T) {
 	}
 }
 
-// TestRenderUpdateList_JSONShape pins the scanned_from/scanned_to keys
-// the JSON consumer relies on to know the window.
 func TestRenderUpdateList_JSONShape(t *testing.T) {
 	var out bytes.Buffer
 	stream := feedUpdates(txnUpdate("tx-1", 50, "c1"))

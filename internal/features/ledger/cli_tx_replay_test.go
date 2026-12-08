@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"bytes"
@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// isExitCode reports whether err is an ExitCodeError matching code.
 func isExitCode(err error, code int) bool {
 	var ec exitcode.ExitCodeError
 	if !errors.As(err, &ec) {
@@ -22,9 +21,6 @@ func isExitCode(err error, code int) bool {
 	return int(ec) == code
 }
 
-// fakeReplayLedger satisfies txReplayLedger for unit tests. Each
-// public field controls one method's behaviour: a nil err returns the
-// resp verbatim; a non-nil err is bubbled up.
 type fakeReplayLedger struct {
 	byIDResp     *lapiv2.GetUpdateResponse
 	byIDErr      error
@@ -44,9 +40,6 @@ func (f *fakeReplayLedger) UpdateByOffset(_ context.Context, req *lapiv2.GetUpda
 	return f.byOffsetResp, f.byOffsetErr
 }
 
-// withFakeReplayLedger swaps the dial seam for the duration of a test.
-// Restoring on cleanup keeps tests safely parallelisable-with-themselves
-// (they still must not run with -parallel because the seam is package-level).
 func withFakeReplayLedger(t *testing.T, fake txReplayLedger) {
 	t.Helper()
 	prev := dialTxReplayLedgerFn
@@ -92,8 +85,6 @@ func sampleTx() *lapiv2.Transaction {
 	}
 }
 
-// runReplay executes the buildTxReplay command with the given args and
-// returns (stdout, stderr, runErr). The fake is wired via the seam.
 func runReplay(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 	cmd := buildTxReplay()
@@ -106,7 +97,6 @@ func runReplay(t *testing.T, args ...string) (string, string, error) {
 }
 
 func TestTxReplay_RequiresIDOrOffset(t *testing.T) {
-	// No fake needed — flag validation happens before dial.
 	_, stderr, err := runReplay(t, "--endpoint", "localhost:1")
 	if err == nil {
 		t.Fatal("expected error when neither --id nor --offset is set")
@@ -155,14 +145,14 @@ func TestTxReplay_HappyPath_TextByID(t *testing.T) {
 	if fake.lastByID == nil || fake.lastByID.UpdateId != "tx-abc-123" {
 		t.Errorf("UpdateById not called with the right id; got %+v", fake.lastByID)
 	}
-	// Tree shape is what makes replay useful (exercised choices visible).
+
 	if fake.lastByID.UpdateFormat == nil ||
 		fake.lastByID.UpdateFormat.IncludeTransactions.TransactionShape !=
 			lapiv2.TransactionShape_TRANSACTION_SHAPE_LEDGER_EFFECTS {
 		t.Errorf("expected LEDGER_EFFECTS shape, got %v",
 			fake.lastByID.UpdateFormat.GetIncludeTransactions().GetTransactionShape())
 	}
-	// Text output mentions each event kind.
+
 	for _, want := range []string{"created", "exercised", "archived", "Transfer"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout missing %q\n---\n%s", want, stdout)
@@ -227,10 +217,6 @@ func TestTxReplay_LedgerErrorIsRuntimeFailure(t *testing.T) {
 }
 
 func TestTxReplay_NilTransactionIsUserError(t *testing.T) {
-	// Participant returned a GetUpdateResponse with no Transaction
-	// (e.g. the offset pointed at a reassignment / topology event, or
-	// the response was empty). Caller asked for a transaction;
-	// telling them "no transaction at offset" is the right shape.
 	fake := &fakeReplayLedger{
 		byOffsetResp: &lapiv2.GetUpdateResponse{},
 	}

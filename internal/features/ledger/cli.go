@@ -1,4 +1,4 @@
-package localnet
+package ledger
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"github.com/spf13/cobra"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -21,7 +20,7 @@ import (
 
 const contractsTxSchemaVersion = 1
 
-func buildContracts() *cobra.Command {
+func ContractsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "contracts",
 		Short:         "Operate on the participant's Active Contract Set (ACS)",
@@ -165,7 +164,7 @@ func buildContractsWatch() *cobra.Command {
 	return cmd
 }
 
-func buildTx() *cobra.Command {
+func TxCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "tx",
 		Short:         "Inspect transactions on the participant ledger",
@@ -451,16 +450,6 @@ func identString(id *lapiv2.Identifier) string {
 	return fmt.Sprintf("%s:%s:%s", id.PackageId, id.ModuleName, id.EntityName)
 }
 
-// defaultTxWindowSpan is how many offsets back from the end `tx ls`
-// scans when the user gives neither --from nor --to. It is
-// DECOUPLED from --limit on purpose: Canton offsets are
-// participant-global, so a filtered query (--party / --template)
-// matches only a sparse subset of the offsets in the window — a
-// window sized by --limit would often return zero matches with no
-// indication anything was missed. A generous fixed span finds the
-// recent matches; --limit then caps the rows we keep. The span is
-// bounded so we never rescan the whole ledger on a long-lived
-// LocalNet.
 const defaultTxWindowSpan = 10_000
 
 func resolveOffsetWindow(fromOff, toOff int64, fromSet, toSet bool, ledgerEnd int64) (int64, *int64, error) {
@@ -485,7 +474,7 @@ func resolveOffsetWindow(fromOff, toOff int64, fromSet, toSet bool, ledgerEnd in
 
 func dialLedger(ctx context.Context, instance, endpoint, token, role string) (*ledger.Client, func(), error) {
 	if endpoint == "" {
-		resolved, err := localnet.ResolveLedgerEndpoint(instance, role)
+		resolved, err := resolveLedgerEndpoint(instance, role)
 		if err != nil {
 			return nil, func() {}, err
 		}
@@ -511,13 +500,6 @@ func dialLedger(ctx context.Context, instance, endpoint, token, role string) (*l
 	return client, cleanup, nil
 }
 
-// Why this matters: Splice LocalNet signs user-id JWTs by default. A
-// bare FiltersForAnyParty wildcard is accepted by request validation
-// but the participant then PermissionDenies the stream for a user-id
-// token that lacks a wildcard-read claim — even when a --template is
-// present. Resolving the user's concrete parties and filtering by-party
-// (with the template filter applied per party) is the shape that
-// actually returns data — the same reason the UI does it.
 func resolveDefaultParties(
 	ctx context.Context,
 	errw io.Writer,
