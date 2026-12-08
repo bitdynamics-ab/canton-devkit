@@ -201,8 +201,8 @@ func TestHub_SubscribeWithReplay_RaceWithPublisher(t *testing.T) {
 				return
 			default:
 				id := strconv.FormatUint(i, 10)
-				h.Publish(Event{SchemaVersion: 1, Topic: topic, ID: id})
 				publishedIDs.Store(id, i)
+				h.Publish(Event{SchemaVersion: 1, Topic: topic, ID: id})
 				i++
 			}
 		}
