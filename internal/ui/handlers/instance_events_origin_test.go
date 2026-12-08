@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // hubServingMux mounts the instance handlers with a real hub so the

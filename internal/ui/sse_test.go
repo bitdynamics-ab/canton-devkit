@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // TestSSE_ReceivesPublishedEvent is the end-to-end smoke for the SSE

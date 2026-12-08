@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 // TestSSEProgress_PublishesTypedStepEvents pins the JSON wire

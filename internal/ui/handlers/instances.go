@@ -21,9 +21,9 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/httpsec"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 const upBodyMax = 4 << 10

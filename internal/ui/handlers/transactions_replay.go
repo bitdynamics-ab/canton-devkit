@@ -21,6 +21,7 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
@@ -44,7 +45,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 	if role == "" {
 		role = "app-provider"
 	}
-	if !validRole[role] {
+	if !darops.IsRole(role) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
 			"invalid role: "+role,

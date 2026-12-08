@@ -16,7 +16,7 @@ import (
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

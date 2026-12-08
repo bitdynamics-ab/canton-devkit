@@ -13,8 +13,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 )
 
 // TestCancelUp_NotInFlightReturns404 pins the "nothing to cancel"

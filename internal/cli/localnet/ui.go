@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 	"github.com/spf13/cobra"
 )
 

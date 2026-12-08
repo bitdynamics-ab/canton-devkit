@@ -112,6 +112,52 @@ func TestRunRefusesFileMoveThatNeedsUnexportedName(t *testing.T) {
 	assertTree(t, dir, before)
 }
 
+func TestRunMovesFilesMatchingPatternTogether(t *testing.T) {
+	dir := fixture(t)
+	files := map[string]string{
+		"internal/engine/pair_helper.go":    "package engine\n\nfunc helper() string { return \"h\" }\n",
+		"internal/engine/pair_uses.go":      "package engine\n\nfunc Uses() string { return helper() }\n",
+		"internal/engine/pair_uses_test.go": "package engine\n\nimport \"testing\"\n\nfunc TestUses(t *testing.T) {\n\tif Uses() != helper() {\n\t\tt.Fatal(\"Uses differs from helper\")\n\t}\n}\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := filepath.Join(t.TempDir(), "spec.txt")
+	if err := os.WriteFile(spec, []byte("internal/engine/pair_*.go -> internal/features/pair\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := readTree(t, dir)
+	for name, content := range files {
+		delete(want, name)
+		want[strings.Replace(name, "internal/engine/", "internal/features/pair/", 1)] = strings.Replace(content, "package engine", "package pair", 1)
+	}
+
+	mustRun(t, spec)
+
+	assertTree(t, dir, want)
+	if out, err := exec.Command("go", "test", "./...").CombinedOutput(); err != nil {
+		t.Fatalf("go test: %v\n%s", err, out)
+	}
+	if out := mustRun(t, spec); !strings.Contains(out, "already applied") {
+		t.Fatalf("rerun output does not report the line applied:\n%s", out)
+	}
+}
+
+func TestRunRefusesPatternInSourceDirectory(t *testing.T) {
+	spec := filepath.Join(t.TempDir(), "spec.txt")
+	if err := os.WriteFile(spec, []byte("internal/*/widget.go -> internal/features/widget\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := run([]string{spec}, &bytes.Buffer{}, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), "only the source file name may be a pattern") {
+		t.Fatalf("run error = %v, want pattern refusal", err)
+	}
+}
+
 func TestHelpPrintsUsage(t *testing.T) {
 	var stderr bytes.Buffer
 
