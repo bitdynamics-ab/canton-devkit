@@ -1,4 +1,4 @@
-package handlers
+package observability
 
 import (
 	"context"
@@ -10,17 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// TestMetrics_RejectsMissingQuery pins the input
-// validation: ?query is required. Without it the handler returns
-// 400 with the structured INVALID_REQUEST code so the frontend
-// can show a friendly prompt rather than a generic 5xx.
-func TestMetrics_RejectsMissingQuery(t *testing.T) {
+func TestMountMetrics_RejectsMissingQuery(t *testing.T) {
 	mux := http.NewServeMux()
-	MountMetrics(mux)
+	Mount(mux, stubDeps(t))
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/instances/demo/metrics", nil)
 	req.SetPathValue("name", "demo")
@@ -34,27 +29,18 @@ func TestMetrics_RejectsMissingQuery(t *testing.T) {
 	}
 }
 
-// TestMetrics_RejectsMalformedQuery: the PromQL regex allowlist
-// guards against shell-metachar smuggling. A `;rm -rf /` style
-// payload must fail at validation, BEFORE we URL-encode and hand
-// to Prometheus (defence-in-depth — encoding alone isn't enough
-// if the eventual proxy logs the un-encoded form, etc).
-func TestMetrics_RejectsMalformedQuery(t *testing.T) {
+func TestMountMetrics_RejectsMalformedQuery(t *testing.T) {
 	mux := http.NewServeMux()
-	MountMetrics(mux)
+	Mount(mux, stubDeps(t))
 	badQueries := []string{
-		"up;rm -rf /", // shell semicolon
-		"up\nwhoami",  // newline injection
-		"up`whoami`",  // backticks
-		"up$(whoami)", // command sub
-		"up\x00null",  // NUL byte
+		"up;rm -rf /",
+		"up\nwhoami",
+		"up`whoami`",
+		"up$(whoami)",
+		"up\x00null",
 	}
 	for _, q := range badQueries {
 		t.Run(q, func(t *testing.T) {
-			// URL-encode the query parameter so the test request
-			// itself is valid HTTP — the regex check happens
-			// AFTER url.Values decoding, so the encoded form
-			// reaches the validator intact.
 			u := "/api/instances/demo/metrics?" + url.Values{"query": {q}}.Encode()
 			req := httptest.NewRequest(http.MethodGet, u, nil)
 			req.SetPathValue("name", "demo")
@@ -67,16 +53,9 @@ func TestMetrics_RejectsMalformedQuery(t *testing.T) {
 	}
 }
 
-// TestMetrics_RejectsInvalidInstanceName: name has to be an RFC
-// 1123 DNS label (registry.ValidateName). A name with uppercase
-// or invalid chars must fail at the handler validation layer.
-// Note: path-traversal-shaped names (`../passwd`) are caught by
-// the http.ServeMux URL-cleanup pass BEFORE reaching the handler
-// (returns 307 redirect to the cleaned path), so we test with
-// names that have valid path shape but invalid DNS-label content.
-func TestMetrics_RejectsInvalidInstanceName(t *testing.T) {
+func TestMountMetrics_RejectsInvalidInstanceName(t *testing.T) {
 	mux := http.NewServeMux()
-	MountMetrics(mux)
+	Mount(mux, stubDeps(t))
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/instances/UPPER_CASE/metrics?query=up", nil)
 	req.SetPathValue("name", "UPPER_CASE")
@@ -87,11 +66,9 @@ func TestMetrics_RejectsInvalidInstanceName(t *testing.T) {
 	}
 }
 
-// TestMetricsSummary_RejectsInvalidInstanceName same shape as above.
-func TestMetricsSummary_RejectsInvalidInstanceName(t *testing.T) {
+func TestMountMetricsSummary_RejectsInvalidInstanceName(t *testing.T) {
 	mux := http.NewServeMux()
-	MountMetrics(mux)
-	// CAPS in DNS label — invalid but URL-safe (no need to encode).
+	Mount(mux, stubDeps(t))
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/instances/HASCAPS/metrics/summary", nil)
 	req.SetPathValue("name", "HASCAPS")
@@ -102,14 +79,6 @@ func TestMetricsSummary_RejectsInvalidInstanceName(t *testing.T) {
 	}
 }
 
-// (Removed TestIntToString: the helper was reinventing
-// strconv.Itoa — replaced with the stdlib call in v4. Pinning
-// strconv's own correctness via our test is redundant.)
-
-// TestMetrics_PromQLAllowlistAccepts_HappyPath: valid PromQL
-// passes the regex. We don't test the actual proxy call (that'd
-// require a live Prometheus); just that the validation layer
-// admits real queries.
 func TestMetrics_PromQLAllowlistAccepts_HappyPath(t *testing.T) {
 	goodQueries := []string{
 		"up",
@@ -125,22 +94,15 @@ func TestMetrics_PromQLAllowlistAccepts_HappyPath(t *testing.T) {
 	}
 }
 
-// TestMetricsSummary_ResponseShapeStable: the JSON envelope MUST
-// always carry schema_version and the instance/metrics keys.
-// Frontend depends on these fields existing even when no metrics
-// have been gathered yet.
-func TestMetricsSummary_ResponseShapeStable(t *testing.T) {
-	// We can't test the success path without a live Prometheus +
-	// registered instance. But we CAN test the not-found path
-	// produces a structured error envelope (not raw text).
+func TestMountMetricsSummary_ResponseShapeStable(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	mux := http.NewServeMux()
-	MountMetrics(mux)
+	Mount(mux, stubDeps(t))
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/instances/nonexistent/metrics/summary", nil)
 	req.SetPathValue("name", "nonexistent")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	// Should be 404 (registry not found) with JSON body.
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
@@ -153,47 +115,33 @@ func TestMetricsSummary_ResponseShapeStable(t *testing.T) {
 	}
 }
 
-// TestGrafanaURLForState mirrors the CLI's grafanaURLFor: prefer a dedicated
-// port, then fall back to the host-shared dashboard for registered targets.
 func TestGrafanaURLForState(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	ctx := context.Background()
-	if got := grafanaURLForState(ctx, nil); got != "" {
+	deps := stubDeps(t)
+	deps.InstanceObservabilityEnabled = func(instance string) bool { return instance == "shared" }
+	deps.SharedGrafanaURL = func(context.Context, string) string {
+		return "http://127.0.0.1:3300/d/canton-localnet-v1?var-instance=shared"
+	}
+	if got := grafanaURLForState(ctx, deps, nil); got != "" {
 		t.Errorf("nil state should yield empty url; got %q", got)
 	}
 	off := &registry.State{Name: "off", Ports: map[string]int{}}
-	if got := grafanaURLForState(ctx, off); got != "" {
+	if got := grafanaURLForState(ctx, deps, off); got != "" {
 		t.Errorf("obs-off should yield empty url; got %q", got)
 	}
 	on := &registry.State{Ports: map[string]int{"grafana_ui": 3001}}
 	want := "http://localhost:3001/d/canton-localnet-v1"
-	if got := grafanaURLForState(ctx, on); got != want {
+	if got := grafanaURLForState(ctx, deps, on); got != want {
 		t.Errorf("grafanaURLForState = %q, want %q", got, want)
 	}
 
-	shared := &registry.State{
-		Name: "shared",
-		Ports: map[string]int{
-			localnet.PortCantonMetrics: 10013,
-			localnet.PortSpliceMetrics: 10014,
-		},
-	}
-	if err := localnet.RegisterInstanceTargets(shared); err != nil {
-		t.Fatalf("register shared target: %v", err)
-	}
-	oldSharedURL := sharedGrafanaURLForUI
-	sharedGrafanaURLForUI = func(context.Context, string) string {
-		return "http://127.0.0.1:3300/d/canton-localnet-v1?var-instance=shared"
-	}
-	t.Cleanup(func() { sharedGrafanaURLForUI = oldSharedURL })
+	shared := &registry.State{Name: "shared", Ports: map[string]int{}}
 	want = "http://127.0.0.1:3300/d/canton-localnet-v1?var-instance=shared"
-	if got := grafanaURLForState(ctx, shared); got != want {
+	if got := grafanaURLForState(ctx, deps, shared); got != want {
 		t.Errorf("shared grafanaURLForState = %q, want %q", got, want)
 	}
 }
 
-// TestSecondsToMs preserves nil-vs-zero distinction (matches the
-// CLI's scaleSeconds): a missing scrape stays missing, not 0 ms.
 func TestSecondsToMs(t *testing.T) {
 	if got := secondsToMs(nil); got != nil {
 		t.Errorf("nil input should yield nil; got %v", *got)
@@ -207,12 +155,12 @@ func TestSecondsToMs(t *testing.T) {
 
 func TestSingleScalar_DecodesPrometheusVectorObject(t *testing.T) {
 	oldProxy := proxyPrometheusFn
-	proxyPrometheusFn = func(context.Context, string, string) ([]byte, error) {
+	proxyPrometheusFn = func(context.Context, Deps, string, string) ([]byte, error) {
 		return []byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{"job":"canton"},"value":[1780912963.012,"0.2605"]}]}}`), nil
 	}
 	t.Cleanup(func() { proxyPrometheusFn = oldProxy })
 
-	got, err := singleScalar(context.Background(), "canton-demo", "up")
+	got, err := singleScalar(context.Background(), stubDeps(t), "canton-demo", "up")
 	if err != nil {
 		t.Fatalf("singleScalar: %v", err)
 	}
@@ -223,12 +171,12 @@ func TestSingleScalar_DecodesPrometheusVectorObject(t *testing.T) {
 
 func TestSingleScalar_TreatsNaNAsMissingSample(t *testing.T) {
 	oldProxy := proxyPrometheusFn
-	proxyPrometheusFn = func(context.Context, string, string) ([]byte, error) {
+	proxyPrometheusFn = func(context.Context, Deps, string, string) ([]byte, error) {
 		return []byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1780912963.012,"NaN"]}]}}`), nil
 	}
 	t.Cleanup(func() { proxyPrometheusFn = oldProxy })
 
-	got, err := singleScalar(context.Background(), "canton-demo", "up")
+	got, err := singleScalar(context.Background(), stubDeps(t), "canton-demo", "up")
 	if err != nil {
 		t.Fatalf("singleScalar: %v", err)
 	}
@@ -240,12 +188,12 @@ func TestSingleScalar_TreatsNaNAsMissingSample(t *testing.T) {
 func TestSingleScalar_PropagatesProxyError(t *testing.T) {
 	oldProxy := proxyPrometheusFn
 	want := errors.New("proxy failed")
-	proxyPrometheusFn = func(context.Context, string, string) ([]byte, error) {
+	proxyPrometheusFn = func(context.Context, Deps, string, string) ([]byte, error) {
 		return nil, want
 	}
 	t.Cleanup(func() { proxyPrometheusFn = oldProxy })
 
-	if _, err := singleScalar(context.Background(), "canton-demo", "up"); !errors.Is(err, want) {
+	if _, err := singleScalar(context.Background(), stubDeps(t), "canton-demo", "up"); !errors.Is(err, want) {
 		t.Fatalf("singleScalar error = %v, want %v", err, want)
 	}
 }

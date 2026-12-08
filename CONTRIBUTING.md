@@ -118,6 +118,7 @@ The repo is migrating to this layout one feature at a time. Shared packages alre
 - Export only what the wiring calls.
 - Exit codes, `--format` validation, instance-name arguments, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, `internal/platform/instancename`, and `internal/platform/httpjson`.
 - A feature never imports `internal/localnet`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. `make lint-boundaries` fails on each.
+- Lifecycle behavior the feature needs from `internal/localnet` arrives as `type Deps struct` of function fields in `deps.go`, named after the engine functions they hold. `localnet.go` and `router.go` fill it at the wiring line and pass it to `Command(deps)` and `Mount(mux, deps)`, as `observability.Deps` does.
 - Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.
 
 ### Rules

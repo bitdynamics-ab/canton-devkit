@@ -1,4 +1,4 @@
-package localnet
+package observability
 
 import (
 	"bytes"
@@ -12,14 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/metricsq"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// fakePromHandler is a minimal Prometheus stand-in returning hard-coded values
-// keyed off the headline query.
-func fakePromHandler(t *testing.T, vals map[metricsq.Headline]float64) http.Handler {
+func fakePromHandler(t *testing.T, vals map[headline]float64) http.Handler {
 	t.Helper()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/query" {
@@ -28,7 +25,7 @@ func fakePromHandler(t *testing.T, vals map[metricsq.Headline]float64) http.Hand
 		}
 		q := r.URL.Query().Get("query")
 		var v *float64
-		for h, query := range metricsq.SummaryQueries {
+		for h, query := range summaryQueries {
 			if query == q {
 				if got, ok := vals[h]; ok {
 					vv := got
@@ -49,14 +46,14 @@ func fakePromHandler(t *testing.T, vals map[metricsq.Headline]float64) http.Hand
 }
 
 func TestScrapeMetrics_PopulatesLatencyBlock(t *testing.T) {
-	srv := httptest.NewServer(fakePromHandler(t, map[metricsq.Headline]float64{
-		metricsq.HeadlineLedgerTPS:    12.5,
-		metricsq.HeadlineMediatorAvg:  0.100, // 100 ms
-		metricsq.HeadlineMediatorP50:  0.012, // 12 ms
-		metricsq.HeadlineMediatorP95:  0.045, // 45 ms
-		metricsq.HeadlineMediatorP99:  0.120, // 120 ms
-		metricsq.HeadlineHeapUsed:     1.5e9,
-		metricsq.HeadlinePostgresConn: 17,
+	srv := httptest.NewServer(fakePromHandler(t, map[headline]float64{
+		headlineLedgerTPS:    12.5,
+		headlineMediatorAvg:  0.100,
+		headlineMediatorP50:  0.012,
+		headlineMediatorP95:  0.045,
+		headlineMediatorP99:  0.120,
+		headlineHeapUsed:     1.5e9,
+		headlinePostgresConn: 17,
 	}))
 	defer srv.Close()
 	u, err := url.Parse(srv.URL)
@@ -86,10 +83,7 @@ func TestScrapeMetrics_PopulatesLatencyBlock(t *testing.T) {
 	}
 }
 
-// When every query fails at the transport layer, scrapeMetrics must return an
-// error, not an all-nil report — the contract the exit-4 RunE branch depends on.
 func TestScrapeMetrics_TransportFailureSurfacesError(t *testing.T) {
-	// Bind then immediately close so the port is refused for the test.
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	u, err := url.Parse(srv.URL)
 	if err != nil {
@@ -110,10 +104,8 @@ func TestScrapeMetrics_TransportFailureSurfacesError(t *testing.T) {
 	}
 }
 
-// A reachable Prometheus with no samples yet returns (nil,nil) per query;
-// scrapeMetrics must treat that as a valid empty report, not an error.
 func TestScrapeMetrics_EmptyButReachableIsNotError(t *testing.T) {
-	srv := httptest.NewServer(fakePromHandler(t, map[metricsq.Headline]float64{}))
+	srv := httptest.NewServer(fakePromHandler(t, map[headline]float64{}))
 	defer srv.Close()
 	u, err := url.Parse(srv.URL)
 	if err != nil {
@@ -174,11 +166,11 @@ func TestRenderMetricsText_IncludesLatencyAndGrafana(t *testing.T) {
 	p95 := 45.0
 	p99 := 120.0
 	tps := 12.5
-	report := &MetricsReport{
-		SchemaVersion: metricsq.SchemaVersion,
+	report := &metricsReport{
+		SchemaVersion: schemaVersion,
 		LedgerTPS:     &tps,
-		Latency:       LatencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
-		Dashboards:    DashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
+		Latency:       latencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
+		Dashboards:    dashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
 	}
 	var buf bytes.Buffer
 	renderMetricsText(&buf, "demo", "127.0.0.1", 9090, report)
@@ -191,13 +183,11 @@ func TestRenderMetricsText_IncludesLatencyAndGrafana(t *testing.T) {
 	}
 }
 
-// Splice 0.6.4 case: percentiles nil (only +Inf bucket), avg exact. The
-// renderer prints the avg row but no p50/p95/p99 rows of dashes.
 func TestRenderMetricsText_OmitsPercentilesWhenAbsent(t *testing.T) {
 	avg := 113.0
-	report := &MetricsReport{
-		SchemaVersion: metricsq.SchemaVersion,
-		Latency:       LatencyReport{AvgMs: &avg},
+	report := &metricsReport{
+		SchemaVersion: schemaVersion,
+		Latency:       latencyReport{AvgMs: &avg},
 	}
 	var buf bytes.Buffer
 	renderMetricsText(&buf, "demo", "127.0.0.1", 9090, report)
@@ -212,10 +202,8 @@ func TestRenderMetricsText_OmitsPercentilesWhenAbsent(t *testing.T) {
 	}
 }
 
-// With no Grafana URL the renderer still prints a Dashboards block, with the
-// "enable observability" hint.
 func TestRenderMetricsText_GrafanaHintWhenObsOff(t *testing.T) {
-	report := &MetricsReport{SchemaVersion: metricsq.SchemaVersion}
+	report := &metricsReport{SchemaVersion: schemaVersion}
 	var buf bytes.Buffer
 	renderMetricsText(&buf, "demo", "127.0.0.1", 9090, report)
 	out := buf.String()
@@ -227,13 +215,12 @@ func TestRenderMetricsText_GrafanaHintWhenObsOff(t *testing.T) {
 	}
 }
 
-// Pins the JSON envelope so CI assertions (`jq .latency.p99_ms`) don't break.
 func TestMetricsReport_JSONShape(t *testing.T) {
 	avg, p50, p95, p99 := 0.5, 1.0, 2.0, 3.0
-	report := &MetricsReport{
-		SchemaVersion: metricsq.SchemaVersion,
-		Latency:       LatencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
-		Dashboards:    DashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
+	report := &metricsReport{
+		SchemaVersion: schemaVersion,
+		Latency:       latencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
+		Dashboards:    dashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
 	}
 	b, err := json.Marshal(report)
 	if err != nil {
@@ -261,16 +248,13 @@ func TestMetricsReport_JSONShape(t *testing.T) {
 	}
 }
 
-// A registered grafana_ui port deep-links to the per-instance Grafana;
-// otherwise (shared-only or obs off) it falls back to the shared Grafana.
 func TestGrafanaURLFor(t *testing.T) {
-	old := sharedGrafanaURL
-	sharedGrafanaURL = func(context.Context, string) string { return "SHARED" }
-	t.Cleanup(func() { sharedGrafanaURL = old })
+	deps := stubDeps(t)
+	deps.SharedGrafanaURL = func(context.Context, string) string { return "SHARED" }
 
 	t.Run("per-instance-port", func(t *testing.T) {
 		state := &registry.State{Ports: map[string]int{"grafana_ui": 3001}}
-		got := grafanaURLFor(context.Background(), state)
+		got := grafanaURLFor(context.Background(), deps, state)
 		want := "http://localhost:3001/d/canton-localnet-v1"
 		if got != want {
 			t.Errorf("grafanaURLFor = %q, want %q", got, want)
@@ -278,13 +262,13 @@ func TestGrafanaURLFor(t *testing.T) {
 	})
 	t.Run("no-port-falls-back-to-shared", func(t *testing.T) {
 		state := &registry.State{Ports: map[string]int{}}
-		if got := grafanaURLFor(context.Background(), state); got != "SHARED" {
+		if got := grafanaURLFor(context.Background(), deps, state); got != "SHARED" {
 			t.Errorf("grafanaURLFor with no grafana_ui = %q, want shared fallback", got)
 		}
 	})
 	t.Run("zero-port-falls-back-to-shared", func(t *testing.T) {
 		state := &registry.State{Ports: map[string]int{"grafana_ui": 0}}
-		if got := grafanaURLFor(context.Background(), state); got != "SHARED" {
+		if got := grafanaURLFor(context.Background(), deps, state); got != "SHARED" {
 			t.Errorf("grafanaURLFor with zero port = %q, want shared fallback", got)
 		}
 	})
@@ -303,7 +287,7 @@ func TestResolvePrometheusEndpoint_UsesRecordedRegistryPort(t *testing.T) {
 		ComposeProject: "demo",
 		Ports:          map[string]int{"prometheus_ui": 19190},
 	}
-	host, port, _, err := resolvePrometheusEndpoint(context.Background(), state, "127.0.0.1", 0)
+	host, port, _, err := resolvePrometheusEndpoint(context.Background(), stubDeps(t), state, "127.0.0.1", 0)
 	if err != nil {
 		t.Fatalf("resolvePrometheusEndpoint: %v", err)
 	}
@@ -324,7 +308,7 @@ func TestResolvePrometheusEndpoint_MissingRegistryPortWithRunningContainer(t *te
 		ComposeProject: "demo",
 		Ports:          map[string]int{},
 	}
-	_, _, _, err := resolvePrometheusEndpoint(context.Background(), state, "127.0.0.1", 0)
+	_, _, _, err := resolvePrometheusEndpoint(context.Background(), stubDeps(t), state, "127.0.0.1", 0)
 	if err == nil {
 		t.Fatal("expected error when prometheus runs but port is not recorded")
 	}

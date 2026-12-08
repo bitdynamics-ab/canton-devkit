@@ -1,8 +1,7 @@
-package localnet
+package observability
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 func TestObsComponentFlags_Selected(t *testing.T) {
@@ -36,8 +36,6 @@ func TestObsComponentFlags_Selected(t *testing.T) {
 	}
 }
 
-// seedObsInstance writes a registry entry for the observability CLI
-// tests. ports lets a test simulate sidecars already running.
 func seedObsInstance(t *testing.T, name string, status registry.Status, ports map[string]int) {
 	t.Helper()
 	s := registry.NewState(name, "0.6.4")
@@ -53,16 +51,11 @@ func seedObsInstance(t *testing.T, name string, status registry.Status, ports ma
 	}
 }
 
-// TestObservabilityStatus_TextOff: status on an instance with no
-// sidecars shows both off and the enable hint.
 func TestObservabilityStatus_TextOff(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	old := sharedGrafanaURL
-	sharedGrafanaURL = func(context.Context, string) string { return "" }
-	t.Cleanup(func() { sharedGrafanaURL = old })
 	seedObsInstance(t, "demo", registry.StatusRunning, map[string]int{})
 
-	cmd := buildObservability()
+	cmd := Command(stubDeps(t))
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -70,8 +63,6 @@ func TestObservabilityStatus_TextOff(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("status: %v (stderr=%q)", err, errBuf.String())
 	}
-	// term.Section uppercases the title for display; match the section
-	// label case-insensitively and the body rows verbatim.
 	s := out.String()
 	if !strings.Contains(strings.ToLower(s), "observability · demo") {
 		t.Errorf("status text missing the section header\n%s", s)
@@ -83,16 +74,18 @@ func TestObservabilityStatus_TextOff(t *testing.T) {
 	}
 }
 
-// TestObservabilityStatus_JSONOn: status --format json reflects the
-// recorded ports and emits the Grafana deep link.
 func TestObservabilityStatus_JSONOn(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedObsInstance(t, "demo", registry.StatusRunning, map[string]int{
 		"prometheus_ui": 19090,
 		"grafana_ui":    13000,
 	})
+	deps := stubDeps(t)
+	deps.ReadObservabilityState = func(*registry.State) sidecars.State {
+		return sidecars.State{Prometheus: true, Grafana: true, PrometheusPort: 19090, GrafanaPort: 13000}
+	}
 
-	cmd := buildObservability()
+	cmd := Command(deps)
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -115,14 +108,11 @@ func TestObservabilityStatus_JSONOn(t *testing.T) {
 	}
 }
 
-// TestObservabilityEnable_RejectsNotRunning: enable on a stopped
-// instance is a user error (exit 1) BEFORE any docker work — the
-// toggle requires a live stack. Mirrors the UI's 409 NOT_RUNNING.
 func TestObservabilityEnable_RejectsNotRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedObsInstance(t, "demo", registry.StatusStopped, map[string]int{})
 
-	cmd := buildObservability()
+	cmd := Command(stubDeps(t))
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -140,12 +130,10 @@ func TestObservabilityEnable_RejectsNotRunning(t *testing.T) {
 	}
 }
 
-// TestObservabilityEnable_UnknownInstance: enable against an unknown
-// name is a user error with a helpful message.
 func TestObservabilityEnable_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
-	cmd := buildObservability()
+	cmd := Command(stubDeps(t))
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
