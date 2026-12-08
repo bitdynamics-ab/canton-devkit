@@ -1,0 +1,3 @@
+internal/cli/localnet/dar -> internal/features/dar
+internal/dar/*.go -> internal/features/dar
+internal/ui/handlers/http*.go -> internal/features/dar
