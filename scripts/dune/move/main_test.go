@@ -145,6 +145,59 @@ func TestRunMovesFilesMatchingPatternTogether(t *testing.T) {
 	}
 }
 
+func TestRunRefusesPatternLineMergingAnotherSpecsStagedFiles(t *testing.T) {
+	dir := fixture(t)
+	specs := t.TempDir()
+	alpha, beta := filepath.Join(specs, "alpha.txt"), filepath.Join(specs, "beta.txt")
+	writeFiles(t, map[string]string{
+		alpha:                          "internal/engine/cli*.go -> internal/features/alpha\n",
+		beta:                           "internal/engine/cli*.go -> internal/features/beta\n",
+		"internal/engine/cli_alpha.go": "package engine\n\nfunc Alpha() string { return \"a\" }\n",
+	})
+	mustRun(t, alpha)
+	writeFiles(t, map[string]string{
+		"internal/engine/cli_beta.go":      "package engine\n\nfunc Beta() string { return \"b\" }\n",
+		"internal/engine/cli_beta_test.go": "package engine\n\nimport \"testing\"\n\nfunc TestBeta(t *testing.T) {\n\tif Beta() != \"b\" {\n\t\tt.Fatal(Beta())\n\t}\n}\n",
+	})
+	staged := readTree(t, dir)
+
+	err := run([]string{alpha}, &bytes.Buffer{}, &bytes.Buffer{})
+
+	if err == nil {
+		t.Fatal("rerun of alpha moved beta's staged files")
+	}
+	for _, name := range []string{"internal/features/alpha", "internal/engine/cli_beta.go", "internal/engine/cli_beta_test.go"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("run error = %v, want it to name %s", err, name)
+		}
+	}
+	assertTree(t, dir, staged)
+	mustRun(t, beta)
+	for _, spec := range []string{alpha, beta} {
+		if out := mustRun(t, spec); !strings.Contains(out, "already applied") {
+			t.Fatalf("rerun of %s does not report the line applied:\n%s", spec, out)
+		}
+	}
+}
+
+func TestRunMergesPatternIntoDestinationFilledEarlierInSameRun(t *testing.T) {
+	fixture(t)
+	spec := filepath.Join(t.TempDir(), "spec.txt")
+	writeFiles(t, map[string]string{
+		spec:                            "internal/ui/term -> internal/platform/term\ninternal/engine/term*.go -> internal/platform/term\n",
+		"internal/engine/term_extra.go": "package engine\n\nfunc Extra() string { return \"x\" }\n",
+	})
+
+	mustRun(t, spec)
+
+	if got, err := os.ReadFile("internal/platform/term/term_extra.go"); err != nil || !strings.HasPrefix(string(got), "package term\n") {
+		t.Fatalf("term_extra.go = %q, %v; want it moved into package term", got, err)
+	}
+	if out := mustRun(t, spec); strings.Count(out, "already applied") != 2 {
+		t.Fatalf("rerun output does not report both lines applied:\n%s", out)
+	}
+}
+
 func TestRunRefusesPatternInSourceDirectory(t *testing.T) {
 	spec := filepath.Join(t.TempDir(), "spec.txt")
 	if err := os.WriteFile(spec, []byte("internal/*/widget.go -> internal/features/widget\n"), 0o644); err != nil {
@@ -176,6 +229,15 @@ func fixture(t *testing.T) string {
 	}
 	t.Chdir(dir)
 	return dir
+}
+
+func writeFiles(t *testing.T, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func mustRun(t *testing.T, args ...string) string {
