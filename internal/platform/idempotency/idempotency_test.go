@@ -1,4 +1,4 @@
-package handlers
+package idempotency
 
 import (
 	"net/http"
@@ -9,12 +9,9 @@ import (
 	"time"
 )
 
-// TestIdempotency_ReplaysCompletedResponse: a second POST with the same
-// Idempotency-Key returns the cached response and does NOT re-run the
-// handler (the mutation happens once).
 func TestIdempotency_ReplaysCompletedResponse(t *testing.T) {
 	var calls int32
-	h := newIdemStore().wrap(func(w http.ResponseWriter, _ *http.Request) {
+	h := NewStore().Wrap(func(w http.ResponseWriter, _ *http.Request) {
 		n := atomic.AddInt32(&calls, 1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
@@ -44,11 +41,9 @@ func TestIdempotency_ReplaysCompletedResponse(t *testing.T) {
 	}
 }
 
-// TestIdempotency_OptOutWithoutHeader: no header → no dedup, handler runs
-// every time.
 func TestIdempotency_OptOutWithoutHeader(t *testing.T) {
 	var calls int32
-	h := newIdemStore().wrap(func(w http.ResponseWriter, _ *http.Request) {
+	h := NewStore().Wrap(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&calls, 1)
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -60,15 +55,11 @@ func TestIdempotency_OptOutWithoutHeader(t *testing.T) {
 	}
 }
 
-// TestIdempotency_InFlightConflict: a duplicate key whose first request
-// hasn't completed gets 409 (so a concurrent double-submit can't run the
-// mutation twice).
 func TestIdempotency_InFlightConflict(t *testing.T) {
-	s := newIdemStore()
-	// Seed an in-flight (not done) entry by hand.
+	s := NewStore()
 	s.entries["POST /api/tokens/RTK/burn k1"] = &idemEntry{created: s.now()}
 
-	h := s.wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h := s.Wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	req := httptest.NewRequest("POST", "/api/tokens/RTK/burn", nil)
 	req.Header.Set("Idempotency-Key", "k1")
 	rec := httptest.NewRecorder()
@@ -78,15 +69,13 @@ func TestIdempotency_InFlightConflict(t *testing.T) {
 	}
 }
 
-// TestIdempotency_TTLEviction: past the TTL an entry is GC'd, so the key
-// is treated as new again.
 func TestIdempotency_TTLEviction(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
-	s := newIdemStore()
+	s := NewStore()
 	s.now = func() time.Time { return now }
 
 	var calls int32
-	h := s.wrap(func(w http.ResponseWriter, _ *http.Request) {
+	h := s.Wrap(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&calls, 1)
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -95,22 +84,17 @@ func TestIdempotency_TTLEviction(t *testing.T) {
 		r.Header.Set("Idempotency-Key", "ttl-key")
 		return r
 	}
-	h(httptest.NewRecorder(), req())            // first
-	now = now.Add(idempotencyTTL + time.Minute) // advance past TTL
-	h(httptest.NewRecorder(), req())            // entry evicted → runs again
+	h(httptest.NewRecorder(), req())
+	now = now.Add(idempotencyTTL + time.Minute)
+	h(httptest.NewRecorder(), req())
 	if calls != 2 {
 		t.Fatalf("after TTL the key should run again; calls=%d", calls)
 	}
 }
 
-// TestIdempotency_DoesNotCache5xx: a transient 5xx must not be cached
-// and replayed for the TTL. The first attempt fails (503), the second
-// request with the SAME key re-runs the handler (which now succeeds)
-// rather than replaying the stale failure.
 func TestIdempotency_DoesNotCache5xx(t *testing.T) {
 	var calls int32
-	h := newIdemStore().wrap(func(w http.ResponseWriter, _ *http.Request) {
-		// First call fails with a transient 503; second succeeds.
+	h := NewStore().Wrap(func(w http.ResponseWriter, _ *http.Request) {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"code":"UNAVAILABLE"}`))
@@ -140,29 +124,4 @@ func TestIdempotency_DoesNotCache5xx(t *testing.T) {
 	if second.Header().Get("Idempotency-Replayed") == "true" {
 		t.Error("a 5xx must not be replayed")
 	}
-}
-
-func TestSanitize400_MasksPartyFingerprint(t *testing.T) {
-	cases := []struct{ in, wantContains, wantNotContains string }{
-		{"party alice::1220abcdef0123456789 not found", "alice::…", "1220abcdef0123456789"},
-		{"amount must be > 0", "amount must be > 0", ""},
-	}
-	for _, c := range cases {
-		got := sanitize400(c.in)
-		if c.wantContains != "" && !contains(got, c.wantContains) {
-			t.Errorf("sanitize400(%q) = %q, want it to contain %q", c.in, got, c.wantContains)
-		}
-		if c.wantNotContains != "" && contains(got, c.wantNotContains) {
-			t.Errorf("sanitize400(%q) = %q, leaked %q", c.in, got, c.wantNotContains)
-		}
-	}
-}
-
-func contains(h, n string) bool {
-	for i := 0; i+len(n) <= len(h); i++ {
-		if h[i:i+len(n)] == n {
-			return true
-		}
-	}
-	return false
 }

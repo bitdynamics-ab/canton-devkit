@@ -364,7 +364,7 @@ describe("fetchContractDetail", () => {
 });
 
 // The server-side idempotency middleware is opt-in on the
-// Idempotency-Key header (internal/ui/handlers/idempotency.go). It was
+// Idempotency-Key header (internal/platform/idempotency/idempotency.go). It was
 // dead code until the client started sending the header — these tests
 // pin that every value-moving token mutation now does, so a retry /
 // double-click can't mint/transfer/burn twice.

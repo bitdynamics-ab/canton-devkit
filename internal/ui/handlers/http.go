@@ -15,6 +15,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/idempotency"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -30,19 +31,19 @@ func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tokens/{symbol}/summary", handleTokenSummary)
 	mux.HandleFunc("GET /api/tokens/{symbol}/activity", handleTokenActivity)
 	mux.HandleFunc("GET /api/tokens/{symbol}/holdings", handleTokenHoldings)
-	idem := newIdemStore()
-	mux.HandleFunc("POST /api/tokens", idem.wrap(handleTokensCreate))
-	mux.HandleFunc("POST /api/tokens/demo", idem.wrap(handleTokensDemo))
-	mux.HandleFunc("POST /api/tokens/{symbol}/mint", idem.wrap(handleTokenMint))
-	mux.HandleFunc("POST /api/tokens/{symbol}/transfer", idem.wrap(handleTokenTransfer))
+	idem := idempotency.NewStore()
+	mux.HandleFunc("POST /api/tokens", idem.Wrap(handleTokensCreate))
+	mux.HandleFunc("POST /api/tokens/demo", idem.Wrap(handleTokensDemo))
+	mux.HandleFunc("POST /api/tokens/{symbol}/mint", idem.Wrap(handleTokenMint))
+	mux.HandleFunc("POST /api/tokens/{symbol}/transfer", idem.Wrap(handleTokenTransfer))
 	mux.HandleFunc("GET /api/tokens/transfers", handlePendingTransfersList)
-	mux.HandleFunc("POST /api/tokens/transfers/{id}/accept", idem.wrap(handleTokenAccept))
-	mux.HandleFunc("POST /api/tokens/{symbol}/burn", idem.wrap(handleTokenBurn))
-	mux.HandleFunc("POST /api/tokens/{symbol}/faucet", idem.wrap(handleTokenFaucet))
+	mux.HandleFunc("POST /api/tokens/transfers/{id}/accept", idem.Wrap(handleTokenAccept))
+	mux.HandleFunc("POST /api/tokens/{symbol}/burn", idem.Wrap(handleTokenBurn))
+	mux.HandleFunc("POST /api/tokens/{symbol}/faucet", idem.Wrap(handleTokenFaucet))
 	mux.HandleFunc("GET /api/tokens/allocations", handleAllocationsList)
-	mux.HandleFunc("POST /api/tokens/{symbol}/allocate", idem.wrap(handleTokenAllocate))
-	mux.HandleFunc("POST /api/tokens/allocations/{id}/withdraw", idem.wrap(handleAllocationWithdraw))
-	mux.HandleFunc("POST /api/tokens/allocations/{id}/cancel", idem.wrap(handleAllocationCancel))
+	mux.HandleFunc("POST /api/tokens/{symbol}/allocate", idem.Wrap(handleTokenAllocate))
+	mux.HandleFunc("POST /api/tokens/allocations/{id}/withdraw", idem.Wrap(handleAllocationWithdraw))
+	mux.HandleFunc("POST /api/tokens/allocations/{id}/cancel", idem.Wrap(handleAllocationCancel))
 	mux.HandleFunc("GET /api/parties", handlePartiesList)
 	mux.HandleFunc("POST /api/parties", handlePartiesCreate)
 	mux.HandleFunc("DELETE /api/parties/{alias}", handlePartiesRemove)

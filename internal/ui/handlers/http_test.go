@@ -603,3 +603,28 @@ func boolStr(b bool) string {
 	}
 	return "false"
 }
+
+func TestSanitize400_MasksPartyFingerprint(t *testing.T) {
+	cases := []struct{ in, wantContains, wantNotContains string }{
+		{"party alice::1220abcdef0123456789 not found", "alice::…", "1220abcdef0123456789"},
+		{"amount must be > 0", "amount must be > 0", ""},
+	}
+	for _, c := range cases {
+		got := sanitize400(c.in)
+		if c.wantContains != "" && !contains(got, c.wantContains) {
+			t.Errorf("sanitize400(%q) = %q, want it to contain %q", c.in, got, c.wantContains)
+		}
+		if c.wantNotContains != "" && contains(got, c.wantNotContains) {
+			t.Errorf("sanitize400(%q) = %q, leaked %q", c.in, got, c.wantNotContains)
+		}
+	}
+}
+
+func contains(h, n string) bool {
+	for i := 0; i+len(n) <= len(h); i++ {
+		if h[i:i+len(n)] == n {
+			return true
+		}
+	}
+	return false
+}

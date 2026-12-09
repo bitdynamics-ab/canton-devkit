@@ -99,7 +99,7 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, instancename, darops, stream, containers, sidecars, vhost, envkey)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
 internal/app/           wiring of features into the CLI and HTTP server
 ```
