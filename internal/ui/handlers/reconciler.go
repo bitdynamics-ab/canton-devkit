@@ -141,13 +141,10 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	oldStatus := fresh.Status
 	portsChanged := applyPortDelta(fresh, livePorts, name)
 	statusChanged := newStatus != fresh.Status
-	if statusChanged {
-		fresh.Status = newStatus
-	}
 	if !statusChanged && !portsChanged {
 		return oldStatus, oldStatus, false
 	}
-	if err := registry.Write(fresh); err != nil {
+	if err := localnet.MarkStatus(fresh, newStatus); err != nil {
 		log.Printf("reconciler: write %s status=%s: %v", name, newStatus, err)
 		return oldStatus, oldStatus, false
 	}

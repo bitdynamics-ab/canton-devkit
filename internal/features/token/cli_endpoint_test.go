@@ -197,7 +197,7 @@ func TestPartyList_AttemptsBestEffortEndpointResolution(t *testing.T) {
 	}
 	t.Cleanup(func() { resolveLedgerEndpointFn = prev })
 
-	cmd := buildPartyList()
+	cmd := buildPartyList(registryDeps())
 	cmd.SetOut(io.Discard)
 	cmd.SetArgs([]string{"--instance", "demo"})
 	if err := cmd.Execute(); err != nil {

@@ -25,9 +25,9 @@ const snapshotTimeout = 10 * time.Minute
 
 const restoreTimeout = 10 * time.Minute
 
-func Mount(mux *http.ServeMux) {
+func Mount(mux *http.ServeMux, deps Deps) {
 	mux.HandleFunc("POST /api/instances/{name}/snapshot", handleSnapshot)
-	mux.HandleFunc("POST /api/instances/restore", handleRestore)
+	mux.HandleFunc("POST /api/instances/restore", handleRestore(deps))
 }
 
 func handleSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -96,71 +96,73 @@ func handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, f)
 }
 
-func handleRestore(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, restoreUploadMax)
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
-				httpjson.ErrCodeRequestTooLarge,
-				"snapshot upload exceeds size limit",
-				fmt.Sprintf("Max upload is %d MiB.", restoreUploadMax>>20),
-			)
+func handleRestore(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, restoreUploadMax)
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
+					httpjson.ErrCodeRequestTooLarge,
+					"snapshot upload exceeds size limit",
+					fmt.Sprintf("Max upload is %d MiB.", restoreUploadMax>>20),
+				)
+				return
+			}
+			httpjson.WriteError(w, http.StatusBadRequest, "parse multipart", err)
 			return
 		}
-		httpjson.WriteError(w, http.StatusBadRequest, "parse multipart", err)
-		return
-	}
 
-	name := strings.TrimSpace(r.FormValue("name"))
-	force := r.FormValue("force") == "true"
-	if err := registry.ValidateName(name); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
-		return
-	}
-
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		var altErr error
-		file, header, altErr = r.FormFile("from")
-		if altErr != nil {
-			httpjson.WriteError(w, http.StatusBadRequest,
-				"missing snapshot upload",
-				fmt.Errorf("provide the snapshot tarball as multipart field 'file' (or its alias 'from'): %w", err))
+		name := strings.TrimSpace(r.FormValue("name"))
+		force := r.FormValue("force") == "true"
+		if err := registry.ValidateName(name); err != nil {
+			httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 			return
 		}
-	}
-	defer func() { _ = file.Close() }()
-	if header.Size == 0 {
-		httpjson.WriteError(w, http.StatusBadRequest, "file is empty", nil)
-		return
-	}
 
-	tmpPath, err := spoolToTemp(file, restoreUploadMax)
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "spool upload", err)
-		return
-	}
-	defer func() { _ = os.Remove(tmpPath) }()
-
-	var errBuf bytes.Buffer
-	ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
-	defer cancel()
-	exit := runRestore(ctx, io.Discard, &errBuf, name, tmpPath, force)
-	if exit != exitcode.ExitSuccess {
-		status := http.StatusInternalServerError
-		if exit == exitcode.ExitUserError {
-			status = http.StatusBadRequest
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			var altErr error
+			file, header, altErr = r.FormFile("from")
+			if altErr != nil {
+				httpjson.WriteError(w, http.StatusBadRequest,
+					"missing snapshot upload",
+					fmt.Errorf("provide the snapshot tarball as multipart field 'file' (or its alias 'from'): %w", err))
+				return
+			}
 		}
-		httpjson.WriteError(w, status, "restore failed",
-			errors.New(strings.TrimSpace(errBuf.String())))
-		return
-	}
+		defer func() { _ = file.Close() }()
+		if header.Size == 0 {
+			httpjson.WriteError(w, http.StatusBadRequest, "file is empty", nil)
+			return
+		}
 
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"name":     name,
-		"restored": true,
-	})
+		tmpPath, err := spoolToTemp(file, restoreUploadMax)
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "spool upload", err)
+			return
+		}
+		defer func() { _ = os.Remove(tmpPath) }()
+
+		var errBuf bytes.Buffer
+		ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
+		defer cancel()
+		exit := runRestore(ctx, io.Discard, &errBuf, deps, name, tmpPath, force)
+		if exit != exitcode.ExitSuccess {
+			status := http.StatusInternalServerError
+			if exit == exitcode.ExitUserError {
+				status = http.StatusBadRequest
+			}
+			httpjson.WriteError(w, status, "restore failed",
+				errors.New(strings.TrimSpace(errBuf.String())))
+			return
+		}
+
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+			"name":     name,
+			"restored": true,
+		})
+	}
 }
 
 func spoolToTemp(r multipart.File, cap int64) (string, error) {

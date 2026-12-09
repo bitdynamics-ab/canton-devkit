@@ -37,7 +37,7 @@ func TestRunCreate_HappyPath_PersistsRef(t *testing.T) {
 	seedInstance(t, "demo")
 
 	var out bytes.Buffer
-	res, err := RunCreate(&out, happyOpts("demo"))
+	res, err := RunCreate(&out, registryDeps(), happyOpts("demo"))
 	if err != nil {
 		t.Fatalf("RunCreate: %v", err)
 	}
@@ -66,11 +66,11 @@ func TestRunCreate_HappyPath_PersistsRef(t *testing.T) {
 func TestRunCreate_DuplicateSymbol(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("first create: %v", err)
 	}
 
-	_, err := RunCreate(nil, happyOpts("demo"))
+	_, err := RunCreate(nil, registryDeps(), happyOpts("demo"))
 	if err == nil {
 		t.Fatal("expected error on duplicate symbol, got nil")
 	}
@@ -109,7 +109,7 @@ func TestRunCreate_ValidationRejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := base
 			tc.mut(&opts)
-			_, err := RunCreate(nil, opts)
+			_, err := RunCreate(nil, registryDeps(), opts)
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tc.want)
 			}

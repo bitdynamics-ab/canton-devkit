@@ -186,8 +186,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 	// SIGKILL mid-teardown without this, `localnet status` keeps
 	// reporting "running" while containers are partially down. A
 	// write failure here is non-fatal.
-	state.Status = registry.StatusStopping
-	if werr := registry.Write(state); werr != nil {
+	if werr := localnet.MarkStatus(state, registry.StatusStopping); werr != nil {
 		_, _ = fmt.Fprintf(errw, "warning: could not persist stopping state: %s\n", werr)
 	}
 
@@ -233,8 +232,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts DownOption
 	// Preserve the registry entry with status=stopped so that a
 	// subsequent `localnet remove` can discover the compose project
 	// and remove Docker volumes.
-	state.Status = registry.StatusStopped
-	if werr := registry.Write(state); werr != nil {
+	if werr := localnet.MarkStatus(state, registry.StatusStopped); werr != nil {
 		_, _ = fmt.Fprintf(errw,
 			"warning: services stopped but registry write failed: %s\n", werr)
 	}
@@ -297,8 +295,7 @@ func defaultForceStop(ctx context.Context, st *registry.State) error {
 // compose may have already done its job and the user's containers
 // state on disk is authoritative; we just couldn't record it.
 func markStatus(state *registry.State, s registry.Status, errw io.Writer) {
-	state.Status = s
-	if err := registry.Write(state); err != nil {
+	if err := localnet.MarkStatus(state, s); err != nil {
 		_, _ = fmt.Fprintf(errw, "warning: could not record %s state: %s\n", s, err)
 	}
 }

@@ -58,7 +58,7 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 	return cmd
 }
 
-func RestoreCommand() *cobra.Command {
+func RestoreCommand(deps Deps) *cobra.Command {
 	var name, from string
 	var force bool
 	cmd := &cobra.Command{
@@ -98,7 +98,7 @@ it on the restored database.`,
 			}
 			return exitcode.AsExitError(
 				runRestore(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
-					name, from, force))
+					deps, name, from, force))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to restore into. Can also be passed as a positional argument.")

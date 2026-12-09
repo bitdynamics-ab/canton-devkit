@@ -54,7 +54,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
-	localnet.AddCommand(snapshot.RestoreCommand())
+	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: engine.RestoreState}))
 
 	localnet.AddCommand(versions.Command())
 	localnet.AddCommand(buildUI())
@@ -82,7 +82,12 @@ func Build(viaDPM bool) *cobra.Command {
 	// DAR admin and Token Standard commands live in their own
 	// subpackages, each owning its command tree.
 	localnet.AddCommand(dar.Command(viaDPM))
-	localnet.AddCommand(token.Command())
+	localnet.AddCommand(token.Command(token.Deps{
+		PutParty:      engine.PutParty,
+		DeleteParty:   engine.DeleteParty,
+		SeedRoleParty: engine.SeedRoleParty,
+		PutToken:      engine.PutToken,
+	}))
 
 	return localnet
 }

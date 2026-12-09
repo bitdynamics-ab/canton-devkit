@@ -21,7 +21,9 @@ func stubDemoSeams(
 ) {
 	t.Helper()
 	op, oc, om, of := demoPartyNew, demoCreate, demoMint, demoFaucet
-	demoPartyNew, demoCreate, demoMint, demoFaucet = party, create, mint, faucet
+	demoPartyNew = func(ctx context.Context, _ Deps, o PartyOptions) (*registry.PartyRef, error) { return party(ctx, o) }
+	demoCreate = func(out io.Writer, _ Deps, o CreateOptions) (*CreateResult, error) { return create(out, o) }
+	demoMint, demoFaucet = mint, faucet
 	t.Cleanup(func() { demoPartyNew, demoCreate, demoMint, demoFaucet = op, oc, om, of })
 }
 
@@ -33,13 +35,13 @@ func stubDemoV2Capable(t *testing.T, v bool) {
 }
 
 func TestRunDemo_RequiresEndpoint(t *testing.T) {
-	if _, err := RunDemo(context.Background(), nil, DemoOptions{Instance: "demo"}); !errors.Is(err, ErrNeedsV2LocalNet) {
+	if _, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo"}); !errors.Is(err, ErrNeedsV2LocalNet) {
 		t.Fatalf("want ErrNeedsV2LocalNet, got %v", err)
 	}
 }
 
 func TestRunDemo_RequiresInstance(t *testing.T) {
-	if _, err := RunDemo(context.Background(), nil, DemoOptions{Endpoint: "localhost:1"}); err == nil {
+	if _, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Endpoint: "localhost:1"}); err == nil {
 		t.Fatal("want error for missing instance")
 	}
 }
@@ -96,7 +98,7 @@ func TestRunDemo_ComposesPartyCreateMintFaucet(t *testing.T) {
 		},
 	)
 
-	res, err := RunDemo(context.Background(), nil, DemoOptions{
+	res, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{
 		Instance: "demo", Endpoint: "localhost:5001", Role: "app-user",
 	})
 	if err != nil {
@@ -143,7 +145,7 @@ func TestRunDemo_V2MintsToHolderNoFaucet(t *testing.T) {
 		},
 	)
 
-	res, err := RunDemo(context.Background(), nil, DemoOptions{Instance: "demo", Endpoint: "x:1"})
+	res, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo", Endpoint: "x:1"})
 	if err != nil {
 		t.Fatalf("RunDemo: %v", err)
 	}
@@ -167,7 +169,7 @@ func TestRunDemo_StopsOnCreateError(t *testing.T) {
 		func(_ context.Context, _ io.Writer, _ FaucetOptions) error { return nil },
 	)
 
-	if _, err := RunDemo(context.Background(), nil, DemoOptions{Instance: "demo", Endpoint: "x:1"}); !errors.Is(err, ErrSymbolInUse) {
+	if _, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo", Endpoint: "x:1"}); !errors.Is(err, ErrSymbolInUse) {
 		t.Fatalf("want ErrSymbolInUse wrapped, got %v", err)
 	}
 	if minted {
@@ -186,7 +188,7 @@ func TestRunDemo_DuplicateSymbolIsActionable(t *testing.T) {
 		func(_ context.Context, _ io.Writer, _ FaucetOptions) error { return nil },
 	)
 
-	_, err := RunDemo(context.Background(), nil, DemoOptions{Instance: "demo", Endpoint: "x:1"})
+	_, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo", Endpoint: "x:1"})
 	if !errors.Is(err, ErrSymbolInUse) {
 		t.Fatalf("must still wrap ErrSymbolInUse (-> 409), got %v", err)
 	}
@@ -220,7 +222,7 @@ func TestRunDemo_ReusesExistingIssuerAlias(t *testing.T) {
 		func(_ context.Context, _ io.Writer, _ FaucetOptions) error { return nil },
 	)
 
-	if _, err := RunDemo(context.Background(), nil, DemoOptions{Instance: "demo", Endpoint: "x:1"}); err != nil {
+	if _, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo", Endpoint: "x:1"}); err != nil {
 		t.Fatalf("RunDemo: %v", err)
 	}
 	if createIssuer != "existing::pid" {
@@ -249,7 +251,7 @@ func TestRunDemo_V1FundsHolderWithAmulet(t *testing.T) {
 		},
 	)
 
-	res, err := RunDemo(context.Background(), nil, DemoOptions{
+	res, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{
 		Instance: "demo", Endpoint: "localhost:5001", Role: "app-user",
 	})
 	if err != nil {

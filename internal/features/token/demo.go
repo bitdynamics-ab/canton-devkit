@@ -41,7 +41,7 @@ var (
 	demoV2Capable = v2InstrumentCreateCapable
 )
 
-func RunDemo(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
+func RunDemo(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) (*DemoResult, error) {
 	if opts.Instance == "" {
 		return nil, fmt.Errorf("demo: instance is required")
 	}
@@ -49,12 +49,12 @@ func RunDemo(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult,
 		return nil, ErrNeedsV2LocalNet
 	}
 	if demoV2Capable(opts.Instance) {
-		return runDemoV2(ctx, out, applyDemoDefaults(opts))
+		return runDemoV2(ctx, out, deps, applyDemoDefaults(opts))
 	}
-	return runDemoV1(ctx, out, applyDemoV1Defaults(opts))
+	return runDemoV1(ctx, out, deps, applyDemoV1Defaults(opts))
 }
 
-func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
+func runDemoV2(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) (*DemoResult, error) {
 	step := func(format string, a ...any) {
 		if out != nil {
 			_, _ = fmt.Fprintf(out, format+"\n", a...)
@@ -62,13 +62,13 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 	}
 
 	step("Allocating issuer party %q…", opts.IssuerAlias)
-	issuer, err := ensureDemoParty(ctx, opts, opts.IssuerAlias)
+	issuer, err := ensureDemoParty(ctx, deps, opts, opts.IssuerAlias)
 	if err != nil {
 		return nil, fmt.Errorf("demo: allocate issuer: %w", err)
 	}
 
 	step("Creating %s (supply %s, %d decimals)…", opts.Symbol, opts.InitialSupply, opts.Decimals)
-	created, err := demoCreate(out, CreateOptions{
+	created, err := demoCreate(out, deps, CreateOptions{
 		Instance:      opts.Instance,
 		Name:          opts.Name,
 		Symbol:        opts.Symbol,
@@ -90,7 +90,7 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 	}
 
 	step("Allocating holder party %q…", opts.HolderAlias)
-	holder, herr := ensureDemoParty(ctx, opts, opts.HolderAlias)
+	holder, herr := ensureDemoParty(ctx, deps, opts, opts.HolderAlias)
 	if herr != nil {
 		return nil, fmt.Errorf("demo: allocate holder: %w", herr)
 	}
@@ -112,8 +112,8 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 	return &DemoResult{Token: created.TokenRef, Issuer: *issuer, Holder: holder, Seeded: true}, nil
 }
 
-func ensureDemoParty(ctx context.Context, opts DemoOptions, alias string) (*registry.PartyRef, error) {
-	ref, err := demoPartyNew(ctx, PartyOptions{
+func ensureDemoParty(ctx context.Context, deps Deps, opts DemoOptions, alias string) (*registry.PartyRef, error) {
+	ref, err := demoPartyNew(ctx, deps, PartyOptions{
 		Instance: opts.Instance,
 		Alias:    alias,
 		Endpoint: opts.Endpoint,
@@ -133,7 +133,7 @@ func ensureDemoParty(ctx context.Context, opts DemoOptions, alias string) (*regi
 	return nil, err
 }
 
-func runDemoV1(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
+func runDemoV1(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) (*DemoResult, error) {
 	step := func(format string, a ...any) {
 		if out != nil {
 			_, _ = fmt.Fprintf(out, format+"\n", a...)
@@ -142,7 +142,7 @@ func runDemoV1(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 	source := roleOrDefault(opts.Role)
 
 	step("Allocating holder party %q…", opts.HolderAlias)
-	holder, err := ensureDemoParty(ctx, opts, opts.HolderAlias)
+	holder, err := ensureDemoParty(ctx, deps, opts, opts.HolderAlias)
 	if err != nil {
 		return nil, fmt.Errorf("demo: allocate holder: %w", err)
 	}

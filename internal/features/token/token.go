@@ -102,7 +102,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 	}
 }
 
-func RunCreate(out io.Writer, opts CreateOptions) (*CreateResult, error) {
+func RunCreate(out io.Writer, deps Deps, opts CreateOptions) (*CreateResult, error) {
 	if opts.Endpoint != "" {
 		opts.Role = roleOrDefault(opts.Role)
 	}
@@ -116,54 +116,39 @@ func RunCreate(out io.Writer, opts CreateOptions) (*CreateResult, error) {
 		return nil, err
 	}
 
-	release, err := registry.Lock(opts.Instance)
-	if err != nil {
-		return nil, fmt.Errorf("acquire instance lock: %w", err)
-	}
-	defer release()
-
-	state, err := registry.Read(opts.Instance)
-	if err != nil {
-		return nil, fmt.Errorf("read instance state: %w", err)
-	}
-
-	if state.Tokens == nil {
-		state.Tokens = make(map[string]registry.TokenRef)
-	}
-	if _, dup := state.Tokens[opts.Symbol]; dup {
-		return nil, fmt.Errorf("%w: %q", ErrSymbolInUse, opts.Symbol)
-	}
-
-	instrumentID := opts.Symbol
-	status := "on-ledger"
 	var vettedRoles []string
-	if opts.Endpoint == "" {
-		var err error
-		if instrumentID, err = newInstrumentID(); err != nil {
-			return nil, fmt.Errorf("generate instrument id: %w", err)
+	ref, err := deps.PutToken(opts.Instance, func(state *registry.State) (registry.TokenRef, error) {
+		if _, dup := state.Tokens[opts.Symbol]; dup {
+			return registry.TokenRef{}, fmt.Errorf("%w: %q", ErrSymbolInUse, opts.Symbol)
 		}
-		status = "recorded"
-	} else {
-		var err error
-		vettedRoles, err = ensureTokenRules(out, opts)
-		if err != nil {
-			return nil, err
+		instrumentID := opts.Symbol
+		status := "on-ledger"
+		if opts.Endpoint == "" {
+			var err error
+			if instrumentID, err = newInstrumentID(); err != nil {
+				return registry.TokenRef{}, fmt.Errorf("generate instrument id: %w", err)
+			}
+			status = "recorded"
+		} else {
+			var err error
+			vettedRoles, err = ensureTokenRules(out, opts)
+			if err != nil {
+				return registry.TokenRef{}, err
+			}
 		}
-	}
-
-	ref := registry.TokenRef{
-		Name:          opts.Name,
-		Symbol:        opts.Symbol,
-		Decimals:      opts.Decimals,
-		InitialSupply: opts.InitialSupply,
-		IssuerParty:   opts.Issuer,
-		InstrumentID:  instrumentID,
-		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
-		Status:        status,
-	}
-	state.Tokens[opts.Symbol] = ref
-	if err := registry.Write(state); err != nil {
-		return nil, fmt.Errorf("persist instance state: %w", err)
+		return registry.TokenRef{
+			Name:          opts.Name,
+			Symbol:        opts.Symbol,
+			Decimals:      opts.Decimals,
+			InitialSupply: opts.InitialSupply,
+			IssuerParty:   opts.Issuer,
+			InstrumentID:  instrumentID,
+			CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+			Status:        status,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	if out != nil {
