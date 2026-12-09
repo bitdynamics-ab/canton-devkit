@@ -1,7 +1,3 @@
-// DARScreen vitest. Exercises the package tree, vetting panel, and
-// watch indicator integrations. Follows the same
-// render-with-stubbed-fetch pattern as TokensScreen.test.tsx.
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,19 +5,15 @@ import { MemoryRouter } from "react-router-dom";
 import { InstanceSelectionProvider } from "../shell/useInstanceSelection";
 import { DARScreen } from "./DARScreen";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  FakeEventSource.last = null;
+});
 
-// stubFetch is a tiny dispatcher matching URLs to canned JSON. The
-// DAR screen mounts inside InstanceSelectionProvider, which itself
-// fetches /api/instances on mount; we have to handle that or the
-// provider gets stuck in its loading state and the DAR screen
-// renders the "no instance" empty state.
 function stubFetch(handlers: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      // Longest-prefix-match so e.g. /api/instances/demo/dar wins
-      // over /api/instances when both are registered.
       const key = Object.keys(handlers)
         .filter((k) => url.startsWith(k))
         .sort((a, b) => b.length - a.length)[0];
@@ -33,7 +25,6 @@ function stubFetch(handlers: Record<string, unknown>) {
           }),
         );
       }
-      // Allow per-handler to discriminate by method via callable form.
       const val = handlers[key];
       const body =
         typeof val === "function"
@@ -50,10 +41,6 @@ function stubFetch(handlers: Record<string, unknown>) {
   );
 }
 
-// EventSource is not implemented in jsdom; stub it so the watch
-// indicator's useEffect doesn't blow up the test runtime. The fake
-// captures the most recent listener so individual tests can fire
-// synthetic events into the component.
 class FakeEventSource {
   static last: FakeEventSource | null = null;
   url: string;
@@ -65,20 +52,13 @@ class FakeEventSource {
   addEventListener(name: string, fn: (e: MessageEvent) => void) {
     this.listeners[name] = fn;
   }
-  close() {
-    /* no-op */
-  }
+  close() {}
   fire(name: string, data: unknown) {
     const fn = this.listeners[name];
     if (fn) fn({ data: JSON.stringify(data) } as MessageEvent);
   }
 }
 
-// stubXHR replaces XMLHttpRequest with a fake that resolves send()
-// with a canned status + body. uploadDARs() uses XHR (for progress),
-// not fetch, so the fetch stub above can't intercept it. Returns a
-// handle whose sendCount lets a test assert send() was (or wasn't)
-// reached.
 function stubXHR(resp: { status: number; responseText: string }) {
   const handle = { sendCount: 0 };
   class FakeXHR {
@@ -86,9 +66,7 @@ function stubXHR(resp: { status: number; responseText: string }) {
     responseText = "";
     private loadFns: Array<() => void> = [];
     upload = { addEventListener: (_: string, __: (e: unknown) => void) => {} };
-    open(_method: string, _url: string) {
-      /* no-op */
-    }
+    open(_method: string, _url: string) {}
     addEventListener(name: string, fn: () => void) {
       if (name === "load") this.loadFns.push(fn);
     }
@@ -96,8 +74,6 @@ function stubXHR(resp: { status: number; responseText: string }) {
       handle.sendCount++;
       this.status = resp.status;
       this.responseText = resp.responseText;
-      // Fire load asynchronously so the Promise in uploadDARs settles
-      // on a later microtask, like a real request.
       queueMicrotask(() => this.loadFns.forEach((fn) => fn()));
     }
   }
@@ -105,16 +81,12 @@ function stubXHR(resp: { status: number; responseText: string }) {
   return handle;
 }
 
-// darFile builds a small valid-named .dar File for the upload input.
 function darFile(name: string): File {
   return new File([new Uint8Array([1, 2, 3])], name, {
     type: "application/octet-stream",
   });
 }
 
-// oversizeDarFile builds a .dar File whose reported size exceeds the
-// client cap without allocating the bytes — jsdom derives size from
-// content, so we override the size getter directly.
 function oversizeDarFile(name: string, size: number): File {
   const f = darFile(name);
   Object.defineProperty(f, "size", { value: size });
@@ -165,8 +137,6 @@ describe("DARScreen", () => {
   });
 
   it("renders the watch-mode indicator with the Idle badge by default", async () => {
-    // Replace EventSource before the screen mounts so its useEffect
-    // picks up the stub.
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
       "/api/version": { name: "canton-devkit", schema_version: 1 },
@@ -179,13 +149,10 @@ describe("DARScreen", () => {
 
     render(withProviders(<DARScreen />));
 
-    // Wait for the package list to render, then assert the watch
-    // card defaults to Idle.
     await waitFor(() =>
       expect(screen.getByText(/demo-pkg/i)).toBeInTheDocument(),
     );
     expect(screen.getByText(/Idle/i)).toBeInTheDocument();
-    // The card shows the suggested CLI command.
     expect(screen.getByText(/dpm localnet dar watch/)).toBeInTheDocument();
   });
 
@@ -205,8 +172,13 @@ describe("DARScreen", () => {
       expect(screen.getByText(/demo-pkg/i)).toBeInTheDocument(),
     );
 
-    // Fire a watch_started event into the latest EventSource.
-    const es = FakeEventSource.last!;
+    const es = await vi.waitFor(() => {
+      const latest = FakeEventSource.last;
+      if (!latest?.url.startsWith("/api/dar/watch/events")) {
+        throw new Error("dar watch stream not subscribed yet");
+      }
+      return latest;
+    });
     es.fire("message", {
       instance: "demo",
       event: "watch_started",
@@ -229,9 +201,6 @@ describe("DARScreen", () => {
       },
       "/api/instances/demo/dar": fakeDAR,
     });
-    // uploadDARs uses XMLHttpRequest; stub it so send() resolves with a
-    // 200 partial-failure envelope (one role ok, one role failed) —
-    // the backend's documented partial-success shape.
     stubXHR({
       status: 200,
       responseText: JSON.stringify({
@@ -256,8 +225,6 @@ describe("DARScreen", () => {
     ) as HTMLInputElement;
     await user.upload(fileInput, darFile("app.dar"));
 
-    // The partial banner (role="alert") names the X/Y participant
-    // count and surfaces the failing role's error.
     await waitFor(() =>
       expect(screen.getByText(/Partial upload/i)).toBeInTheDocument(),
     );
@@ -304,8 +271,6 @@ describe("DARScreen", () => {
     await waitFor(() =>
       expect(screen.getByText(/Uploaded 3 packages/i)).toBeInTheDocument(),
     );
-    // The success banner uses role=status; the partial alert must NOT
-    // be present.
     expect(screen.queryByText(/Partial upload/i)).not.toBeInTheDocument();
   });
 
@@ -319,8 +284,6 @@ describe("DARScreen", () => {
       },
       "/api/instances/demo/dar": fakeDAR,
     });
-    // If the client gate works, XHR.send must never be called — fail
-    // loudly if it is.
     const sent = stubXHR({ status: 200, responseText: "{}" });
 
     const user = userEvent.setup();
@@ -331,7 +294,6 @@ describe("DARScreen", () => {
     const fileInput = container.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
-    // 65 MiB — just over the 64 MiB client cap (mirrors darUploadMax).
     await user.upload(fileInput, oversizeDarFile("huge.dar", 65 * 1024 * 1024));
 
     await waitFor(() =>
@@ -341,8 +303,6 @@ describe("DARScreen", () => {
   });
 
   it("renders REAL per-participant vetting dots in the package list, not a hardcoded badge", async () => {
-    // Each row's column must reflect the real GET …/vetting response
-    // per participant, not a static badge.
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     const mainA = "a".repeat(64);
     const mainB = "b".repeat(64);
@@ -352,8 +312,6 @@ describe("DARScreen", () => {
         schema_version: 1,
         instances: [{ name: "demo", status: "running" }],
       },
-      // The vetting URLs are longer than the list URL, so the
-      // longest-prefix matcher routes them here first.
       [`/api/instances/demo/dar/${mainA}/vetting`]: {
         schema_version: 1,
         instance: "demo",
@@ -382,21 +340,13 @@ describe("DARScreen", () => {
       expect(screen.getByText(/demo-pkg/i)).toBeInTheDocument(),
     );
 
-    // Row A: app-user vetted. The cell carries a per-participant title
-    // attribute we can assert on (real state, not a static label).
     await waitFor(() => {
       expect(screen.getByTitle("app-user: vetted")).toBeInTheDocument();
     });
-    // app-provider is NOT vetted on either row — the exact case the
-    // old hardcoded "vetted" badge got wrong. Both rows render it.
     expect(
       screen.getAllByTitle("app-provider: not vetted").length,
     ).toBeGreaterThanOrEqual(2);
-    // Row B: app-user is unvetted (distinct from row A's vetted state),
-    // proving the cell is per-row real data, not a constant.
     expect(screen.getByTitle("app-user: not vetted")).toBeInTheDocument();
-    // Row B: a participant that couldn't be probed surfaces its error,
-    // not a false "vetted".
     expect(screen.getByTitle(/sv: port not recorded/i)).toBeInTheDocument();
   });
 
@@ -420,9 +370,6 @@ describe("DARScreen", () => {
           { role: "sv", vetted: true },
         ],
       },
-      // The inspect endpoint is also fired by the package tree
-      // when a row is selected. Stub it to a minimal payload so
-      // the tree renders without throwing.
       [`/api/instances/demo/dar/${"a".repeat(64)}/inspect`]: {
         schema_version: 1,
         instance: "demo",
@@ -438,16 +385,12 @@ describe("DARScreen", () => {
     await waitFor(() =>
       expect(screen.getByText(/demo-pkg/i)).toBeInTheDocument(),
     );
-    // Click the row to open the inspect drawer.
     await user.click(screen.getByText(/demo-pkg/i));
 
-    // The vetting panel should appear with three rows.
     await waitFor(() => {
       expect(screen.getAllByText(/app-user/i).length).toBeGreaterThan(0);
     });
-    // At least one switch is rendered (the vetting toggles).
     const switches = screen.getAllByRole("switch");
-    // Three vetting switches + three "vet on upload" switches = 6 minimum.
     expect(switches.length).toBeGreaterThanOrEqual(3);
   });
 });
