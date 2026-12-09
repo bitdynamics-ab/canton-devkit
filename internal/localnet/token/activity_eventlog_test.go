@@ -12,35 +12,26 @@ import (
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
-// --- synthetic EventLog_HoldingsChange fixture builders ---
-
-// legFix is one TransferLegSide in a synthetic EventLog event.
 type legFix struct {
-	side       string // "SenderSide" | "ReceiverSide" (Daml enum ctor)
-	otherside  string // counterparty owner party
+	side       string
+	otherside  string
 	amount     string
 	instrument string
 	legID      string
 }
 
-// eventLogFix parameterizes one synthetic EventLog_HoldingsChange.
 type eventLogFix struct {
-	offset      int64
-	updateID    string
-	admin       string
-	account     string // the party whose holdings changed
-	consumedCid int    // len(inputHoldingCids)
-	createdCid  int    // len(outputHoldingCids)
-	legs        []legFix
-	// omitInterfaceID drops ExercisedEvent.InterfaceId to prove the
-	// choice-name-only discriminator path.
+	offset          int64
+	updateID        string
+	admin           string
+	account         string
+	consumedCid     int
+	createdCid      int
+	legs            []legFix
 	omitInterfaceID bool
-	// wrongChoice sets a non-EventLog choice name so the consumer skips it.
-	wrongChoice bool
+	wrongChoice     bool
 }
 
-// optPartyVal builds Some party (empty → None), a string-arg convenience over
-// optionalPartyValue.
 func optPartyVal(p string) *lapiv2.Value {
 	if p == "" {
 		return optionalPartyValue(nil)
@@ -48,7 +39,6 @@ func optPartyVal(p string) *lapiv2.Value {
 	return optionalPartyValue(&p)
 }
 
-// accountValue builds an Account record with the given owner.
 func accountValue(owner string) *lapiv2.Value {
 	return recordValue([]field{
 		{"owner", optPartyVal(owner)},
@@ -68,8 +58,6 @@ func legValue(l legFix) *lapiv2.Value {
 	})
 }
 
-// holdingsChangeArg builds the EventLog_HoldingsChange choice argument
-// record from a fixture.
 func holdingsChangeArg(f eventLogFix) *lapiv2.Value {
 	cids := func(n int) *lapiv2.Value {
 		items := make([]string, n)
@@ -88,8 +76,6 @@ func holdingsChangeArg(f eventLogFix) *lapiv2.Value {
 	})
 }
 
-// eventLogUpdate wraps a synthetic EventLog_HoldingsChange exercised
-// event in a GetUpdatesResponse transaction.
 func eventLogUpdate(f eventLogFix) *lapiv2.GetUpdatesResponse {
 	_, mod, entity := splitInterfaceID(EventLogInterfaceV2)
 	choice := eventLogHoldingsChangeChoice
@@ -115,9 +101,6 @@ func eventLogUpdate(f eventLogFix) *lapiv2.GetUpdatesResponse {
 	}
 }
 
-// eventLogUpdatePair wraps two EventLog_HoldingsChange exercised events —
-// the sender-side and receiver-side reports of one transfer — into a single
-// transaction (same updateID/offset), the shape a real transfer produces.
 func eventLogUpdatePair(sender, receiver eventLogFix) *lapiv2.GetUpdatesResponse {
 	_, mod, entity := splitInterfaceID(EventLogInterfaceV2)
 	mk := func(f eventLogFix) *lapiv2.Event {
@@ -139,10 +122,6 @@ func eventLogUpdatePair(sender, receiver eventLogFix) *lapiv2.GetUpdatesResponse
 	}
 }
 
-// TestEventLog_DedupsPairedTransferSides: a transfer surfaces as two
-// EventLog_HoldingsChange exercises in one update — one per account side —
-// sharing the same updateID and transferLegId. The consumer must collapse
-// the pair to a single event rather than double-count the movement.
 func TestEventLog_DedupsPairedTransferSides(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{eventLogUpdatePair(
 		eventLogFix{offset: 30, updateID: "u30", admin: "dso", account: "bob", consumedCid: 1,
@@ -159,8 +138,6 @@ func TestEventLog_DedupsPairedTransferSides(t *testing.T) {
 	}
 }
 
-// consumeAndRender runs the pure classification pipeline the live path uses
-// after opening the stream.
 func consumeAndRender(t *testing.T, updates []*lapiv2.GetUpdatesResponse, instrument string) []ActivityEvent {
 	t.Helper()
 	events, truncated, err := consumeEventLogStream(newUpdatesStream(updates, nil), instrument)
@@ -173,8 +150,6 @@ func consumeAndRender(t *testing.T, updates []*lapiv2.GetUpdatesResponse, instru
 	return renderEventLogActivity(events, -1, 50)
 }
 
-// TestEventLog_Mint: a mint reports only created holdings (no consumed),
-// a single receiver leg on the minted account, no sender.
 func TestEventLog_Mint(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{eventLogUpdate(eventLogFix{
 		offset: 10, updateID: "u10", admin: "dso", account: "bob",
@@ -197,8 +172,6 @@ func TestEventLog_Mint(t *testing.T) {
 	}
 }
 
-// TestEventLog_Burn: a burn reports only consumed holdings, a single
-// sender leg on the burned account, no receiver.
 func TestEventLog_Burn(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{eventLogUpdate(eventLogFix{
 		offset: 20, updateID: "u20", admin: "dso", account: "bob",
@@ -214,13 +187,10 @@ func TestEventLog_Burn(t *testing.T) {
 	}
 }
 
-// TestEventLog_Transfer: bob sends 100 to app-user. The account whose
-// holdings changed (bob) carries a SenderSide leg; otherside is the
-// receiver. Both sides populated → transfer.
 func TestEventLog_Transfer(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{eventLogUpdate(eventLogFix{
 		offset: 30, updateID: "u30", admin: "dso", account: "bob",
-		consumedCid: 3, createdCid: 2, // spent 3 UTXOs, got change + recipient output
+		consumedCid: 3, createdCid: 2,
 		legs: []legFix{{side: "SenderSide", otherside: "app-user", amount: "100.0", instrument: "MYT", legID: "L1"}},
 	})}
 	got := consumeAndRender(t, upd, "MYT")
@@ -239,13 +209,10 @@ func TestEventLog_Transfer(t *testing.T) {
 	}
 }
 
-// TestEventLog_FiltersOtherInstrumentAndNewestFirst: a leg for another
-// instrument is dropped, and events sort newest-first by offset.
 func TestEventLog_FiltersOtherInstrumentAndNewestFirst(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{
 		eventLogUpdate(eventLogFix{offset: 1, updateID: "u1", admin: "dso", account: "a", createdCid: 1,
 			legs: []legFix{{side: "ReceiverSide", amount: "1.0", instrument: "MYT", legID: "L1"}}}),
-		// Event only touches instrument "Other" → dropped entirely.
 		eventLogUpdate(eventLogFix{offset: 2, updateID: "u2", admin: "dso", account: "a", createdCid: 1,
 			legs: []legFix{{side: "ReceiverSide", amount: "5.0", instrument: "Other", legID: "L1"}}}),
 		eventLogUpdate(eventLogFix{offset: 3, updateID: "u3", admin: "dso", account: "b", createdCid: 1,
@@ -260,9 +227,6 @@ func TestEventLog_FiltersOtherInstrumentAndNewestFirst(t *testing.T) {
 	}
 }
 
-// TestEventLog_SkipsWrongChoiceAndOmittedInterfaceID: a non-EventLog
-// choice is skipped; an EventLog_HoldingsChange with the interface id
-// omitted is still decoded (choice name is the discriminator).
 func TestEventLog_SkipsWrongChoiceAndOmittedInterfaceID(t *testing.T) {
 	upd := []*lapiv2.GetUpdatesResponse{
 		eventLogUpdate(eventLogFix{offset: 1, updateID: "u1", admin: "dso", account: "a", createdCid: 1,
@@ -278,11 +242,6 @@ func TestEventLog_SkipsWrongChoiceAndOmittedInterfaceID(t *testing.T) {
 	}
 }
 
-// TestConsumeEventLogStream_TruncatesAtCap pins the OOM guard and the
-// newest-first retention: the stream arrives oldest→newest, so once more
-// than maxActivityScan events are retained, the ring buffer evicts the
-// oldest and keeps the newest window. truncated must flip true, and the
-// events returned must be the last maxActivityScan by offset.
 func TestConsumeEventLogStream_TruncatesAtCap(t *testing.T) {
 	total := maxActivityScan + 5
 	upd := make([]*lapiv2.GetUpdatesResponse, total)
@@ -302,8 +261,6 @@ func TestConsumeEventLogStream_TruncatesAtCap(t *testing.T) {
 	if len(events) != maxActivityScan {
 		t.Fatalf("retained %d events; want cap %d", len(events), maxActivityScan)
 	}
-	// Oldest 5 evicted: window holds offsets [6 .. total]. Order within the
-	// window is stream order (oldest→newest); rendering sorts newest-first.
 	rendered := renderEventLogActivity(events, -1, maxActivityScan)
 	if rendered[0].Offset != int64(total) {
 		t.Errorf("newest kept = %d; want %d", rendered[0].Offset, total)
@@ -313,9 +270,6 @@ func TestConsumeEventLogStream_TruncatesAtCap(t *testing.T) {
 	}
 }
 
-// --- dispatch: RunActivityResult picks EventLog vs netting ---
-
-// mintUpdate is a synthetic EventLog mint used by the dispatch tests.
 func mintUpdate() *lapiv2.GetUpdatesResponse {
 	return eventLogUpdate(eventLogFix{
 		offset: 5, updateID: "u5", admin: "dso", account: "bob", createdCid: 1,
@@ -323,8 +277,6 @@ func mintUpdate() *lapiv2.GetUpdatesResponse {
 	})
 }
 
-// fakeForDispatch wires a fake ledger returning `parties` as readable and
-// vetting `packages`; updatesFn feeds whichever stream the path under test opens.
 func fakeForDispatch(parties []string, packages []string, updatesFn func() *lapiv2.GetUpdatesResponse) *fakeLedger {
 	return &fakeLedger{
 		LedgerEndFn: func(context.Context) (ledger.LedgerEnd, error) {
@@ -344,9 +296,6 @@ func fakeForDispatch(parties []string, packages []string, updatesFn func() *lapi
 	}
 }
 
-// TestRunActivityResult_UsesEventLogWhenVetted: when the participant
-// vets splice-api-token-transfer-events-v2 and the admin reports an
-// EventLog event, RunActivityResult returns the event_log-sourced feed.
 func TestRunActivityResult_UsesEventLogWhenVetted(t *testing.T) {
 	fake := fakeForDispatch(
 		[]string{"bob"},
@@ -373,16 +322,12 @@ func TestRunActivityResult_UsesEventLogWhenVetted(t *testing.T) {
 	}
 }
 
-// TestRunActivityResult_FallsBackToNettingWhenNoEventLogPackage: without the
-// transfer-events package vetted, the netting path runs and Source is
-// "transaction", never "event_log".
 func TestRunActivityResult_FallsBackToNettingWhenNoEventLogPackage(t *testing.T) {
 	fake := fakeForDispatch(
 		[]string{"bob"},
-		[]string{"splice-api-token-holding-v2"}, // no transfer-events
+		[]string{"splice-api-token-holding-v2"},
 		mintUpdate,
 	)
-	// Feed a HoldingV2 create so the netting path classifies a mint.
 	fake.UpdatesFn = func(context.Context, ledger.UpdatesRequest) (<-chan ledger.StreamItem[*lapiv2.GetUpdatesResponse], error) {
 		return newUpdatesStream([]*lapiv2.GetUpdatesResponse{holdingCreateUpdate(7, "u7", "bob", "MYT", "500.0")}, nil), nil
 	}
@@ -406,10 +351,6 @@ func TestRunActivityResult_FallsBackToNettingWhenNoEventLogPackage(t *testing.T)
 	}
 }
 
-// TestRunActivityResult_FallsBackToNettingWhenEventLogStreamErrors: the
-// transfer-events package is vetted, but the EventLog stream terminates with
-// a fallback-safe error (not context cancel/deadline). RunActivityResult must
-// fall through to netting rather than surface a blank/error feed.
 func TestRunActivityResult_FallsBackToNettingWhenEventLogStreamErrors(t *testing.T) {
 	calls := 0
 	fake := fakeForDispatch(
@@ -419,10 +360,9 @@ func TestRunActivityResult_FallsBackToNettingWhenEventLogStreamErrors(t *testing
 	)
 	fake.UpdatesFn = func(context.Context, ledger.UpdatesRequest) (<-chan ledger.StreamItem[*lapiv2.GetUpdatesResponse], error) {
 		calls++
-		if calls == 1 { // EventLog path: terminate with a transient stream error
+		if calls == 1 {
 			return newUpdatesStream(nil, errors.New("eventlog stream boom")), nil
 		}
-		// netting path: a HoldingV2 create the netter classifies as a mint
 		return newUpdatesStream([]*lapiv2.GetUpdatesResponse{holdingCreateUpdate(7, "u7", "bob", "MYT", "500.0")}, nil), nil
 	}
 	withFakeDial(t, fake)
@@ -441,9 +381,6 @@ func TestRunActivityResult_FallsBackToNettingWhenEventLogStreamErrors(t *testing
 	}
 }
 
-// TestRunActivityResult_AbortsWhenEventLogStreamContextCancelled: a cancelled
-// context is NOT fallback-safe (netting would hit the same deadline), so the
-// error propagates instead of silently retrying.
 func TestRunActivityResult_AbortsWhenEventLogStreamContextCancelled(t *testing.T) {
 	fake := fakeForDispatch(
 		[]string{"bob"},
@@ -465,9 +402,6 @@ func TestRunActivityResult_AbortsWhenEventLogStreamContextCancelled(t *testing.T
 	}
 }
 
-// holdingCreateUpdate builds a GetUpdatesResponse carrying one HoldingV2
-// created event — the shape the netting path (consumeActivityStream)
-// reads via the ACS_DELTA filter.
 func holdingCreateUpdate(offset int64, updateID, owner, instrument, amount string) *lapiv2.GetUpdatesResponse {
 	pkg, mod, entity := splitInterfaceID(HoldingInterfaceV2)
 	view := &lapiv2.InterfaceView{

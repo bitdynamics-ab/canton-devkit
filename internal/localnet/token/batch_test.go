@@ -11,7 +11,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// fieldOf returns the value of the first record field labelled `label`, or nil.
 func fieldOf(rec *lapiv2.Record, label string) *lapiv2.Value {
 	if rec == nil {
 		return nil
@@ -24,8 +23,6 @@ func fieldOf(rec *lapiv2.Record, label string) *lapiv2.Value {
 	return nil
 }
 
-// TestBuildScopedAccountRecord pins the ScopedAccount wire shape:
-// { admin : Party, account : Account }.
 func TestBuildScopedAccountRecord(t *testing.T) {
 	owner := "bob::abc"
 	acct := registry.Account{Owner: &owner, ID: "acc-1"}
@@ -48,16 +45,12 @@ func TestBuildScopedAccountRecord(t *testing.T) {
 	}
 }
 
-// TestBuildChoiceCallRecord pins ChoiceCall = { cid : AnyContractId, arg }
-// with `arg` threaded verbatim. AnyContractId is a bare contract id, so
-// ChoiceCall.cid must be a plain Value_ContractId, NOT a { contractId, meta } record.
 func TestBuildChoiceCallRecord(t *testing.T) {
 	arg := textValue("the-arg")
 	rec := recordOf(buildChoiceCallRecord("cid-1", arg))
 	if rec == nil {
 		t.Fatal("ChoiceCall is not a record")
 	}
-	// cid is a bare ContractId value, not a record.
 	if recordOf(fieldOf(rec, "cid")) != nil {
 		t.Errorf("ChoiceCall.cid is a record, want a bare ContractId: %#v", fieldOf(rec, "cid").GetSum())
 	}
@@ -69,8 +62,6 @@ func TestBuildChoiceCallRecord(t *testing.T) {
 	}
 }
 
-// TestTSAVariants pins the two TokenStandardAction variants we emit for a
-// batched transfer: the constructor names and the wrapped ChoiceCall cid.
 func TestTSAVariants(t *testing.T) {
 	tr := tsaTransferFactoryTransferV2("factory-cid", textValue("targ"))
 	if tr.Kind != "transfer_v2" {
@@ -94,7 +85,6 @@ func TestTSAVariants(t *testing.T) {
 	}
 }
 
-// genMapOf returns the GenMap under a Value, or nil.
 func genMapOf(v *lapiv2.Value) *lapiv2.GenMap {
 	if v == nil {
 		return nil
@@ -105,10 +95,6 @@ func genMapOf(v *lapiv2.Value) *lapiv2.GenMap {
 	return nil
 }
 
-// TestBuildHoldingMapValue pins the HoldingMap encoding: the record
-// { byAdminAndAccount : Map ScopedAccount (TextMap [ContractId Holding]) },
-// where Map is a GenMap keyed by the ScopedAccount record. Each entry carries
-// the account's input holding cids. Empty input → record with empty GenMap.
 func TestBuildHoldingMapValue(t *testing.T) {
 	owner := "bob::abc"
 	in := []scopedHoldings{{
@@ -117,7 +103,6 @@ func TestBuildHoldingMapValue(t *testing.T) {
 		Instrument:  "CTKC",
 		HoldingCIDs: []string{"h1", "h2"},
 	}}
-	// HoldingMap is a record, not a bare list.
 	rec := recordOf(buildHoldingMapValue(in))
 	if rec == nil {
 		t.Fatalf("HoldingMap is not a record: %#v", buildHoldingMapValue(in).GetSum())
@@ -129,7 +114,6 @@ func TestBuildHoldingMapValue(t *testing.T) {
 	if len(gm.Entries) != 1 {
 		t.Fatalf("HoldingMap has %d entries, want 1", len(gm.Entries))
 	}
-	// The GenMap key is the ScopedAccount record; the value the TextMap of cids.
 	sa := recordOf(gm.Entries[0].Key)
 	if got := partyOf(fieldOf(sa, "admin")); got != "issuer::abc" {
 		t.Errorf("entry.key.admin = %q, want issuer::abc", got)
@@ -141,8 +125,6 @@ func TestBuildHoldingMapValue(t *testing.T) {
 	if len(tm.TextMap.Entries) != 1 {
 		t.Fatalf("holding textmap has %d entries, want 1", len(tm.TextMap.Entries))
 	}
-	// Keyed by instrument id, not an index — ExecuteBatch does
-	// `TextMap.lookup instrumentId.id`.
 	if got := tm.TextMap.Entries[0].Key; got != "CTKC" {
 		t.Errorf("holding textmap key = %q, want the instrument id CTKC", got)
 	}
@@ -158,7 +140,6 @@ func TestBuildHoldingMapValue(t *testing.T) {
 		t.Errorf("holding cids = %v, want [h1 h2]", got)
 	}
 
-	// Empty input → record with an empty (non-nil) GenMap.
 	emptyRec := recordOf(buildHoldingMapValue(nil))
 	if emptyRec == nil {
 		t.Fatalf("empty HoldingMap is not a record: %#v", buildHoldingMapValue(nil).GetSum())
@@ -172,12 +153,10 @@ func TestBuildHoldingMapValue(t *testing.T) {
 	}
 }
 
-// batchTxResponse builds a response carrying one ExecuteBatch exercised event
-// whose result record has an actionResults list of `n` elements.
 func batchTxResponse(updateID string, n int) *lapiv2.SubmitAndWaitForTransactionResponse {
 	results := make([]*lapiv2.Value, n)
 	for i := range results {
-		results[i] = recordValue(nil) // opaque TokenStandardActionResult
+		results[i] = recordValue(nil)
 	}
 	exResult := recordValue([]field{
 		{"actionResults", &lapiv2.Value{Sum: &lapiv2.Value_List{List: &lapiv2.List{Elements: results}}}},
@@ -195,9 +174,6 @@ func batchTxResponse(updateID string, n int) *lapiv2.SubmitAndWaitForTransaction
 	}
 }
 
-// TestParseBatchResult_OneRowPerAction: a committed batch yields OK=true,
-// the tx update id, and one BatchActionResult per submitted action (in
-// order, labelled by the action's Kind).
 func TestParseBatchResult_OneRowPerAction(t *testing.T) {
 	actions := []batchAction{
 		tsaTransferFactoryTransferV2("f", textValue("t")),
@@ -224,15 +200,11 @@ func TestParseBatchResult_OneRowPerAction(t *testing.T) {
 	}
 }
 
-// TestParseBatchResult_ResultShortfall: when the participant returns fewer
-// result elements than actions, the extra rows are flagged (Detail set) but
-// the batch is NOT marked failed — it already committed atomically.
 func TestParseBatchResult_ResultShortfall(t *testing.T) {
 	actions := []batchAction{
 		tsaTransferFactoryTransferV2("f", textValue("t")),
 		tsaTransferInstructionAcceptV2("i", textValue("a")),
 	}
-	// Only one result element for two actions.
 	res := parseBatchResult(batchTxResponse("upd-2", 1), actions)
 	if !res.OK {
 		t.Error("res.OK = false; a shortfall must not fail an already-committed batch")
@@ -245,9 +217,6 @@ func TestParseBatchResult_ResultShortfall(t *testing.T) {
 	}
 }
 
-// TestParseBatchResult_NoEffects: a response with no exercised event (no
-// LEDGER_EFFECTS, or an alpha shape change) still yields one OK row per
-// action keyed off the submitted actions — a usable summary, never a panic.
 func TestParseBatchResult_NoEffects(t *testing.T) {
 	actions := []batchAction{tsaTransferFactoryTransferV2("f", textValue("t"))}
 	resp := &lapiv2.SubmitAndWaitForTransactionResponse{
@@ -259,9 +228,6 @@ func TestParseBatchResult_NoEffects(t *testing.T) {
 	}
 }
 
-// TestRunTransfer_AtomicPropagatesToOnLedgerSeam: --atomic must reach the
-// on-ledger orchestration via TransferOptions so it can branch to the batch
-// path; the off-ledger path must never be taken for an on-ledger instrument.
 func TestRunTransfer_AtomicPropagatesToOnLedgerSeam(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -298,9 +264,6 @@ func TestRunTransfer_AtomicPropagatesToOnLedgerSeam(t *testing.T) {
 	}
 }
 
-// TestBatchResultMirrorsAPIType guards the local batchResult ↔
-// api/types.BatchResult mirror: a cheap tripwire against renaming a field here
-// (the api/types side is pinned by schema_shape_test).
 func TestBatchResultMirrorsAPIType(t *testing.T) {
 	r := batchResult{
 		UpdateID: "u",

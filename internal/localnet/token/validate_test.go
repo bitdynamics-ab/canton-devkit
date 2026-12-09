@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// TestValidatePartyID guards the issuer-party check RunCreate applies.
 func TestValidatePartyID(t *testing.T) {
 	good := []string{"alice", "alice::1220abcd", "app_provider", "sv-1", "Bob#2"}
 	for _, s := range good {
@@ -21,10 +20,6 @@ func TestValidatePartyID(t *testing.T) {
 	}
 }
 
-// TestLooksLikeDecimal pins the grammar both the create wizard and the
-// mint/transfer/burn amount guard share. The load-bearing case is the
-// lone ".": accepting it would persist a bogus "." supply that breaks
-// the holdings renderer and addDecimal's big.Int parse.
 func TestLooksLikeDecimal(t *testing.T) {
 	good := []string{"0", "123", "0.5", "123.456", "1000000", "00.10"}
 	for _, s := range good {
@@ -32,8 +27,6 @@ func TestLooksLikeDecimal(t *testing.T) {
 			t.Errorf("looksLikeDecimal(%q) = false, want true", s)
 		}
 	}
-	// "." and ".." carry no digit; the rest are rejected sign /
-	// exponent / multi-dot shapes.
 	bad := []string{"", ".", "..", "-5", "+5", "1.2e3", "1.2.3", "abc", "1,000"}
 	for _, s := range bad {
 		if looksLikeDecimal(s) {
@@ -42,10 +35,6 @@ func TestLooksLikeDecimal(t *testing.T) {
 	}
 }
 
-// TestValidateCreate_InitialSupplyBounds pins the supply guards: a lone
-// dot, a zero supply, an over-precision (>38-digit) supply, and a
-// supply whose fractional width exceeds the declared decimals are all
-// rejected at the local gate rather than failing opaquely on-ledger.
 func TestValidateCreate_InitialSupplyBounds(t *testing.T) {
 	base := CreateOptions{
 		Instance:      "demo",
@@ -60,7 +49,7 @@ func TestValidateCreate_InitialSupplyBounds(t *testing.T) {
 		name   string
 		supply string
 		dec    int
-		want   string // substring; "" means must pass
+		want   string
 	}{
 		{"lone dot", ".", 6, "not a valid decimal"},
 		{"empty handled earlier", "", 6, "initial supply is required"},

@@ -15,29 +15,14 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// Party registry orchestration. On LocalNet there is no trust boundary
-// between parties (the dev secret signs for every role), so the token
-// tool treats the instance as one workspace: a developer allocates a
-// party by alias, the participant grants the role's user act/read-as for
-// it, and the alias is recorded so later commands can refer to it by
-// name. Both the CLI and the Web UI call into these functions.
-
-// validAlias keeps aliases readable and collision-free with party-id
-// syntax: a letter followed by letters/digits/hyphens. Rejects a leading
-// digit/hyphen and any "::" (which ResolveAlias would take for a raw
-// party id).
 var validAlias = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
-// ErrAliasInvalid / ErrAliasInUse are user-error conditions (exit 1),
-// not system failures.
 var (
 	ErrAliasInvalid = errors.New("invalid party alias")
 	ErrAliasInUse   = errors.New("party alias already registered")
 	ErrAliasUnknown = errors.New("party alias not registered")
 )
 
-// PartyOptions carries the live-ledger connection + the alias for the
-// party verbs. Endpoint/Token/Role/Insecure mirror BalanceOptions.
 type PartyOptions struct {
 	Instance string
 	Alias    string
@@ -47,10 +32,6 @@ type PartyOptions struct {
 	Insecure bool
 }
 
-// RunPartyNew allocates a fresh party on the role's participant (party-id
-// hint = alias), grants the role's user CanActAs + CanReadAs for it, and
-// records the alias → party-id mapping in the instance registry. Returns
-// the recorded PartyRef.
 func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, error) {
 	if !validAlias.MatchString(opts.Alias) {
 		return nil, fmt.Errorf("%w: %q must be lowercase — a letter a-z followed by lowercase letters, digits or hyphens",
@@ -83,10 +64,6 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 
 	var partyID string
 	var isLocal bool
-	// Onboard the party to the participant's synchronizer: without a
-	// SynchronizerId the party is allocated but is not a known submitter,
-	// so its first command fails with UNKNOWN_SUBMITTERS. Resolve the id
-	// from an already-connected role-local party; empty is tolerated.
 	syncID := ""
 	if locals, _ := localPartiesForRole(ctx, client, conn.Role); len(locals) > 0 {
 		if cs, csErr := client.ConnectedSynchronizers(ctx, locals[0]); csErr == nil {
@@ -98,20 +75,12 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 			}
 		}
 	}
-	// UserId auto-grants the role's user CanActAs for the new party (no
-	// separate GrantUserRights round-trip); SynchronizerId associates the
-	// party with the participant's synchronizer. A freshly-allocated party
-	// still isn't immediately a known submitter — the party-to-participant
-	// topology authorization must propagate first.
 	resp, err := client.AllocateParty(ctx, &adminv2.AllocatePartyRequest{
 		PartyIdHint:    opts.Alias,
 		SynchronizerId: syncID,
 		UserId:         exerciseUserID,
 	})
 	if err != nil {
-		// Idempotent retry: a prior `party new` allocated the party but
-		// didn't finish. The party is permanent, so re-allocation is
-		// rejected — find the existing one by hint and grant + record it.
 		existing, lookupErr := findPartyByHint(ctx, client, opts.Alias)
 		if lookupErr != nil || existing == "" {
 			return nil, fmt.Errorf("allocate party %q: %w", opts.Alias, err)
@@ -127,10 +96,6 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 		return nil, fmt.Errorf("participant returned an empty party id for alias %q", opts.Alias)
 	}
 
-	// Grant the role's user act/read-as so its JWT can spend from and see
-	// the new party — without this the party exists but is invisible to
-	// every ACS / submit RPC. GrantUserRights requires an explicit user
-	// id; the Splice per-role tokens all authenticate as exerciseUserID.
 	if err := client.GrantUserActAndReadAs(ctx, exerciseUserID, []string{partyID}); err != nil {
 		return nil, fmt.Errorf("grant rights for %q: %w", opts.Alias, err)
 	}
@@ -152,11 +117,6 @@ func RunPartyNew(ctx context.Context, opts PartyOptions) (*registry.PartyRef, er
 	return &ref, nil
 }
 
-// RunPartyList returns the instance's registered parties, sorted by
-// alias. When Endpoint is set it first lazy-seeds the role parties
-// (app-user / app-provider / sv) discovered on the ledger so a fresh
-// instance lists them without an explicit `party new`. Best-effort:
-// a ledger error just returns whatever's already recorded.
 func RunPartyList(ctx context.Context, opts PartyOptions) ([]registry.PartyRef, error) {
 	if opts.Endpoint != "" {
 		_ = seedRoleParties(ctx, opts)
@@ -173,9 +133,6 @@ func RunPartyList(ctx context.Context, opts PartyOptions) ([]registry.PartyRef, 
 	return out, nil
 }
 
-// RunPartyRemove forgets an alias. It does NOT de-allocate the on-ledger
-// party (parties are permanent) — it only drops the alias mapping, so the
-// name frees up and the party stops appearing in the read-as widening.
 func RunPartyRemove(instance, alias string) error {
 	release, err := registry.Lock(instance)
 	if err != nil {
@@ -197,8 +154,6 @@ func RunPartyRemove(instance, alias string) error {
 	return nil
 }
 
-// seedRoleParties records the role parties (app-user, app-provider, sv)
-// under their role-name aliases if they aren't already registered. Idempotent.
 func seedRoleParties(ctx context.Context, opts PartyOptions) error {
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint, Token: opts.Token,
@@ -229,7 +184,6 @@ func seedRoleParties(ctx context.Context, opts PartyOptions) error {
 	if state.Parties == nil {
 		state.Parties = map[string]registry.PartyRef{}
 	}
-	// Already aliased under any name? Skip — don't double-seed.
 	if AliasFor(state.Parties, locals[0]) != "" {
 		return nil
 	}
@@ -246,10 +200,6 @@ func seedRoleParties(ctx context.Context, opts PartyOptions) error {
 	return registry.Write(state)
 }
 
-// findPartyByHint returns the locally-hosted party id whose id begins
-// with "<hint>::" (Canton derives party ids as "<hint>::<fingerprint>").
-// Used to recover an already-allocated party on an idempotent retry.
-// Returns "" when none matches.
 func findPartyByHint(ctx context.Context, c *ledger.Client, hint string) (string, error) {
 	resp, err := c.ListKnownParties(ctx)
 	if err != nil {

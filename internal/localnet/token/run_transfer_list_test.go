@@ -12,10 +12,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// pendingTransferContract builds an ACS response carrying one
-// TransferInstruction interface view (EntityName "TransferInstruction")
-// with a nested `transfer` record. gen selects the sender/receiver shape:
-// V2 wraps them in Account records ({owner}), V1 uses a bare Party.
 func pendingTransferContract(cid, sender, receiver, instrument, amount string, gen Generation, execBefore time.Time) *lapiv2.GetActiveContractsResponse {
 	var senderVal, receiverVal *lapiv2.Value
 	module := "Splice.Api.Token.TransferInstructionV2"
@@ -57,8 +53,6 @@ func pendingTransferContract(cid, sender, receiver, instrument, amount string, g
 	}
 }
 
-// TestRunListPendingTransfers_HappyPath pins the decode of both a V2
-// (Account-wrapped parties) and a V1 (bare Party) pending offer.
 func TestRunListPendingTransfers_HappyPath(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -102,8 +96,6 @@ func TestRunListPendingTransfers_HappyPath(t *testing.T) {
 	}
 }
 
-// TestRunListPendingTransfers_PartyFilter pins that --party keeps only
-// offers where the party is the sender or the receiver.
 func TestRunListPendingTransfers_PartyFilter(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -113,8 +105,6 @@ func TestRunListPendingTransfers_PartyFilter(t *testing.T) {
 		pendingTransferContract("00a", "alice::1220", "bob::1220", "MTK", "1.0", genV2, exp),
 		pendingTransferContract("00b", "carol::1220", "bob::1220", "ZHE", "2.0", genV2, exp),
 		pendingTransferContract("00c", "bob::1220", "erin::1220", "MTK", "3.0", genV2, exp),
-		// Neither leg is bob — must be excluded. This makes the filter
-		// load-bearing: without the post-decode check it would leak through.
 		pendingTransferContract("00d", "frank::1220", "george::1220", "MTK", "4.0", genV2, exp),
 	}
 	fake := &fakeLedger{
@@ -131,8 +121,6 @@ func TestRunListPendingTransfers_PartyFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunListPendingTransfers: %v", err)
 	}
-	// bob is receiver of 00a/00b and sender of 00c → three survive; the
-	// frank→george offer (00d) is dropped.
 	if len(rows) != 3 {
 		t.Fatalf("party filter: got %d rows, want 3: %+v", len(rows), rows)
 	}
@@ -143,8 +131,6 @@ func TestRunListPendingTransfers_PartyFilter(t *testing.T) {
 	}
 }
 
-// TestRunListPendingTransfers_Truncated pins the scan cap: with more
-// contracts than the cap, the list is partial and truncated is reported.
 func TestRunListPendingTransfers_Truncated(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -180,8 +166,6 @@ func TestRunListPendingTransfers_Truncated(t *testing.T) {
 	}
 }
 
-// TestRunListPendingTransfers_NoEndpoint returns the V2-gating sentinel so
-// the CLI/handler render the bring-up remediation.
 func TestRunListPendingTransfers_NoEndpoint(t *testing.T) {
 	_, _, err := RunListPendingTransfers(context.Background(), ListPendingTransfersOptions{Instance: "demo"})
 	if !errors.Is(err, ErrNeedsV2LocalNet) {
@@ -189,16 +173,13 @@ func TestRunListPendingTransfers_NoEndpoint(t *testing.T) {
 	}
 }
 
-// TestRunListPendingTransfers_NoSurfaces guards the discoverTokenSurfaces
-// probe: with no token package vetted the scan is skipped (the filter would
-// match nothing) and the sentinel is returned instead of an empty list.
 func TestRunListPendingTransfers_NoSurfaces(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
 
 	fake := &fakeLedger{
 		ListKnownPackagesFn: func(ctx context.Context) (*adminv2.ListKnownPackagesResponse, error) {
-			return &adminv2.ListKnownPackagesResponse{}, nil // nothing vetted
+			return &adminv2.ListKnownPackagesResponse{}, nil
 		},
 	}
 	withFakeDial(t, fake)
@@ -211,14 +192,10 @@ func TestRunListPendingTransfers_NoSurfaces(t *testing.T) {
 	}
 }
 
-// TestExtractTransferInstructionView_Skips covers the best-effort guards:
-// a non-TransferInstruction view and a nil ViewValue both yield ok=false
-// rather than a panic or a half-populated row.
 func TestExtractTransferInstructionView_Skips(t *testing.T) {
 	if _, ok := extractTransferInstructionView(nil); ok {
 		t.Errorf("nil views: ok=true, want false")
 	}
-	// Wrong entity name is skipped.
 	other := []*lapiv2.InterfaceView{{
 		InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.HoldingV2", EntityName: "Holding"},
 		ViewValue:   recordValue([]field{{"transfer", recordValue(nil)}}).GetRecord(),
@@ -226,7 +203,6 @@ func TestExtractTransferInstructionView_Skips(t *testing.T) {
 	if _, ok := extractTransferInstructionView(other); ok {
 		t.Errorf("non-instruction view: ok=true, want false")
 	}
-	// Right entity but empty transfer → no fields → skipped.
 	empty := []*lapiv2.InterfaceView{{
 		InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.TransferInstructionV2", EntityName: "TransferInstruction"},
 		ViewValue:   recordValue([]field{{"transfer", recordValue(nil)}}).GetRecord(),
@@ -236,8 +212,6 @@ func TestExtractTransferInstructionView_Skips(t *testing.T) {
 	}
 }
 
-// TestMicroTimeOf covers the timestamp reader: a real micros value round
-// trips to RFC3339; a non-timestamp value yields "".
 func TestMicroTimeOf(t *testing.T) {
 	ts := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	if got := microTimeOf(timestampValue(ts)); got != ts.Format(time.RFC3339) {

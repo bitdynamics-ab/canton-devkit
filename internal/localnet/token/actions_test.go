@@ -13,10 +13,6 @@ import (
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
-// TestRunBalance_DerivesFromRegistry covers the only action that's
-// fully functional today: balance reads state.Tokens and returns
-// pseudo-balances (full InitialSupply to the issuer, 0 to others).
-// This pins the contract until the live ACS-derived balance lands.
 func TestRunBalance_DerivesFromRegistry(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -37,9 +33,6 @@ func TestRunBalance_DerivesFromRegistry(t *testing.T) {
 	}
 }
 
-// TestRunBalance_NonIssuerSeesZero — the contract for the
-// not-yet-wired phase: non-issuer parties see zero, not the
-// InitialSupply. Otherwise the UI's balance card would mislead.
 func TestRunBalance_NonIssuerSeesZero(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -58,8 +51,6 @@ func TestRunBalance_NonIssuerSeesZero(t *testing.T) {
 	}
 }
 
-// TestRunBalance_FilterByInstrument: --instrument symbol|id filters
-// the response. Empty filter returns all instruments.
 func TestRunBalance_FilterByInstrument(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -85,12 +76,6 @@ func TestRunBalance_FilterByInstrument(t *testing.T) {
 	}
 }
 
-// TestRunMint_UnsupportedOnInstrument pins the V2-alpha behaviour:
-// Amulet (the only seeded instrument) doesn't implement
-// BurnMintFactoryV1, and V2 has no generic mint interface, so RunMint
-// surfaces ErrUnsupportedOnInstrument. Validation errors (missing
-// --to) must still preempt — callers need to distinguish "you forgot
-// --to" from "this asset can't be minted".
 func TestRunMint_UnsupportedOnInstrument(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -98,8 +83,6 @@ func TestRunMint_UnsupportedOnInstrument(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	// Explicit endpoint so the unsupported-instrument path is reached
-	// (a missing captured port is ErrUnresolvedLedgerEndpoint instead).
 	err := RunMint(context.Background(), nil, MintOptions{
 		Instance: "demo", Instrument: "RTK", To: "bob::xyz", Amount: "100",
 		Endpoint: "localhost:1",
@@ -108,8 +91,6 @@ func TestRunMint_UnsupportedOnInstrument(t *testing.T) {
 		t.Errorf("RunMint should surface ErrUnsupportedOnInstrument for assets without standard mint; got %v", err)
 	}
 
-	// Missing required field is rejected BEFORE the unsupported error,
-	// so callers can distinguish "you forgot --to" from "asset can't mint".
 	err = RunMint(context.Background(), nil, MintOptions{
 		Instance: "demo", Instrument: "RTK", Amount: "100",
 	})
@@ -118,14 +99,10 @@ func TestRunMint_UnsupportedOnInstrument(t *testing.T) {
 	}
 }
 
-// TestRunMintLive_SelfMintRejected pins the self-mint guard: minting to
-// the issuer's own party (To == IssuerParty) is rejected before any dial
-// with a clear, actionable error.
 func TestRunMintLive_SelfMintRejected(t *testing.T) {
 	ref := registry.TokenRef{
 		Symbol: "XYZ", InstrumentID: "XYZ", IssuerParty: "issuer::abc", Status: "on-ledger",
 	}
-	// To == IssuerParty: guard must fire before any dial.
 	err := runMintLive(context.Background(), nil, MintOptions{
 		Instance: "demo", Instrument: "XYZ", To: "issuer::abc", Amount: "100",
 		Endpoint: "localhost:1", Role: "app-user",
@@ -138,10 +115,6 @@ func TestRunMintLive_SelfMintRejected(t *testing.T) {
 	}
 }
 
-// TestRunMintLive_DistinctReceiverPassesGuard confirms the guard does NOT
-// short-circuit a distinct-receiver mint: with To != IssuerParty the flow
-// proceeds past the guard to the ledger dial (which fails on the bogus
-// endpoint), so the error must never be the self-mint guard message.
 func TestRunMintLive_DistinctReceiverPassesGuard(t *testing.T) {
 	ref := registry.TokenRef{
 		Symbol: "XYZ", InstrumentID: "XYZ", IssuerParty: "issuer::abc", Status: "on-ledger",
@@ -158,8 +131,6 @@ func TestRunMintLive_DistinctReceiverPassesGuard(t *testing.T) {
 	}
 }
 
-// seedOnLedgerToken records an on-ledger instrument in the instance state
-// so RunMint/RunBurn take the live path without a real create.
 func seedOnLedgerToken(t *testing.T, instance, symbol, issuer string) {
 	t.Helper()
 	st, err := registry.Read(instance)
@@ -177,11 +148,6 @@ func seedOnLedgerToken(t *testing.T, instance, symbol, issuer string) {
 	}
 }
 
-// TestRunMint_AutoResolvesEndpointHitsSelfMintGuard: with a captured
-// ledger port and no explicit --endpoint, RunMint auto-discovers the
-// endpoint and routes to the live path, so a self-mint (To == issuer)
-// surfaces the actionable guard rather than the generic
-// ErrUnsupportedOnInstrument. This is the exact gap found in live testing.
 func TestRunMint_AutoResolvesEndpointHitsSelfMintGuard(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -202,10 +168,6 @@ func TestRunMint_AutoResolvesEndpointHitsSelfMintGuard(t *testing.T) {
 	}
 }
 
-// TestRunMint_AutoResolvesEndpointDistinctReceiver: with a captured port
-// and a distinct receiver, the auto-resolved live path proceeds past the
-// guard to a ledger dial (which fails on the unreachable port) — never the
-// self-mint message and never ErrUnsupportedOnInstrument.
 func TestRunMint_AutoResolvesEndpointDistinctReceiver(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -226,10 +188,6 @@ func TestRunMint_AutoResolvesEndpointDistinctReceiver(t *testing.T) {
 	}
 }
 
-// TestRunMint_UnresolvedWhenNoLedgerPort: with no captured port,
-// auto-resolution yields "" and RunMint returns the actionable
-// unresolved-endpoint error (instance, role, restart, --endpoint) —
-// never ErrUnsupportedOnInstrument.
 func TestRunMint_UnresolvedWhenNoLedgerPort(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -252,9 +210,6 @@ func TestRunMint_UnresolvedWhenNoLedgerPort(t *testing.T) {
 	}
 }
 
-// TestRunTransfer_UnknownSymbol: with no endpoint, RunTransfer falls back
-// to ErrNeedsV2LocalNet after field-validation, even for an unknown symbol
-// (the user then adds --endpoint, where unknown symbols are raw ids).
 func TestRunTransfer_UnknownSymbol(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -269,9 +224,6 @@ func TestRunTransfer_UnknownSymbol(t *testing.T) {
 	}
 }
 
-// TestRunTransfer_AutoResolvesEndpoint: with a captured ledger port and no
-// explicit --endpoint, RunTransfer auto-discovers the endpoint and attempts
-// the live path instead of returning ErrNeedsV2LocalNet.
 func TestRunTransfer_AutoResolvesEndpoint(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -289,11 +241,6 @@ func TestRunTransfer_AutoResolvesEndpoint(t *testing.T) {
 	}
 }
 
-// --- holdings provenance (live ACS vs registry fallback) -----------
-
-// setLedgerPort records a participant_ledger_<role> port on an
-// already-seeded instance so ResolveLedgerEndpoint / BalanceSource see
-// a live endpoint without a real participant.
 func setLedgerPort(t *testing.T, instance, role string, port int) {
 	t.Helper()
 	st, err := registry.Read(instance)
@@ -306,10 +253,6 @@ func setLedgerPort(t *testing.T, instance, role string, port int) {
 	}
 }
 
-// TestRunBalance_RegistryFallbackTaggedRegistry: with no captured
-// ledger port (instance down / pre-port-capture), RunBalance takes the
-// pseudo-balance path and every row is tagged SourceRegistry so the
-// surfaces can flag it as not-on-ledger.
 func TestRunBalance_RegistryFallbackTaggedRegistry(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -328,30 +271,22 @@ func TestRunBalance_RegistryFallbackTaggedRegistry(t *testing.T) {
 	}
 }
 
-// TestBalanceSource pins the pure source-selection contract both
-// surfaces rely on to set the response-level provenance + banner.
 func TestBalanceSource(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
 
-	// No port, no explicit endpoint → registry.
 	if got := BalanceSource(BalanceOptions{Instance: "demo", Role: "app-user"}); got != SourceRegistry {
 		t.Errorf("no-port BalanceSource = %q, want %q", got, SourceRegistry)
 	}
-	// Explicit endpoint always wins → ledger.
 	if got := BalanceSource(BalanceOptions{Instance: "demo", Endpoint: "fake:0"}); got != SourceLedger {
 		t.Errorf("explicit-endpoint BalanceSource = %q, want %q", got, SourceLedger)
 	}
-	// Captured port → ledger (auto-discovery), even with no explicit endpoint.
 	setLedgerPort(t, "demo", "app-user", 2901)
 	if got := BalanceSource(BalanceOptions{Instance: "demo", Role: "app-user"}); got != SourceLedger {
 		t.Errorf("captured-port BalanceSource = %q, want %q", got, SourceLedger)
 	}
 }
 
-// TestRunBalanceLive_TagsRowsLedger: when the live ACS yields a holding,
-// the summed row is tagged SourceLedger. Uses the fakeLedger seam and one
-// HoldingViewV2-shaped event to exercise the real row-construction path.
 func TestRunBalanceLive_TagsRowsLedger(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -385,9 +320,6 @@ func TestRunBalanceLive_TagsRowsLedger(t *testing.T) {
 	}
 }
 
-// holdingContract builds a GetActiveContractsResponse carrying one
-// HoldingViewV2-shaped InterfaceView. Reuses the production value builders
-// so the test view matches what the real participant emits.
 func holdingContract(owner, instrumentID, admin, amount string) *lapiv2.GetActiveContractsResponse {
 	view := recordValue([]field{
 		{"account", recordValue([]field{
@@ -410,8 +342,6 @@ func holdingContract(owner, instrumentID, admin, amount string) *lapiv2.GetActiv
 	}
 }
 
-// TestTrimDecimal keeps supply figures readable in the cap error — an
-// operator who typed 2001 should see 2001, not 2001.0000000000.
 func TestTrimDecimal(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"2001", "2001"},
@@ -429,9 +359,6 @@ func TestTrimDecimal(t *testing.T) {
 	}
 }
 
-// TestEnforceSupplyCap_NoDeclaredSupplyIsUncapped proves instruments with
-// no recorded initial supply (Amulet, anything not created here) are never
-// blocked — the cap is opt-in via `token create`.
 func TestEnforceSupplyCap_NoDeclaredSupply(t *testing.T) {
 	err := enforceSupplyCap(context.Background(),
 		MintOptions{Instance: "nope", Amount: "1"},

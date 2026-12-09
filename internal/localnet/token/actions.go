@@ -188,11 +188,6 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 		return ErrNeedsV2LocalNet
 	}
 
-	// On-ledger instruments transfer by exercising the issuer's TokenRules
-	// contract (which IS the V2 TransferFactory, admin = issuer) directly.
-	// The off-ledger path targets the scan registry's Amulet factory
-	// (admin = DSO), which rejects an issuer-administered instrument with
-	// an admin-mismatch assertion.
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	if ref.Status == "on-ledger" {
 		instructionID, err := runTransferOnLedgerFn(ctx, out, opts, ref)
@@ -383,10 +378,6 @@ func runBalanceLive(ctx context.Context, opts BalanceOptions) ([]BalanceRow, boo
 	if opts.Party != "" {
 		parties = []string{opts.Party}
 	} else {
-		// Canton's wildcard (FiltersForAnyParty) path needs a super-reader
-		// / ParticipantAdmin claim the per-role tokens don't carry, so
-		// enumerate the role's local parties and submit them in
-		// FiltersByParty for per-party gating instead.
 		discovered, err := localPartiesForRole(ctx, client, opts.Role)
 		if err != nil {
 			return nil, false, fmt.Errorf("discover local parties for role %q: %w", opts.Role, err)
@@ -394,8 +385,6 @@ func runBalanceLive(ctx context.Context, opts BalanceOptions) ([]BalanceRow, boo
 		parties = discovered
 	}
 	if len(parties) == 0 {
-		// No parties → empty FiltersByParty (which Canton rejects), and
-		// nothing to report anyway.
 		return nil, false, nil
 	}
 	surfaces, err := discoverTokenSurfaces(ctx, client)
@@ -428,9 +417,6 @@ func runBalanceLive(ctx context.Context, opts BalanceOptions) ([]BalanceRow, boo
 			truncated = true
 			break
 		}
-		// ContractEntry is a oneof — only the ActiveContract branch carries
-		// the CreatedEvent we need; IncompleteAssigned/Unassigned events
-		// are mid-reassignment and don't affect the balance.
 		entry, ok := item.Value.ContractEntry.(*lapiv2.GetActiveContractsResponse_ActiveContract)
 		if !ok || entry.ActiveContract == nil {
 			continue

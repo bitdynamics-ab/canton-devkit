@@ -8,9 +8,6 @@ import (
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
-// fakeLedger satisfies LedgerClient for orchestration tests. Each method
-// is a function field so a test overrides only what it cares about; unset
-// hooks return the happy default (empty parties / empty ACS).
 type fakeLedger struct {
 	LedgerEndFn                func(ctx context.Context) (ledger.LedgerEnd, error)
 	ActiveContractsFn          func(ctx context.Context, req ledger.ActiveContractsRequest) (<-chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse], error)
@@ -71,8 +68,6 @@ func (f *fakeLedger) ListKnownPackages(ctx context.Context) (*adminv2.ListKnownP
 	if f.ListKnownPackagesFn != nil {
 		return f.ListKnownPackagesFn(ctx)
 	}
-	// Happy default: both holding surfaces vetted, so fixtures that feed
-	// holdings via ActiveContracts flow through discovery unchanged.
 	return &adminv2.ListKnownPackagesResponse{
 		PackageDetails: []*adminv2.PackageDetails{
 			{Name: "splice-api-token-holding-v1"},
@@ -81,9 +76,6 @@ func (f *fakeLedger) ListKnownPackages(ctx context.Context) (*adminv2.ListKnownP
 	}, nil
 }
 
-// newStream returns a closed channel pre-populated with the items, then
-// (if termErr != nil) one final error StreamItem before close — matching
-// Client.ActiveContracts, where terminal errors arrive as a StreamItem.Err.
 func newStream(items []*lapiv2.GetActiveContractsResponse, termErr error) <-chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse] {
 	out := make(chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse], len(items)+1)
 	for _, it := range items {
@@ -96,8 +88,6 @@ func newStream(items []*lapiv2.GetActiveContractsResponse, termErr error) <-chan
 	return out
 }
 
-// newUpdatesStream is newStream's GetUpdatesResponse twin. Feeds the
-// EventLog / netting activity consumers without a live participant.
 func newUpdatesStream(items []*lapiv2.GetUpdatesResponse, termErr error) <-chan ledger.StreamItem[*lapiv2.GetUpdatesResponse] {
 	out := make(chan ledger.StreamItem[*lapiv2.GetUpdatesResponse], len(items)+1)
 	for _, it := range items {
@@ -110,9 +100,6 @@ func newUpdatesStream(items []*lapiv2.GetUpdatesResponse, termErr error) <-chan 
 	return out
 }
 
-// withFakeDial replaces dialLedgerFn for the duration of the test and
-// restores it on cleanup. Returns the fake so the test can configure
-// per-method hooks inline.
 func withFakeDial(tb interface {
 	Helper()
 	Cleanup(func())
@@ -125,9 +112,6 @@ func withFakeDial(tb interface {
 	tb.Cleanup(func() { dialLedgerFn = prev })
 }
 
-// emptyActiveContract decodes past the type-assertion in runBalanceLive /
-// scanWorkspace but yields no interface views — used to flood the cap test
-// without depending on the HoldingViewV2 record-walker.
 func emptyActiveContract() *lapiv2.GetActiveContractsResponse {
 	return &lapiv2.GetActiveContractsResponse{
 		ContractEntry: &lapiv2.GetActiveContractsResponse_ActiveContract{

@@ -13,45 +13,8 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// EventLog-native activity path — an alternative to activity.go's netting scan.
-//
-// At 0.6.12 AmuletRules implements the EventLog interface
-// (splice-api-token-transfer-events-v2), so the admin (dso for Amulet)
-// exercises a non-consuming EventLog_HoldingsChange choice on every holdings
-// movement. That event carries the authoritative account, input/output holding
-// counts and per-leg transfer sides — no netting guesswork. When the package is
-// vetted we read these events directly.
-//
-// EventLog_HoldingsChange (verified against Splice 0.6.12, commit 17fd29aa)
-// choice argument shape:
-//
-//	EventLog_HoldingsChange with
-//	  admin            : Party
-//	  account          : Account                 -- {owner?, provider?, id}
-//	  inputHoldingCids : [ContractId Holding]    -- archived (consumed)
-//	  transferLegSides : [TransferLegSide]
-//	  outputHoldingCids: [ContractId Holding]    -- created
-//	  observers        : [Party]
-//	  extraArgs        : ...
-//
-//	TransferLegSide with
-//	  transferLegId : Text
-//	  side          : TransferSide  -- enum SenderSide | ReceiverSide
-//	  otherside     : Account
-//	  amount        : Decimal
-//	  instrumentId  : Text
-//	  meta          : Metadata
-//
-// The choice is exercised on an interface, so it surfaces only under the
-// LEDGER_EFFECTS shape (ACS_DELTA carries created/archived, not exercised).
-
-// eventLogHoldingsChangeChoice is the choice name the admin exercises to report
-// a holdings change. Pinning it (alongside the interface id) keeps a future
-// second EventLog choice from being mis-parsed as a holdings change.
 const eventLogHoldingsChangeChoice = "EventLog_HoldingsChange"
 
-// Daml TransferSide enum constructors and their normalized leg-side labels
-// (the types.TokenTransferLeg.Side wire values).
 const (
 	transferSideSenderCtor   = "SenderSide"
 	transferSideReceiverCtor = "ReceiverSide"
@@ -59,13 +22,6 @@ const (
 	transferSideReceiver     = "receiver"
 )
 
-// RunActivityViaEventLog reads an instrument's activity from the admin's
-// EventLog_HoldingsChange events instead of netting HoldingV2 deltas, tagging
-// each as Source="event_log". Read-only; no submission.
-//
-// When the stream yields no EventLog events for the instrument, Events is empty
-// and the caller falls back to the netting path, so an instrument whose admin
-// does not implement EventLog is never silently blank.
 func RunActivityViaEventLog(ctx context.Context, client LedgerClient, parties []string, opts BalanceOptions) (ActivityResult, error) {
 	limit := opts.Limit
 	if limit <= 0 {
@@ -78,8 +34,6 @@ func RunActivityViaEventLog(ctx context.Context, client LedgerClient, parties []
 	}
 	endInc := end.Offset
 
-	// Wrap so an early break (cap hit, decode error) cancels the upstream pump
-	// instead of draining the ledger for the parent ctx's lifetime.
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := client.Updates(streamCtx, ledger.UpdatesRequest{
@@ -87,8 +41,7 @@ func RunActivityViaEventLog(ctx context.Context, client LedgerClient, parties []
 		EndInclusive:   &endInc,
 		UpdateFormat: &lapiv2.UpdateFormat{
 			IncludeTransactions: &lapiv2.TransactionFormat{
-				EventFormat: eventLogInterfaceFilter(parties),
-				// Exercised choices appear only in the ledger-effects tree.
+				EventFormat:      eventLogInterfaceFilter(parties),
 				TransactionShape: lapiv2.TransactionShape_TRANSACTION_SHAPE_LEDGER_EFFECTS,
 			},
 		},
@@ -109,9 +62,6 @@ func RunActivityViaEventLog(ctx context.Context, client LedgerClient, parties []
 	}, nil
 }
 
-// eventLogInterfaceFilter builds the EventFormat matching exercised EventLog
-// choices. IncludeInterfaceView is false — classification needs only the
-// exercised choice argument, not the interface view. Empty parties → wildcard.
 func eventLogInterfaceFilter(parties []string) *lapiv2.EventFormat {
 	pkg, mod, entity := splitInterfaceID(EventLogInterfaceV2)
 	entry := &lapiv2.CumulativeFilter{
@@ -133,20 +83,6 @@ func eventLogInterfaceFilter(parties []string) *lapiv2.EventFormat {
 	return &lapiv2.EventFormat{FiltersByParty: byParty, Verbose: true}
 }
 
-// consumeEventLogStream drains a ledger updates channel into
-// types.TokenActivityEvent records for the given instrument. The Updates
-// gRPC API only streams forward (oldest→newest), so to return the newest
-// history under a bound we keep a sliding window of the most recent
-// maxActivityScan events (evicting the oldest and setting truncated) rather
-// than stopping at the first maxActivityScan (which would return the oldest
-// slice and drop newer activity).
-//
-// A single transfer surfaces as two EventLog_HoldingsChange exercises in the
-// same update — one per account side — each carrying the same leg
-// (transferLegId). Emitting both would double-count the movement, so events
-// are deduplicated by (updateID, transferLegId set): the first
-// holdings-change for a given update+leg wins and later paired sides are
-// dropped.
 func consumeEventLogStream(stream <-chan ledger.StreamItem[*lapiv2.GetUpdatesResponse], instrument string) ([]types.TokenActivityEvent, bool, error) {
 	win := newActivityWindow[types.TokenActivityEvent](maxActivityScan)
 	seen := map[string]struct{}{}
@@ -169,7 +105,7 @@ func consumeEventLogStream(stream <-chan ledger.StreamItem[*lapiv2.GetUpdatesRes
 			}
 			key := holdingsChangeDedupKey(ev)
 			if _, dup := seen[key]; dup {
-				continue // paired account-side of a leg already recorded
+				continue
 			}
 			seen[key] = struct{}{}
 			win.add(ev)
@@ -178,9 +114,6 @@ func consumeEventLogStream(stream <-chan ledger.StreamItem[*lapiv2.GetUpdatesRes
 	return win.slice(), win.truncated, nil
 }
 
-// isEventLogHoldingsChange reports whether an exercised event is the EventLog
-// interface's holdings-change choice. Matches on module + entity (the package
-// id rotates across V2 snapshots, module/entity don't) plus the choice name.
 func isEventLogHoldingsChange(x *lapiv2.ExercisedEvent) bool {
 	if x.GetChoice() != eventLogHoldingsChangeChoice {
 		return false
@@ -189,15 +122,9 @@ func isEventLogHoldingsChange(x *lapiv2.ExercisedEvent) bool {
 	if id := x.GetInterfaceId(); id != nil {
 		return id.GetModuleName() == mod && id.GetEntityName() == entity
 	}
-	// Some participants omit the interface id; the choice name is then the
-	// sole discriminator.
 	return true
 }
 
-// decodeHoldingsChange maps one exercised EventLog_HoldingsChange into a
-// types.TokenActivityEvent scoped to the target instrument. Returns ok=false
-// when the argument is unparseable or no leg touches the instrument (the
-// instrument only appears inside the legs, so a leg-less event is dropped).
 func decodeHoldingsChange(x *lapiv2.ExercisedEvent, t *lapiv2.Transaction, instrument string) (types.TokenActivityEvent, bool) {
 	rec := recordOf(x.GetChoiceArgument())
 	if rec == nil {
@@ -232,11 +159,6 @@ func decodeHoldingsChange(x *lapiv2.ExercisedEvent, t *lapiv2.Transaction, instr
 	return ev, true
 }
 
-// holdingsChangeDedupKey identifies a movement independently of which account
-// side reported it. Both the sender-side and receiver-side
-// EventLog_HoldingsChange for one leg share the same updateID and the same
-// set of transferLegIds, so keying on (updateID, sorted legIDs) collapses the
-// pair to a single event.
 func holdingsChangeDedupKey(ev types.TokenActivityEvent) string {
 	legIDs := make([]string, 0, len(ev.TransferLegs))
 	for _, leg := range ev.TransferLegs {
@@ -246,9 +168,6 @@ func holdingsChangeDedupKey(ev types.TokenActivityEvent) string {
 	return ev.UpdateID + "\x00" + strings.Join(legIDs, "\x00")
 }
 
-// decodeTransferLegs walks the transferLegSides list, keeping only the
-// legs whose instrumentId matches the target. Each TransferLegSide
-// becomes one TokenTransferLeg.
 func decodeTransferLegs(v *lapiv2.Value, instrument string) []types.TokenTransferLeg {
 	var out []types.TokenTransferLeg
 	for _, el := range listElems(v) {
@@ -279,9 +198,6 @@ func decodeTransferLegs(v *lapiv2.Value, instrument string) []types.TokenTransfe
 	return out
 }
 
-// renderEventLogActivity folds decoded TokenActivityEvents into the shared
-// ActivityEvent shape, newest-first, capped at limit (<=0 → no cap).
-// Classification mirrors the netting path so both feeds read identically.
 func renderEventLogActivity(events []types.TokenActivityEvent, decimals, limit int) []ActivityEvent {
 	out := make([]ActivityEvent, 0, len(events))
 	for _, ev := range events {
@@ -296,15 +212,6 @@ func renderEventLogActivity(events []types.TokenActivityEvent, decimals, limit i
 	return out
 }
 
-// renderOneEventLog classifies a single EventLog event into an ActivityEvent.
-// The account whose holdings changed owns the local side of each leg; the leg's
-// otherside is the counterparty:
-//
-//   - side=receiver → account credited, otherside debited
-//   - side=sender   → account debited, otherside credited
-//   - only credits  → mint; only debits → burn; both → transfer
-//
-// Returns ok=false when the legs net to nothing.
 func renderOneEventLog(ev types.TokenActivityEvent, decimals int) (ActivityEvent, bool) {
 	credit := map[string]*big.Rat{}
 	debit := map[string]*big.Rat{}
@@ -341,7 +248,6 @@ func renderOneEventLog(ev types.TokenActivityEvent, decimals int) (ActivityEvent
 		return ActivityEvent{}, false
 	}
 
-	// Amount is the total moved: credited side for mint/transfer, debited for burn.
 	kind := "transfer"
 	amount := sumRats(credit)
 	switch {
@@ -366,7 +272,6 @@ func renderOneEventLog(ev types.TokenActivityEvent, decimals int) (ActivityEvent
 	}, true
 }
 
-// sumRats totals every magnitude in a party→magnitude map.
 func sumRats(m map[string]*big.Rat) *big.Rat {
 	total := new(big.Rat)
 	for _, v := range m {
@@ -375,8 +280,6 @@ func sumRats(m map[string]*big.Rat) *big.Rat {
 	return total
 }
 
-// deltasFrom renders a party→magnitude map into PartyDelta rows in the
-// given first-seen order, dropping zero rows.
 func deltasFrom(m map[string]*big.Rat, order []string, decimals int) []PartyDelta {
 	var out []PartyDelta
 	for _, p := range order {
@@ -389,16 +292,10 @@ func deltasFrom(m map[string]*big.Rat, order []string, decimals int) []PartyDelt
 	return out
 }
 
-// sortByOffsetDesc orders events newest-first by ledger offset, stable
-// so equal-offset events keep their scan order.
 func sortByOffsetDesc(evs []ActivityEvent) {
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].Offset > evs[j].Offset })
 }
 
-// --- tiny Value walkers specific to the EventLog choice argument ---
-
-// accountOwner pulls the owner party from an Account record value. Returns ""
-// when the account has no owner (a treasury / minting account may omit it).
 func accountOwner(v *lapiv2.Value) string {
 	rec := recordOf(v)
 	if rec == nil {
@@ -412,8 +309,6 @@ func accountOwner(v *lapiv2.Value) string {
 	return ""
 }
 
-// transferSideLabel normalizes a Daml TransferSide enum value into the
-// "sender"/"receiver" wire label; "" for an unrecognized constructor.
 func transferSideLabel(v *lapiv2.Value) string {
 	if v == nil {
 		return ""
@@ -431,7 +326,6 @@ func transferSideLabel(v *lapiv2.Value) string {
 	return ""
 }
 
-// listElems returns the elements of a Daml list value, or nil.
 func listElems(v *lapiv2.Value) []*lapiv2.Value {
 	if v == nil {
 		return nil
@@ -442,5 +336,4 @@ func listElems(v *lapiv2.Value) []*lapiv2.Value {
 	return nil
 }
 
-// listLen returns the length of a Daml list value, or 0.
 func listLen(v *lapiv2.Value) int { return len(listElems(v)) }

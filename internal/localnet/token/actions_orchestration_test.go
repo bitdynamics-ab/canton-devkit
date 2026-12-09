@@ -13,34 +13,23 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// liveOpts is a BalanceOptions with Endpoint set so RunBalance / the
-// orchestration path takes the live-ACS branch rather than the
-// registry-derived pseudo-balance path.
 func liveOpts(instance, role string) BalanceOptions {
 	return BalanceOptions{
 		Instance: instance,
 		Role:     role,
-		Endpoint: "fake:0", // non-empty triggers runBalanceLive
+		Endpoint: "fake:0",
 		Insecure: true,
 	}
 }
 
-// TestRunBalanceLive_NoPartiesReturnsEmpty pins the no-parties branch:
-// when --party is unset and localPartiesForRole returns nothing (the
-// JWT can't read any local party), runBalanceLive returns (nil, nil)
-// rather than failing the ACS query with an empty FiltersByParty
-// (which Canton rejects with INVALID_ARGUMENT). The handler then
-// surfaces an empty balance, not a 500.
 func TestRunBalanceLive_NoPartiesReturnsEmpty(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
 
 	fake := &fakeLedger{
-		// Empty PartyDetails → localPartiesForRole finds nothing.
 		ListKnownPartiesFn: func(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error) {
 			return &adminv2.ListKnownPartiesResponse{}, nil
 		},
-		// ActiveContracts MUST NOT be called on this path — fail if it is.
 		ActiveContractsFn: func(ctx context.Context, _ ledger.ActiveContractsRequest) (<-chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse], error) {
 			t.Fatal("ActiveContracts should not be reached when no parties resolve")
 			return nil, nil
@@ -60,10 +49,6 @@ func TestRunBalanceLive_NoPartiesReturnsEmpty(t *testing.T) {
 	}
 }
 
-// TestRunBalanceLive_StreamErrorIsWrapped pins the stream-error branch:
-// a mid-stream gRPC error reaches the caller wrapped under "ACS stream:"
-// so handlers' mapTokenError can still extract the gRPC code (the
-// wrapper preserves status.FromError via errors.Is/Unwrap).
 func TestRunBalanceLive_StreamErrorIsWrapped(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -90,19 +75,11 @@ func TestRunBalanceLive_StreamErrorIsWrapped(t *testing.T) {
 	if !strings.Contains(err.Error(), "ACS stream:") {
 		t.Errorf("error not wrapped under 'ACS stream:': %v", err)
 	}
-	// The gRPC code must survive unwrap so mapTokenError can route it
-	// to 403 rather than 500.
 	if st, ok := status.FromError(errors.Unwrap(err)); !ok || st.Code() != codes.PermissionDenied {
 		t.Errorf("wrapped error lost PermissionDenied code: %v", err)
 	}
 }
 
-// TestRunBalanceLive_PermissionDeniedOnLocalParties pins the
-// "PermissionDenied widens" intent: when the per-role JWT can't
-// enumerate parties (ListKnownParties returns
-// PermissionDenied), the orchestration surfaces a wrapped error
-// rather than silently masking it as an empty balance — so the
-// handler caller can widen to a higher-privilege role on retry.
 func TestRunBalanceLive_PermissionDeniedOnLocalParties(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -127,12 +104,6 @@ func TestRunBalanceLive_PermissionDeniedOnLocalParties(t *testing.T) {
 	}
 }
 
-// TestRunBalanceLive_TruncatesAtCap: a runaway ACS stream (10_001
-// items) is capped at maxWorkspaceScan and
-// the truncated flag flows back so the public RunBalance wrapper can
-// surface a partial-result warning. The empty ContractEntry shape
-// decodes cleanly past the type-assertion but yields no
-// InterfaceViews, so we're testing the cap itself, not view parsing.
 func TestRunBalanceLive_TruncatesAtCap(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")

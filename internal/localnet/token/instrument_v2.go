@@ -14,21 +14,9 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// On-ledger instrument lifecycle for the bundled splice-test-token-v2
-// example token. The test token's TokenRules contract — created here
-// with admin = our party — IS the registry: it implements
-// V2.TransferFactory, so transfers exercise it on-ledger with an empty
-// choice context. We control the admin party, so we can mint freely
-// (TokenRules_OfferMint is `controller admin`).
-
-// findTokenRulesDisclosedFn and mintViaOfferMintFn are test seams so that
-// unit tests can stub the ledger-query steps in runMintLive and assert on
-// which participant the accept step dials without a live gRPC server.
 var findTokenRulesDisclosedFn = findTokenRulesDisclosed
 var mintViaOfferMintFn = mintViaOfferMint
 
-// ensureTokenRules creates the issuer's TokenRules contract if missing.
-// Returns the roles DARs were vetted on.
 func ensureTokenRules(out io.Writer, opts CreateOptions) ([]string, error) {
 	ctx := context.Background()
 	conn := LedgerConn{
@@ -45,15 +33,10 @@ func ensureTokenRules(out io.Writer, opts CreateOptions) ([]string, error) {
 
 	admin := opts.Issuer
 
-	// Creating TokenRules requires CanActAs(issuer). The dial only
-	// auto-grants the role's own local parties, so a custom issuer party
-	// must be granted explicitly. Best-effort + idempotent.
 	if admin != "" {
 		_ = client.GrantUserActAndReadAs(ctx, exerciseUserID, []string{admin})
 	}
 
-	// Vet on every participant before findTokenRules; package-name filters
-	// fail with PACKAGE_NAMES_NOT_FOUND until the DAR is vetted.
 	vetted, err := ensureTokenDARs(ctx, opts, out)
 	if err != nil {
 		return nil, err
@@ -70,25 +53,7 @@ func ensureTokenRules(out io.Writer, opts CreateOptions) ([]string, error) {
 	return vetted, err
 }
 
-// runMintLive performs an asset-specific mint: find the issuer's
-// TokenRules, exercise TokenRules_OfferMint (controller = admin), then
-// accept the resulting TokenTransferOffer so the holding lands in the
-// receiver's account. Receiver is often on app-user; create must vet
-// the DAR there before mint can land.
-//
-// Not batched (unlike transfer+accept): TokenRules_OfferMint is an
-// asset-specific choice and BatchingUtilityV2's TokenStandardAction set
-// wraps only standard token-interface choices, so the offer step can't be
-// a batch action. The lone accept that follows is a single submit anyway.
 func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regstate.TokenRef) error {
-	// Self-mint guard (issuer == receiver). OfferMint pre-authorizes
-	// TIA_Accept for the admin; when receiver == admin the receiver-side
-	// accept transition is already fully authorized, so the offer advances
-	// straight to TIS_Accepted (terminal). OfferMint creates the offer
-	// without running a transition, so no Token is ever created and the
-	// receiver's TransferInstruction_Accept then aborts with "unavailable
-	// action TIA_Accept". Mint to a distinct party instead — its
-	// self-custodial account's accept still drives the holding into being.
 	if opts.To == ref.IssuerParty {
 		return fmt.Errorf("cannot self-mint: the test token cannot mint to the issuer's own party (%s) — "+
 			"mint to a distinct party", ref.IssuerParty)
@@ -124,8 +89,6 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 		"offer_cid": offerCID, "to": opts.To, "amount": opts.Amount,
 	})
 
-	// Accept on the receiver's own participant; the sender's node cannot
-	// act as a party it doesn't host.
 	acceptClient := client
 	acceptConn := resolveAcceptConn(conn, opts.Instance, opts.To)
 	if acceptConn.Role != conn.Role {
@@ -145,20 +108,6 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 	return nil
 }
 
-// runBurnLive burns `amount` of the holder's tokens by archiving their
-// Holding contracts.
-//
-// The splice-test-token-v2 example has no standalone burn (its transfer
-// state machine can't target the special burn account), but the Token
-// template's signatory is the account parties + the instrument admin —
-// all operator-controlled on LocalNet — so we exercise the built-in
-// Archive choice directly. Supply = sum of holdings, so archiving reduces
-// it.
-//
-// To stay amount-precise, select the smallest set of holdings covering
-// `amount`, then in ONE atomic transaction archive them and (on overshoot)
-// create a single change holding back to the holder, so a partial burn
-// can never strand the change.
 func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regstate.TokenRef) error {
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint, Token: opts.Token,
@@ -190,7 +139,6 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 	_, hMod, hEntity := splitInterfaceID(TestTokenV2HoldingTemplateID)
 	holdingTID := &lapiv2.Identifier{PackageId: pkgID, ModuleName: hMod, EntityName: hEntity}
 
-	// Archive every selected holding (built-in Archive choice).
 	commands := make([]*lapiv2.Command, 0, len(picked)+1)
 	for _, h := range picked {
 		commands = append(commands, &lapiv2.Command{
@@ -204,7 +152,6 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 			},
 		})
 	}
-	// Change holding (one Token back to the holder) on overshoot.
 	if change != "" && change != "0" {
 		commands = append(commands, &lapiv2.Command{
 			Command: &lapiv2.Command_Create{
@@ -216,8 +163,6 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 		})
 	}
 
-	// Archive (and the change create) require all Token signatories: the
-	// account parties plus the admin, all operator-controlled on LocalNet.
 	actAs := burnActAs(picked, admin)
 	if _, err := submitForTransactionMulti(ctx, client, actAs, commands, nil,
 		createdContractFormat(opts.From, "")); err != nil {
@@ -231,9 +176,6 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 	return nil
 }
 
-// computeBurn selects the smallest set of holdings covering `amount` and
-// returns the picked set + the change (selected sum − amount, "0" when
-// exact). Pure — unit-testable.
 func computeBurn(holdings []holdingRef, amount string) ([]holdingRef, string, error) {
 	picked, sum, err := selectInputHoldings(holdings, amount)
 	if err != nil {
@@ -248,9 +190,6 @@ func computeBurn(holdings []holdingRef, amount string) ([]holdingRef, string, er
 	return picked, strings.TrimRight(strings.TrimRight(change.Text('f', 10), "0"), "."), nil
 }
 
-// burnActAs is the unique set of parties needed to authorize archiving
-// the picked holdings: each holding's account parties (owner + provider
-// when set) plus the instrument admin.
 func burnActAs(picked []holdingRef, admin string) []string {
 	seen := map[string]struct{}{}
 	var out []string
@@ -271,9 +210,6 @@ func burnActAs(picked []holdingRef, admin string) []string {
 	return out
 }
 
-// buildHoldingRecord builds the Token create argument (a record with one
-// `holding : HoldingView` field) for the change holding, mirroring the
-// account + instrument of `from` with the given amount.
 func buildHoldingRecord(from holdingRef, amount string) *lapiv2.Record {
 	owner := from.Owner
 	acct := registry.Account{Owner: &owner, ID: from.AccountID}
@@ -291,13 +227,7 @@ func buildHoldingRecord(from holdingRef, amount string) *lapiv2.Record {
 	return &lapiv2.Record{Fields: []*lapiv2.RecordField{{Label: "holding", Value: view}}}
 }
 
-// acceptMintOffer accepts a TokenTransferOffer created by OfferMint: the
-// offer implements TransferInstructionV2, so the receiver exercises
-// TransferInstruction_Accept on it.
 func acceptMintOffer(ctx context.Context, client *ledger.Client, receiver, offerCID, tokenRulesCID string, tokenRulesDisc *lapiv2.DisclosedContract) error {
-	// The accept's choice context carries the two entries the test token's
-	// state machine looks up: the TokenRules contract id and the involved
-	// accounts' AccountConfig contract ids.
 	choiceArg := recordValue([]field{
 		{"actors", listValue([]string{receiver}, partyValue)},
 		{"extraArgs", buildTestTokenExtraArgs(tokenRulesCID, nil)},
@@ -322,26 +252,12 @@ func acceptMintOffer(ctx context.Context, client *ledger.Client, receiver, offer
 	return err
 }
 
-// Test token's well-known choice-context keys the accept/transfer state
-// machine looks up to find the TokenRules contract and the involved
-// accounts' AccountConfig contracts.
 const (
 	accountConfigsContextKey = "testTokenV2/accountConfigs"
 	tokenRulesContextKey     = "testTokenV2/tokenRules"
 )
 
-// createTokenRules creates the issuer-owned TokenRules contract that
-// anchors a test-token instrument. Returns the created contract id.
-//
-//	template TokenRules with admin : Party (signatory admin)
-//
-// Single-signer create: the admin (our acting party) is the only
-// signatory, so a plain submit-and-wait suffices.
 func createTokenRules(ctx context.Context, client *ledger.Client, admin string) (string, error) {
-	// CreateCommand needs a concrete package id — Canton resolves the
-	// `#package-name` reference only for interface-choice exercises, not
-	// creates. Resolving at runtime stays robust across the alpha's weekly
-	// snapshot rotation.
 	pkgID, err := resolvePackageID(ctx, client, "splice-test-token-v2")
 	if err != nil {
 		return "", err
@@ -363,8 +279,6 @@ func createTokenRules(ctx context.Context, client *ledger.Client, admin string) 
 			},
 		},
 	}
-	// TokenRules is a template, so use the wildcard created-event format
-	// for firstCreatedOfTemplate to match by entity name.
 	resp, err := submitForTransaction(ctx, client, admin, []*lapiv2.Command{create}, nil,
 		createdContractFormat(admin, ""))
 	if err != nil {
@@ -377,21 +291,13 @@ func createTokenRules(ctx context.Context, client *ledger.Client, admin string) 
 	return cid, nil
 }
 
-// findTokenRules returns the admin's existing TokenRules contract id, or
-// "" when none exists yet. Lets create be idempotent — one TokenRules per
-// admin party anchors every instrument that admin issues (instrument
-// identity is the (admin, id) pair carried per holding).
 func findTokenRules(ctx context.Context, client *ledger.Client, admin string) (string, error) {
-	// Cancel the stream pump on every return path so the first-match break
-	// doesn't leak the goroutine.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	end, err := client.LedgerEnd(ctx)
 	if err != nil {
 		return "", fmt.Errorf("ledger end: %w", err)
 	}
-	// ACS template filters take the `#package-name` reference form (unlike
-	// CreateCommand, which needs a concrete id).
 	pkg, mod, entity := splitInterfaceID(TestTokenV2RulesTemplateID)
 	req := ledger.ActiveContractsRequest{
 		ActiveAtOffset: end.Offset,
@@ -426,10 +332,6 @@ func findTokenRules(ctx context.Context, client *ledger.Client, admin string) (s
 	return "", nil
 }
 
-// findTokenRulesDisclosed returns the issuer's TokenRules contract id
-// plus a DisclosedContract for it. The mint receiver isn't a stakeholder
-// on the TokenRules (signatory = admin), so the accept must disclose it
-// (with its createdEventBlob) to reference it via the choice context.
 func findTokenRulesDisclosed(ctx context.Context, client *ledger.Client, admin string) (string, *lapiv2.DisclosedContract, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -481,28 +383,12 @@ func findTokenRulesDisclosed(ctx context.Context, client *ledger.Client, admin s
 	return "", nil, nil
 }
 
-// mintViaOfferMint exercises TokenRules_OfferMint on the issuer's
-// TokenRules contract. Mint in this token is an offer, so a complete
-// mint = exercise + accept; this returns the offer contract id for the
-// accept that follows.
-//
-// OfferMint args (TestTokenV2.daml):
-//
-//	receiver : Account — { owner, provider, id }
-//	amount : Decimal
-//	instrumentId : InstrumentId — { admin, id }
-//	offeredAt : Time — must be in the past
-//	receiverConfig : AccountConfig — per-account auth rules
 func mintViaOfferMint(
 	ctx context.Context,
 	client *ledger.Client,
 	admin, tokenRulesCID, receiver, amount, instrumentID string,
 ) (string, error) {
-	offeredAt := time.Now().UTC().Add(-5 * time.Second) // "in the past" per assertDeadlineExceeded
-	// The OfferMint `receiver` account MUST equal receiverConfig.account —
-	// the choice keys its account-config map by receiverConfig.account.
-	// Self-custodial (provider = None): accountParties = [owner], so the
-	// receiver's TIA_Accept stays available (owner != admin, guarded above).
+	offeredAt := time.Now().UTC().Add(-5 * time.Second)
 	ownerParty := receiver
 	receiverAccount := registry.Account{Owner: &ownerParty, ID: ""}
 	choiceArg := recordValue([]field{
@@ -535,20 +421,9 @@ func mintViaOfferMint(
 	return cid, nil
 }
 
-// buildAccountConfigRecord builds the AccountConfig the OfferMint
-// receiverConfig expects:
-//
-//	template AccountConfig with
-//	  admin : Party
-//	  account : Account
-//	  ownerConfig : PartyConfig — { canInitiate, mustApprove }
-//	  providerConfig: PartyConfig
-//
-// Mirrors the mintConfig the choice builds internally: owner can initiate,
-// needn't approve; provider neither.
 func buildAccountConfigRecord(admin, owner string) *lapiv2.Value {
 	ownerParty := owner
-	account := registry.Account{Owner: &ownerParty, ID: ""} // self-custodial: provider = None
+	account := registry.Account{Owner: &ownerParty, ID: ""}
 	return recordValue([]field{
 		{"admin", partyValue(admin)},
 		{"account", buildAccountRecord(account)},
@@ -557,7 +432,6 @@ func buildAccountConfigRecord(admin, owner string) *lapiv2.Value {
 	})
 }
 
-// buildPartyConfigRecord: data PartyConfig with canInitiate, mustApprove : Bool.
 func buildPartyConfigRecord(canInitiate, mustApprove bool) *lapiv2.Value {
 	return recordValue([]field{
 		{"canInitiate", boolValue(canInitiate)},
@@ -569,11 +443,6 @@ func boolValue(b bool) *lapiv2.Value {
 	return &lapiv2.Value{Sum: &lapiv2.Value_Bool{Bool: b}}
 }
 
-// resolvePackageID returns the concrete package id for the given
-// package-name. Creates and template-filtered ACS queries
-// need the concrete id (the `#name` form resolves only for
-// interface-choice exercises); resolving at runtime stays robust across
-// the V2 alpha's weekly snapshot rotation.
 func resolvePackageID(ctx context.Context, client *ledger.Client, name string) (string, error) {
 	resp, err := client.ListKnownPackages(ctx)
 	if err != nil {
@@ -588,9 +457,6 @@ func resolvePackageID(ctx context.Context, client *ledger.Client, name string) (
 		"upload it first (`localnet dar upload <%s.dar>`)", name, name)
 }
 
-// submitForTransaction is the instrument-lifecycle submit (create /
-// mint), taking the TransactionFormat explicitly so callers can request
-// whichever created events they need to mine for contract ids.
 func submitForTransaction(
 	ctx context.Context,
 	client *ledger.Client,
@@ -602,10 +468,6 @@ func submitForTransaction(
 	return submitForTransactionMulti(ctx, client, []string{actAs}, commands, disclosed, txFormat)
 }
 
-// submitForTransactionMulti is the multi-actAs variant — for a contract
-// with several required authorizers (e.g. AccountConfig, signed by
-// account.owner AND account.provider). All parties are
-// operator-controlled on LocalNet.
 func submitForTransactionMulti(
 	ctx context.Context,
 	client *ledger.Client,
@@ -633,15 +495,8 @@ func submitForTransactionMulti(
 	return client.SubmitAndWaitForTransaction(subCtx, req)
 }
 
-// accountConfigTemplateID is the package-name-qualified id of the test
-// token's AccountConfig template.
 const accountConfigTemplateID = "#splice-test-token-v2:Splice.Testing.Tokens.TestTokenV2.AccountConfig:AccountConfig"
 
-// createAccountConfig creates an AccountConfig contract for the receiver
-// account so the mint/transfer accept can authorize. Signatory is
-// account.owner AND account.provider, so the submit acts as both. Config
-// flags: owner can initiate AND approves, provider neither — so the owner
-// alone settles, satisfying isValidAccountConfig.
 func createAccountConfig(ctx context.Context, client *ledger.Client, admin, owner, provider string) (string, error) {
 	pkgID, err := resolvePackageID(ctx, client, "splice-test-token-v2")
 	if err != nil {
@@ -676,10 +531,6 @@ func createAccountConfig(ctx context.Context, client *ledger.Client, admin, owne
 	return cid, nil
 }
 
-// createdContractFormat builds a TransactionFormat returning the party's
-// created events (ACS_DELTA, verbose) for firstCreatedOfTemplate to match
-// by entity name. A non-empty interfaceID adds an interface-view filter;
-// "" gives a plain wildcard-template view.
 func createdContractFormat(party, interfaceID string) *lapiv2.TransactionFormat {
 	var cumulative []*lapiv2.CumulativeFilter
 	if interfaceID != "" {
@@ -708,9 +559,6 @@ func createdContractFormat(party, interfaceID string) *lapiv2.TransactionFormat 
 	}
 }
 
-// firstCreatedOfTemplate returns the contract id of the first created
-// event whose template entity name matches `entity`. Matches on entity
-// name alone — the package id is the rotating alpha snapshot hash.
 func firstCreatedOfTemplate(resp *lapiv2.SubmitAndWaitForTransactionResponse, entity string) string {
 	tx := resp.GetTransaction()
 	if tx == nil {

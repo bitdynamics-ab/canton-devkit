@@ -9,9 +9,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// seedInstance writes the minimum registry State required for the
-// token-create orchestration tests. Mirrors the pattern used by
-// internal/ui/handlers tests so the test surface stays uniform.
 func seedInstance(t *testing.T, name string) {
 	t.Helper()
 	s := registry.NewState(name, "0.6.4")
@@ -24,7 +21,6 @@ func seedInstance(t *testing.T, name string) {
 	}
 }
 
-// happyPath := a populated CreateOptions that validates cleanly.
 func happyOpts(instance string) CreateOptions {
 	return CreateOptions{
 		Instance:      instance,
@@ -36,9 +32,6 @@ func happyOpts(instance string) CreateOptions {
 	}
 }
 
-// TestRunCreate_HappyPath_PersistsRef pins the contract: a valid
-// create writes a TokenRef into state.Tokens keyed by symbol, with a
-// generated InstrumentID and Status="recorded".
 func TestRunCreate_HappyPath_PersistsRef(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -70,9 +63,6 @@ func TestRunCreate_HappyPath_PersistsRef(t *testing.T) {
 	}
 }
 
-// TestRunCreate_DuplicateSymbol returns ErrSymbolInUse without
-// mutating state — pinned so the CLI / HTTP handler can map this to
-// ExitUserError / 409 unambiguously.
 func TestRunCreate_DuplicateSymbol(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -88,16 +78,12 @@ func TestRunCreate_DuplicateSymbol(t *testing.T) {
 		t.Errorf("expected ErrSymbolInUse, got %v", err)
 	}
 
-	// And persistence shouldn't have grown.
 	got, _ := registry.Read("demo")
 	if len(got.Tokens) != 1 {
 		t.Errorf("Tokens len = %d after dup create, want 1 unchanged", len(got.Tokens))
 	}
 }
 
-// TestRunCreate_ValidationRejects covers the validateCreate surface
-// with one minimal failing case per field so a regression that
-// loosens an invariant fails loudly.
 func TestRunCreate_ValidationRejects(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -134,10 +120,6 @@ func TestRunCreate_ValidationRejects(t *testing.T) {
 	}
 }
 
-// TestResolveBySymbol_MissingIsFriendlyError covers the
-// downstream-friendliness contract: when mint/transfer/burn looks up
-// a symbol that hasn't been created, the user gets a hint about
-// `token create`, not a raw map-miss error.
 func TestResolveBySymbol_MissingIsFriendlyError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -150,8 +132,6 @@ func TestResolveBySymbol_MissingIsFriendlyError(t *testing.T) {
 	}
 }
 
-// TestListTokens_EmptyReturnsEmptySlice — the empty-state contract
-// for callers expecting `[]` not `null` (frontend depends on this).
 func TestListTokens_EmptyReturnsEmptySlice(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -167,8 +147,6 @@ func TestListTokens_EmptyReturnsEmptySlice(t *testing.T) {
 	}
 }
 
-// TestIsRoleName pins the role-name check that gates issuer resolution:
-// only the identity roles match; a party id or arbitrary alias does not.
 func TestIsRoleName(t *testing.T) {
 	for _, r := range Roles() {
 		if !isRoleName(r) {

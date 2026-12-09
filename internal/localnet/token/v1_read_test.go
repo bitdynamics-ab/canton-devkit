@@ -8,18 +8,14 @@ import (
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
 
-// --- fixture builders for interface views of each generation ---
-
 func someParty(p string) *lapiv2.Value {
 	return &lapiv2.Value{Sum: &lapiv2.Value_Optional{Optional: &lapiv2.Optional{
 		Value: &lapiv2.Value{Sum: &lapiv2.Value_Party{Party: p}},
 	}}}
 }
 
-// v1HoldingView builds a V1 HoldingView InterfaceView — owner is a direct
-// Party (the shape that differs from V2).
 func v1HoldingView(owner, admin, id, amount string, locked bool) *lapiv2.InterfaceView {
-	lock := &lapiv2.Value{Sum: &lapiv2.Value_Optional{Optional: &lapiv2.Optional{}}} // None
+	lock := &lapiv2.Value{Sum: &lapiv2.Value_Optional{Optional: &lapiv2.Optional{}}}
 	if locked {
 		lock = &lapiv2.Value{Sum: &lapiv2.Value_Optional{Optional: &lapiv2.Optional{
 			Value: &lapiv2.Value{Sum: &lapiv2.Value_Record{Record: &lapiv2.Record{}}},
@@ -39,8 +35,6 @@ func v1HoldingView(owner, admin, id, amount string, locked bool) *lapiv2.Interfa
 	}
 }
 
-// v2HoldingView builds a V2 HoldingView InterfaceView — owner nested in an
-// Account record.
 func v2HoldingView(owner, admin, id, amount string) *lapiv2.InterfaceView {
 	return &lapiv2.InterfaceView{
 		InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.HoldingV2", EntityName: "Holding"},
@@ -119,19 +113,15 @@ func TestExtractBestHoldingView_PrefersV2AndFallsBack(t *testing.T) {
 	v1 := v1HoldingView("alice::pid", "dso::pid", "Amulet", "10", false)
 	v2 := v2HoldingView("alice::pid", "dso::pid", "Amulet", "10")
 
-	// A contract implementing both → prefer the richer V2 view (counted once).
 	if hv, ok := extractBestHoldingView([]*lapiv2.InterfaceView{v1, v2}); !ok || hv.Generation != genV2 {
 		t.Errorf("both-implementing contract should yield genV2, got %v (ok=%v)", hv.Generation, ok)
 	}
-	// A V1-only contract (Amulet on 0.6.4) → the V1 view.
 	if hv, ok := extractBestHoldingView([]*lapiv2.InterfaceView{v1}); !ok || hv.Generation != genV1 || hv.Owner != "alice::pid" {
 		t.Errorf("V1-only contract should yield genV1, got %+v (ok=%v)", hv, ok)
 	}
 }
 
 func TestInstrumentsFromHoldings_MixedGenerationsTagged(t *testing.T) {
-	// A participant with both a V1 token (Amulet) and a V2 token (MYT):
-	// both instruments must appear, each tagged with its generation.
 	holdings := []HoldingContract{
 		{ContractID: "c1", Party: "p1", Admin: "dso", InstrumentID: "Amulet", Amount: "10", Gen: genV1},
 		{ContractID: "c2", Party: "p2", Admin: "issuer", InstrumentID: "MYT", Amount: "5", Gen: genV2},

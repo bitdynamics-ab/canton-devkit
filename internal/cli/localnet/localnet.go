@@ -81,7 +81,7 @@ func Build(viaDPM bool) *cobra.Command {
 	// DAR admin and Token Standard commands live in their own
 	// subpackages, each owning its command tree.
 	localnet.AddCommand(dar.Command(viaDPM))
-	localnet.AddCommand(token.Build())
+	localnet.AddCommand(token.Command())
 
 	return localnet
 }

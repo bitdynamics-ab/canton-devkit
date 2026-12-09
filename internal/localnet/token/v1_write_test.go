@@ -6,8 +6,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// TestTransferInterfaceByGeneration pins the per-generation interface +
-// registry-segment selection the off-ledger transfer/accept routes on.
 func TestTransferInterfaceByGeneration(t *testing.T) {
 	if got := transferFactoryInterface(genV1); got != TransferFactoryInterfaceV1 {
 		t.Errorf("v1 factory iface = %q", got)
@@ -35,8 +33,6 @@ func TestTransferInterfaceByGeneration(t *testing.T) {
 	}
 }
 
-// TestPickGeneration: the transfer routes on the generation of the
-// holdings being spent.
 func TestPickGeneration(t *testing.T) {
 	if got := pickGeneration([]holdingRef{{Gen: genV1}}); got != genV1 {
 		t.Errorf("v1 holdings → v1, got %v", got)
@@ -49,13 +45,6 @@ func TestPickGeneration(t *testing.T) {
 	}
 }
 
-// TestInterfaceGeneration_ClassifiesInstructionAndHolding pins that the
-// shared classifier recognizes BOTH the Holding interfaces (read path)
-// and the TransferInstruction interfaces. The accept routes by the
-// instruction's OWN interface (instructionGeneration), not the
-// participant's vetted surfaces — so misclassifying a TransferInstruction
-// would misroute a V1 instruction on a dual-surface participant and
-// strand the transfer.
 func TestInterfaceGeneration_ClassifiesInstructionAndHolding(t *testing.T) {
 	cases := []struct {
 		module string

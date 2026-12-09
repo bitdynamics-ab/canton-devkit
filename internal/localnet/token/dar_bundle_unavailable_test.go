@@ -9,11 +9,6 @@ import (
 	"testing"
 )
 
-// TestFetchDAR_404IsNotPublished pins that a 404 from the upstream repo
-// surfaces as errDARNotPublished (so ensureTokenDARs can translate it
-// into the actionable ErrTokenDARUnavailable) rather than a raw HTTP
-// error string. This is the splice-test-token-v2 case for a pre-0.6.11
-// release commit (e.g. 0.6.4).
 func TestFetchDAR_404IsNotPublished(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -28,7 +23,6 @@ func TestFetchDAR_404IsNotPublished(t *testing.T) {
 	}
 }
 
-// TestFetchDAR_200ReturnsBytes pins the happy path through the base-URL seam.
 func TestFetchDAR_200ReturnsBytes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("dar-bytes"))
@@ -47,9 +41,6 @@ func TestFetchDAR_200ReturnsBytes(t *testing.T) {
 	}
 }
 
-// TestDARUnavailableError pins the actionable message: it wraps
-// ErrTokenDARUnavailable and names the version + stable-version remedy +
-// the manual-upload escape hatch.
 func TestDARUnavailableError(t *testing.T) {
 	err := darUnavailableError("splice-test-token-v2", "0.6.4")
 	if !errors.Is(err, ErrTokenDARUnavailable) {

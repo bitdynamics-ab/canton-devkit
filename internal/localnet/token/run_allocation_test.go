@@ -12,9 +12,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// allocationContract builds an ACS response carrying one Allocation
-// interface view (EntityName "Allocation") with a nested `allocation`
-// AllocationSpecification record holding the summary fields.
 func allocationContract(cid, authorizer, settlementID string, legCount int, committed bool) *lapiv2.GetActiveContractsResponse {
 	legs := make([]*lapiv2.Value, legCount)
 	for i := range legs {
@@ -50,8 +47,6 @@ func allocationContract(cid, authorizer, settlementID string, legCount int, comm
 	}
 }
 
-// TestParseSettlementDeadline covers the RFC3339, duration, empty, and
-// invalid cases of the --settlement-deadline parser.
 func TestParseSettlementDeadline(t *testing.T) {
 	if d, err := parseSettlementDeadline(""); err != nil || d != nil {
 		t.Errorf("empty: got (%v,%v), want (nil,nil)", d, err)
@@ -74,8 +69,6 @@ func TestParseSettlementDeadline(t *testing.T) {
 	}
 }
 
-// TestExtractAllocationView pins the record-walker: a nested `allocation`
-// spec yields the authorizer, settlement id, leg count, and committed flag.
 func TestExtractAllocationView(t *testing.T) {
 	resp := allocationContract("00alloc-1", "alice::1220", "settlement-9", 2, true)
 	created := resp.GetContractEntry().(*lapiv2.GetActiveContractsResponse_ActiveContract).
@@ -98,8 +91,6 @@ func TestExtractAllocationView(t *testing.T) {
 	}
 }
 
-// TestExtractAllocationView_SkipsNonAllocation pins that a non-Allocation
-// interface view (wrong EntityName) is skipped.
 func TestExtractAllocationView_SkipsNonAllocation(t *testing.T) {
 	view := recordValue([]field{{"allocation", recordValue([]field{
 		{"authorizer", recordValue([]field{{"owner", optionalPartyValue(strptr("x::1"))}})},
@@ -113,8 +104,6 @@ func TestExtractAllocationView_SkipsNonAllocation(t *testing.T) {
 	}
 }
 
-// TestRunListAllocations_HappyPath feeds two Allocation contracts through
-// the fake ledger and asserts the summaries + the ready status.
 func TestRunListAllocations_HappyPath(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -146,8 +135,6 @@ func TestRunListAllocations_HappyPath(t *testing.T) {
 	}
 }
 
-// TestRunListAllocations_PartyFilter pins the --party filter: only the
-// matching authorizer's allocation survives.
 func TestRunListAllocations_PartyFilter(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -174,7 +161,6 @@ func TestRunListAllocations_PartyFilter(t *testing.T) {
 	}
 }
 
-// TestRunListAllocations_NoEndpoint pins the not-wired stub.
 func TestRunListAllocations_NoEndpoint(t *testing.T) {
 	_, err := RunListAllocations(context.Background(), ListAllocationsOptions{Instance: "demo"})
 	if !errors.Is(err, ErrNeedsV2LocalNet) {
@@ -182,8 +168,6 @@ func TestRunListAllocations_NoEndpoint(t *testing.T) {
 	}
 }
 
-// TestRunAllocate_NoEndpoint pins the not-wired stub for the write path
-// (validation passes; the empty endpoint short-circuits to the stub).
 func TestRunAllocate_NoEndpoint(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -196,8 +180,6 @@ func TestRunAllocate_NoEndpoint(t *testing.T) {
 	}
 }
 
-// TestRunAllocate_RejectsBadAmount pins that a non-decimal amount is a
-// plain input error, never mislabelled as the not-wired stub.
 func TestRunAllocate_RejectsBadAmount(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -213,7 +195,6 @@ func TestRunAllocate_RejectsBadAmount(t *testing.T) {
 
 func strptr(s string) *string { return &s }
 
-// fieldValue returns the value of the named field in a record Value, or nil.
 func fieldValue(v *lapiv2.Value, label string) *lapiv2.Value {
 	rec := v.GetRecord()
 	if rec == nil {
@@ -227,12 +208,6 @@ func fieldValue(v *lapiv2.Value, label string) *lapiv2.Value {
 	return nil
 }
 
-// TestTestTokenAllocateFactoryArg pins the on-ledger
-// AllocationFactory_Allocate choice argument: allocation.admin carries the
-// issuer (so it matches the TokenRules factory admin — the fix for
-// "Instrument-id must match the factory"), and extraArgs carry the local
-// test-token choice context (TokenRules + AccountConfig cids) rather than a
-// registry blob.
 func TestTestTokenAllocateFactoryArg(t *testing.T) {
 	args := registry.AllocationFactoryChoiceArgs{
 		Settlement: registry.SettlementInfo{Executors: []string{"exec::1"}, ID: "s-1"},
@@ -249,7 +224,6 @@ func TestTestTokenAllocateFactoryArg(t *testing.T) {
 	}
 	arg := testTokenAllocateFactoryArg(args, "tr-1", []string{"cfg-a"})
 
-	// allocation.admin must be the issuer (the TokenRules factory admin).
 	spec := fieldValue(arg, "allocation")
 	if spec == nil {
 		t.Fatal("missing allocation field")
@@ -258,8 +232,6 @@ func TestTestTokenAllocateFactoryArg(t *testing.T) {
 		t.Errorf("allocation.admin = %q, want issuer::1220 (must match the TokenRules factory admin)", got)
 	}
 
-	// extraArgs.context must be the local test-token context, not a
-	// registry blob: tokenRules cid + accountConfigs list present.
 	extra := fieldValue(arg, "extraArgs")
 	if extra == nil {
 		t.Fatal("missing extraArgs field")
@@ -276,17 +248,12 @@ func TestTestTokenAllocateFactoryArg(t *testing.T) {
 		t.Errorf("context missing %q", accountConfigsContextKey)
 	}
 
-	// inputHoldingCids round-trip through the choice arg.
 	list := fieldValue(arg, "inputHoldingCids").GetList()
 	if list == nil || len(list.Elements) != 2 {
 		t.Fatalf("inputHoldingCids = %v, want 2 elements", list)
 	}
 }
 
-// TestTestTokenAllocationChoiceArg pins the withdraw/cancel choice arg wire
-// shape: the `actors` list is carried through and `extraArgs.context` is the
-// local test-token context (TokenRules event-log cid + accountConfigs),
-// mirroring the on-ledger allocate factory path rather than a registry blob.
 func TestTestTokenAllocationChoiceArg(t *testing.T) {
 	arg := testTokenAllocationChoiceArg([]string{"holder::1220", "prov::1220"}, "tr-9", []string{"cfg-a"})
 
@@ -315,10 +282,6 @@ func TestTestTokenAllocationChoiceArg(t *testing.T) {
 	}
 }
 
-// TestExtractAllocationView_WithdrawCancelFields pins that the view walker
-// surfaces the authorizer account provider/id and the settlement executors —
-// the coordinates runAllocationAction needs to build the withdraw/cancel
-// controller actors + resolve the AccountConfig.
 func TestExtractAllocationView_WithdrawCancelFields(t *testing.T) {
 	owner := "holder::1220"
 	prov := "prov::1220"
@@ -357,16 +320,12 @@ func TestExtractAllocationView_WithdrawCancelFields(t *testing.T) {
 	if len(av.Executors) != 1 || av.Executors[0] != "exec::1220" {
 		t.Errorf("executors = %v, want [exec::1220]", av.Executors)
 	}
-	// withdraw controllers = authorizer account parties (admin + owner + provider).
 	got := accountPartiesOf(av.Admin, av.Authorizer, av.AuthorizerProvider)
 	if len(got) != 2 || got[0] != "holder::1220" || got[1] != "prov::1220" {
 		t.Errorf("withdraw actors = %v, want [holder::1220 prov::1220]", got)
 	}
 }
 
-// TestAuthorizerAccountFromHoldings pins that the authorizer Account is
-// taken from the picked holdings' own account (owner/provider/id) — the
-// DAML impl asserts inputHolding.account == allocation.authorizer.
 func TestAuthorizerAccountFromHoldings(t *testing.T) {
 	t.Run("provider-scoped", func(t *testing.T) {
 		picked := []holdingRef{{Owner: "holder::1", Provider: "prov::1", AccountID: "acct-x"}}

@@ -62,7 +62,6 @@ func TestResolveAlias(t *testing.T) {
 	if got := ResolveAlias(p, "bob"); got != "bob::1220fa" {
 		t.Errorf("alias bob: got %q", got)
 	}
-	// Unknown name passes through (already an id, or ledger rejects it).
 	if got := ResolveAlias(p, "carol::99"); got != "carol::99" {
 		t.Errorf("passthrough: got %q", got)
 	}
@@ -86,15 +85,12 @@ func TestAliasFor(t *testing.T) {
 
 func TestShortLabel(t *testing.T) {
 	p := sampleParties()
-	// Registered → alias.
 	if got := ShortLabel(p, "bob::1220fa"); got != "bob" {
 		t.Errorf("registered: got %q", got)
 	}
-	// Unregistered → prefix before ::.
 	if got := ShortLabel(p, "carol::deadbeef"); got != "carol" {
 		t.Errorf("prefix: got %q", got)
 	}
-	// No "::" → unchanged.
 	if got := ShortLabel(p, "plain"); got != "plain" {
 		t.Errorf("plain: got %q", got)
 	}

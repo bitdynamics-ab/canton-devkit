@@ -12,17 +12,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// On-ledger V2 transfer for the bundled splice-test-token-v2 instrument.
-//
-// The off-ledger path returns the Amulet TransferFactory (admin = DSO),
-// but TestTokenV2 asserts transfer.instrumentId.admin ==
-// transferFactory.admin, so the Amulet factory rejects an
-// issuer-administered instrument. The issuer's own TokenRules contract IS
-// the V2 TransferFactory (admin = issuer), so we exercise THAT on-ledger,
-// as mint/burn do for the same instrument (ref.Status=="on-ledger").
-
-// Dispatch seams. Package vars so tests can assert the on-ledger vs
-// off-ledger routing without a live participant or HTTP registry.
 var runTransferOnLedgerFn = runTransferLiveOnLedger
 
 var runAcceptOnLedgerFn = runAcceptOnLedgerIfTestToken
@@ -31,21 +20,14 @@ var runTransferOffLedgerFn = runTransferOffLedger
 
 var runAcceptOffLedgerFn = runAcceptLive
 
-// tokenAccount is the V2 Account a holding belongs to, plus the
-// instrument coordinates carried alongside it. A transfer's inputs must
-// all share one account: the test token's sumAndArchiveHoldings asserts
-// inputHolding.account == transfer.sender.
 type tokenAccount struct {
 	Owner      string
-	Provider   string // "" == None (self-custodial)
+	Provider   string
 	AccountID  string
 	Admin      string
 	Instrument string
 }
 
-// registryAccount renders the tokenAccount as the registry.Account the
-// transfer-record builder consumes (Optional Party encodes "" provider
-// as None).
 func (a tokenAccount) registryAccount() registry.Account {
 	owner := a.Owner
 	acct := registry.Account{Owner: &owner, ID: a.AccountID}
@@ -56,10 +38,6 @@ func (a tokenAccount) registryAccount() registry.Account {
 	return acct
 }
 
-// runTransferLiveOnLedger transfers an issuer-administered test-token
-// instrument by exercising the issuer's on-ledger TransferFactory (the
-// TokenRules contract), settling the resulting offer when AutoAccept is
-// set. Returns the pending TransferInstruction contract id.
 func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOptions, ref regstate.TokenRef) (string, error) {
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint,
@@ -74,9 +52,6 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	}
 	defer cleanup()
 
-	// The issuer's TokenRules contract IS the V2 TransferFactory; its
-	// admin (signatory) is the issuer party, so the factory-admin check
-	// inside TransferFactory_Transfer matches the instrument's admin.
 	admin := ref.IssuerParty
 	tokenRulesCID, err := findTokenRules(ctx, client, admin)
 	if err != nil {
@@ -87,8 +62,6 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 			"run `localnet token create --endpoint ...` first", admin)
 	}
 
-	// Pick the sender's input holdings within a single account (the
-	// test token forbids mixing accounts in one transfer).
 	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
 	if err != nil {
 		return "", fmt.Errorf("list sender holdings: %w", err)
@@ -97,8 +70,6 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	if err != nil {
 		return "", err
 	}
-	// Prefer the admin / instrument id on the holdings — authoritative
-	// over the local registry ref, which can drift.
 	if senderAcct.Admin != "" {
 		admin = senderAcct.Admin
 	}
@@ -111,9 +82,6 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		"sender_account": senderAcct.Owner, "provider": senderAcct.Provider,
 	})
 
-	// Provider-scoped accounts need an AccountConfig in the choice
-	// context; self-custodial (provider=None) accounts use the basic
-	// config the choice synthesizes, so no contract is supplied.
 	var accountConfigCIDs []string
 	if senderAcct.Provider != "" {
 		cid, err := findOrCreateAccountConfig(ctx, client, admin, senderAcct.Owner, senderAcct.Provider)
@@ -135,18 +103,9 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		Meta:             registry.Metadata{Values: map[string]string{}},
 	}
 
-	// Act as the sender's account parties plus the admin: the locked
-	// holdings + offer the choice creates are admin-co-signed, and on
-	// LocalNet we host the admin, so the union avoids off-ledger
-	// authority delegation.
 	senderParties := accountPartiesOf(admin, senderAcct.Owner, senderAcct.Provider)
 	factoryActAs := dedupParties(append(append([]string{}, senderParties...), admin))
 
-	// Atomic path: batch the factory-transfer + receiver-accept into one
-	// all-or-nothing ExecuteBatch. Only when the caller opted in and wants
-	// the accept chained (with NoWait there's no accept to batch; a bare
-	// transfer is already a single submit). See batch.go for the
-	// partial-recovery tradeoff this gives up.
 	if opts.Atomic && opts.AutoAccept && !opts.NoWait {
 		return runTransferOnLedgerBatched(
 			ctx, out, client, opts, admin, tokenRulesCID,
@@ -167,12 +126,7 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		"factory_admin":           admin,
 	})
 
-	// Auto-accept settles the offer in the same flow (LocalNet hosts the
-	// receiver). The self-custodial receiver needs no AccountConfig of its
-	// own, but the accept still references the sender's config.
 	if opts.AutoAccept && !opts.NoWait && instructionID != "" {
-		// Accept on the receiver's own participant; the sender's node
-		// cannot act as a party it doesn't host.
 		acceptClient := client
 		var acceptCleanup func()
 		if aconn := resolveAcceptConn(conn, opts.Instance, opts.To); aconn.Role != opts.Role {
@@ -197,15 +151,6 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	return instructionID, nil
 }
 
-// runAcceptOnLedgerIfTestToken handles a standalone `transfer accept`
-// when the pending TransferInstruction is an issuer-administered
-// test-token offer. handled=false means it isn't a local test-token
-// offer and RunAccept should fall back to the off-ledger registry path.
-//
-// Detection is conservative: it routes on-ledger only when the
-// instrument's admin actually anchors a TokenRules contract here. An
-// Amulet instruction (admin = DSO, no TokenRules) falls through, as do
-// instructions we can't read or parse.
 func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts AcceptOptions) (bool, error) {
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint,
@@ -216,13 +161,10 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
-		// Let the off-ledger path surface the dial error consistently.
 		return false, nil
 	}
 	defer cleanup()
 
-	// Parties that might see the offer: the explicit --party (receiver)
-	// plus the JWT's granted set.
 	parties, _ := client.ResolveActAndReadParties(ctx)
 	if opts.Party != "" {
 		parties = append([]string{opts.Party}, parties...)
@@ -233,13 +175,9 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	}
 	tokenRulesCID, err := findTokenRules(ctx, client, admin)
 	if err != nil || tokenRulesCID == "" {
-		// admin doesn't anchor a TokenRules here (e.g. Amulet's DSO) —
-		// not our token; defer to the off-ledger path.
 		return false, nil
 	}
 
-	// Supply an AccountConfig for every provider-scoped endpoint (sender
-	// and receiver).
 	var configCIDs []string
 	for _, a := range []tokenAccount{sender, receiver} {
 		if a.Provider == "" {
@@ -252,9 +190,6 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		configCIDs = append(configCIDs, cid)
 	}
 
-	// Accept on the receiver's own participant; the initial client dials
-	// the sender-side role which cannot act as receiver parties on a
-	// different node.
 	acceptClient := client
 	var acceptCleanup func()
 	if aconn := resolveAcceptConn(conn, opts.Instance, receiver.Owner); aconn.Role != opts.Role {
@@ -279,10 +214,6 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	return true, nil
 }
 
-// fetchOfferTransfer reads a TokenTransferOffer's `transfer` record and
-// returns the sender + receiver accounts and the instrument admin.
-// ok=false when the contract isn't visible, isn't a transfer offer, or
-// can't be parsed.
 func fetchOfferTransfer(ctx context.Context, client *ledger.Client, parties []string, cid string) (sender, receiver tokenAccount, admin string, ok bool) {
 	if len(parties) == 0 || cid == "" {
 		return tokenAccount{}, tokenAccount{}, "", false
@@ -305,9 +236,6 @@ func fetchOfferTransfer(ctx context.Context, client *ledger.Client, parties []st
 	return extractTransferFromArgs(cev.GetCreatedEvent().GetCreateArguments())
 }
 
-// extractTransferFromArgs pulls the sender/receiver accounts and
-// instrument admin out of a TokenTransferOffer's create-argument record.
-// ok=false when there's no transfer record or no admin.
 func extractTransferFromArgs(args *lapiv2.Record) (sender, receiver tokenAccount, admin string, ok bool) {
 	if args == nil {
 		return tokenAccount{}, tokenAccount{}, "", false
@@ -350,8 +278,6 @@ func extractTransferFromArgs(args *lapiv2.Record) (sender, receiver tokenAccount
 	return sender, receiver, admin, true
 }
 
-// accountFromRecord parses a V2 Account record ({owner, provider, id})
-// into a tokenAccount (Admin/Instrument left for the caller to fill).
 func accountFromRecord(rec *lapiv2.Record) tokenAccount {
 	if rec == nil {
 		return tokenAccount{}
@@ -370,13 +296,6 @@ func accountFromRecord(rec *lapiv2.Record) tokenAccount {
 	return a
 }
 
-// exerciseTestTokenTransferFactory submits TransferFactory_Transfer
-// against the issuer's TokenRules contract (the on-ledger V2
-// TransferFactory). `actors` is the sender's account parties (the choice
-// controller); `actAs` is the submission party set (sender parties +
-// admin). The choice creates a pending TokenTransferOffer; the response
-// carries actAs[0]'s created events with the TransferInstructionV2
-// interface view for findCreatedInstructionID.
 func exerciseTestTokenTransferFactory(
 	ctx context.Context,
 	client *ledger.Client,
@@ -402,12 +321,6 @@ func exerciseTestTokenTransferFactory(
 		transferInstructionTxFormat(actAs[0], genV2))
 }
 
-// acceptTestTokenTransfer submits TransferInstruction_Accept against a
-// pending TokenTransferOffer. `actors` is the receiver's account parties
-// (the choice controller); `actAs` covers sender + receiver + admin so
-// the consequences (archiving the admin-co-signed locked holdings,
-// creating the receiver's holding) are authorized without off-ledger
-// disclosure.
 func acceptTestTokenTransfer(
 	ctx context.Context,
 	client *ledger.Client,
@@ -434,9 +347,6 @@ func acceptTestTokenTransfer(
 	return err
 }
 
-// testTokenTransferFactoryArg builds the TransferFactory_Transfer choice
-// argument ({transfer, actors, extraArgs}). Shared by the sequential
-// exercise and the atomic batch path so the two can't drift.
 func testTokenTransferFactoryArg(transferArgs registry.TransferArgs, actors []string, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {
 	return recordValue([]field{
 		{"transfer", buildTransferRecord(transferArgs, genV2)},
@@ -445,9 +355,6 @@ func testTokenTransferFactoryArg(transferArgs registry.TransferArgs, actors []st
 	})
 }
 
-// testTokenAcceptArg builds the TransferInstruction_Accept choice
-// argument ({actors, extraArgs}). Shared by the sequential accept and
-// the atomic batch path.
 func testTokenAcceptArg(actors []string, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {
 	return recordValue([]field{
 		{"actors", listValue(actors, partyValue)},
@@ -455,13 +362,6 @@ func testTokenAcceptArg(actors []string, tokenRulesCID string, accountConfigCIDs
 	})
 }
 
-// runTransferOnLedgerBatched executes the transfer + receiver-accept as
-// one atomic BatchingUtility_ExecuteBatch: it wraps the same choice args
-// as TSA_* batch actions and threads the sender's input holdings through
-// the batch's HoldingMap. The accept action targets the instruction the
-// transfer action creates inside the SAME batch, so either both land or
-// neither does. Returns "" — the batch settles both legs, leaving no
-// pending instruction to hand back.
 func runTransferOnLedgerBatched(
 	ctx context.Context,
 	out io.Writer,
@@ -477,9 +377,6 @@ func runTransferOnLedgerBatched(
 	receiverParties := accountPartiesOf(admin, opts.To, "")
 	actAs := dedupParties(append(append(append([]string{}, senderParties...), receiverParties...), admin))
 
-	// Action 2's target instruction is created by action 1 within the
-	// batch, so we pass the factory cid as a placeholder the wallet
-	// re-binds to the produced instruction.
 	transferArg := testTokenTransferFactoryArg(transferArgs, senderParties, tokenRulesCID, accountConfigCIDs)
 	acceptArg := testTokenAcceptArg(receiverParties, tokenRulesCID, accountConfigCIDs)
 	actions := []batchAction{
@@ -487,10 +384,6 @@ func runTransferOnLedgerBatched(
 		tsaTransferInstructionAcceptV2(tokenRulesCID, acceptArg),
 	}
 
-	// Thread the sender's picked input holdings through the HoldingMap.
-	// Admin + Account + Instrument must match the transfer's
-	// instrumentId.admin / sender / instrumentId.id, or ExecuteBatch's
-	// getHoldingsForInstrument lookup misses (inputAmount = 0).
 	inputHoldings := []scopedHoldings{{
 		Admin:       admin,
 		Account:     senderAcct.registryAccount(),
@@ -500,13 +393,6 @@ func runTransferOnLedgerBatched(
 
 	res, err := executeBatch(ctx, client, batchUser, actAs, inputHoldings, actions, false)
 	if err != nil {
-		// TODO: atomic transfer+accept is experimental and not yet supported
-		// on this Splice version. The batch's wire shape is correct, but
-		// BatchingUtility_ExecuteBatch does not rebind the accept leg to the
-		// TransferInstruction the transfer leg creates in the SAME batch —
-		// that forward reference needs ExecuteBatch intra-batch output
-		// binding, which the current test-token/wallet DARs don't wire. The
-		// batch is all-or-nothing, so nothing committed.
 		return "", fmt.Errorf(
 			"atomic transfer+accept batching is experimental and not yet supported on this "+
 				"Splice version (the accept leg can't reference the transfer leg's instruction "+
@@ -519,14 +405,9 @@ func runTransferOnLedgerBatched(
 		"receiver":     opts.To,
 		"atomic":       true,
 	})
-	// Callers treat an empty id as "already settled".
 	return "", nil
 }
 
-// selectSenderAccountAndInputs groups the sender's holdings by account
-// and returns the first account whose holdings cover `amount`, with the
-// picked inputs and their sum. The test token requires every input of a
-// transfer to share one account.
 func selectSenderAccountAndInputs(holdings []holdingRef, amount string) (tokenAccount, []holdingRef, string, error) {
 	if len(holdings) == 0 {
 		return tokenAccount{}, nil, "", fmt.Errorf("sender holds no units of this instrument")
@@ -564,10 +445,6 @@ func selectSenderAccountAndInputs(holdings []holdingRef, amount string) (tokenAc
 	return tokenAccount{}, nil, "", fmt.Errorf("no single account covers %s", amount)
 }
 
-// findOrCreateAccountConfig returns the AccountConfig contract id for
-// (owner, provider) under `admin`, creating one if none exists.
-// Idempotent: transfers from minted holdings reuse the receiver
-// AccountConfig the mint flow created (one config per account).
 func findOrCreateAccountConfig(ctx context.Context, client *ledger.Client, admin, owner, provider string) (string, error) {
 	cid, err := findAccountConfigCID(ctx, client, admin, owner, provider)
 	if err != nil {
@@ -579,10 +456,6 @@ func findOrCreateAccountConfig(ctx context.Context, client *ledger.Client, admin
 	return createAccountConfig(ctx, client, admin, owner, provider)
 }
 
-// findAccountConfigCID returns the contract id of the admin's
-// AccountConfig whose account matches (owner, provider), or "" when none
-// exists. The admin is an observer on every AccountConfig, so the
-// admin-party filter sees all of them.
 func findAccountConfigCID(ctx context.Context, client *ledger.Client, admin, owner, provider string) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -603,8 +476,6 @@ func findAccountConfigCID(ctx context.Context, client *ledger.Client, admin, own
 					},
 				}}},
 			},
-			// Verbose so created-event fields carry labels for
-			// accountConfigMatches to walk by name.
 			Verbose: true,
 		},
 	}
@@ -631,9 +502,6 @@ func findAccountConfigCID(ctx context.Context, client *ledger.Client, admin, own
 	return "", nil
 }
 
-// accountConfigMatches reports whether an AccountConfig create-argument
-// record's `account` field has the given owner + provider (provider ""
-// means the Optional is None).
 func accountConfigMatches(args *lapiv2.Record, owner, provider string) bool {
 	if args == nil {
 		return false
@@ -660,10 +528,6 @@ func accountConfigMatches(args *lapiv2.Record, owner, provider string) bool {
 	return false
 }
 
-// accountPartiesOf mirrors Splice.TokenStandard.Utils.accountParties:
-// the account principal (the owner, or the admin for special accounts
-// with no owner) plus the provider when it is set and distinct from the
-// principal. This is who must authorize an account's side of a transfer.
 func accountPartiesOf(admin, owner, provider string) []string {
 	principal := owner
 	if principal == "" {
@@ -675,9 +539,6 @@ func accountPartiesOf(admin, owner, provider string) []string {
 	return []string{principal}
 }
 
-// dedupParties returns the input with duplicates and empties removed,
-// order preserved — for assembling an actAs set from overlapping party
-// lists.
 func dedupParties(in []string) []string {
 	seen := map[string]struct{}{}
 	var out []string

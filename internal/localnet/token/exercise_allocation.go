@@ -9,22 +9,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// V2 allocation / DvP exercise orchestration — assembles + submits the
-// on-ledger half of an allocation flow. The off-ledger registry calls have
-// already happened; this file turns a (factory/contract id, choice context,
-// disclosed contracts) tuple into a SubmitAndWaitForTransaction.
-
-// exerciseAllocationFactoryOnLedger submits AllocationFactory_Allocate
-// against the issuer's own on-ledger TokenRules contract — which IS the V2
-// AllocationFactory for an issuer-administered test-token instrument
-// (interface instance V2.AllocationFactory for TokenRules). The DAML impl
-// asserts allocation.admin == tokenRules.admin, so the factory must be the
-// issuer's TokenRules, not the scan registry's network-default (DSO)
-// factory. Mirrors the on-ledger transfer path (TransferFactory_Transfer on
-// the same TokenRules): the choice context is built locally from the
-// TokenRules + authorizer AccountConfig cids, and the submit acts as the
-// authorizer's account parties plus the admin so the admin-co-signed
-// allocation/holdings are authorized without off-ledger disclosure.
 func exerciseAllocationFactoryOnLedger(
 	ctx context.Context,
 	client *ledger.Client,
@@ -49,11 +33,6 @@ func exerciseAllocationFactoryOnLedger(
 	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, nil)
 }
 
-// testTokenAllocateFactoryArg builds the AllocationFactory_Allocate choice
-// argument for the on-ledger TokenRules factory. The `extraArgs` carry the
-// locally-built test-token choice context (TokenRules + authorizer
-// AccountConfig cids) the DAML impl reads, rather than the scan registry's
-// opaque blob. Extracted so the wire shape is unit-testable.
 func testTokenAllocateFactoryArg(args registry.AllocationFactoryChoiceArgs, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {
 	return recordValue([]field{
 		{"settlement", buildSettlementInfoRecord(args.Settlement)},
@@ -65,18 +44,6 @@ func testTokenAllocateFactoryArg(args registry.AllocationFactoryChoiceArgs, toke
 	})
 }
 
-// exerciseAllocationChoice submits a nonconsuming Allocation choice —
-// Allocation_Withdraw or Allocation_Cancel — against a finalized Allocation
-// on the issuer's own on-ledger contract state. Both take the same
-// `{ actors : [Party]; extraArgs }` argument shape (AllocationV2.daml); the
-// caller passes the choice name + its controller `actors`.
-//
-// Like the allocate factory path, the TestToken impl reads the local
-// test-token choice context (TokenRules event-log + authorizer AccountConfig
-// cids) from extraArgs — unlockTokenAllocationV2 calls
-// getEventLogFromContext and applyAllocationTransitions calls
-// extractAccountConfigMap — rather than the scan registry's opaque blob, so
-// the context is built locally from those cids.
 func exerciseAllocationChoice(
 	ctx context.Context,
 	client *ledger.Client,
@@ -102,11 +69,6 @@ func exerciseAllocationChoice(
 	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, nil)
 }
 
-// testTokenAllocationChoiceArg builds the `{ actors; extraArgs }` argument
-// shared by Allocation_Withdraw / Allocation_Cancel. The extraArgs carry the
-// locally-built test-token choice context (TokenRules + authorizer
-// AccountConfig cids) the DAML impl reads. Extracted so the wire shape is
-// unit-testable.
 func testTokenAllocationChoiceArg(actors []string, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {
 	return recordValue([]field{
 		{"actors", listValue(actors, partyValue)},
@@ -114,11 +76,6 @@ func testTokenAllocationChoiceArg(actors []string, tokenRulesCID string, account
 	})
 }
 
-// submitAllocation is the shared submission seam for the allocation
-// exercises. Requests the first actAs party's created events with the
-// Allocation + AllocationInstruction interface views attached, so the caller
-// can mine the resulting contract id (finalized vs pending). actAs may carry
-// multiple parties (e.g. authorizer + admin) for the on-ledger factory path.
 func submitAllocation(
 	ctx context.Context,
 	client *ledger.Client,
@@ -143,9 +100,6 @@ func submitAllocation(
 	return client.SubmitAndWaitForTransaction(ctx, req)
 }
 
-// allocationTxFormat requests the submit response with the given party's
-// created events + the Allocation and AllocationInstruction interface views,
-// which findCreatedAllocationID walks to surface the resulting contract id.
 func allocationTxFormat(party string) *lapiv2.TransactionFormat {
 	return &lapiv2.TransactionFormat{
 		TransactionShape: lapiv2.TransactionShape_TRANSACTION_SHAPE_ACS_DELTA,
@@ -161,11 +115,6 @@ func allocationTxFormat(party string) *lapiv2.TransactionFormat {
 	}
 }
 
-// findCreatedAllocationID scans a submit response for a created event
-// implementing either the Allocation (finalized) or AllocationInstruction
-// (pending) interface, preferring finalized when both appear. Returns
-// (id, finalized, ok). Match on module + entity only — the package id
-// rotates across V2 alpha snapshots.
 func findCreatedAllocationID(resp *lapiv2.SubmitAndWaitForTransactionResponse) (string, bool, bool) {
 	tx := resp.GetTransaction()
 	if tx == nil {

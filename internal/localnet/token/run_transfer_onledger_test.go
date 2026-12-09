@@ -13,10 +13,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// seedToken writes a TokenRef into the instance registry so the
-// RunTransfer / RunAccept dispatch can resolve it. status drives the
-// branch under test: "on-ledger" → issuer-administered (on-ledger
-// TransferFactory); anything else → off-ledger (scan registry).
 func seedToken(t *testing.T, instance, symbol, issuer, status string) {
 	t.Helper()
 	release, err := registry.Lock(instance)
@@ -42,8 +38,6 @@ func seedToken(t *testing.T, instance, symbol, issuer, status string) {
 	}
 }
 
-// seedParty registers an alias → party-id mapping in the instance so
-// alias-resolution paths (RunTransfer/RunAccept) can resolve it.
 func seedParty(t *testing.T, instance, alias, partyID string) {
 	t.Helper()
 	release, err := registry.Lock(instance)
@@ -64,16 +58,6 @@ func seedParty(t *testing.T, instance, alias, partyID string) {
 	}
 }
 
-// --- dispatch: the bug regression ------------------------------------
-
-// TestRunTransfer_OnLedgerInstrumentUsesLedgerFactory is the core
-// regression for the reported bug: an issuer-administered (status
-// "on-ledger") instrument MUST transfer via the issuer's on-ledger
-// TransferFactory (the TokenRules contract, admin=issuer), NOT the
-// off-ledger scan registry — which serves the Amulet factory (admin=DSO)
-// and tripped "AssertionFailed: Expected admin 'issuer::…' matches actual
-// admin 'DSO::…'". We assert the on-ledger path is taken with the
-// issuer's ref and the off-ledger path is never reached.
 func TestRunTransfer_OnLedgerInstrumentUsesLedgerFactory(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -119,11 +103,6 @@ func TestRunTransfer_OnLedgerInstrumentUsesLedgerFactory(t *testing.T) {
 	}
 }
 
-// TestRunTransfer_OffLedgerForRecordedAndUnknown pins the other branch:
-// a recorded-only instrument (no on-ledger TokenRules) and an
-// unregistered instrument (Amulet-style raw id) both keep using the
-// off-ledger path. A regression that over-eagerly routed everything
-// on-ledger would break Amulet transfers.
 func TestRunTransfer_OffLedgerForRecordedAndUnknown(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -163,10 +142,6 @@ func TestRunTransfer_OffLedgerForRecordedAndUnknown(t *testing.T) {
 	}
 }
 
-// TestRunAccept_PrefersOnLedgerThenFallsBack pins the accept dispatch:
-// the on-ledger handler is consulted first; when it handles (or errors)
-// the off-ledger path is skipped, and when it declines (handled=false)
-// the off-ledger path runs.
 func TestRunAccept_PrefersOnLedgerThenFallsBack(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -227,12 +202,6 @@ func TestRunAccept_PrefersOnLedgerThenFallsBack(t *testing.T) {
 	})
 }
 
-// TestRunAccept_ResolvesPartyAlias pins that `transfer accept --party
-// <alias>` resolves the alias to a full party id before dispatch. The
-// on-ledger accept puts the receiver into an ACS party filter, and an
-// unresolved alias is not a valid filter key — it would poison the
-// lookup, make the on-ledger detection bail, and wrongly send the
-// instruction to the off-ledger registry.
 func TestRunAccept_ResolvesPartyAlias(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -259,8 +228,6 @@ func TestRunAccept_ResolvesPartyAlias(t *testing.T) {
 		t.Errorf("opts.Party = %q, want resolved full id carol::1220deadbeef", gotParty)
 	}
 }
-
-// --- pure helpers ----------------------------------------------------
 
 func TestAccountPartiesOf(t *testing.T) {
 	cases := []struct {
@@ -325,8 +292,6 @@ func TestSelectSenderAccountAndInputs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Only the self-custodial (provider="") account holds enough; the
-		// picked inputs must all belong to one account.
 		if acct.Provider != "" {
 			t.Errorf("account provider = %q, want \"\" (the funded self-custodial account)", acct.Provider)
 		}
@@ -354,15 +319,10 @@ func TestSelectSenderAccountAndInputs(t *testing.T) {
 	})
 }
 
-// TestBuildTestTokenChoiceContext pins the on-ledger choice-context
-// shape the TestTokenV2 transfer/accept state machine reads: a Choice
-// context whose `values` map carries the tokenRules contract id and the
-// list of accountConfig contract ids under the exact upstream keys.
 func TestBuildTestTokenChoiceContext(t *testing.T) {
 	ctx := buildTestTokenChoiceContext("tr-1", []string{"cfg-a", "cfg-b"})
 	values := contextValuesMap(t, ctx)
 
-	// keys must match the upstream TestTokenV2 constants verbatim.
 	if _, ok := values[tokenRulesContextKey]; !ok {
 		t.Fatalf("missing %q key; have %v", tokenRulesContextKey, keysOf(values))
 	}
@@ -373,13 +333,11 @@ func TestBuildTestTokenChoiceContext(t *testing.T) {
 		t.Fatalf("context keys drifted from upstream TestTokenV2: %q / %q", tokenRulesContextKey, accountConfigsContextKey)
 	}
 
-	// tokenRules → AV_ContractId "tr-1".
 	ctor, inner := variantOf(t, values[tokenRulesContextKey])
 	if ctor != "AV_ContractId" || contractIDOf(inner) != "tr-1" {
 		t.Errorf("tokenRules entry = (%s,%q), want (AV_ContractId, tr-1)", ctor, contractIDOf(inner))
 	}
 
-	// accountConfigs → AV_List of AV_ContractId.
 	lctor, linner := variantOf(t, values[accountConfigsContextKey])
 	if lctor != "AV_List" {
 		t.Fatalf("accountConfigs ctor = %s, want AV_List", lctor)
@@ -400,7 +358,6 @@ func TestBuildTestTokenChoiceContext(t *testing.T) {
 		t.Errorf("config cids = %v, want [cfg-a cfg-b]", gotCIDs)
 	}
 
-	// Self-custodial both sides → empty config list (still present).
 	empty := contextValuesMap(t, buildTestTokenChoiceContext("tr-1", nil))
 	_, ei := variantOf(t, empty[accountConfigsContextKey])
 	if el, ok := ei.Sum.(*lapiv2.Value_List); !ok || len(el.List.Elements) != 0 {
@@ -408,9 +365,6 @@ func TestBuildTestTokenChoiceContext(t *testing.T) {
 	}
 }
 
-// TestExtractTransferFromArgs covers the offer-introspection used by the
-// standalone on-ledger accept routing: parse a TokenTransferOffer's
-// create arguments into sender/receiver accounts + instrument admin.
 func TestExtractTransferFromArgs(t *testing.T) {
 	args := &lapiv2.Record{Fields: []*lapiv2.RecordField{
 		{Label: "mintAmount", Value: numericValue("0.0")},
@@ -456,7 +410,6 @@ func TestAccountConfigMatches(t *testing.T) {
 		t.Error("want no match when provider differs")
 	}
 	if accountConfigMatches(mk("bob", ""), "bob", "") {
-		// self-custodial config (provider None) matches provider="".
 	} else {
 		t.Error("want match for self-custodial (bob, \"\")")
 	}
@@ -476,7 +429,6 @@ func TestTokenAccountRegistryAccount(t *testing.T) {
 	if got.ID != "acc1" {
 		t.Errorf("id = %q, want acc1", got.ID)
 	}
-	// Self-custodial: provider must encode as None (nil pointer).
 	self := tokenAccount{Owner: "bob"}.registryAccount()
 	if self.Provider != nil {
 		t.Errorf("self-custodial provider = %v, want nil (None)", self.Provider)
@@ -506,8 +458,6 @@ func TestBuildTestTokenExtraArgs(t *testing.T) {
 		t.Errorf("context missing %q", tokenRulesContextKey)
 	}
 }
-
-// --- test helpers ----------------------------------------------------
 
 func acct(owner, provider, id string) cregistry.Account {
 	o := owner

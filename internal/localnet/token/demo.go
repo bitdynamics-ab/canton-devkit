@@ -10,27 +10,22 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-// DemoOptions configures the one-click demo-token provisioning.
 type DemoOptions struct {
 	Instance string
 	Role     string
-	Endpoint string // live participant ledger endpoint; required (V2 instance)
+	Endpoint string
 	Insecure bool
 
-	// Tunables — defaults applied when empty/zero.
-	Symbol        string // default "DEMO"
-	Name          string // default "Demo Token"
-	Decimals      int    // default 6
-	InitialSupply string // default "1000000"
-	SeedAmount    string // default "1000" (V1 Amulet faucet amount)
+	Symbol        string
+	Name          string
+	Decimals      int
+	InitialSupply string
+	SeedAmount    string
 
-	// Party aliases; default demo-issuer / demo-holder.
 	IssuerAlias string
 	HolderAlias string
 }
 
-// DemoResult is the outcome of RunDemo, shared by the CLI `token demo
-// --format json` and POST /api/tokens/demo so both surfaces emit one shape.
 type DemoResult struct {
 	Token  registry.TokenRef  `json:"token"`
 	Issuer registry.PartyRef  `json:"issuer"`
@@ -38,25 +33,14 @@ type DemoResult struct {
 	Seeded bool               `json:"seeded"`
 }
 
-// Orchestration seams — package vars so RunDemo's choreography can be
-// unit-tested without a live ledger. Default to the real Run* functions.
 var (
-	demoPartyNew = RunPartyNew
-	demoCreate   = RunCreate
-	demoMint     = RunMint
-	demoFaucet   = RunFaucet
-	// demoV2Capable routes the demo: true → new V2 instrument, false → V1 Amulet.
+	demoPartyNew  = RunPartyNew
+	demoCreate    = RunCreate
+	demoMint      = RunMint
+	demoFaucet    = RunFaucet
 	demoV2Capable = v2InstrumentCreateCapable
 )
 
-// RunDemo provisions a live, transferable demo token in one call, composing
-// the same Run* verbs the CLI/UI use so it can't drift. A live ledger endpoint
-// is required (empty → ErrNeedsV2LocalNet). The path is capability-chosen:
-//   - Splice 0.6.11+ instance: create a new "DEMO" instrument and mint its
-//     supply to a fresh holder party (the test token can't self-mint to the
-//     issuer, so the holder both receives and can transfer the balance);
-//   - standard (V1) instance: fund a fresh holder with Amulet from the
-//     network-funded role party (no create/mint exists there).
 func RunDemo(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
 	if opts.Instance == "" {
 		return nil, fmt.Errorf("demo: instance is required")
@@ -70,8 +54,6 @@ func RunDemo(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult,
 	return runDemoV1(ctx, out, applyDemoV1Defaults(opts))
 }
 
-// runDemoV2 creates a V2 instrument and mints its supply to a distinct holder
-// party. opts is already defaulted.
 func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
 	step := func(format string, a ...any) {
 		if out != nil {
@@ -98,8 +80,6 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 		Insecure:      opts.Insecure,
 	})
 	if err != nil {
-		// The "click it twice" case: give an actionable message but still
-		// wrap ErrSymbolInUse so both surfaces map it to 409.
 		if errors.Is(err, ErrSymbolInUse) {
 			return nil, fmt.Errorf(
 				"a demo token %q already exists on %q — open it on the Tokens screen, "+
@@ -109,12 +89,6 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 		return nil, fmt.Errorf("demo: create instrument: %w", err)
 	}
 
-	// The test token can't self-mint (issuer == receiver): OfferMint
-	// pre-authorizes the admin's accept, so an issuer-targeted mint advances
-	// straight to terminal without ever creating a Token. Mint the supply to
-	// a distinct holder party instead — that account's accept drives the
-	// holding into being, so the holder is intrinsic to the V2 demo (not an
-	// optional seed step) and the balance is transferable from the start.
 	step("Allocating holder party %q…", opts.HolderAlias)
 	holder, herr := ensureDemoParty(ctx, opts, opts.HolderAlias)
 	if herr != nil {
@@ -138,8 +112,6 @@ func runDemoV2(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 	return &DemoResult{Token: created.TokenRef, Issuer: *issuer, Holder: holder, Seeded: true}, nil
 }
 
-// ensureDemoParty allocates a party by alias, reusing an existing one on
-// ErrAliasInUse so a re-run doesn't fail on a name clash.
 func ensureDemoParty(ctx context.Context, opts DemoOptions, alias string) (*registry.PartyRef, error) {
 	ref, err := demoPartyNew(ctx, PartyOptions{
 		Instance: opts.Instance,
@@ -152,7 +124,6 @@ func ensureDemoParty(ctx context.Context, opts DemoOptions, alias string) (*regi
 		return ref, nil
 	}
 	if errors.Is(err, ErrAliasInUse) {
-		// Reuse the party recorded on a prior run so the demo is idempotent.
 		if state, rerr := registry.Read(opts.Instance); rerr == nil {
 			if existing, ok := state.Parties[alias]; ok {
 				return &existing, nil
@@ -162,16 +133,12 @@ func ensureDemoParty(ctx context.Context, opts DemoOptions, alias string) (*regi
 	return nil, err
 }
 
-// runDemoV1 provisions a demo on a standard (V1) instance: with no create/mint
-// (Amulet is the only instrument, held by the network-funded role party), it
-// funds a fresh holder via a faucet transfer. opts is already defaulted.
 func runDemoV1(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResult, error) {
 	step := func(format string, a ...any) {
 		if out != nil {
 			_, _ = fmt.Fprintf(out, format+"\n", a...)
 		}
 	}
-	// The role's seeded party (app-user by default) holds the Amulet.
 	source := roleOrDefault(opts.Role)
 
 	step("Allocating holder party %q…", opts.HolderAlias)
@@ -205,9 +172,6 @@ func runDemoV1(ctx context.Context, out io.Writer, opts DemoOptions) (*DemoResul
 
 const amuletSymbol = "Amulet"
 
-// v2InstrumentCreateCapable reports whether the instance can create a new V2
-// instrument because its Splice version ships the released V2 APIs and the
-// splice-test-token-v2 DAR. Unknown and pre-0.6.11 versions use the V1 path.
 func v2InstrumentCreateCapable(instance string) bool {
 	st, err := registry.Read(instance)
 	if err != nil {
@@ -216,8 +180,6 @@ func v2InstrumentCreateCapable(instance string) bool {
 	return splice.SupportsTokenStandardV2(st.SpliceVersion)
 }
 
-// applyDemoV1Defaults fills the V1-demo tunables. The seed is smaller than the
-// V2 default since it comes from the role party's finite genesis Amulet.
 func applyDemoV1Defaults(o DemoOptions) DemoOptions {
 	if o.SeedAmount == "" {
 		o.SeedAmount = "100"

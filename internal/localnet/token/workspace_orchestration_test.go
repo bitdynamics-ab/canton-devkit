@@ -13,18 +13,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// TestScanWorkspace_NoReadablePartiesReturnsEmpty pins the no-parties
-// branch in scanWorkspace: when neither ResolveActAndReadParties nor
-// the localPartiesForRole fallback yields a party (a fresh JWT before
-// any grant lands, or a role with no local hosts), scanWorkspace
-// returns an empty *Workspace rather than failing the ACS query.
 func TestScanWorkspace_NoReadablePartiesReturnsEmpty(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
 
 	fake := &fakeLedger{
-		// Defaults: ResolveActAndReadParties → nil, ListKnownParties → empty.
-		// ActiveContracts must NOT be reached.
 		ActiveContractsFn: func(ctx context.Context, _ ledger.ActiveContractsRequest) (<-chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse], error) {
 			t.Fatal("ActiveContracts should not be reached when no parties resolve")
 			return nil, nil
@@ -44,10 +37,6 @@ func TestScanWorkspace_NoReadablePartiesReturnsEmpty(t *testing.T) {
 	}
 }
 
-// TestScanWorkspace_StreamErrorIsWrapped pins the stream-error branch:
-// a mid-stream gRPC error from ActiveContracts reaches the caller
-// wrapped under "ACS stream:" so the HTTP handler's mapTokenError can
-// still extract the gRPC code via errors.Unwrap + status.FromError.
 func TestScanWorkspace_StreamErrorIsWrapped(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -75,14 +64,6 @@ func TestScanWorkspace_StreamErrorIsWrapped(t *testing.T) {
 	}
 }
 
-// TestScanWorkspace_PermissionDeniedOnResolveBubbles pins the
-// "PermissionDenied widens" intent: when ResolveActAndReadParties
-// fails with PermissionDenied (the role's
-// JWT was rejected outright), the orchestration surfaces the
-// wrapped error so the handler can either retry with a higher-
-// privilege role or map it to 403. A best-effort grant failure in
-// resolveReadableParties does NOT block the scan — only the resolve
-// itself does — which is what this test isolates.
 func TestScanWorkspace_PermissionDeniedOnResolveBubbles(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -111,12 +92,6 @@ func TestScanWorkspace_PermissionDeniedOnResolveBubbles(t *testing.T) {
 	}
 }
 
-// TestScanWorkspace_BestEffortGrantFailureDoesNotBlockScan pins the
-// "grant is best-effort" contract: if GrantUserActAndReadAs fails
-// (e.g. the JWT lacks the user-management right), resolveReadableParties
-// swallows the grant error and still attempts the resolve. So the
-// scan continues with the parties the JWT can already read — degraded
-// god-mode rather than a hard failure.
 func TestScanWorkspace_BestEffortGrantFailureDoesNotBlockScan(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -128,7 +103,6 @@ func TestScanWorkspace_BestEffortGrantFailureDoesNotBlockScan(t *testing.T) {
 		ResolveActAndReadPartiesFn: func(ctx context.Context) ([]string, error) {
 			return []string{"app_user_alice"}, nil
 		},
-		// Empty ACS — fake ActiveContracts default returns an empty closed stream.
 	}
 	withFakeDial(t, fake)
 
@@ -141,9 +115,6 @@ func TestScanWorkspace_BestEffortGrantFailureDoesNotBlockScan(t *testing.T) {
 	}
 }
 
-// TestScanWorkspace_TruncatesAtCap pins the cap on scanWorkspace — the
-// same maxWorkspaceScan guard runBalanceLive uses, asserted here so a
-// regression that drops the break can't slip past the workspace path.
 func TestScanWorkspace_TruncatesAtCap(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -177,16 +148,8 @@ func TestScanWorkspace_TruncatesAtCap(t *testing.T) {
 	}
 }
 
-// TestRunBalanceMatrix_NoEndpointReturnsInstanceError verifies the
-// resolution-failed guard: with no explicit --endpoint and an instance
-// that has no recorded participant ledger port (absent or stopped),
-// RunBalanceMatrix returns an instance-specific error naming the
-// instance and the up/--endpoint remedy — not dialLedger's generic
-// "ledger endpoint is required (host:port)". The dial must never be
-// reached, so a fake that fails on use guards the early return.
 func TestRunBalanceMatrix_NoEndpointReturnsInstanceError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	// No seedInstance / no recorded Ports → ResolveLedgerEndpoint == "".
 	fake := &fakeLedger{
 		ActiveContractsFn: func(ctx context.Context, _ ledger.ActiveContractsRequest) (<-chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse], error) {
 			t.Fatal("ledger must not be dialled when the endpoint cannot resolve")
@@ -209,14 +172,9 @@ func TestRunBalanceMatrix_NoEndpointReturnsInstanceError(t *testing.T) {
 	}
 }
 
-// TestRunBalanceMatrix_ExplicitEndpointSkipsGuard verifies the other half
-// of the guard: an explicit --endpoint bypasses resolution entirely, so
-// the no-port instance does NOT trip the instance-specific error and the
-// scan proceeds against the caller-supplied endpoint.
 func TestRunBalanceMatrix_ExplicitEndpointSkipsGuard(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fake := &fakeLedger{
-		// No parties resolve → scan returns an empty workspace without error.
 		ListKnownPartiesFn: func(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error) {
 			return &adminv2.ListKnownPartiesResponse{}, nil
 		},
@@ -225,7 +183,7 @@ func TestRunBalanceMatrix_ExplicitEndpointSkipsGuard(t *testing.T) {
 
 	m, err := RunBalanceMatrix(context.Background(), BalanceOptions{
 		Instance: "down",
-		Endpoint: "fake:0", // explicit endpoint wins, guard must not fire
+		Endpoint: "fake:0",
 		Insecure: true,
 	})
 	if err != nil {

@@ -12,7 +12,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// stubDemoSeams swaps the four RunDemo orchestration seams for fakes.
 func stubDemoSeams(
 	t *testing.T,
 	party func(context.Context, PartyOptions) (*registry.PartyRef, error),
@@ -26,7 +25,6 @@ func stubDemoSeams(
 	t.Cleanup(func() { demoPartyNew, demoCreate, demoMint, demoFaucet = op, oc, om, of })
 }
 
-// stubDemoV2Capable pins the V1/V2 routing decision.
 func stubDemoV2Capable(t *testing.T, v bool) {
 	t.Helper()
 	prev := demoV2Capable
@@ -105,8 +103,6 @@ func TestRunDemo_ComposesPartyCreateMintFaucet(t *testing.T) {
 		t.Fatalf("RunDemo: %v", err)
 	}
 
-	// The V2 supply is minted to the holder (never the issuer — the test
-	// token can't self-mint), so there's no faucet leg.
 	want := []string{"party:demo-issuer", "create:DEMO", "party:demo-holder", "mint:demo-holder::pid"}
 	if !slices.Equal(order, want) {
 		t.Fatalf("call order = %v, want %v", order, want)
@@ -125,8 +121,6 @@ func TestRunDemo_ComposesPartyCreateMintFaucet(t *testing.T) {
 	}
 }
 
-// The V2 demo has no faucet leg: the supply is minted straight to the holder
-// (the issuer can't self-mint), so the holder is always present and seeded.
 func TestRunDemo_V2MintsToHolderNoFaucet(t *testing.T) {
 	stubDemoV2Capable(t, true)
 	var order []string
@@ -181,8 +175,6 @@ func TestRunDemo_StopsOnCreateError(t *testing.T) {
 	}
 }
 
-// Re-run must give an actionable "already exists" message while still wrapping
-// ErrSymbolInUse (→ 409 on both surfaces).
 func TestRunDemo_DuplicateSymbolIsActionable(t *testing.T) {
 	stubDemoV2Capable(t, true)
 	stubDemoSeams(t,
@@ -236,7 +228,6 @@ func TestRunDemo_ReusesExistingIssuerAlias(t *testing.T) {
 	}
 }
 
-// On a V1 instance the demo faucets Amulet to a holder — no create, no mint.
 func TestRunDemo_V1FundsHolderWithAmulet(t *testing.T) {
 	stubDemoV2Capable(t, false)
 	var order []string

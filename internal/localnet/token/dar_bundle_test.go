@@ -57,8 +57,6 @@ func TestTokenDARRoles_MatchesAllRoles(t *testing.T) {
 	}
 }
 
-// Create uploads the bundle on sv, app-provider, and app-user, not only
-// the participant it dialed to create TokenRules.
 func TestEnsureTokenDARs_FansOutToAllRoles(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -81,7 +79,6 @@ func TestEnsureTokenDARs_FansOutToAllRoles(t *testing.T) {
 		if f.uploads != wantUploads {
 			t.Errorf("uploads on %s=%d, want %d", role, f.uploads, wantUploads)
 		}
-		// One ListDars before the uploads and one after, never per DAR.
 		if f.lists != 2 {
 			t.Errorf("ListDars calls on %s=%d, want 2", role, f.lists)
 		}
@@ -96,7 +93,6 @@ func TestEnsureTokenDARs_FansOutToAllRoles(t *testing.T) {
 	}
 }
 
-// A DAR already present under the pinned version is not re-uploaded.
 func TestEnsureTokenDARs_SkipsAlreadyVetted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -121,9 +117,6 @@ func TestEnsureTokenDARs_SkipsAlreadyVetted(t *testing.T) {
 	}
 }
 
-// A pinned version must not be satisfied by a different version of the
-// same package: the wallet DAR ships 1.0.0 and 1.1.0, and only 1.1.0
-// carries BatchingUtilityV2.
 func TestEnsureTokenDARs_WrongVersionIsNotVetted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -163,8 +156,6 @@ func TestEnsureTokenDARs_MissingPortFails(t *testing.T) {
 	}
 }
 
-// A failing ListDars must surface as a list error, not be folded into
-// "absent" and reported later as a bogus post-upload vetting failure.
 func TestEnsureTokenDARs_ListErrorSurfaces(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -188,8 +179,6 @@ func TestEnsureTokenDARs_ListErrorSurfaces(t *testing.T) {
 	}
 }
 
-// An upload that does not land must fail create rather than report the
-// role as vetted.
 func TestEnsureTokenDARs_UploadNotReflectedFails(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -237,8 +226,6 @@ func TestEnsureTokenDARs_CachesDAROnDisk(t *testing.T) {
 		}
 	}
 
-	// Fresh participants (nothing vetted) so the second pass would refetch
-	// were the disk cache not consulted.
 	withDARDial(t, nil)
 	if _, err := ensureTokenDARs(context.Background(), opts, io.Discard); err != nil {
 		t.Fatalf("second ensureTokenDARs: %v", err)
@@ -248,8 +235,6 @@ func TestEnsureTokenDARs_CachesDAROnDisk(t *testing.T) {
 	}
 }
 
-// The cache is written via rename, so a killed process leaves either no
-// file or a complete one — never a truncated DAR a later run trusts.
 func TestWriteDARCache_LeavesNoPartialFile(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	p := darCachePath("abc123", "splice-test-token-v2-1.0.0.dar")
@@ -369,8 +354,6 @@ func swapDARBase(t *testing.T, url string) {
 	t.Cleanup(func() { darBundleBaseURL = prev })
 }
 
-// adminPortRole inverts allAdminPorts so the dialer, which only sees a
-// host:port, can label each fake with the role it stands in for.
 func adminPortRole(host string) string {
 	for role, port := range allAdminPorts() {
 		if strings.HasSuffix(host, ":"+strconv.Itoa(port)) {
@@ -380,7 +363,6 @@ func adminPortRole(host string) string {
 	return ""
 }
 
-// darFakes collects the per-role fakes a test run dialed.
 type darFakes struct {
 	byHost map[string]*fakeAdmin
 }
@@ -396,8 +378,6 @@ func (d *darFakes) byRole(t *testing.T, role string) *fakeAdmin {
 	return nil
 }
 
-// withDARDial swaps the admin dialer for per-role fakes. customise, when
-// non-nil, seeds each fake before it serves any call.
 func withDARDial(t *testing.T, customise func(*fakeAdmin)) *darFakes {
 	t.Helper()
 	fakes := &darFakes{byHost: map[string]*fakeAdmin{}}
@@ -423,10 +403,8 @@ type fakeAdmin struct {
 	uploads int
 	lists   int
 
-	uploadErr error
-	listErr   error
-	// silentUpload accepts an upload without recording the DAR, standing
-	// in for a vetting transaction that never lands.
+	uploadErr    error
+	listErr      error
 	silentUpload bool
 }
 

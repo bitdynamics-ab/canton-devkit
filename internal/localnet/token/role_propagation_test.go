@@ -10,15 +10,10 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// TestRolePropagation_MintBurnAccept covers the endpoint-contract
-// regression matrix for mint/burn/accept:
-//   - empty role → DefaultRole (app-provider) port + JWT
-//   - explicit app-user → that role's port + JWT
-//   - missing port → ErrUnresolvedLedgerEndpoint (mint/burn), never unsupported
 func TestRolePropagation_MintBurnAccept(t *testing.T) {
 	cases := []struct {
 		name       string
-		role       string // empty → DefaultRole
+		role       string
 		wantRole   string
 		wantJWT    string
 		wantPort   int
@@ -82,8 +77,6 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 				}
 				return
 			}
-			// Live dial fails (no participant), but role/endpoint/JWT
-			// selection is what we pin — mirror runMintLive's LedgerConn.
 			assertResolvedConn(t, tc.role, tc.wantRole, tc.wantJWT, tc.wantPort)
 		})
 
@@ -107,8 +100,6 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 				Instance: "demo", TransferInstructionID: "cid-1", Role: tc.role,
 			})
 			if tc.missing {
-				// Accept still uses ErrNeedsV2LocalNet when endpoint is
-				// empty; CLI resolveEndpoint catches missing ports first.
 				if !errors.Is(err, ErrNeedsV2LocalNet) {
 					t.Fatalf("accept no-port: got %v, want ErrNeedsV2LocalNet", err)
 				}
@@ -119,9 +110,6 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 	}
 }
 
-// assertResolvedConn mirrors the LedgerConn mint/burn/accept build after
-// RunX defaulting: empty role → DefaultRole, empty endpoint →
-// ResolveLedgerEndpoint, then resolveLedgerToken for the role's JWT.
 func assertResolvedConn(t *testing.T, role, wantRole, wantJWT string, wantPort int) {
 	t.Helper()
 	if role == "" {

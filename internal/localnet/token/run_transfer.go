@@ -14,30 +14,6 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
 
-// V2 live transfer + accept orchestration. The CLI / handler dispatches
-// here when TransferOptions.Endpoint is non-empty (Endpoint is the
-// participant ledger gRPC `host:port`; we also need RegistryURL for the
-// off-ledger half).
-//
-// Flow recap (sender):
-//
-//	1. dial ledger (auto-grants party rights on first dial)
-//	2. ACS-query for sender's HoldingV2 contracts of this instrument
-//	3. select input holdings greedily (smallest first)
-//	4. POST /registry/transfer-instruction/v2/transfer-factory
-//	5. exercise TransferFactory_Transfer (with disclosed factory contracts)
-//	6. parse SubmitAndWaitForTransaction response — surface the
-//	   created TransferInstruction contract id (Offer kind) or the
-//	   receiver's new Holding (Direct kind, no instruction created)
-//
-// Receiver-side RunAccept is the same shape minus the factory call: the
-// receiver discovers the TransferInstruction CID via their ACS (the UI
-// surfaces it; CLI takes it as a flag), then dials registry +
-// /choice-contexts/accept and exercises TransferInstruction_Accept.
-
-// runTransferLive is the live path RunTransfer dispatches to when
-// Endpoint is set. Returns the response's resulting TransferInstruction
-// CID (or new Holding CID for Direct kind) — caller prints / returns.
 func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (string, Generation, error) {
 	regBaseURL, regHost, err := resolveRegistryURL(opts.Instance, opts.RegistryURL)
 	if err != nil {
@@ -58,12 +34,6 @@ func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (
 	}
 	defer cleanup()
 
-	// Holding picking: query the sender's HoldingV2 set for this
-	// instrument, sort small-to-large, take just enough to cover
-	// the amount. The participant validates that the picked contracts
-	// are still active at submit time; if any get spent between the
-	// ACS query and submit, the exercise returns CONTRACT_NOT_FOUND
-	// and the caller can retry (out of MVP scope).
 	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
 	if err != nil {
 		return "", 0, fmt.Errorf("list sender holdings: %w", err)
@@ -76,11 +46,8 @@ func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (
 		"input_count": len(picked), "total_input": total, "amount": opts.Amount,
 	})
 
-	// Route by the selected instrument's generation (from its holdings):
-	// V1/CIP-0056 tokens like Amulet use the v1 registry + interfaces.
 	gen := pickGeneration(picked)
 
-	// Off-ledger factory lookup.
 	regCli, err := registry.Dial(registry.DialOptions{
 		BaseURL:    regBaseURL,
 		HostHeader: regHost,
@@ -110,9 +77,6 @@ func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (
 	}
 	factoryReq := registry.TransferFactoryRequest{
 		ChoiceArguments: registry.TransferFactoryChoiceArgs{
-			// Version drives the choice-arg wire shape: V1/CIP-0056
-			// (Amulet) uses { expectedAdmin, transfer{Party sender}, … };
-			// V2/CIP-0112 uses { transfer{Account sender}, actors, … }.
 			Version:       registryVersionSeg(gen),
 			ExpectedAdmin: admin,
 			Transfer:      transferArgs,
@@ -133,7 +97,6 @@ func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (
 		"disclosed":     len(factoryResp.DisclosedContractsList()),
 	})
 
-	// On-ledger exercise.
 	resp, err := exerciseV2TransferFactory(
 		ctx, client, opts.From,
 		factoryResp.FactoryID, transferArgs, factoryResp, gen,
@@ -149,7 +112,6 @@ func runTransferLive(ctx context.Context, out io.Writer, opts TransferOptions) (
 	return instructionID, gen, nil
 }
 
-// runAcceptLive is the receiver-side counterpart.
 func runAcceptLive(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 	regBaseURL, regHost, err := resolveRegistryURL(opts.Instance, opts.RegistryURL)
 	if err != nil {
@@ -168,11 +130,6 @@ func runAcceptLive(ctx context.Context, out io.Writer, opts AcceptOptions) error
 	}
 	defer cleanup()
 
-	// The receiver acts on the instruction. Use the explicit --party
-	// when given (required when the participant hosts multiple
-	// parties); otherwise fall back to the first Act-As party granted
-	// to the JWT (correct for a single-party participant). Resolved
-	// first because we inspect the instruction as this party below.
 	receiver := opts.Party
 	if receiver == "" {
 		receiver, err = pickActAsParty(ctx, client)
@@ -181,13 +138,6 @@ func runAcceptLive(ctx context.Context, out io.Writer, opts AcceptOptions) error
 		}
 	}
 
-	// Route by the INSTRUCTION's generation, not the participant's vetted
-	// surfaces. A V1 Amulet instruction must be accepted with V1
-	// interfaces + the v1 registry path even on a participant that also
-	// vets V2 — deriving from surfaces (prefer-V2) would misroute it and
-	// strand the transfer. The caller may pass the gen directly (the
-	// in-process auto-accept knows the gen the transfer just used); zero
-	// means inspect the on-ledger instruction contract.
 	gen := opts.Gen
 	if gen == 0 {
 		gen, err = instructionGeneration(ctx, client, opts.TransferInstructionID, receiver)
@@ -221,20 +171,15 @@ func runAcceptLive(ctx context.Context, out io.Writer, opts AcceptOptions) error
 	return nil
 }
 
-// --- helpers -------------------------------------------------------
-
-// holdingRef captures the parts of a HoldingV2 contract the transfer
-// selection cares about: the CID (to feed into inputHoldingCids) and
-// the amount (to pick by).
 type holdingRef struct {
 	ContractID string
 	Owner      string
-	Provider   string // account.provider ("" when None)
-	AccountID  string // account.id
+	Provider   string
+	AccountID  string
 	Admin      string
 	Instrument string
-	Amount     string     // decimal string, untouched precision
-	Gen        Generation // the token-standard generation this holding was read through
+	Amount     string
+	Gen        Generation
 }
 
 func contractIDsOf(h []holdingRef) []string {
@@ -245,9 +190,6 @@ func contractIDsOf(h []holdingRef) []string {
 	return out
 }
 
-// pickGeneration returns the generation of the holdings being transferred
-// — they're all the same instrument, so the same generation. Defaults
-// to V2 when unset.
 func pickGeneration(h []holdingRef) Generation {
 	for _, x := range h {
 		if x.Gen != 0 {
@@ -257,13 +199,6 @@ func pickGeneration(h []holdingRef) Generation {
 	return genV2
 }
 
-// instructionGeneration determines a pending TransferInstruction's
-// token-standard generation by inspecting which TransferInstruction
-// interface (V1 or V2) the on-ledger contract actually implements —
-// authoritative, unlike guessing from the participant's vetted surfaces.
-// The receiver is a stakeholder, so the instruction is visible in their
-// ACS. interfaceGeneration prefers V2 when a contract somehow implements
-// both, matching the holdings path.
 func instructionGeneration(ctx context.Context, client *ledger.Client, instructionID, party string) (Generation, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -297,7 +232,6 @@ func instructionGeneration(ctx context.Context, client *ledger.Client, instructi
 		if created == nil || created.GetContractId() != instructionID {
 			continue
 		}
-		// Classify by the richest interface the instruction implements.
 		best := Generation(0)
 		for _, iv := range created.GetInterfaceViews() {
 			if g, ok := interfaceGeneration(iv.GetInterfaceId()); ok && g > best {
@@ -312,17 +246,9 @@ func instructionGeneration(ctx context.Context, client *ledger.Client, instructi
 	return 0, fmt.Errorf("transfer instruction %s not visible to %s — already settled, withdrawn, or wrong party", instructionID, party)
 }
 
-// listSenderHoldings runs an ACS query filtered by HoldingInterfaceV2
-// and the sender's party, returning every holding the sender owns for
-// `instrumentID`. Empty instrumentID returns all holdings (caller
-// filters).
 func listSenderHoldings(ctx context.Context, client *ledger.Client, sender, instrumentID string) ([]holdingRef, error) {
-	// Wrap with cancel so a stream-iter error or an upstream timeout
-	// tears down the stream pump goroutine instead of leaking it.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	// Query every vetted holding surface so a V1 token (Amulet) is found
-	// for coin selection on a stable release, not just V2.
 	surfaces, err := discoverTokenSurfaces(ctx, client)
 	if err != nil {
 		return nil, err
@@ -354,8 +280,6 @@ func listSenderHoldings(ctx context.Context, client *ledger.Client, sender, inst
 		if created == nil {
 			continue
 		}
-		// One holding per contract (prefers the richer V2 view when a
-		// contract implements both interfaces); tagged with its generation.
 		view, ok := extractBestHoldingView(created.GetInterfaceViews())
 		if !ok || view.Owner != sender {
 			continue
@@ -377,16 +301,6 @@ func listSenderHoldings(ctx context.Context, client *ledger.Client, sender, inst
 	return out, nil
 }
 
-// selectInputHoldings picks the smallest holdings that sum to at least
-// `amount`. Greedy small-first keeps individually-large holdings free
-// for bigger future transfers — a common heuristic for token wallets.
-// Returns the picked holdings + sum, or an error if total < amount.
-//
-// Arithmetic uses math/big.Rat (not big.Float) so 18-decimal-place
-// Daml Decimal values round-trip exactly: big.Float uses binary
-// mantissa and silently loses precision past ~15 decimal digits,
-// which corrupts cash amounts. Rat parses decimal strings exactly
-// via SetString and formats back via FloatString(decimals).
 func selectInputHoldings(holdings []holdingRef, amount string) ([]holdingRef, string, error) {
 	target, ok := new(big.Rat).SetString(amount)
 	if !ok {
@@ -416,11 +330,6 @@ func selectInputHoldings(holdings []holdingRef, amount string) ([]holdingRef, st
 		formatDecimalRat(sum, amount), amount)
 }
 
-// formatDecimalRat renders r as a decimal string with enough
-// fractional digits to round-trip the input — derived from the
-// reference string `like` (typically the user-supplied amount).
-// Daml Decimal allows up to 38 fractional digits in V2; we cap at
-// the larger of (input scale, 10) to keep output stable.
 func formatDecimalRat(r *big.Rat, like string) string {
 	scale := decimalScale(like)
 	if scale < 10 {
@@ -429,8 +338,6 @@ func formatDecimalRat(r *big.Rat, like string) string {
 	return r.FloatString(scale)
 }
 
-// decimalScale returns the number of digits after the decimal point
-// in s, or 0 if s has no '.' character.
 func decimalScale(s string) int {
 	for i := 0; i < len(s); i++ {
 		if s[i] == '.' {
@@ -440,8 +347,6 @@ func decimalScale(s string) int {
 	return 0
 }
 
-// inferAdminFromHoldings reads the admin off a holding view. All
-// holdings of one instrument share the same admin; pick the first.
 func inferAdminFromHoldings(h []holdingRef) string {
 	for _, x := range h {
 		if x.Admin != "" {
@@ -451,10 +356,6 @@ func inferAdminFromHoldings(h []holdingRef) string {
 	return ""
 }
 
-// pickActAsParty returns the first ActAs party granted to the JWT's
-// user — for receiver flows where the caller doesn't pass the party
-// explicitly. The auto-grant in dialLedger guarantees at least one
-// per-role local party is granted on a freshly-dialed connection.
 func pickActAsParty(ctx context.Context, client *ledger.Client) (string, error) {
 	parties, err := client.ResolveActAndReadParties(ctx)
 	if err != nil {
@@ -466,22 +367,11 @@ func pickActAsParty(ctx context.Context, client *ledger.Client) (string, error) 
 	return parties[0], nil
 }
 
-// transferTimes returns defaults for requestedAt / executeBefore. The
-// registry rejects requests whose `requestedAt` differs from the
-// participant clock by more than ~30s, so requestedAt is the current
-// wall clock. `executeBefore` gives a 24-hour window (the upstream
-// Splice CLI default) — for an Offer-kind transfer this is the window
-// in which the receiver must accept the resulting TransferInstruction,
-// and anything much shorter is too tight for a human-driven accept.
 func transferTimes() (time.Time, time.Time) {
 	now := time.Now().UTC()
 	return now, now.Add(24 * time.Hour)
 }
 
-// findCreatedInstructionID scans the SubmitAndWaitForTransaction
-// response for a created event whose template / interface implements
-// TransferInstructionV2. Returns "" when the transfer was Direct kind
-// (no instruction created — the receiver's Holding shows up instead).
 func findCreatedInstructionID(resp *lapiv2.SubmitAndWaitForTransactionResponse, gen Generation) string {
 	tx := resp.GetTransaction()
 	if tx == nil {
@@ -498,7 +388,6 @@ func findCreatedInstructionID(resp *lapiv2.SubmitAndWaitForTransactionResponse, 
 			if id == nil {
 				continue
 			}
-			// Module + entity match is enough — the package id rotates.
 			if id.GetModuleName() == wantModule &&
 				id.GetEntityName() == "TransferInstruction" {
 				return created.GetContractId()

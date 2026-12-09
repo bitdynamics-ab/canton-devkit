@@ -8,20 +8,14 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// Regression: the participant can carry stale act/read grants for bare
-// alias strings from earlier pre-alias-resolution commands. A bare
-// string that matches a known registry alias is a phantom (the real
-// party carries a "::" fingerprint) and must be dropped, or it shows as
-// a phantom, holdingless duplicate row in the balance matrix. Genuine
-// fingerprint-less strings that are NOT aliases are left untouched.
 func TestDropPhantomAliases_RemovesBareAliasGrants(t *testing.T) {
 	aliases := map[string]struct{}{"issuer": {}, "app-user": {}}
 	in := []string{
-		"issuer",            // phantom: bare alias
-		"issuer::1220abc",   // real party
-		"app-user",          // phantom: bare alias
-		"app_user::1220def", // real party
-		"carol",             // bare but NOT an alias — a genuine dev party, kept
+		"issuer",
+		"issuer::1220abc",
+		"app-user",
+		"app_user::1220def",
+		"carol",
 	}
 	got := dropPhantomAliases(in, aliases)
 	want := []string{"issuer::1220abc", "app_user::1220def", "carol"}
@@ -35,8 +29,6 @@ func TestDropPhantomAliases_RemovesBareAliasGrants(t *testing.T) {
 	}
 }
 
-// TestRunPartyNew_RejectsInvalidAlias — validation happens before any
-// ledger dial, so this needs no live participant.
 func TestRunPartyNew_RejectsInvalidAlias(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -48,8 +40,6 @@ func TestRunPartyNew_RejectsInvalidAlias(t *testing.T) {
 	}
 }
 
-// TestRunPartyNew_RejectsDuplicateAlias — a name already in the registry
-// is rejected before any allocation.
 func TestRunPartyNew_RejectsDuplicateAlias(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -64,8 +54,6 @@ func TestRunPartyNew_RejectsDuplicateAlias(t *testing.T) {
 	}
 }
 
-// TestRunPartyList_ReturnsRegisteredSorted — list reads state and sorts
-// by alias (no endpoint → no seeding).
 func TestRunPartyList_ReturnsRegisteredSorted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
@@ -86,7 +74,6 @@ func TestRunPartyList_ReturnsRegisteredSorted(t *testing.T) {
 	}
 }
 
-// TestRunPartyRemove — forgets an alias; unknown alias errors.
 func TestRunPartyRemove(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
