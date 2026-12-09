@@ -1,4 +1,4 @@
-package localnet
+package env
 
 import (
 	"bytes"
@@ -53,9 +53,6 @@ func seedEnvInstance(t *testing.T, name string) {
 			JWT:      "eyJ.aut.sig",
 		},
 	}
-	// Real on-ledger party ids, keyed by the role alias. Distinct
-	// from the credential User (a ledger-api user name) — the env
-	// export must carry both without conflating them.
 	s.Parties = map[string]registry.PartyRef{
 		"app-user": {
 			Alias:   "app-user",
@@ -72,7 +69,7 @@ func TestEnv_ShellOutputIsPosixQuoted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -84,23 +81,17 @@ func TestEnv_ShellOutputIsPosixQuoted(t *testing.T) {
 	for _, want := range []string{
 		"export CANTON_INSTANCE='demo'",
 		"export CANTON_SPLICE_VERSION='0.6.4'",
-		// Use filepath.Join so the assertion holds
-		// on Windows (\) and POSIX (/) -- mirrors the
-		// production filepath.Join in env.go::collectEnv.
 		"export CANTON_AUTH_FILE='" + filepath.Join("/test/demo", "auth.json") + "'",
 		"export CANTON_APP_USER_UI_PORT='4485'",
 		"export CANTON_APP_PROVIDER_UI_PORT='3485'",
 		"export CANTON_POSTGRES_PORT='5432'",
-		// Participant Ledger/JSON API ports a dApp dials directly.
 		"export CANTON_PARTICIPANT_LEDGER_APP_USER_PORT='2901'",
 		"export CANTON_PARTICIPANT_JSON_APP_USER_PORT='2975'",
-		// Scan UI surfaced explicitly with the instance-scoped scan vhost.
 		"export CANTON_SCAN_UI_URL='http://scan.demo.localhost:4480'",
 		"export CANTON_SV_JWT='eyJ.svtoken.sig'",
 		"export CANTON_SV_USER='sv-user'",
 		"export CANTON_SV_AUDIENCE='sv-aud'",
 		"export CANTON_APP_USER_JWT='eyJ.aut.sig'",
-		// Real on-ledger party id, distinct from the user name.
 		"export CANTON_APP_USER_PARTY='app-user::1220abc'",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -109,13 +100,11 @@ func TestEnv_ShellOutputIsPosixQuoted(t *testing.T) {
 	}
 }
 
-// TestEnv_PositionalName confirms the instance name can be provided
-// as a positional argument instead of --name.
 func TestEnv_PositionalName(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -142,7 +131,7 @@ func TestEnv_ShellQuotesNeutraliseInjection(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -151,9 +140,6 @@ func TestEnv_ShellQuotesNeutraliseInjection(t *testing.T) {
 		t.Fatalf("execute: %v", err)
 	}
 
-	// Must contain the hostile substring AS A LITERAL inside
-	// single quotes. The `$()` and backticks must NOT appear
-	// outside surrounding quotes.
 	wantLiteral := "export CANTON_AUTH_FILE='" + filepath.Join("/tmp/$(rm -rf ~); echo pwned `id`", "auth.json") + "'"
 	if !strings.Contains(out.String(), wantLiteral) {
 		t.Errorf("hostile DataDir not POSIX-quoted; output:\n%s\nwant substring: %s", out.String(), wantLiteral)
@@ -164,7 +150,7 @@ func TestEnv_JWTAlwaysRaw(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -184,7 +170,7 @@ func TestEnv_NoJWTRedactionFlag(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -210,7 +196,7 @@ func TestEnv_DotenvUsesDoubleQuoteAndEscapes(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -219,28 +205,17 @@ func TestEnv_DotenvUsesDoubleQuoteAndEscapes(t *testing.T) {
 		t.Fatalf("execute: %v", err)
 	}
 
-	// Every backtick is escaped per dotenv spec (some parsers
-	// treat ` as command-substitution); want \`tick\`.
-	// Build via filepath.Join + dotenvQuote so the assertion is
-	// portable across separator conventions.
 	want := "CANTON_AUTH_FILE=" + dotenvQuote(filepath.Join(s.DataDir, "auth.json"))
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("dotenv escaping wrong\nfull:\n%s\nwant substring: %s", out.String(), want)
 	}
 }
 
-// TestEnv_GithubEnvIsBareKeyValue pins the github-env format that the
-// CI examples / ci-localnet skill doc pipe into $GITHUB_ENV. The GitHub
-// Actions env-file parser is NOT a shell: it rejects the `#` comment
-// header and treats surrounding quotes as literal value characters, so
-// the output must be bare KEY=value with no comments and no quoting.
-// This is the regression guard for the broken
-// `localnet env --name ci >> "$GITHUB_ENV"` idiom.
 func TestEnv_GithubEnvIsBareKeyValue(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -251,7 +226,6 @@ func TestEnv_GithubEnvIsBareKeyValue(t *testing.T) {
 
 	got := out.String()
 
-	// Bare KEY=value, no `export`, no quotes around the value.
 	for _, want := range []string{
 		"CANTON_INSTANCE=demo\n",
 		"CANTON_SPLICE_VERSION=0.6.4\n",
@@ -264,16 +238,12 @@ func TestEnv_GithubEnvIsBareKeyValue(t *testing.T) {
 		}
 	}
 
-	// The GitHub Actions parser rejects comment lines and `export`.
-	// None of the shell/dotenv header noise may appear.
 	for _, banned := range []string{"#", "export ", "='", `="`} {
 		if strings.Contains(got, banned) {
 			t.Errorf("github-env output must not contain %q (GITHUB_ENV rejects it)\nfull:\n%s", banned, got)
 		}
 	}
 
-	// Every non-empty line must be a bare KEY=VALUE (or a heredoc
-	// marker, exercised separately) -- never a shell `export`.
 	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
 		if line == "" {
 			continue
@@ -284,11 +254,6 @@ func TestEnv_GithubEnvIsBareKeyValue(t *testing.T) {
 	}
 }
 
-// TestEnv_GithubEnvMultilineUsesHeredoc verifies that a value carrying a
-// newline (a hostile DataDir can) is emitted with GitHub's documented
-// heredoc syntax rather than a bare line that the runner would
-// misparse, and that the delimiter cannot be terminated early by the
-// value's own content.
 func TestEnv_GithubEnvMultilineUsesHeredoc(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("demo", "0.6.4")
@@ -296,14 +261,13 @@ func TestEnv_GithubEnvMultilineUsesHeredoc(t *testing.T) {
 	s.DockerNetwork = "demo"
 	s.ContainerPrefix = "demo-"
 	s.ProjectDir = t.TempDir()
-	// A newline in the path forces the heredoc branch.
 	s.DataDir = "/tmp/line1\nline2"
 	s.Status = registry.StatusRunning
 	if err := registry.Write(s); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -319,19 +283,15 @@ func TestEnv_GithubEnvMultilineUsesHeredoc(t *testing.T) {
 	if !strings.Contains(got, block) {
 		t.Errorf("multi-line value not emitted as heredoc\nfull:\n%s\nwant block:\n%s", got, block)
 	}
-	// The chosen delimiter must not appear inside the value, or the
-	// runner would close the heredoc early.
 	if strings.Contains(want, delim) {
 		t.Errorf("heredoc delimiter %q occurs in value %q", delim, want)
 	}
 }
 
 func TestGithubEnvDelimiter(t *testing.T) {
-	// Default token when absent from the value.
 	if got := githubEnvDelimiter("nothing special"); got != "CANTON_DEVKIT_EOF" {
 		t.Errorf("githubEnvDelimiter(plain) = %q, want CANTON_DEVKIT_EOF", got)
 	}
-	// Widens until absent when the value contains the token.
 	v := "x CANTON_DEVKIT_EOF y"
 	got := githubEnvDelimiter(v)
 	if strings.Contains(v, got) {
@@ -379,7 +339,7 @@ func TestEnv_OutputIsSortedAndStable(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd1 := buildEnv()
+	cmd1 := Command()
 	var out1 bytes.Buffer
 	cmd1.SetOut(&out1)
 	cmd1.SetErr(&out1)
@@ -388,7 +348,7 @@ func TestEnv_OutputIsSortedAndStable(t *testing.T) {
 		t.Fatalf("first execute: %v", err)
 	}
 
-	cmd2 := buildEnv()
+	cmd2 := Command()
 	var out2 bytes.Buffer
 	cmd2.SetOut(&out2)
 	cmd2.SetErr(&out2)
@@ -406,7 +366,7 @@ func TestEnv_JSONShape(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -437,7 +397,7 @@ func TestEnv_JSONAlwaysRaw(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -457,7 +417,7 @@ func TestEnv_JSONAlwaysRaw(t *testing.T) {
 func TestEnv_NotFoundIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -480,7 +440,7 @@ func TestEnv_RejectsUnknownFormat(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -500,7 +460,7 @@ func TestEnv_RejectsUnknownFormat(t *testing.T) {
 }
 
 func TestEnv_RejectsInvalidNameAsUserError(t *testing.T) {
-	cmd := buildEnv()
+	cmd := Command()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -543,7 +503,7 @@ func TestEnv_CommandWriterErrorPropagates(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvInstance(t, "demo")
 
-	cmd := buildEnv()
+	cmd := Command()
 	cmd.SetOut(failingEnvWriter{})
 	cmd.SetErr(io.Discard)
 	cmd.SilenceUsage = true
@@ -551,19 +511,5 @@ func TestEnv_CommandWriterErrorPropagates(t *testing.T) {
 	cmd.SetArgs([]string{"--name", "demo"})
 	if err := cmd.Execute(); !errors.Is(err, errEnvWriter) {
 		t.Fatalf("error = %v, want %v", err, errEnvWriter)
-	}
-}
-
-func TestPortEnvKey(t *testing.T) {
-	cases := map[string]string{
-		"app_user_ui":     "CANTON_APP_USER_UI_PORT",
-		"app-provider-ui": "CANTON_APP_PROVIDER_UI_PORT",
-		"postgres":        "CANTON_POSTGRES_PORT",
-		"SV":              "CANTON_SV_PORT",
-	}
-	for in, want := range cases {
-		if got := portEnvKey(in); got != want {
-			t.Errorf("portEnvKey(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

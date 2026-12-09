@@ -1,4 +1,4 @@
-package localnet
+package env
 
 import (
 	"bytes"
@@ -13,45 +13,45 @@ import (
 func TestValidateCredsOptions(t *testing.T) {
 	tests := []struct {
 		name    string
-		opts    CredsOptions
+		opts    credsOptions
 		wantErr string
 	}{
 		{
 			name:    "raw requires role",
-			opts:    CredsOptions{Format: "raw"},
+			opts:    credsOptions{Format: "raw"},
 			wantErr: "--format raw requires --role",
 		},
 		{
 			name:    "invalid format",
-			opts:    CredsOptions{Format: "yaml"},
+			opts:    credsOptions{Format: "yaml"},
 			wantErr: "--format must be one of",
 		},
 		{
 			name:    "invalid role",
-			opts:    CredsOptions{Format: "raw", Role: "appuser"},
+			opts:    credsOptions{Format: "raw", Role: "appuser"},
 			wantErr: "--role must be one of",
 		},
 		{
 			name: "valid raw role",
-			opts: CredsOptions{Format: "raw", Role: "app-user"},
+			opts: credsOptions{Format: "raw", Role: "app-user"},
 		},
 		{
 			name: "valid all roles table",
-			opts: CredsOptions{Format: "table"},
+			opts: credsOptions{Format: "table"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateCredsOptions(&tt.opts)
+			err := validateCredsOptions(&tt.opts)
 			if tt.wantErr == "" {
 				if err != nil {
-					t.Fatalf("ValidateCredsOptions() = %v, want nil", err)
+					t.Fatalf("validateCredsOptions() = %v, want nil", err)
 				}
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("ValidateCredsOptions() = %v, want error containing %q", err, tt.wantErr)
+				t.Fatalf("validateCredsOptions() = %v, want error containing %q", err, tt.wantErr)
 			}
 		})
 	}
@@ -61,9 +61,9 @@ func TestRunCreds_TableIncludesJWTs(t *testing.T) {
 	seedCredsInstance(t, "creds-table")
 
 	var out, errBuf bytes.Buffer
-	code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-table", Format: "table"})
+	code := runCreds(&out, &errBuf, &credsOptions{Name: "creds-table", Format: "table"})
 	if code != exitcode.ExitSuccess {
-		t.Fatalf("RunCreds = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
+		t.Fatalf("runCreds = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
 	stdout := out.String()
 	for _, want := range []string{"ROLE", "app-user", "app-provider", "sv"} {
@@ -83,9 +83,9 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 
 	t.Run("env", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
-		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "env", Role: "app-user"})
+		code := runCreds(&out, &errBuf, &credsOptions{Name: "creds-formats", Format: "env", Role: "app-user"})
 		if code != exitcode.ExitSuccess {
-			t.Fatalf("RunCreds env = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
+			t.Fatalf("runCreds env = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		want := "export AUTH_APP_USER_TOKEN=\"app-user-token\"\n"
 		if out.String() != want {
@@ -95,9 +95,9 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 
 	t.Run("json", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
-		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "json", Role: "sv"})
+		code := runCreds(&out, &errBuf, &credsOptions{Name: "creds-formats", Format: "json", Role: "sv"})
 		if code != exitcode.ExitSuccess {
-			t.Fatalf("RunCreds json = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
+			t.Fatalf("runCreds json = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		var got []registry.Credential
 		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
@@ -110,9 +110,9 @@ func TestRunCreds_EnvJSONAndRawFormats(t *testing.T) {
 
 	t.Run("raw", func(t *testing.T) {
 		var out, errBuf bytes.Buffer
-		code := RunCreds(&out, &errBuf, &CredsOptions{Name: "creds-formats", Format: "raw", Role: "app-provider"})
+		code := runCreds(&out, &errBuf, &credsOptions{Name: "creds-formats", Format: "raw", Role: "app-provider"})
 		if code != exitcode.ExitSuccess {
-			t.Fatalf("RunCreds raw = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
+			t.Fatalf("runCreds raw = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 		}
 		if out.String() != "app-provider-token\n" {
 			t.Fatalf("raw output = %q", out.String())
@@ -124,9 +124,9 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	var out, errBuf bytes.Buffer
-	code := RunCreds(&out, &errBuf, &CredsOptions{Name: "missing", Format: "table"})
+	code := runCreds(&out, &errBuf, &credsOptions{Name: "missing", Format: "table"})
 	if code != exitcode.ExitUserError {
-		t.Fatalf("RunCreds missing = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
+		t.Fatalf("runCreds missing = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 
 	state := registry.NewState("empty-creds", "0.6.4")
@@ -136,9 +136,9 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 	}
 	out.Reset()
 	errBuf.Reset()
-	code = RunCreds(&out, &errBuf, &CredsOptions{Name: "empty-creds", Format: "table"})
+	code = runCreds(&out, &errBuf, &credsOptions{Name: "empty-creds", Format: "table"})
 	if code != exitcode.ExitUserError {
-		t.Fatalf("RunCreds empty creds = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
+		t.Fatalf("runCreds empty creds = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
@@ -46,10 +47,10 @@ func Build(viaDPM bool) *cobra.Command {
 	// Inspection.
 	localnet.AddCommand(buildStatus())
 	localnet.AddCommand(buildList())
-	localnet.AddCommand(buildEnv())
+	localnet.AddCommand(env.Command())
 	localnet.AddCommand(buildDoctor())
 	localnet.AddCommand(buildLogs())
-	localnet.AddCommand(buildCreds())
+	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
 	localnet.AddCommand(snapshot.RestoreCommand())

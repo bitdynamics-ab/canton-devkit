@@ -1,4 +1,4 @@
-package localnet
+package env
 
 import (
 	"encoding/json"
@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -16,23 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildEnv wires `dpm localnet env <inst>`.
-//
-// Emits a block of exported KEY=value lines describing every endpoint and
-// credential of the instance, designed for the common shell idiom:
-//
-//	eval "$(dpm localnet env hubble)"
-//
-// Four formats:
-//
-//	shell (default)  export KEY='value' with POSIX quoting
-//	dotenv           KEY="value" with dotenv escaping
-//	github-env       bare KEY=value for $GITHUB_ENV (>> in a workflow step)
-//	json             api/types.EnvExport for scripted consumers
-//
-// The Web UI app-config handler reuses the same localnet.BuildEnvExport
-// builder, so both surfaces emit an identical apitypes.EnvExport.
-func buildEnv() *cobra.Command {
+func Command() *cobra.Command {
 	var (
 		name   string
 		format string
@@ -73,7 +56,7 @@ dev-only credentials and is intended for loopback development.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			ex, err := collectEnv(name)
+			ex, err := buildEnvExport(name)
 			if err != nil {
 				if errors.Is(err, registry.ErrNotFound) {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "no LocalNet instance named %q\n", name)
@@ -105,34 +88,6 @@ dev-only credentials and is intended for loopback development.`,
 	return cmd
 }
 
-// collectEnv builds the export via the shared localnet.BuildEnvExport
-// — the same builder the Web UI app-config handler calls, so both
-// surfaces emit an identical shape (CLI ↔ Web UI parity, see
-// CONTRIBUTING.md).
-func collectEnv(name string) (apitypes.EnvExport, error) {
-	return localnet.BuildEnvExport(name)
-}
-
-// portEnvKey converts a logical port name into the canonical
-// CANTON_<UPPER>_PORT env-var key. Delegates to the shared builder so
-// the CLI and UI normalise identically.
-func portEnvKey(logical string) string {
-	return localnet.PortEnvKey(logical)
-}
-
-// writeEnvShell prints export KEY='value' POSIX-single-quoted so the
-// output is safe for `eval "$(dpm localnet env ...)"` even when a
-// value contains shell metacharacters ($ ` " \ space ;) -- which a
-// hostile registry.State or DataDir can absolutely contain (e.g.
-// CANTON_DEVKIT_REGISTRY pointed at a path with `$(rm -rf ~)` in
-// it would otherwise be evaluated at source-time).
-//
-// Single quotes neutralise all shell expansion. The only character
-// that needs escaping inside single quotes is the single quote
-// itself; we do the standard dance for that.
-//
-// Header comments document the instance + the eval idiom so the
-// output remains useful when piped to a file the user reads later.
 func writeEnvShell(w io.Writer, ex apitypes.EnvExport) error {
 	if _, err := fmt.Fprintf(w, "# Canton DevKit · localnet %s\n", shellQuote(ex.Instance)); err != nil {
 		return err
@@ -151,14 +106,6 @@ func writeEnvShell(w io.Writer, ex apitypes.EnvExport) error {
 	return nil
 }
 
-// writeEnvDotenv prints KEY="value" with $/\/`/" escapes per the
-// dotenv specification (https://hexdocs.pm/dotenvy/dotenv-file-format.html).
-// Distinct from writeEnvShell because dotenv-aware parsers (Node,
-// Python, Vite) prefer double-quoted form so they can interpolate
-// $VAR if the user opts in by writing it literally. We never emit
-// $ ourselves -- interpolation is only possible for values that
-// were already $-quoted in the registry, which our writer values
-// never are.
 func writeEnvDotenv(w io.Writer, ex apitypes.EnvExport) error {
 	if _, err := fmt.Fprintf(w, "# Canton DevKit · localnet %s\n", ex.Instance); err != nil {
 		return err
@@ -171,29 +118,6 @@ func writeEnvDotenv(w io.Writer, ex apitypes.EnvExport) error {
 	return nil
 }
 
-// writeEnvGithub prints bare KEY=value lines for the GitHub Actions
-// environment file. A workflow step appends them with
-//
-//	dpm localnet env ci --format github-env >> "$GITHUB_ENV"
-//
-// and every subsequent step sees them as env vars. This is a distinct
-// format because the runner parses $GITHUB_ENV itself, NOT through a
-// shell: it rejects the `#` comment header writeEnvShell/writeEnvDotenv
-// emit ("Invalid format"), and any surrounding quotes (export KEY='v',
-// KEY="v") become literal characters in the value. So we emit no
-// header, no `export`, and no quoting -- the value is taken verbatim to
-// end of line.
-//
-// A value containing a newline (a hostile DataDir can) cannot use the
-// single-line form -- the runner would treat the second line as a new
-// KEY=value. GitHub documents a heredoc form for that case:
-//
-//	KEY<<delimiter
-//	<value, possibly multi-line>
-//	delimiter
-//
-// We pick a delimiter that does not occur in the value so it can't be
-// closed early (a documented injection vector for the multi-line form).
 func writeEnvGithub(w io.Writer, ex apitypes.EnvExport) error {
 	for _, k := range sortedKeys(ex.Vars) {
 		v := ex.Vars[k]
@@ -211,10 +135,6 @@ func writeEnvGithub(w io.Writer, ex apitypes.EnvExport) error {
 	return nil
 }
 
-// githubEnvDelimiter returns a heredoc delimiter guaranteed not to
-// appear as a line in value, so the GitHub Actions multi-line env
-// syntax (KEY<<delim ... delim) cannot be terminated early by hostile
-// content. Starts from a fixed token and widens until it's absent.
 func githubEnvDelimiter(value string) string {
 	delim := "CANTON_DEVKIT_EOF"
 	for strings.Contains(value, delim) {
@@ -223,9 +143,6 @@ func githubEnvDelimiter(value string) string {
 	return delim
 }
 
-// shellQuote returns a POSIX-safe single-quoted form of s. The
-// only escape needed inside '...' is the single quote itself.
-// Empty string is "”" so the value is unambiguously present.
 func shellQuote(s string) string {
 	if s == "" {
 		return "''"
@@ -233,11 +150,6 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// dotenvQuote returns a dotenv-safe double-quoted form of s. We
-// escape: backslash, double quote, dollar (interpolation token),
-// and backtick (some parsers treat it as command substitution).
-// Newlines stay literal -- dotenv-spec requires preserving them
-// inside double quotes.
 func dotenvQuote(s string) string {
 	r := strings.NewReplacer(
 		`\`, `\\`,
@@ -248,18 +160,12 @@ func dotenvQuote(s string) string {
 	return `"` + r.Replace(s) + `"`
 }
 
-// writeEnvJSON serialises EnvExport. We use indented JSON so the
-// `--format=json` output is a usable diff artefact when stashed in
-// a fixture or CI log.
 func writeEnvJSON(w io.Writer, ex apitypes.EnvExport) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(ex)
 }
 
-// sortedKeys returns map keys in stable lexical order so two calls
-// produce identical output (essential for `git diff` and CI golden
-// comparisons).
 func sortedKeys(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

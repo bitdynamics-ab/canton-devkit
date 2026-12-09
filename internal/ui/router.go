@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
@@ -48,7 +49,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	mux.HandleFunc("GET /api/version", handleVersion)
 	// REST handlers under /api/*; each handler package owns one resource.
 	handlers.MountInstances(mux, hub)
-	handlers.MountAuth(mux)
+	env.Mount(mux)
 	versions.Mount(mux)
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)

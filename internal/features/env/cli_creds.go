@@ -1,16 +1,15 @@
-package localnet
+package env
 
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/spf13/cobra"
 )
 
-func buildCreds() *cobra.Command {
-	opts := &localnet.CredsOptions{Format: "table"}
+func CredsCommand() *cobra.Command {
+	opts := &credsOptions{Format: "table"}
 	cmd := &cobra.Command{
 		Use:   "creds [name]",
 		Short: "Print captured Splice JWTs for a LocalNet instance",
@@ -37,12 +36,12 @@ Formats:
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			if err := localnet.ValidateCredsOptions(opts); err != nil {
+			if err := validateCredsOptions(opts); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			return exitcode.AsExitError(
-				localnet.RunCreds(cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
+				runCreds(cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},
 	}
 	cmd.Flags().StringVar(&opts.Name, "name", "", "Instance name. Can also be passed as a positional argument.")
