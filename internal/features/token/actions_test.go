@@ -16,7 +16,7 @@ import (
 func TestRunBalance_DerivesFromRegistry(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -36,7 +36,7 @@ func TestRunBalance_DerivesFromRegistry(t *testing.T) {
 func TestRunBalance_NonIssuerSeesZero(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -54,12 +54,12 @@ func TestRunBalance_NonIssuerSeesZero(t *testing.T) {
 func TestRunBalance_FilterByInstrument(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("create RTK: %v", err)
 	}
 	second := happyOpts("demo")
 	second.Symbol = "STK"
-	if _, err := RunCreate(nil, second); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), second); err != nil {
 		t.Fatalf("create STK: %v", err)
 	}
 
@@ -79,7 +79,7 @@ func TestRunBalance_FilterByInstrument(t *testing.T) {
 func TestRunMint_UnsupportedOnInstrument(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -256,7 +256,7 @@ func setLedgerPort(t *testing.T, instance, role string, port int) {
 func TestRunBalance_RegistryFallbackTaggedRegistry(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
-	if _, err := RunCreate(nil, happyOpts("demo")); err != nil {
+	if _, err := RunCreate(nil, registryDeps(), happyOpts("demo")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	rows, _, err := RunBalance(context.Background(), nil, BalanceOptions{Instance: "demo"})

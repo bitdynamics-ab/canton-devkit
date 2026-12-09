@@ -4,7 +4,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func Command() *cobra.Command {
+func Command(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "token",
 		Short: "Create and manage Canton Token Standard instruments on LocalNet",
@@ -31,8 +31,8 @@ Quick start (on a running instance):
 [HoldingV2]: https://github.com/hyperledger-labs/splice/blob/0.6.12/token-standard/splice-api-token-holding-v2/daml/Splice/Api/Token/HoldingV2.daml`,
 	}
 	cmd.AddCommand(buildList())
-	cmd.AddCommand(buildCreate())
-	cmd.AddCommand(buildDemo())
+	cmd.AddCommand(buildCreate(deps))
+	cmd.AddCommand(buildDemo(deps))
 	cmd.AddCommand(buildMint())
 	cmd.AddCommand(buildTransfer())
 	cmd.AddCommand(buildBurn())
@@ -40,7 +40,7 @@ Quick start (on a running instance):
 	cmd.AddCommand(buildBalances())
 	cmd.AddCommand(buildSummary())
 	cmd.AddCommand(buildActivity())
-	cmd.AddCommand(buildParty())
+	cmd.AddCommand(buildParty(deps))
 	cmd.AddCommand(buildIdentity())
 	cmd.AddCommand(buildFaucet())
 	cmd.AddCommand(buildAllocate())

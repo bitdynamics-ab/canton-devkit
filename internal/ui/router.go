@@ -65,7 +65,12 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	dar.Mount(mux, hub)
 	ledger.Mount(mux)
 	skills.Mount(mux)
-	token.Mount(mux)
+	token.Mount(mux, token.Deps{
+		PutParty:      localnet.PutParty,
+		DeleteParty:   localnet.DeleteParty,
+		SeedRoleParty: localnet.SeedRoleParty,
+		PutToken:      localnet.PutToken,
+	})
 	// /events (SSE). Handler does its own Origin check (sse.go)
 	// since EventSource sends GET and the global CSRF middleware
 	// is GET-exempt.

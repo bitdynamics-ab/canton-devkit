@@ -102,7 +102,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 	}
 }
 
-func RunCreate(out io.Writer, opts CreateOptions) (*CreateResult, error) {
+func RunCreate(out io.Writer, deps Deps, opts CreateOptions) (*CreateResult, error) {
 	if opts.Endpoint != "" {
 		opts.Role = roleOrDefault(opts.Role)
 	}
@@ -116,19 +116,9 @@ func RunCreate(out io.Writer, opts CreateOptions) (*CreateResult, error) {
 		return nil, err
 	}
 
-	release, err := registry.Lock(opts.Instance)
-	if err != nil {
-		return nil, fmt.Errorf("acquire instance lock: %w", err)
-	}
-	defer release()
-
 	state, err := registry.Read(opts.Instance)
 	if err != nil {
 		return nil, fmt.Errorf("read instance state: %w", err)
-	}
-
-	if state.Tokens == nil {
-		state.Tokens = make(map[string]registry.TokenRef)
 	}
 	if _, dup := state.Tokens[opts.Symbol]; dup {
 		return nil, fmt.Errorf("%w: %q", ErrSymbolInUse, opts.Symbol)
@@ -161,9 +151,12 @@ func RunCreate(out io.Writer, opts CreateOptions) (*CreateResult, error) {
 		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
 		Status:        status,
 	}
-	state.Tokens[opts.Symbol] = ref
-	if err := registry.Write(state); err != nil {
-		return nil, fmt.Errorf("persist instance state: %w", err)
+	added, err := deps.PutToken(opts.Instance, ref)
+	if err != nil {
+		return nil, err
+	}
+	if !added {
+		return nil, fmt.Errorf("%w: %q", ErrSymbolInUse, opts.Symbol)
 	}
 
 	if out != nil {

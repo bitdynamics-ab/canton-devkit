@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildParty() *cobra.Command {
+func buildParty(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "party",
 		Short: "Manage party aliases for the instance workspace",
@@ -18,13 +18,13 @@ party is accepted (--to / --from / --party). On LocalNet there is no trust
 boundary between parties — the dev secret signs for all of them — so this
 is a single god-mode workspace, not a wallet-per-party.`,
 	}
-	cmd.AddCommand(buildPartyNew())
-	cmd.AddCommand(buildPartyList())
-	cmd.AddCommand(buildPartyRemove())
+	cmd.AddCommand(buildPartyNew(deps))
+	cmd.AddCommand(buildPartyList(deps))
+	cmd.AddCommand(buildPartyRemove(deps))
 	return cmd
 }
 
-func buildPartyNew() *cobra.Command {
+func buildPartyNew(deps Deps) *cobra.Command {
 	var opts PartyOptions
 	var format string
 	cmd := &cobra.Command{
@@ -46,7 +46,7 @@ Web UI party manager.`,
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
-			ref, err := RunPartyNew(cmd.Context(), opts)
+			ref, err := RunPartyNew(cmd.Context(), deps, opts)
 			if err != nil {
 				return err
 			}
@@ -70,7 +70,7 @@ Web UI party manager.`,
 	return cmd
 }
 
-func buildPartyList() *cobra.Command {
+func buildPartyList(deps Deps) *cobra.Command {
 	var opts PartyOptions
 	var format string
 	cmd := &cobra.Command{
@@ -80,7 +80,7 @@ func buildPartyList() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.Endpoint = bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
-			parties, err := RunPartyList(cmd.Context(), opts)
+			parties, err := RunPartyList(cmd.Context(), deps, opts)
 			if err != nil {
 				return err
 			}
@@ -113,7 +113,7 @@ func buildPartyList() *cobra.Command {
 	return cmd
 }
 
-func buildPartyRemove() *cobra.Command {
+func buildPartyRemove(deps Deps) *cobra.Command {
 	var instance string
 	cmd := &cobra.Command{
 		Use:     "rm <alias>",
@@ -121,7 +121,7 @@ func buildPartyRemove() *cobra.Command {
 		Short:   "Forget a party alias (does not de-allocate the on-ledger party)",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := RunPartyRemove(instance, args[0]); err != nil {
+			if err := RunPartyRemove(deps, instance, args[0]); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Forgot alias %q.\n", args[0])

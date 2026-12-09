@@ -28,7 +28,7 @@ func TestTokens_DemoProvisionsLiveToken(t *testing.T) {
 
 	var captured DemoOptions
 	prev := runTokenDemo
-	runTokenDemo = func(_ context.Context, _ io.Writer, opts DemoOptions) (*DemoResult, error) {
+	runTokenDemo = func(_ context.Context, _ io.Writer, _ Deps, opts DemoOptions) (*DemoResult, error) {
 		captured = opts
 		return &DemoResult{
 			Token:  registry.TokenRef{Symbol: "DEMO", Status: "on-ledger"},

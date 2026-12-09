@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildCreate() *cobra.Command {
+func buildCreate(deps Deps) *cobra.Command {
 	var (
 		nonInteractive bool
 		format         string
@@ -67,7 +67,7 @@ POST /api/tokens.`,
 
 			opts.Endpoint = bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
 
-			res, err := RunCreate(out, opts)
+			res, err := RunCreate(out, deps, opts)
 			if err != nil {
 				if errors.Is(err, ErrSymbolInUse) {
 					_, _ = fmt.Fprintln(errw, err.Error())
