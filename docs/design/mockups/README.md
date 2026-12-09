@@ -36,7 +36,7 @@ implementation update show up as a visible row gap.
 | `screens-lifecycle.jsx` (ScreenLogs) | `internal/cli/localnet/logs.go` |
 | `screens-lifecycle.jsx` (ScreenDown) | `internal/cli/localnet/down.go` |
 | `screens-tokens-help.jsx` (ScreenList) | `internal/cli/localnet/list.go` |
-| `screens-tokens-help.jsx` (ScreenEnv) | `internal/cli/localnet/env.go` |
+| `screens-tokens-help.jsx` (ScreenEnv) | `internal/features/env/cli.go` |
 | `screens-tokens-help.jsx` (ScreenHelp) | `internal/cli/help.go` |
 | `screens-tokens-help.jsx` (ScreenError) | `internal/localnet/friendly_errors.go` |
 | `screens-tokens-help.jsx` (snapshot — derived) | `internal/features/snapshot/cli.go` |

@@ -1,4 +1,4 @@
-package localnet
+package env
 
 import (
 	"encoding/json"
@@ -10,8 +10,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// seedEnvState writes a running instance with the full endpoint /
-// credential / party set the env builder is supposed to surface.
 func seedEnvState(t *testing.T, name string) {
 	t.Helper()
 	s := registry.NewState(name, "0.6.4")
@@ -50,18 +48,13 @@ func seedEnvState(t *testing.T, name string) {
 	}
 }
 
-// TestBuildEnvExport_IncludesParticipantPorts pins the core fix: every
-// port in state.Ports — including the participant Ledger/Admin/JSON
-// API ports — is exported as CANTON_<KEY>_PORT. These are the
-// endpoints an external dApp needs, and the divergent UI export used
-// to hide them.
 func TestBuildEnvExport_IncludesParticipantPorts(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	want := map[string]string{
 		"CANTON_INSTANCE":                             "demo",
@@ -82,10 +75,6 @@ func TestBuildEnvExport_IncludesParticipantPorts(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_AuthFileWrittenAndExported pins that
-// CANTON_AUTH_FILE must point at a file that actually exists. The
-// builder writes <DataDir>/auth.json (0600, real per-role creds) and
-// emits the var; a script doing `jq < $CANTON_AUTH_FILE` then works.
 func TestBuildEnvExport_AuthFileWrittenAndExported(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	dataDir := t.TempDir()
@@ -99,9 +88,9 @@ func TestBuildEnvExport_AuthFileWrittenAndExported(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	authPath := filepath.Join(dataDir, "auth.json")
 	if ex.Vars["CANTON_AUTH_FILE"] != authPath {
@@ -127,10 +116,6 @@ func TestBuildEnvExport_AuthFileWrittenAndExported(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_AuthFileNotWrittenWhenDirMissing pins the edge: a
-// stale instance whose data dir is gone still gets the conventional
-// CANTON_AUTH_FILE path (it documents where the file lives), but the
-// builder must NOT MkdirAll a tree to write into — no file is created.
 func TestBuildEnvExport_AuthFileNotWrittenWhenDirMissing(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
@@ -143,9 +128,9 @@ func TestBuildEnvExport_AuthFileNotWrittenWhenDirMissing(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	ex, err := BuildEnvExport("ghost")
+	ex, err := buildEnvExport("ghost")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if ex.Vars["CANTON_AUTH_FILE"] != filepath.Join(missing, "auth.json") {
 		t.Errorf("CANTON_AUTH_FILE = %q, want the conventional path", ex.Vars["CANTON_AUTH_FILE"])
@@ -155,11 +140,6 @@ func TestBuildEnvExport_AuthFileNotWrittenWhenDirMissing(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_AuthFileRewriteTightensPerms pins that an export
-// rewrites auth.json atomically every call and re-tightens a
-// pre-existing world-readable file (it carries dev JWTs). After
-// rewriting over a pre-seeded 0644 file the perms must be 0600 and the
-// body must still be valid JSON.
 func TestBuildEnvExport_AuthFileRewriteTightensPerms(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	dataDir := t.TempDir()
@@ -173,14 +153,13 @@ func TestBuildEnvExport_AuthFileRewriteTightensPerms(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	// Pre-seed a stale, world-readable auth.json the export must replace.
 	authPath := filepath.Join(dataDir, "auth.json")
 	if err := os.WriteFile(authPath, []byte("{\"stale\":true}\n"), 0o644); err != nil {
 		t.Fatalf("pre-seed auth.json: %v", err)
 	}
 
-	if _, err := BuildEnvExport("demo"); err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+	if _, err := buildEnvExport("demo"); err != nil {
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 
 	info, err := os.Stat(authPath)
@@ -203,34 +182,26 @@ func TestBuildEnvExport_AuthFileRewriteTightensPerms(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_ScanUIURL pins that the scan UI is surfaced under
-// an explicit, self-describing key carrying the instance-scoped scan
-// vhost hint.
 func TestBuildEnvExport_ScanUIURL(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if got := ex.Vars["CANTON_SCAN_UI_URL"]; got != "http://scan.demo.localhost:4480" {
 		t.Errorf("CANTON_SCAN_UI_URL = %q, want http://scan.demo.localhost:4480", got)
 	}
 }
 
-// TestBuildEnvExport_LedgerAPIURLs pins the per-role JSON/gRPC Ledger
-// API URL vars behind the role-scoped ledger vhosts. seedEnvState
-// records app_user_ui (4485) and sv_ui (4480) but no app_provider_ui,
-// so app-user + sv vars are present and the unqualified aliases are
-// absent.
 func TestBuildEnvExport_LedgerAPIURLs(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	want := map[string]string{
 		"CANTON_APP_USER_JSON_LEDGER_API_URL": "http://json-ledger-api.app-user.demo.localhost:4485",
@@ -243,7 +214,6 @@ func TestBuildEnvExport_LedgerAPIURLs(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, got, v)
 		}
 	}
-	// No app_provider_ui port → no app-provider vars, no aliases.
 	for _, k := range []string{
 		"CANTON_APP_PROVIDER_JSON_LEDGER_API_URL",
 		"CANTON_APP_PROVIDER_GRPC_LEDGER_API_URL",
@@ -256,9 +226,6 @@ func TestBuildEnvExport_LedgerAPIURLs(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_LedgerAPIAliases pins the unqualified
-// CANTON_{JSON,GRPC}_LEDGER_API_URL aliases pointing at the
-// app-provider participant when its UI port is recorded.
 func TestBuildEnvExport_LedgerAPIAliases(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("demo", "0.6.4")
@@ -270,9 +237,9 @@ func TestBuildEnvExport_LedgerAPIAliases(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	want := map[string]string{
 		"CANTON_APP_PROVIDER_JSON_LEDGER_API_URL": "http://json-ledger-api.app-provider.demo.localhost:4486",
@@ -287,9 +254,6 @@ func TestBuildEnvExport_LedgerAPIAliases(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_NoScanUIWhenPortMissing — the scan URL is only
-// emitted when sv_ui was actually captured; an instance that came up
-// without the SV profile must not get a dangling CANTON_SCAN_UI_URL.
 func TestBuildEnvExport_NoScanUIWhenPortMissing(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("noscan", "0.6.4")
@@ -301,32 +265,26 @@ func TestBuildEnvExport_NoScanUIWhenPortMissing(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	ex, err := BuildEnvExport("noscan")
+	ex, err := buildEnvExport("noscan")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if _, ok := ex.Vars["CANTON_SCAN_UI_URL"]; ok {
 		t.Errorf("CANTON_SCAN_UI_URL present without sv_ui port: %q", ex.Vars["CANTON_SCAN_UI_URL"])
 	}
 }
 
-// TestBuildEnvExport_PartyIDsDistinctFromUser pins the party-id fix: party
-// ids come from state.Parties (real on-ledger ids), NOT from the
-// credential User (a ledger-api user name). Conflating the two is the
-// defect the old UI partiesFromCredentials shipped.
 func TestBuildEnvExport_PartyIDsDistinctFromUser(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if got := ex.Vars["CANTON_APP_USER_PARTY"]; got != "app-user::1220deadbeef" {
 		t.Errorf("CANTON_APP_USER_PARTY = %q, want the real party id", got)
 	}
-	// The ledger-api user name still rides on _USER and must NOT be
-	// reused as the party.
 	if got := ex.Vars["CANTON_APP_USER_USER"]; got != "app-user-ledger-api-user" {
 		t.Errorf("CANTON_APP_USER_USER = %q, want the credential user name", got)
 	}
@@ -335,8 +293,6 @@ func TestBuildEnvExport_PartyIDsDistinctFromUser(t *testing.T) {
 	}
 }
 
-// TestBuildEnvExport_PartySkippedWhenEmpty — a PartyRef with no
-// PartyID (not yet scanned) must not emit a blank CANTON_<ROLE>_PARTY.
 func TestBuildEnvExport_PartySkippedWhenEmpty(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("blank", "0.6.4")
@@ -350,47 +306,42 @@ func TestBuildEnvExport_PartySkippedWhenEmpty(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	ex, err := BuildEnvExport("blank")
+	ex, err := buildEnvExport("blank")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if _, ok := ex.Vars["CANTON_SV_PARTY"]; ok {
 		t.Errorf("emitted CANTON_SV_PARTY for an empty PartyID")
 	}
 }
 
-// TestBuildEnvExport_JWTAlwaysRaw pins the LocalNet credential export.
 func TestBuildEnvExport_JWTAlwaysRaw(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if ex.Vars["CANTON_APP_USER_JWT"] != "eyJ.autoken.sig" {
 		t.Errorf("JWT = %q, want the captured token", ex.Vars["CANTON_APP_USER_JWT"])
 	}
 }
 
-// TestBuildEnvExport_NotFound surfaces registry.ErrNotFound so callers
-// can map it to a clean 404 / user error.
 func TestBuildEnvExport_NotFound(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	if _, err := BuildEnvExport("ghost"); err == nil {
+	if _, err := buildEnvExport("ghost"); err == nil {
 		t.Fatal("expected error for unknown instance")
 	}
 }
 
-// TestBuildEnvExport_SchemaVersion ensures the shared export carries
-// the api/types schema version both surfaces validate against.
 func TestBuildEnvExport_SchemaVersion(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedEnvState(t, "demo")
 
-	ex, err := BuildEnvExport("demo")
+	ex, err := buildEnvExport("demo")
 	if err != nil {
-		t.Fatalf("BuildEnvExport: %v", err)
+		t.Fatalf("buildEnvExport: %v", err)
 	}
 	if ex.SchemaVersion != apitypes.SchemaVersion {
 		t.Errorf("SchemaVersion = %d, want %d", ex.SchemaVersion, apitypes.SchemaVersion)
@@ -408,8 +359,8 @@ func TestPortEnvKeyAndCredPrefix(t *testing.T) {
 		"SV":                          "CANTON_SV_PORT",
 	}
 	for in, want := range portCases {
-		if got := PortEnvKey(in); got != want {
-			t.Errorf("PortEnvKey(%q) = %q, want %q", in, got, want)
+		if got := portEnvKey(in); got != want {
+			t.Errorf("portEnvKey(%q) = %q, want %q", in, got, want)
 		}
 	}
 	credCases := map[string]string{
@@ -418,8 +369,8 @@ func TestPortEnvKeyAndCredPrefix(t *testing.T) {
 		"app-provider": "CANTON_APP_PROVIDER",
 	}
 	for in, want := range credCases {
-		if got := CredEnvKeyPrefix(in); got != want {
-			t.Errorf("CredEnvKeyPrefix(%q) = %q, want %q", in, got, want)
+		if got := credEnvKeyPrefix(in); got != want {
+			t.Errorf("credEnvKeyPrefix(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

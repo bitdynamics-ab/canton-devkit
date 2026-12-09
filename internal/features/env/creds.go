@@ -1,4 +1,4 @@
-package localnet
+package env
 
 import (
 	"encoding/json"
@@ -12,16 +12,13 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// CredsOptions captures `localnet creds` flags.
-type CredsOptions struct {
+type credsOptions struct {
 	Name   string
-	Role   string // empty = all
-	Format string // "table" (default), "env", "json", "raw"
+	Role   string
+	Format string
 }
 
-// ValidateCredsOptions enforces the format whitelist + the raw-needs-role
-// rule. Called by the Cobra builder after flag parsing.
-func ValidateCredsOptions(opts *CredsOptions) error {
+func validateCredsOptions(opts *credsOptions) error {
 	if err := outputformat.ValidateFormat(opts.Format, "table", "env", "json", "raw"); err != nil {
 		return err
 	}
@@ -43,10 +40,7 @@ func validCredsRole(role string) bool {
 	}
 }
 
-// RunCreds prints captured JWTs for the named instance. Exit codes:
-//   - 0 success
-//   - 1 invalid args, instance not registered, no creds captured, or invalid role
-func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
+func runCreds(out io.Writer, errw io.Writer, opts *credsOptions) int {
 	state, err := registry.Read(opts.Name)
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(errw, "No instance named %q is registered.\n", opts.Name)
@@ -74,7 +68,6 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 	case "env":
 		printCredsEnv(out, selected)
 	case "raw":
-		// Single role guaranteed by ValidateCredsOptions.
 		for _, c := range selected {
 			_, _ = fmt.Fprintln(out, c.JWT)
 		}
@@ -84,8 +77,6 @@ func RunCreds(out io.Writer, errw io.Writer, opts *CredsOptions) int {
 	return exitcode.ExitSuccess
 }
 
-// filterCredentials returns the slice of creds matching role (or all if
-// role == ""), sorted by role for deterministic output.
 func filterCredentials(in map[string]registry.Credential, role string) []registry.Credential {
 	out := make([]registry.Credential, 0, len(in))
 	for k, c := range in {
@@ -108,9 +99,6 @@ func printCredsTable(out io.Writer, creds []registry.Credential) {
 
 func printCredsEnv(out io.Writer, creds []registry.Credential) {
 	for _, c := range creds {
-		// Stable env var name: AUTH_<UPPER_ROLE>_TOKEN, with hyphens
-		// becoming underscores. Matches Splice's own console
-		// entrypoint naming.
 		envName := "AUTH_" + strings.ReplaceAll(strings.ToUpper(c.Role), "-", "_") + "_TOKEN"
 		_, _ = fmt.Fprintf(out, "export %s=%q\n", envName, c.JWT)
 	}

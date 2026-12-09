@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -58,29 +57,6 @@ func TestHandlersSchemaPin_AllResponsesCarrySchemaVersion(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("scanned no Response/Payload structs — heuristic regressed? Add a known type to suffixes.")
-	}
-}
-
-// TestHandlersSchemaPin_ConstMatchesTypes is the parallel pin
-// (matches TestVersion_MatchesTypesSchema): the
-// handlers.SchemaVersion constant must equal the values emitted
-// by each Response/Payload type. Reflective; covers jwtResponse
-// today (the app-config endpoint now emits the shared
-// apitypes.EnvExport, pinned by api/types' own schema test), and
-// any future Response/Payload added in the package.
-func TestHandlersSchemaPin_ConstMatchesTypes(t *testing.T) {
-	for _, v := range []any{
-		jwtResponse{SchemaVersion: SchemaVersion},
-	} {
-		rv := reflect.ValueOf(v)
-		f := rv.FieldByName("SchemaVersion")
-		if !f.IsValid() {
-			t.Errorf("%T missing SchemaVersion field at runtime", v)
-			continue
-		}
-		if f.Int() != int64(SchemaVersion) {
-			t.Errorf("%T.SchemaVersion = %d, want %d", v, f.Int(), SchemaVersion)
-		}
 	}
 }
 

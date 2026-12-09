@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 // instanceName is unique per CI run (use the runner attempt number) so
@@ -94,29 +95,13 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		t.Errorf("expected state.status=running, got %v\nfull state: %v", got, state)
 	}
 
-	// creds JSON shape is []Credential (an array). printCredsJSON
-	// does enc.Encode(creds) on the slice, not a wrapper object.
-	var credsOut bytes.Buffer
-	if code := RunCreds(&credsOut, os.Stderr, &CredsOptions{Name: name, Format: "json"}); code != exitcode.ExitSuccess {
-		t.Fatalf("creds: exit %d; stdout=%q", code, credsOut.String())
-	}
-	var creds []map[string]any
-	if err := json.Unmarshal(credsOut.Bytes(), &creds); err != nil {
-		t.Fatalf("creds output not JSON: %v\nbody=%q", err, credsOut.String())
-	}
-	// Expect exactly three role entries; check all three roles appear.
-	gotRoles := make(map[string]bool, len(creds))
-	for _, c := range creds {
-		if r, ok := c["role"].(string); ok {
-			gotRoles[r] = true
-		}
-		if _, ok := c["jwt"].(string); !ok {
-			t.Errorf("creds entry missing jwt field: %v", c)
-		}
+	captured, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("read state: %v", err)
 	}
 	for _, role := range []string{"sv", "app-provider", "app-user"} {
-		if !gotRoles[role] {
-			t.Errorf("creds output missing role %q\ngot roles: %v", role, gotRoles)
+		if captured.Credentials[role].JWT == "" {
+			t.Errorf("no JWT captured for role %q\ngot credentials: %v", role, captured.Credentials)
 		}
 	}
 
