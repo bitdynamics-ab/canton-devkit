@@ -43,7 +43,7 @@ type fileRewrite struct {
 	drop  map[string]string
 }
 
-func moveFile(root, modPath string, m move) ([]string, error) {
+func moveFile(root, modPath string, m move, dstFilledThisRun bool) ([]string, error) {
 	srcDir, pattern := path.Dir(m.src), path.Base(m.src)
 	bases, err := sourceBases(filepath.Join(root, srcDir), pattern)
 	if err != nil {
@@ -54,6 +54,19 @@ func moveFile(root, modPath string, m move) ([]string, error) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("%s does not exist", m.src)
+	}
+	if !dstFilledThisRun {
+		applied, err := sourceBases(filepath.Join(root, m.dst), pattern)
+		if err != nil {
+			return nil, err
+		}
+		if len(applied) > 0 {
+			var staged []string
+			for _, b := range bases {
+				staged = append(staged, path.Join(srcDir, b))
+			}
+			return nil, fmt.Errorf("%s already holds files matching %s, so this line ran before; refusing to move %s into it", m.dst, pattern, strings.Join(staged, ", "))
+		}
 	}
 	var srcFiles []string
 	for _, b := range bases {

@@ -36,7 +36,10 @@ to the package left behind, and every reference to the moved declarations are
 rewritten. A source file name may be a pattern, as in
 internal/ui/handlers/dar*.go: the matching files move together, so they may
 use each other's unexported names. Importers are rewritten in every case.
-Applied lines are detected from the tree, so reruns converge.
+Applied lines are detected from the tree, so reruns converge. A file line
+whose destination already holds files matching it is applied, so it refuses
+to move new matches there, such as another feature's staged files, unless an
+earlier line of the same run moved files into that destination.
 
 `
 
@@ -101,11 +104,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("run from the module root: %w", err)
 	}
 	modPath := modfile.ModulePath(gomod)
+	filled := map[string]bool{}
 	for _, m := range moves {
 		_, _ = fmt.Fprintf(stdout, "%s -> %s\n", m.src, m.dst)
 		var actions []string
 		if strings.HasSuffix(m.src, ".go") {
-			actions, err = moveFile(root, modPath, m)
+			actions, err = moveFile(root, modPath, m, filled[m.dst])
 		} else {
 			actions, err = movePackage(root, modPath, m)
 		}
@@ -118,6 +122,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if len(actions) == 0 {
 			_, _ = fmt.Fprintln(stdout, "  already applied")
 		}
+		filled[m.dst] = filled[m.dst] || len(actions) > 0
 	}
 	return nil
 }
