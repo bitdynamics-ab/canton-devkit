@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 // This file holds the neutral observability-toggle orchestration that
@@ -21,27 +22,11 @@ import (
 // instance, hold the per-instance lock, and translate the typed result
 // into an HTTP envelope / CLI text respectively.
 
-// ObservabilityState reports which observability sidecars are currently
-// running for an instance, derived from the persisted host-port map: a
-// recorded prometheus_ui / grafana_ui port means the corresponding
-// sidecar is up. This is the same signal the metrics scrape path uses.
-type ObservabilityState struct {
-	Prometheus     bool
-	Grafana        bool
-	PrometheusPort int
-	GrafanaPort    int
-	// Shared reports that the instance is registered with the host-shared
-	// stack (its scrape target file exists). A shared-only instance has
-	// Shared true with Prometheus/Grafana false — metrics come from the
-	// shared stack, not a per-instance overlay.
-	Shared bool
-}
-
 // ReadObservabilityState derives the current state from the instance's
 // persisted port map (per-instance overlay) and its shared-stack
 // registration. Nil-safe.
-func ReadObservabilityState(state *registry.State) ObservabilityState {
-	var s ObservabilityState
+func ReadObservabilityState(state *registry.State) sidecars.State {
+	var s sidecars.State
 	if state == nil {
 		return s
 	}
@@ -55,18 +40,6 @@ func ReadObservabilityState(state *registry.State) ObservabilityState {
 	}
 	s.Shared = InstanceObservabilityEnabled(state.Name)
 	return s
-}
-
-// ObservabilityResult is the typed outcome of SetObservability — the
-// resolved target state plus the discovered host ports and any
-// non-fatal advisory (e.g. Grafana enabled without Prometheus). Both
-// surfaces project this into their own response shape.
-type ObservabilityResult struct {
-	Prometheus     bool
-	Grafana        bool
-	PrometheusPort int // 0 when Prometheus is off
-	GrafanaPort    int // 0 when Grafana is off
-	Warning        string
 }
 
 // GrafanaWithoutPrometheusWarning is the advisory surfaced (not an
@@ -99,14 +72,14 @@ const GrafanaWithoutPrometheusWarning = "Grafana enabled without Prometheus — 
 // the error so the caller can log it; partial progress already applied
 // to the live stack is left in place (the caller surfaces a 502 / exit
 // code and the user can re-issue the toggle).
-func SetObservability(ctx context.Context, state *registry.State, wantProm, wantGraf bool, logw io.Writer) (ObservabilityResult, error) {
+func SetObservability(ctx context.Context, state *registry.State, wantProm, wantGraf bool, logw io.Writer) (sidecars.Result, error) {
 	if state == nil {
-		return ObservabilityResult{}, fmt.Errorf("SetObservability: nil state")
+		return sidecars.Result{}, fmt.Errorf("SetObservability: nil state")
 	}
 
 	cur := ReadObservabilityState(state)
 
-	res := ObservabilityResult{Prometheus: wantProm, Grafana: wantGraf}
+	res := sidecars.Result{Prometheus: wantProm, Grafana: wantGraf}
 	if wantGraf && !wantProm {
 		res.Warning = GrafanaWithoutPrometheusWarning
 	}

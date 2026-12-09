@@ -3,17 +3,16 @@ package localnet
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
@@ -22,7 +21,7 @@ import (
 // mirror of the per-container HTTP endpoints under
 // /api/instances/{name}/containers/ (CLI ↔ Web UI parity, see
 // CONTRIBUTING.md). Every verb calls into the same shared
-// internal/localnet/containers package as the HTTP handlers:
+// internal/platform/containers package as the HTTP handlers:
 //
 //	list     → GET  /api/instances/{name}/containers
 //	restart  → POST /api/instances/{name}/containers/{c}/restart
@@ -49,20 +48,6 @@ func buildContainer() *cobra.Command {
 // regex the HTTP handler uses (validContainerName).
 var validServiceArg = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,127}$`)
 
-func resolveInstance(name string) (*registry.State, error) {
-	if err := registry.ValidateName(name); err != nil {
-		return nil, fmt.Errorf("invalid instance name: %w", err)
-	}
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			return nil, fmt.Errorf("instance %q is not registered; run `dpm localnet list` to see known names", name)
-		}
-		return nil, fmt.Errorf("read state for %q: %w", name, err)
-	}
-	return state, nil
-}
-
 func buildContainerList() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
@@ -77,7 +62,7 @@ func buildContainerList() *cobra.Command {
 			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 				return err
 			}
-			state, err := resolveInstance(args[0])
+			state, err := instancename.ResolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -186,7 +171,7 @@ func buildContainerRestart() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			state, err := resolveInstance(args[0])
+			state, err := instancename.ResolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -234,7 +219,7 @@ func buildContainerLogs() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			state, err := resolveInstance(args[0])
+			state, err := instancename.ResolveInstance(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)

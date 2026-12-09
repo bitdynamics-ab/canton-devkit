@@ -1,4 +1,4 @@
-package localnet
+package observability
 
 import (
 	"context"
@@ -8,39 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
 
-// observabilityToggleTimeout caps how long enable/disable will wait on
-// docker compose. Mirrors the Web UI handler's budget: Prometheus +
-// Grafana cold-start in <10s typically; 90s leaves room for the first
-// image pull on a fresh machine.
 const observabilityToggleTimeout = 90 * time.Second
 
-// buildObservability wires `dpm localnet observability <verb>` — the
-// CLI mirror of the Web UI's POST /api/instances/{name}/observability
-// toggle (and a read-only `status`), per the CLI ↔ Web UI parity rule
-// in CONTRIBUTING.md. Both this command and the HTTP handler call the
-// SAME neutral localnet.SetObservability — no duplicated docker
-// orchestration.
-//
-// Sub-verbs:
-//
-//	enable   → turn Prometheus / Grafana on for a running instance,
-//	           mirror of POST .../observability {enabled:true}
-//	disable  → turn them off, mirror of {enabled:false}
-//	status   → report which sidecars are on + their URLs (read-only;
-//	           works on a stopped instance too)
-//
-// `--prometheus` / `--grafana` let a user flip each sidecar
-// independently (matching the per-component HTTP body); with neither
-// flag, enable/disable act on BOTH (the legacy umbrella semantics).
-func buildObservability() *cobra.Command {
+func Command(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "observability",
 		Aliases: []string{"obs"},
@@ -54,15 +32,12 @@ func buildObservability() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	cmd.AddCommand(buildObservabilityEnable())
-	cmd.AddCommand(buildObservabilityDisable())
-	cmd.AddCommand(buildObservabilityStatus())
+	cmd.AddCommand(buildObservabilityEnable(deps))
+	cmd.AddCommand(buildObservabilityDisable(deps))
+	cmd.AddCommand(buildObservabilityStatus(deps))
 	return cmd
 }
 
-// obsComponentFlags binds the optional per-component selectors shared by
-// the enable + disable verbs and resolves them into the (prom, graf)
-// target booleans. With neither flag set, both are selected (umbrella).
 type obsComponentFlags struct {
 	prometheus bool
 	grafana    bool
@@ -75,8 +50,6 @@ func (f *obsComponentFlags) bind(cmd *cobra.Command) {
 		"Act on the Grafana sidecar only (default: both Prometheus and Grafana)")
 }
 
-// selected reports which components the flags target. Neither flag set
-// means "both" (umbrella); otherwise only the flagged ones.
 func (f *obsComponentFlags) selected() (prom, graf bool) {
 	if !f.prometheus && !f.grafana {
 		return true, true
@@ -84,7 +57,7 @@ func (f *obsComponentFlags) selected() (prom, graf bool) {
 	return f.prometheus, f.grafana
 }
 
-func buildObservabilityEnable() *cobra.Command {
+func buildObservabilityEnable(deps Deps) *cobra.Command {
 	var (
 		name   string
 		format string
@@ -99,7 +72,7 @@ func buildObservabilityEnable() *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			prom, graf := flags.selected()
-			return runObservabilityToggle(cmd, name, format, prom, graf)
+			return runObservabilityToggle(cmd, deps, name, format, prom, graf)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to enable observability on (defaults to the only registered instance)")
@@ -108,7 +81,7 @@ func buildObservabilityEnable() *cobra.Command {
 	return cmd
 }
 
-func buildObservabilityDisable() *cobra.Command {
+func buildObservabilityDisable(deps Deps) *cobra.Command {
 	var (
 		name   string
 		format string
@@ -122,20 +95,16 @@ func buildObservabilityDisable() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// For disable, the selected components are the ones turned
-			// OFF; everything else keeps its current state. We resolve
-			// the *target* (prom, graf) by reading current state and
-			// flipping only the selected ones to false.
 			selProm, selGraf := flags.selected()
 			state, err := resolveMetricsInstance(name)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			cur := localnet.ReadObservabilityState(state)
+			cur := deps.ReadObservabilityState(state)
 			wantProm := cur.Prometheus && !selProm
 			wantGraf := cur.Grafana && !selGraf
-			return runObservabilityToggleResolved(cmd, state, format, wantProm, wantGraf)
+			return runObservabilityToggleResolved(cmd, deps, state, format, wantProm, wantGraf)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to disable observability on (defaults to the only registered instance)")
@@ -144,7 +113,7 @@ func buildObservabilityDisable() *cobra.Command {
 	return cmd
 }
 
-func buildObservabilityStatus() *cobra.Command {
+func buildObservabilityStatus(deps Deps) *cobra.Command {
 	var (
 		name   string
 		format string
@@ -165,13 +134,13 @@ func buildObservabilityStatus() *cobra.Command {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			cur := localnet.ReadObservabilityState(state)
+			cur := deps.ReadObservabilityState(state)
 			if format == "json" {
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
-				return enc.Encode(observabilityStatusJSON(cmd.Context(), state, cur))
+				return enc.Encode(observabilityStatusJSON(cmd.Context(), deps, state, cur))
 			}
-			renderObservabilityStatus(cmd.Context(), cmd.OutOrStdout(), state, cur)
+			renderObservabilityStatus(cmd.Context(), deps, cmd.OutOrStdout(), state, cur)
 			return nil
 		},
 	}
@@ -180,23 +149,16 @@ func buildObservabilityStatus() *cobra.Command {
 	return cmd
 }
 
-// runObservabilityToggle resolves the instance by name, validates the
-// running precondition, then applies the (prom, graf) target. Shared by
-// the enable verb (disable resolves its own target first, then calls
-// runObservabilityToggleResolved directly).
-func runObservabilityToggle(cmd *cobra.Command, name, format string, wantProm, wantGraf bool) error {
+func runObservabilityToggle(cmd *cobra.Command, deps Deps, name, format string, wantProm, wantGraf bool) error {
 	state, err := resolveMetricsInstance(name)
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
-	return runObservabilityToggleResolved(cmd, state, format, wantProm, wantGraf)
+	return runObservabilityToggleResolved(cmd, deps, state, format, wantProm, wantGraf)
 }
 
-// runObservabilityToggleResolved is the shared tail of enable/disable:
-// validate format + running precondition, hold the per-instance lock,
-// call the neutral localnet.SetObservability, and render the result.
-func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, format string, wantProm, wantGraf bool) error {
+func runObservabilityToggleResolved(cmd *cobra.Command, deps Deps, state *registry.State, format string, wantProm, wantGraf bool) error {
 	if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 		return err
 	}
@@ -208,8 +170,6 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 
-	// Per-instance lock — same CAS the UI handler and `up` hold so we
-	// can't race a concurrent down/up or another toggle.
 	release, lerr := registry.Lock(state.Name)
 	if lerr != nil {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
@@ -218,7 +178,6 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	}
 	defer release()
 
-	// Re-read under the lock so we operate on fresh state.
 	fresh, err := registry.Read(state.Name)
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "re-read state: "+err.Error())
@@ -229,7 +188,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	ctx, cancel := context.WithTimeout(cmd.Context(), observabilityToggleTimeout)
 	defer cancel()
 
-	res, err := localnet.SetObservability(ctx, state, wantProm, wantGraf, cmd.ErrOrStderr())
+	res, err := deps.SetObservability(ctx, state, wantProm, wantGraf, cmd.ErrOrStderr())
 	if err != nil {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "observability toggle failed: "+err.Error())
 		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
@@ -251,9 +210,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, state *registry.State, f
 	return nil
 }
 
-// observabilityStatusJSON is the stable shape `status --format json`
-// emits. Keys mirror the toggle response so a script can read either.
-func observabilityStatusJSON(ctx context.Context, state *registry.State, cur localnet.ObservabilityState) map[string]any {
+func observabilityStatusJSON(ctx context.Context, deps Deps, state *registry.State, cur sidecars.State) map[string]any {
 	return map[string]any{
 		"instance":      state.Name,
 		"status":        string(state.Status),
@@ -262,13 +219,11 @@ func observabilityStatusJSON(ctx context.Context, state *registry.State, cur loc
 		"prometheus_ui": cur.PrometheusPort,
 		"grafana_ui":    cur.GrafanaPort,
 		"shared":        cur.Shared,
-		"grafana_url":   grafanaURLFor(ctx, state),
+		"grafana_url":   grafanaURLFor(ctx, deps, state),
 	}
 }
 
-// renderObservabilityResult prints the post-toggle summary in the
-// CLI's Section style.
-func renderObservabilityResult(out io.Writer, instance string, res localnet.ObservabilityResult) {
+func renderObservabilityResult(out io.Writer, instance string, res sidecars.Result) {
 	rows := []string{
 		term.KV("Prometheus", onOff(res.Prometheus), 14),
 		term.KV("Grafana", onOff(res.Grafana), 14),
@@ -288,15 +243,14 @@ func renderObservabilityResult(out io.Writer, instance string, res localnet.Obse
 	}
 }
 
-// renderObservabilityStatus prints the read-only status report.
-func renderObservabilityStatus(ctx context.Context, out io.Writer, state *registry.State, cur localnet.ObservabilityState) {
+func renderObservabilityStatus(ctx context.Context, deps Deps, out io.Writer, state *registry.State, cur sidecars.State) {
 	rows := []string{
 		term.KV("Instance status", string(state.Status), 16),
 		term.KV("Prometheus", onOff(cur.Prometheus), 16),
 		term.KV("Grafana", onOff(cur.Grafana), 16),
 		term.KV("Shared stack", sharedLabel(cur.Shared), 16),
 	}
-	if url := grafanaURLFor(ctx, state); url != "" {
+	if url := grafanaURLFor(ctx, deps, state); url != "" {
 		rows = append(rows, term.KV("Grafana URL", url, 16))
 	}
 	if cur.PrometheusPort != 0 {

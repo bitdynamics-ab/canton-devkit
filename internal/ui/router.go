@@ -9,9 +9,11 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
+	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
@@ -50,7 +52,13 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	versions.Mount(mux)
 	handlers.MountPreflight(mux)
 	handlers.MountDoctor(mux)
-	handlers.MountMetrics(mux)
+	observability.Mount(mux, observability.Deps{
+		ReadObservabilityState:       localnet.ReadObservabilityState,
+		SetObservability:             localnet.SetObservability,
+		InstanceObservabilityEnabled: localnet.InstanceObservabilityEnabled,
+		SharedPrometheusEndpoint:     localnet.SharedPrometheusEndpoint,
+		SharedGrafanaURL:             localnet.SharedGrafanaURL,
+	})
 	snapshot.Mount(mux)
 	dar.Mount(mux, hub)
 	ledger.Mount(mux)

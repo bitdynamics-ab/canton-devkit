@@ -1,4 +1,4 @@
-package handlers
+package observability
 
 import (
 	"context"
@@ -14,36 +14,24 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet/containers"
-	"github.com/bitdynamics-ab/canton-devkit/internal/metricsq"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// MountMetrics wires the metrics Web UI face: a per-instance Prometheus
-// passthrough so the browser doesn't scrape Prometheus directly (avoids CORS,
-// lets the handler enforce auth later). Returns 503 with a structured envelope
-// when the observability profile isn't running. Shares scrape config + PromQL
-// grammar with `dpm localnet metrics` (CLI ↔ Web UI parity).
-func MountMetrics(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/instances/{name}/metrics", handleMetricsQuery())
-	mux.HandleFunc("GET /api/instances/{name}/metrics/summary", handleMetricsSummary())
-	mux.HandleFunc("GET /api/instances/{name}/metrics/range", handleMetricsRange())
+func Mount(mux *http.ServeMux, deps Deps) {
+	mux.HandleFunc("GET /api/instances/{name}/metrics", handleMetricsQuery(deps))
+	mux.HandleFunc("GET /api/instances/{name}/metrics/summary", handleMetricsSummary(deps))
+	mux.HandleFunc("GET /api/instances/{name}/metrics/range", handleMetricsRange(deps))
 }
 
-// metricsTimeout matches the CLI's per-call timeout.
 const metricsTimeout = 10 * time.Second
 
-// maxQueryLen bounds PromQL input before the regex, guarding against
-// catastrophic backtracking (largest panel we ship is ~280 bytes).
 const maxQueryLen = 4096
 
-// promQueryRE allows only PromQL grammar, blocking shell metachars and
-// request-smuggling before the string reaches url.QueryEscape.
 var promQueryRE = regexp.MustCompile(`^[a-zA-Z0-9_{}\[\]:".,= \-+*/()<>!^]+$`)
 
-func handleMetricsQuery() http.HandlerFunc {
+func handleMetricsQuery(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
@@ -89,7 +77,7 @@ func handleMetricsQuery() http.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 		defer cancel()
-		body, err := proxyPrometheus(ctx, state.ComposeProject, "/api/v1/query?"+url.Values{"query": {query}}.Encode())
+		body, err := proxyPrometheus(ctx, deps, state.ComposeProject, "/api/v1/query?"+url.Values{"query": {query}}.Encode())
 		if err != nil {
 			if errors.Is(err, errPrometheusNotRunning) {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
@@ -111,10 +99,7 @@ func handleMetricsQuery() http.HandlerFunc {
 	}
 }
 
-// handleMetricsRange wraps Prometheus's /api/v1/query_range verbatim. step
-// defaults to window/60 (~60 samples) when unset. Same
-// OBSERVABILITY_PROFILE_OFF semantics as the other endpoints.
-func handleMetricsRange() http.HandlerFunc {
+func handleMetricsRange(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
@@ -190,7 +175,7 @@ func handleMetricsRange() http.HandlerFunc {
 			"&end=" + strconv.FormatInt(now.Unix(), 10) +
 			"&step=" + strconv.FormatFloat(step.Seconds(), 'f', -1, 64) + "s"
 
-		body, err := proxyPrometheus(ctx, state.ComposeProject, path)
+		body, err := proxyPrometheus(ctx, deps, state.ComposeProject, path)
 		if err != nil {
 			if errors.Is(err, errPrometheusNotRunning) {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
@@ -209,9 +194,7 @@ func handleMetricsRange() http.HandlerFunc {
 	}
 }
 
-// handleMetricsSummary returns the same headline summary the CLI's
-// `dpm localnet metrics --format json` prints, from the shared metricsq set.
-func handleMetricsSummary() http.HandlerFunc {
+func handleMetricsSummary(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
@@ -234,21 +217,18 @@ func handleMetricsSummary() http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 		defer cancel()
 
-		// Scope to this instance on the shared stack, "" on the per-instance
-		// fallback. Resolved from the SAME cached discovery the fan-out uses
-		// so scope and endpoint can't disagree; the frontend mirrors it.
-		scope := promScopeFor(ctx, state.ComposeProject)
+		scope := promScopeFor(ctx, deps, state.ComposeProject)
 
 		out := map[string]*float64{}
-		queries := metricsq.SummaryQueriesFor(scope)
+		queries := summaryQueriesFor(scope)
 		type res struct {
-			k metricsq.Headline
+			k headline
 			v *float64
 		}
 		ch := make(chan res, len(queries))
 		for k, q := range queries {
-			go func(k metricsq.Headline, q string) {
-				v, _ := singleScalar(ctx, state.ComposeProject, q)
+			go func(k headline, q string) {
+				v, _ := singleScalar(ctx, deps, state.ComposeProject, q)
 				ch <- res{k, v}
 			}(k, q)
 		}
@@ -261,9 +241,7 @@ func handleMetricsSummary() http.HandlerFunc {
 			}
 		}
 		if !anyFound {
-			// No data from any query — probe `up` to distinguish "obs off"
-			// (structured code for the CTA) from a genuinely empty instance.
-			if _, err := proxyPrometheus(ctx, state.ComposeProject, "/api/v1/query?query=up"); errors.Is(err, errPrometheusNotRunning) {
+			if _, err := proxyPrometheus(ctx, deps, state.ComposeProject, "/api/v1/query?query=up"); errors.Is(err, errPrometheusNotRunning) {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
@@ -272,51 +250,32 @@ func handleMetricsSummary() http.HandlerFunc {
 				return
 			}
 		}
-		// avg_ms is the always-computable mean; percentiles are nil on Splice
-		// 0.6.4 (no finite histogram buckets). Same ms scaling as the CLI.
 		latency := map[string]*float64{
-			"avg_ms": secondsToMs(out[string(metricsq.HeadlineMediatorAvg)]),
-			"p50_ms": secondsToMs(out[string(metricsq.HeadlineMediatorP50)]),
-			"p95_ms": secondsToMs(out[string(metricsq.HeadlineMediatorP95)]),
-			"p99_ms": secondsToMs(out[string(metricsq.HeadlineMediatorP99)]),
+			"avg_ms": secondsToMs(out[string(headlineMediatorAvg)]),
+			"p50_ms": secondsToMs(out[string(headlineMediatorP50)]),
+			"p95_ms": secondsToMs(out[string(headlineMediatorP95)]),
+			"p99_ms": secondsToMs(out[string(headlineMediatorP99)]),
 		}
 		dashboards := map[string]string{
-			"grafana_url": grafanaURLForState(ctx, state),
+			"grafana_url": grafanaURLForState(ctx, deps, state),
 		}
 		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 			"schema_version": 1,
 			"instance":       name,
-			// scope is the instance label the frontend filters chart queries by;
-			// "" (per-instance Prometheus) leaves them unscoped.
-			"scope":      scope,
-			"metrics":    out,
-			"latency":    latency,
-			"dashboards": dashboards,
+			"scope":          scope,
+			"metrics":        out,
+			"latency":        latency,
+			"dashboards":     dashboards,
 		})
 	}
 }
 
-// promScopeFor reports the instance label to filter queries by, read from the
-// SAME cached discovery the chart queries use rather than re-resolving. This
-// closes a skew window: an independent lookup could report scope=name while
-// the cached endpoint still points at the per-instance Prometheus for a TTL,
-// transiently filtering charts against series that lack the label.
-func promScopeFor(ctx context.Context, project string) string {
-	_, _, _ = discoverPrometheus(ctx, project)
+func promScopeFor(ctx context.Context, deps Deps, project string) string {
+	_, _, _ = discoverPrometheus(ctx, deps, project)
 	return lookupPromScope(project)
 }
 
-// grafanaDashboardUID mirrors the CLI's constant so both surfaces deep-link
-// to the same view. See assets/grafana/dashboards/canton-localnet.json.
-const grafanaDashboardUID = "canton-localnet-v1"
-
-// sharedGrafanaURLForUI mirrors the CLI seam so tests can exercise shared
-// observability without invoking Docker port discovery.
-var sharedGrafanaURLForUI = localnet.SharedGrafanaURL
-
-// grafanaURLForState deep-links to the per-instance dashboard when present,
-// otherwise to the host-shared Grafana filtered to this instance.
-func grafanaURLForState(ctx context.Context, state *registry.State) string {
+func grafanaURLForState(ctx context.Context, deps Deps, state *registry.State) string {
 	if state == nil {
 		return ""
 	}
@@ -324,14 +283,12 @@ func grafanaURLForState(ctx context.Context, state *registry.State) string {
 	if ok && port > 0 {
 		return fmt.Sprintf("http://localhost:%d/d/%s", port, grafanaDashboardUID)
 	}
-	if !localnet.InstanceObservabilityEnabled(state.Name) {
+	if !deps.InstanceObservabilityEnabled(state.Name) {
 		return ""
 	}
-	return sharedGrafanaURLForUI(ctx, state.Name)
+	return deps.SharedGrafanaURL(ctx, state.Name)
 }
 
-// secondsToMs converts seconds to milliseconds, nil-safe so "no sample" stays
-// distinct from "0 ms".
 func secondsToMs(v *float64) *float64 {
 	if v == nil {
 		return nil
@@ -340,12 +297,8 @@ func secondsToMs(v *float64) *float64 {
 	return &ms
 }
 
-// proxyPrometheus does the HTTP call against the per-instance prometheus
-// container. Returns errPrometheusNotRunning when none is present so the
-// caller can map to OBSERVABILITY_PROFILE_OFF. The body is capped at 16 MiB
-// (well above a 24h×5s×50-series ~6 MiB response) so a runaway can't OOM us.
-func proxyPrometheus(ctx context.Context, project, path string) ([]byte, error) {
-	host, port, err := discoverPrometheus(ctx, project)
+func proxyPrometheus(ctx context.Context, deps Deps, project, path string) ([]byte, error) {
+	host, port, err := discoverPrometheus(ctx, deps, project)
 	if err != nil {
 		return nil, err
 	}
@@ -374,19 +327,13 @@ func proxyPrometheus(ctx context.Context, project, path string) ([]byte, error) 
 	return body, nil
 }
 
-// discoverPrometheus resolves the per-instance Prometheus host:port, cached
-// for 5s so the Metrics screen's 9-chart 5s polling doesn't fire 9 `docker
-// compose ps` per second per instance.
-func discoverPrometheus(ctx context.Context, project string) (string, int, error) {
+func discoverPrometheus(ctx context.Context, deps Deps, project string) (string, int, error) {
 	if host, port, err, ok := lookupPromCache(project); ok {
 		return host, port, err
 	}
-	// Shared host-level stack first; falls through to per-instance below.
 	if st, err := registry.LookupByComposeProject(project); err == nil {
-		if localnet.InstanceObservabilityEnabled(st.Name) {
-			if h, p, e := localnet.SharedPrometheusEndpoint(ctx); e == nil {
-				// scope = instance name: the shared Prometheus scrapes every
-				// instance, so headlines/charts must filter to one.
+		if deps.InstanceObservabilityEnabled(st.Name) {
+			if h, p, e := deps.SharedPrometheusEndpoint(ctx); e == nil {
 				storePromCache(project, h, p, st.Name, nil)
 				return h, p, nil
 			}
@@ -404,7 +351,6 @@ func discoverPrometheus(ctx context.Context, project string) (string, int, error
 		}
 	}
 	if !running {
-		// Cache the negative too — obs-off screens hammer this just as hard.
 		storePromCache(project, "", 0, "", errPrometheusNotRunning)
 		return "", 0, errPrometheusNotRunning
 	}
@@ -417,20 +363,15 @@ func discoverPrometheus(ctx context.Context, project string) (string, int, error
 		storePromCache(project, "", 0, "", errPrometheusNotRunning)
 		return "", 0, errPrometheusNotRunning
 	}
-	// Per-instance Prometheus holds only this instance — no scope filter.
 	storePromCache(project, "127.0.0.1", port, "", nil)
 	return "127.0.0.1", port, nil
 }
 
-// promCacheTTL matches the polling interval so a stopped Prometheus surfaces
-// within one tick.
 const promCacheTTL = 5 * time.Second
 
 type promCacheEntry struct {
-	host string
-	port int
-	// scope is the instance label to filter by (shared stack) or "" (per-
-	// instance), stored so promScopeFor reads the same cached decision.
+	host    string
+	port    int
 	scope   string
 	err     error
 	expires time.Time
@@ -451,8 +392,6 @@ func lookupPromCache(project string) (host string, port int, err error, ok bool)
 	return e.host, e.port, e.err, true
 }
 
-// lookupPromScope returns the cached discovery's scope label, or "" for the
-// per-instance path or a missing/expired entry.
 func lookupPromScope(project string) string {
 	promCacheMu.Lock()
 	defer promCacheMu.Unlock()
@@ -479,8 +418,8 @@ var errPrometheusNotRunning = errors.New("prometheus container not present in co
 
 var proxyPrometheusFn = proxyPrometheus
 
-func singleScalar(ctx context.Context, project, query string) (*float64, error) {
-	body, err := proxyPrometheusFn(ctx, project,
+func singleScalar(ctx context.Context, deps Deps, project, query string) (*float64, error) {
+	body, err := proxyPrometheusFn(ctx, deps, project,
 		"/api/v1/query?"+url.Values{"query": {query}}.Encode())
 	if err != nil {
 		return nil, err

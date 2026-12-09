@@ -6,9 +6,11 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
+	engine "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/spf13/cobra"
 )
 
@@ -62,8 +64,15 @@ func Build(viaDPM bool) *cobra.Command {
 	// and the on-demand reconciler runs via `refresh`.
 	localnet.AddCommand(buildContainer())
 	localnet.AddCommand(buildRefresh())
-	localnet.AddCommand(buildMetrics())
-	localnet.AddCommand(buildObservability())
+	obs := observability.Deps{
+		ReadObservabilityState:       engine.ReadObservabilityState,
+		SetObservability:             engine.SetObservability,
+		InstanceObservabilityEnabled: engine.InstanceObservabilityEnabled,
+		SharedPrometheusEndpoint:     engine.SharedPrometheusEndpoint,
+		SharedGrafanaURL:             engine.SharedGrafanaURL,
+	}
+	localnet.AddCommand(observability.MetricsCommand(obs))
+	localnet.AddCommand(observability.Command(obs))
 
 	localnet.AddCommand(ledger.ContractsCommand())
 	localnet.AddCommand(ledger.TxCommand())
