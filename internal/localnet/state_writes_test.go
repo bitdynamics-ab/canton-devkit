@@ -27,36 +27,88 @@ func readState(t *testing.T, name string) *registry.State {
 	return state
 }
 
-func TestPutParty_PersistsAndRefusesTakenAlias(t *testing.T) {
+func requireLockHeld(t *testing.T, name string) {
+	t.Helper()
+	if release, err := registry.Lock(name); err == nil {
+		release()
+		t.Error("instance lock was free while create ran")
+	}
+}
+
+func TestPutParty_WritesCreatedPartyUnderLock(t *testing.T) {
 	seedStoppedInstance(t, "demo")
 	bob := registry.PartyRef{Alias: "bob", PartyID: "bob::1"}
 
-	if added, err := PutParty("demo", bob); err != nil || !added {
-		t.Fatalf("PutParty = %v, %v; want true, nil", added, err)
+	got, err := PutParty("demo", func(state *registry.State) (registry.PartyRef, error) {
+		requireLockHeld(t, "demo")
+		if state.Name != "demo" {
+			t.Errorf("create saw state for %q, want demo", state.Name)
+		}
+		return bob, nil
+	})
+	if err != nil || got != bob {
+		t.Fatalf("PutParty = %+v, %v; want %+v, nil", got, err, bob)
 	}
-	if got := readState(t, "demo").Parties["bob"]; got != bob {
-		t.Fatalf("stored party = %+v, want %+v", got, bob)
+	if stored := readState(t, "demo").Parties["bob"]; stored != bob {
+		t.Fatalf("stored party = %+v, want %+v", stored, bob)
 	}
+}
 
-	if added, err := PutParty("demo", registry.PartyRef{Alias: "bob", PartyID: "bob::2"}); err != nil || added {
-		t.Fatalf("second PutParty = %v, %v; want false, nil", added, err)
+func TestPutParty_SkipsWriteWhenCreateFails(t *testing.T) {
+	seedStoppedInstance(t, "demo")
+	abort := errors.New("abort")
+	_, err := PutParty("demo", func(*registry.State) (registry.PartyRef, error) {
+		return registry.PartyRef{Alias: "bob", PartyID: "bob::1"}, abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatalf("err = %v, want abort", err)
 	}
-	if got := readState(t, "demo").Parties["bob"].PartyID; got != "bob::1" {
-		t.Fatalf("taken alias overwritten: party id = %q", got)
+	if _, ok := readState(t, "demo").Parties["bob"]; ok {
+		t.Fatal("bob registered although create failed")
 	}
 }
 
 func TestPutParty_MissingInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	_, err := PutParty("ghost", registry.PartyRef{Alias: "bob"})
+	_, err := PutParty("ghost", func(*registry.State) (registry.PartyRef, error) {
+		t.Error("create called for a missing instance")
+		return registry.PartyRef{Alias: "bob"}, nil
+	})
 	if !errors.Is(err, registry.ErrNotFound) || !strings.HasPrefix(err.Error(), "read instance state: ") {
 		t.Fatalf("err = %v, want wrapped registry.ErrNotFound", err)
 	}
 }
 
+func TestPutPartyAndPutToken_BusyInstanceFailsBeforeCreate(t *testing.T) {
+	seedStoppedInstance(t, "demo")
+	release, err := registry.Lock("demo")
+	if err != nil {
+		t.Fatalf("registry.Lock: %v", err)
+	}
+	defer release()
+
+	_, partyErr := PutParty("demo", func(*registry.State) (registry.PartyRef, error) {
+		t.Error("PutParty ran create while another op held the instance lock")
+		return registry.PartyRef{Alias: "bob", PartyID: "bob::1"}, nil
+	})
+	_, tokenErr := PutToken("demo", func(*registry.State) (registry.TokenRef, error) {
+		t.Error("PutToken ran create while another op held the instance lock")
+		return registry.TokenRef{Symbol: "DMO"}, nil
+	})
+	for name, err := range map[string]error{"PutParty": partyErr, "PutToken": tokenErr} {
+		if err == nil || !strings.HasPrefix(err.Error(), "acquire instance lock: ") {
+			t.Errorf("%s err = %v, want acquire instance lock failure", name, err)
+		}
+	}
+	state := readState(t, "demo")
+	if len(state.Parties) != 0 || len(state.Tokens) != 0 {
+		t.Fatalf("busy instance state changed: parties=%v tokens=%v", state.Parties, state.Tokens)
+	}
+}
+
 func TestDeleteParty(t *testing.T) {
 	seedStoppedInstance(t, "demo")
-	if _, err := PutParty("demo", registry.PartyRef{Alias: "bob", PartyID: "bob::1"}); err != nil {
+	if err := SeedRoleParty("demo", registry.PartyRef{Alias: "bob", PartyID: "bob::1"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,21 +149,36 @@ func TestSeedRoleParty_SkipsTakenRoleAndAliasedParty(t *testing.T) {
 	}
 }
 
-func TestPutToken_PersistsAndRefusesTakenSymbol(t *testing.T) {
+func TestPutToken_WritesCreatedTokenUnderLock(t *testing.T) {
 	seedStoppedInstance(t, "demo")
 	ref := registry.TokenRef{Name: "Demo", Symbol: "DMO", InstrumentID: "DMO"}
 
-	if added, err := PutToken("demo", ref); err != nil || !added {
-		t.Fatalf("PutToken = %v, %v; want true, nil", added, err)
+	got, err := PutToken("demo", func(state *registry.State) (registry.TokenRef, error) {
+		requireLockHeld(t, "demo")
+		if state.Name != "demo" {
+			t.Errorf("create saw state for %q, want demo", state.Name)
+		}
+		return ref, nil
+	})
+	if err != nil || got != ref {
+		t.Fatalf("PutToken = %+v, %v; want %+v, nil", got, err, ref)
 	}
-	if got := readState(t, "demo").Tokens["DMO"]; got != ref {
-		t.Fatalf("stored token = %+v, want %+v", got, ref)
+	if stored := readState(t, "demo").Tokens["DMO"]; stored != ref {
+		t.Fatalf("stored token = %+v, want %+v", stored, ref)
 	}
-	if added, err := PutToken("demo", registry.TokenRef{Symbol: "DMO", Name: "Other"}); err != nil || added {
-		t.Fatalf("second PutToken = %v, %v; want false, nil", added, err)
+}
+
+func TestPutToken_SkipsWriteWhenCreateFails(t *testing.T) {
+	seedStoppedInstance(t, "demo")
+	abort := errors.New("abort")
+	_, err := PutToken("demo", func(*registry.State) (registry.TokenRef, error) {
+		return registry.TokenRef{Symbol: "DMO"}, abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatalf("err = %v, want abort", err)
 	}
-	if got := readState(t, "demo").Tokens["DMO"].Name; got != "Demo" {
-		t.Fatalf("taken symbol overwritten: name = %q", got)
+	if _, ok := readState(t, "demo").Tokens["DMO"]; ok {
+		t.Fatal("DMO registered although create failed")
 	}
 }
 

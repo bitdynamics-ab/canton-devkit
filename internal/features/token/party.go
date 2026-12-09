@@ -38,12 +38,18 @@ func RunPartyNew(ctx context.Context, deps Deps, opts PartyOptions) (*registry.P
 			ErrAliasInvalid, opts.Alias)
 	}
 
-	state, err := registry.Read(opts.Instance)
+	ref, err := deps.PutParty(opts.Instance, func(state *registry.State) (registry.PartyRef, error) {
+		return allocateParty(ctx, state, opts)
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read instance state: %w", err)
+		return nil, err
 	}
+	return &ref, nil
+}
+
+func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions) (registry.PartyRef, error) {
 	if _, dup := state.Parties[opts.Alias]; dup {
-		return nil, fmt.Errorf("%w: %q", ErrAliasInUse, opts.Alias)
+		return registry.PartyRef{}, fmt.Errorf("%w: %q", ErrAliasInUse, opts.Alias)
 	}
 
 	conn := LedgerConn{
@@ -52,7 +58,7 @@ func RunPartyNew(ctx context.Context, deps Deps, opts PartyOptions) (*registry.P
 	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
-		return nil, err
+		return registry.PartyRef{}, err
 	}
 	defer cleanup()
 
@@ -77,7 +83,7 @@ func RunPartyNew(ctx context.Context, deps Deps, opts PartyOptions) (*registry.P
 	if err != nil {
 		existing, lookupErr := findPartyByHint(ctx, client, opts.Alias)
 		if lookupErr != nil || existing == "" {
-			return nil, fmt.Errorf("allocate party %q: %w", opts.Alias, err)
+			return registry.PartyRef{}, fmt.Errorf("allocate party %q: %w", opts.Alias, err)
 		}
 		partyID = existing
 		isLocal = true
@@ -87,28 +93,20 @@ func RunPartyNew(ctx context.Context, deps Deps, opts PartyOptions) (*registry.P
 		isLocal = details.GetIsLocal()
 	}
 	if partyID == "" {
-		return nil, fmt.Errorf("participant returned an empty party id for alias %q", opts.Alias)
+		return registry.PartyRef{}, fmt.Errorf("participant returned an empty party id for alias %q", opts.Alias)
 	}
 
 	if err := client.GrantUserActAndReadAs(ctx, exerciseUserID, []string{partyID}); err != nil {
-		return nil, fmt.Errorf("grant rights for %q: %w", opts.Alias, err)
+		return registry.PartyRef{}, fmt.Errorf("grant rights for %q: %w", opts.Alias, err)
 	}
 
-	ref := registry.PartyRef{
+	return registry.PartyRef{
 		Alias:     opts.Alias,
 		PartyID:   partyID,
 		Role:      roleOrDefault(opts.Role),
 		IsLocal:   isLocal,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
-	}
-	added, err := deps.PutParty(opts.Instance, ref)
-	if err != nil {
-		return nil, err
-	}
-	if !added {
-		return nil, fmt.Errorf("%w: %q", ErrAliasInUse, opts.Alias)
-	}
-	return &ref, nil
+	}, nil
 }
 
 func RunPartyList(ctx context.Context, deps Deps, opts PartyOptions) ([]registry.PartyRef, error) {
