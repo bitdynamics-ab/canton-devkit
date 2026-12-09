@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 // LocalNet scan-registry routing. The V2 Token Standard's transfer
@@ -22,16 +23,6 @@ import (
 // So from the host, the registry base URL is the SV UI port with a
 // `Host: scan.<instance>.localhost` header — derived here from the
 // registry state's recorded ports and the instance name.
-
-// scanVHost returns the instance-scoped nginx virtual host the scan
-// registry routes live under on LocalNet. Mirrors
-// localnet.instanceVHost("scan", …); duplicated here to avoid a package
-// import cycle (localnet imports this token package). Real DevNet
-// deployments give scan its own DNS name, so this override is
-// LocalNet-specific.
-func scanVHost(instance string) string {
-	return "scan." + instance + ".localhost"
-}
 
 // resolveRegistryURL returns the (baseURL, hostHeader) the registry
 // client needs to reach the scan app's V2 transfer endpoints for the
@@ -59,7 +50,7 @@ func resolveRegistryURL(instance, override string) (baseURL, hostHeader string, 
 				"the instance so ports are captured, or pass --registry-url "+
 				"with the scan app's URL explicitly", instance)
 	}
-	return "http://localhost:" + strconv.Itoa(port), scanVHost(instance), nil
+	return "http://localhost:" + strconv.Itoa(port), vhost.Host(vhost.ServiceScan, instance), nil
 }
 
 // resolveRegistryToken returns the bearer JWT the scan registry

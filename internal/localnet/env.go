@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 // Shared env export. Both the CLI (`dpm localnet env`) and the Web UI
@@ -88,7 +89,7 @@ func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 	// pre-dates port capture, or came up without the SV profile).
 	if port, ok := state.Ports["sv_ui"]; ok && port > 0 {
 		out.Vars["CANTON_SCAN_UI_URL"] = fmt.Sprintf("http://%s:%d",
-			instanceVHost(VHostServiceScan, name), port)
+			vhost.Host(vhost.ServiceScan, name), port)
 	}
 
 	// The JSON and gRPC Ledger APIs are reachable on each role's UI port
@@ -111,16 +112,16 @@ func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 		}
 		prefix := CredEnvKeyPrefix(role)
 		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			instanceVHostRole(VHostServiceJSONLedger, role, name), port)
+			vhost.RoleHost(vhost.ServiceJSONLedger, role, name), port)
 		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			instanceVHostRole(VHostServiceGRPCLedger, role, name), port)
+			vhost.RoleHost(vhost.ServiceGRPCLedger, role, name), port)
 	}
 	// Unqualified aliases default to the app-provider participant.
 	if port, ok := state.Ports["app_provider_ui"]; ok && port > 0 {
 		out.Vars["CANTON_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			instanceVHostRole(VHostServiceJSONLedger, "app-provider", name), port)
+			vhost.RoleHost(vhost.ServiceJSONLedger, "app-provider", name), port)
 		out.Vars["CANTON_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			instanceVHostRole(VHostServiceGRPCLedger, "app-provider", name), port)
+			vhost.RoleHost(vhost.ServiceGRPCLedger, "app-provider", name), port)
 	}
 
 	for role, cred := range state.Credentials {
@@ -159,7 +160,7 @@ func BuildEnvExport(name string) (apitypes.EnvExport, error) {
 // key. Both underscore and hyphen are normalised because the state
 // file's Port keys vary across adapter versions.
 func PortEnvKey(logical string) string {
-	return "CANTON_" + normalizeEnvSegment(logical) + "_PORT"
+	return "CANTON_" + envkey.Segment(logical) + "_PORT"
 }
 
 // CredEnvKeyPrefix turns a role/alias label ("sv", "app-user") into the
@@ -168,15 +169,7 @@ func PortEnvKey(logical string) string {
 // CANTON_APP_USER_* set whether the role is hyphenated or underscored
 // upstream.
 func CredEnvKeyPrefix(role string) string {
-	return "CANTON_" + normalizeEnvSegment(role)
-}
-
-// normalizeEnvSegment upper-cases a logical name and replaces hyphens
-// with underscores so a value like "app-user-ui" produces
-// APP_USER_UI. Shared by the port and credential key builders so the
-// two never drift.
-func normalizeEnvSegment(s string) string {
-	return strings.ReplaceAll(strings.ToUpper(s), "-", "_")
+	return "CANTON_" + envkey.Segment(role)
 }
 
 // authFileEntry is one role's credentials as written to auth.json. It

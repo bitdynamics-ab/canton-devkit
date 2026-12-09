@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 var splice610Containers = []string{
@@ -161,24 +163,7 @@ var nginxVhostConfNames = []string{
 
 const nginxTuningConfName = "00-devkit-tuning.conf"
 
-const (
-	VHostServiceWallet     = "wallet"
-	VHostServiceANS        = "ans"
-	VHostServiceScan       = "scan"
-	VHostServiceSV         = "sv"
-	VHostServiceJSONLedger = "json-ledger-api"
-	VHostServiceGRPCLedger = "grpc-ledger-api"
-)
-
 var vhostRoles = []string{"app-user", "app-provider", "sv"}
-
-func instanceVHost(service, instance string) string {
-	return service + "." + instance + ".localhost"
-}
-
-func instanceVHostRole(service, role, instance string) string {
-	return service + "." + role + "." + instance + ".localhost"
-}
 
 func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (string, error) {
 	if dataDir == "" {
@@ -228,17 +213,17 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 	b.WriteString("  nginx:\n")
 	b.WriteString("    environment:\n")
 	for _, role := range vhostRoles {
-		seg := normalizeEnvSegment(role)
-		fmt.Fprintf(&b, "      VHOST_WALLET_%s: %q\n", seg, instanceVHostRole(VHostServiceWallet, role, instanceName))
+		seg := envkey.Segment(role)
+		fmt.Fprintf(&b, "      VHOST_WALLET_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceWallet, role, instanceName))
 	}
 	for _, role := range []string{"app-user", "app-provider"} {
-		seg := normalizeEnvSegment(role)
-		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, instanceVHostRole(VHostServiceANS, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, instanceVHostRole(VHostServiceJSONLedger, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, instanceVHostRole(VHostServiceGRPCLedger, role, instanceName))
+		seg := envkey.Segment(role)
+		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceANS, role, instanceName))
+		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, role, instanceName))
+		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, role, instanceName))
 	}
-	fmt.Fprintf(&b, "      VHOST_SCAN: %q\n", instanceVHost(VHostServiceScan, instanceName))
-	fmt.Fprintf(&b, "      VHOST_SV: %q\n", instanceVHost(VHostServiceSV, instanceName))
+	fmt.Fprintf(&b, "      VHOST_SCAN: %q\n", vhost.Host(vhost.ServiceScan, instanceName))
+	fmt.Fprintf(&b, "      VHOST_SV: %q\n", vhost.Host(vhost.ServiceSV, instanceName))
 	b.WriteString("    volumes: !override\n")
 	b.WriteString("      - ${LOCALNET_DIR}/conf/nginx/nginx.conf:/etc/nginx/nginx.conf\n")
 	fmt.Fprintf(&b, "      - %s/app-provider.conf:/etc/nginx/templates/app-provider.c${APP_PROVIDER_PROFILE}f.template\n", filepath.ToSlash(nginxDir))

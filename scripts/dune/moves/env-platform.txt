@@ -1,0 +1,2 @@
+internal/localnet/vhost.go -> internal/platform/vhost
+internal/localnet/envkey.go -> internal/platform/envkey

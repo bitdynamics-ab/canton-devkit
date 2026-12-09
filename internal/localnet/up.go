@@ -18,6 +18,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 type composeOps interface {
@@ -560,7 +561,7 @@ func walletVHostForKey(key, instance string) string {
 	if !ok {
 		return ""
 	}
-	return instanceVHostRole(VHostServiceWallet, role, instance)
+	return vhost.RoleHost(vhost.ServiceWallet, role, instance)
 }
 
 func shortSHA(s string) string {
