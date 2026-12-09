@@ -32,7 +32,7 @@ implementation update show up as a visible row gap.
 | `terminal.jsx` | `internal/platform/term/{color,style,box,section,step,table,spinner}.go` |
 | `screens-lifecycle.jsx` (ScreenUp) | `internal/localnet/up.go` |
 | `screens-lifecycle.jsx` (ScreenStatus) | `internal/cli/localnet/status.go` |
-| `screens-lifecycle.jsx` (ScreenDoctor) | `internal/cli/localnet/doctor.go` |
+| `screens-lifecycle.jsx` (ScreenDoctor) | `internal/features/doctor/cli.go` |
 | `screens-lifecycle.jsx` (ScreenLogs) | `internal/cli/localnet/logs.go` |
 | `screens-lifecycle.jsx` (ScreenDown) | `internal/cli/localnet/down.go` |
 | `screens-tokens-help.jsx` (ScreenList) | `internal/cli/localnet/list.go` |

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
@@ -52,8 +53,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	handlers.MountInstances(mux, hub)
 	env.Mount(mux)
 	versions.Mount(mux)
-	handlers.MountPreflight(mux)
-	handlers.MountDoctor(mux)
+	doctor.Mount(mux, doctor.Deps{UIReachabilityCheck: localnet.UIReachabilityCheck})
 	observability.Mount(mux, observability.Deps{
 		ReadObservabilityState:       localnet.ReadObservabilityState,
 		SetObservability:             localnet.SetObservability,

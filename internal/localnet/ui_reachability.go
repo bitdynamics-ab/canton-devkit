@@ -153,11 +153,11 @@ func uiProbeErrorDetail(err error) string {
 // preflight.FromDocker files the check under the Network section.
 const uiReachabilityCheckName = "UI ports reachability (running instances)"
 
-// uiReachabilityCheck is the doctor surface of the UI probe: one GET
+// UIReachabilityCheck is the doctor surface of the UI probe: one GET
 // per recorded browser-UI port of every running instance. Warn, not
 // fail — a broken instance doesn't make the host unready for
 // `localnet up`, so doctor still exits 0.
-func uiReachabilityCheck(ctx context.Context) docker.CheckResult {
+func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 	idx, err := registry.ReadIndex()
 	if err != nil {
 		return docker.CheckResult{

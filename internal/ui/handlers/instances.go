@@ -20,7 +20,9 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/httpsec"
@@ -1447,3 +1449,13 @@ func truncateForUser(s string) string {
 	}
 	return s[:max] + "…"
 }
+
+var resolveForGate = func(ctx context.Context, requested string, allowUncurated bool) (splice.Version, bool) {
+	v, _, err := splice.ResolveOrUpstream(ctx, requested, allowUncurated)
+	if err != nil {
+		return splice.Version{}, false
+	}
+	return v, true
+}
+
+var runPreflightForVersion = preflight.Run

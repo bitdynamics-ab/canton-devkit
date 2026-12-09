@@ -1,0 +1,3 @@
+internal/cli/localnet/cli.go -> internal/features/doctor
+internal/ui/handlers/http*.go -> internal/features/doctor
+internal/localnet/doctor.go -> internal/features/doctor

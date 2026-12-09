@@ -1,4 +1,4 @@
-package localnet
+package doctor
 
 import (
 	"encoding/json"
@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
@@ -14,19 +13,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `dpm localnet doctor`.
-//
-// Renders the System / Resources / Network sections by translating
-// docker.RunPreflight output. The same Report is also surfaced as
-// types.PreflightReport via --format=json so the Web UI can call
-// CollectDoctor and render the same data.
-//
-// The check set lives in internal/localnet.CollectDoctor; this file
-// is only the CLI surface — flags + rendering + JSON.
+var doctorCollectFn = collectDoctor
 
-var doctorCollectFn = localnet.CollectDoctor
-
-func buildDoctor() *cobra.Command {
+func Command(deps Deps) *cobra.Command {
 	var format string
 	var version string
 	var portBase int
@@ -52,7 +41,7 @@ ExitPreflightFail semantics).`,
 					"--format must be table or json (got %q)\n", format)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			rep, err := doctorCollectFn(cmd.Context(), localnet.DoctorOptions{Version: version, PortBase: portBase})
+			rep, err := doctorCollectFn(cmd.Context(), deps, doctorOptions{Version: version, PortBase: portBase})
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s\n", err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -62,15 +51,12 @@ ExitPreflightFail semantics).`,
 				writeDoctorTable(cmd.OutOrStdout(), rep)
 			case "json":
 				if err := writeDoctorJSON(cmd.OutOrStdout(), rep); err != nil {
-					// Print the underlying error so partial JSON writes are diagnosable.
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 						"write JSON output: %s\n", err)
 					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
 			}
 			if !rep.OK {
-				// Anonymous telemetry (no-op unless enabled): which checks
-				// failed, by stable slug. Only the check id is recorded.
 				for _, sec := range rep.Sections {
 					for _, ch := range sec.Checks {
 						if ch.Result == "fail" {
@@ -90,17 +76,10 @@ ExitPreflightFail semantics).`,
 	return cmd
 }
 
-// writeDoctorTable renders one Section per category with Step rows
-// for each check + a colored summary Box.
 func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 	_, _ = fmt.Fprintln(w, term.Dimc("Checking host readiness for Canton LocalNet…"))
 	_, _ = fmt.Fprintln(w)
 
-	// Each section renders as its own term.Table with a fixed column
-	// layout (status · check · detail) so the columns align across
-	// rows and the eye can scan vertically — a loose stack of
-	// whitespace-padded Step rows doesn't align. Section headers let
-	// users tell System checks from Resources checks at a glance.
 	for _, sec := range rep.Sections {
 		rows := make([][]string, 0, len(sec.Checks))
 		for _, c := range sec.Checks {
@@ -111,7 +90,7 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 			})
 		}
 		body := term.Table([]term.Column{
-			{Label: ""}, // glyph column — header empty
+			{Label: ""},
 			{Label: "check"},
 			{Label: "detail"},
 		}, rows)
@@ -119,15 +98,6 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 		_, _ = fmt.Fprintln(w)
 	}
 
-	// Per-section remediation block on failure/warning checks.
-	// We surface remediation as a friendly Box at the END so the
-	// scan-table-then-act flow reads top to bottom.
-	//
-	// Each remediation step renders on its own row under the check
-	// label, like a sub-list — joining multi-step remediations with
-	// " · " into one line visually fuses unrelated actions (e.g.
-	// "free port, retry up, run doctor"). Each (label, [steps]) pair
-	// becomes one labelled header + N indented step rows.
 	type remediationBlock struct {
 		label string
 		steps []string
@@ -165,12 +135,9 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 		body.WriteString(term.Dimc("Remediation:"))
 		body.WriteString("\n")
 		for i, r := range remediations {
-			// Header row: check label, with the warn glyph.
 			body.WriteString(term.Step(term.StepWarn, r.label, "", ""))
 			body.WriteString("\n")
-			// Sub-rows: one indented numbered step per remediation
-			// entry. Numbering helps scripts and humans refer to a
-			// specific step (e.g. "step 2 above").
+
 			for j, s := range r.steps {
 				body.WriteString("     ")
 				body.WriteString(term.Brandc(fmt.Sprintf("%d.", j+1)))
@@ -178,7 +145,7 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 				body.WriteString(term.Textc(s))
 				body.WriteString("\n")
 			}
-			// Blank line between blocks for visual separation.
+
 			if i < len(remediations)-1 {
 				body.WriteString("\n")
 			}
@@ -187,9 +154,6 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 	_, _ = fmt.Fprintln(w, term.Box(worstKind, body.String()))
 }
 
-// stepGlyph renders a single-cell colored glyph for term.Table's
-// first column: pass=✓ (success), warn=⚠ (warn), fail=✗ (error),
-// skip=○ (dim).
 func stepGlyph(result string) string {
 	switch result {
 	case "pass":
@@ -204,7 +168,6 @@ func stepGlyph(result string) string {
 	return term.Dimc(term.Glyphs.Pending)
 }
 
-// writeDoctorJSON serialises the report with stable indentation.
 func writeDoctorJSON(w io.Writer, rep types.PreflightReport) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
