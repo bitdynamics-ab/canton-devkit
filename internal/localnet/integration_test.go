@@ -38,6 +38,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -77,22 +78,16 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		_ = runDown(t, name)
 	}()
 
-	// status JSON shape is { "state": { "status": "running", ... },
-	// "services": [...] }; the lifecycle status sits inside `state`.
 	var statusOut bytes.Buffer
 	if code := RunStatus(context.Background(), &statusOut, os.Stderr, &StatusOptions{Name: name, Format: "json"}); code != exitcode.ExitSuccess {
 		t.Fatalf("status: exit %d; stdout=%q", code, statusOut.String())
 	}
-	var status map[string]any
-	if err := json.Unmarshal(statusOut.Bytes(), &status); err != nil {
-		t.Fatalf("status output not JSON: %v\nbody=%q", err, statusOut.String())
+	var inst types.Instance
+	if err := json.Unmarshal(statusOut.Bytes(), &inst); err != nil {
+		t.Fatalf("status output not an api Instance: %v\nbody=%q", err, statusOut.String())
 	}
-	state, _ := status["state"].(map[string]any)
-	if state == nil {
-		t.Fatalf("status JSON missing `state` key: %v", status)
-	}
-	if got, _ := state["status"].(string); got != "running" {
-		t.Errorf("expected state.status=running, got %v\nfull state: %v", got, state)
+	if inst.Status != "running" {
+		t.Errorf("expected status=running, got %q\nfull instance: %+v", inst.Status, inst)
 	}
 
 	captured, err := registry.Read(name)
