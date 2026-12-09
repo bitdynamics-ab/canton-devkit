@@ -342,7 +342,7 @@ func writeUIReachabilityWarning(w io.Writer, inst types.Instance) {
 	}
 	var body strings.Builder
 	body.WriteString(term.Textc(fmt.Sprintf("%d UI endpoint%s not serving HTTP:",
-		len(broken), preflightPluralS(len(broken)))))
+		len(broken), pluralS(len(broken)))))
 	for _, e := range broken {
 		body.WriteString("\n  ")
 		body.WriteString(term.Errorc(term.Glyphs.Cross))
@@ -406,4 +406,11 @@ func writeStatusJSON(w io.Writer, inst types.Instance) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(inst)
+}
+
+func pluralS(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }

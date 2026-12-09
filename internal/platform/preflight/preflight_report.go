@@ -1,4 +1,4 @@
-package localnet
+package preflight
 
 import (
 	"fmt"
@@ -8,9 +8,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
-// PreflightReportFromDocker adapts the internal docker.Report shape to the
-// stable API shape shared by CLI JSON output and Web UI preflight responses.
-func PreflightReportFromDocker(dockerRep *docker.Report) types.PreflightReport {
+func FromDocker(dockerRep *docker.Report) types.PreflightReport {
 	rep := types.PreflightReport{
 		SchemaVersion: types.SchemaVersion,
 		OK:            dockerRep.OK(),
@@ -72,8 +70,6 @@ func PreflightReportFromDocker(dockerRep *docker.Report) types.PreflightReport {
 	}
 	return rep
 }
-
-// preflightPluralS returns "s" when n != 1.
 func preflightPluralS(n int) string {
 	if n == 1 {
 		return ""

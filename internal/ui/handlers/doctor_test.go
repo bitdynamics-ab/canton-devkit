@@ -11,6 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 )
 
 // doctorMux mounts only the doctor handler — the other Mount* calls
@@ -113,7 +114,7 @@ func TestHandleDoctor_FailingHostStillReturns200(t *testing.T) {
 		return types.PreflightReport{
 			SchemaVersion: types.SchemaVersion,
 			OK:            false,
-			ErrorCode:     localnet.ErrCodeMemoryLow,
+			ErrorCode:     preflight.ErrCodeMemoryLow,
 			Summary:       "1 issue · 0 warnings — host is NOT ready",
 			Sections: []types.PreflightSection{
 				{Title: "Resources", Checks: []types.PreflightCheck{
@@ -143,8 +144,8 @@ func TestHandleDoctor_FailingHostStillReturns200(t *testing.T) {
 	if rep.OK {
 		t.Error("ok = true, want false")
 	}
-	if rep.ErrorCode != localnet.ErrCodeMemoryLow {
-		t.Errorf("error_code = %q, want %q", rep.ErrorCode, localnet.ErrCodeMemoryLow)
+	if rep.ErrorCode != preflight.ErrCodeMemoryLow {
+		t.Errorf("error_code = %q, want %q", rep.ErrorCode, preflight.ErrCodeMemoryLow)
 	}
 	// The handler must NOT overwrite the failing summary with the
 	// all-pass line.

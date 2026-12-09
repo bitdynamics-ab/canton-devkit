@@ -1,4 +1,4 @@
-package localnet
+package preflight
 
 import (
 	"strings"
@@ -7,8 +7,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
-func TestPreflightReportFromDocker_CategorisesUpstreamNames(t *testing.T) {
-	rep := PreflightReportFromDocker(&docker.Report{Results: []docker.CheckResult{
+func TestFromDocker_CategorisesUpstreamNames(t *testing.T) {
+	rep := FromDocker(&docker.Report{Results: []docker.CheckResult{
 		{Name: "Docker CLI", Status: docker.StatusOK},
 		{Name: "Docker daemon", Status: docker.StatusOK},
 		{Name: "Docker Compose v2", Status: docker.StatusOK},
@@ -40,8 +40,8 @@ func TestPreflightReportFromDocker_CategorisesUpstreamNames(t *testing.T) {
 	}
 }
 
-func TestPreflightReportFromDocker_ResultTokensAndRemediation(t *testing.T) {
-	rep := PreflightReportFromDocker(&docker.Report{Results: []docker.CheckResult{
+func TestFromDocker_ResultTokensAndRemediation(t *testing.T) {
+	rep := FromDocker(&docker.Report{Results: []docker.CheckResult{
 		{Name: "Docker CLI", Status: docker.StatusOK},
 		{Name: "Docker memory", Status: docker.StatusWarn, Remediation: " increase memory \n\n retry "},
 		{Name: "Port 65535 free", Status: docker.StatusFail, Remediation: "free port"},

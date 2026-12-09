@@ -12,13 +12,14 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 )
 
 func installFakeDoctorProber(t *testing.T, fn func(ctx context.Context, opts docker.Options) *docker.Report) {
 	t.Helper()
 	prev := doctorCollectFn
 	doctorCollectFn = func(ctx context.Context, _ localnet.DoctorOptions) (types.PreflightReport, error) {
-		return localnet.PreflightReportFromDocker(fn(ctx, docker.Options{})), nil
+		return preflight.FromDocker(fn(ctx, docker.Options{})), nil
 	}
 	t.Cleanup(func() { doctorCollectFn = prev })
 }
@@ -146,7 +147,7 @@ func TestDoctor_PassesVersionToCollector(t *testing.T) {
 	var got localnet.DoctorOptions
 	doctorCollectFn = func(_ context.Context, opts localnet.DoctorOptions) (types.PreflightReport, error) {
 		got = opts
-		return localnet.PreflightReportFromDocker(&docker.Report{Results: []docker.CheckResult{
+		return preflight.FromDocker(&docker.Report{Results: []docker.CheckResult{
 			{Name: "Docker CLI", Status: docker.StatusOK},
 		}}), nil
 	}

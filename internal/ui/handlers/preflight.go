@@ -4,13 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -32,11 +28,6 @@ import (
 func MountPreflight(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/preflight", handlePreflight)
 }
-
-// preflightTimeout caps how long the handler will wait for the
-// docker subprocess probes to finish. The internal per-check
-// timeout is already 10s; we give a small overhead on top.
-const preflightTimeout = 30 * time.Second
 
 func handlePreflight(w http.ResponseWriter, r *http.Request) {
 	version := r.URL.Query().Get("version")
@@ -77,53 +68,4 @@ var resolveForGate = func(ctx context.Context, requested string, allowUncurated 
 	return v, true
 }
 
-// runPreflightForVersion is a package-level test seam. Production
-// resolves to runPreflightForVersionImpl below; tests in main_test.go
-// override it with a no-op so handler tests (TestCancelUp,
-// TestCreate_*) don't fail on CI runners that legitimately don't
-// meet the docker memory floor.
-var runPreflightForVersion = runPreflightForVersionImpl
-
-// runPreflightForVersionImpl produces a types.PreflightReport tailored
-// to the given Splice version. It's called via the runPreflightForVersion
-// seam from handleCreate (before queueing the bring-up goroutine) and
-// from handlePreflight (the explicit GET endpoint). Same gate applies
-// regardless of which client path triggered the create.
-func runPreflightForVersionImpl(ctx context.Context, v splice.Version) types.PreflightReport {
-	ctx, cancel := context.WithTimeout(ctx, preflightTimeout)
-	defer cancel()
-
-	// Use the shared splice helpers (NOT v.MinMemoryBytes directly) so
-	// this gate enforces the exact same floor as `up.go` and
-	// `doctor.go` — including the Major-aware derivation that gives an
-	// uncurated 0.6.x tag the curated 0.6.x floor instead of the global
-	// 4 GiB default. Reading the raw field here would let the UI accept
-	// a host that RunUp's in-stream preflight then refuses.
-	rpt := docker.RunPreflight(ctx, docker.Options{
-		DataDir:                registry.Root(),
-		MinDiskBytes:           docker.DefaultMinDiskBytes,
-		MinMemoryBytes:         splice.MinMemoryFor(v),
-		RecommendedMemoryBytes: splice.RecommendedMemoryFor(v),
-	})
-
-	return toAPIReport(rpt, v)
-}
-
-// toAPIReport adapts the shared docker.Report shape to the Web UI preflight
-// response, then stamps the version-specific summary and error code.
-func toAPIReport(r *docker.Report, v splice.Version) types.PreflightReport {
-	report := localnet.PreflightReportFromDocker(r)
-	if !report.OK {
-		report.Summary = "host does not meet Splice " + v.Tag + " requirements"
-		// Stamp the most-specific structured code from the same
-		// priority table RunUp uses, so the Web UI's PreflightPanel
-		// can render targeted remediation (Docker not running vs
-		// memory too low) instead of generic failure copy.
-		report.ErrorCode = localnet.PreflightCodeFromReport(r)
-	} else if r.HasWarnings() {
-		report.Summary = "host meets minimums for Splice " + v.Tag + " but raise resources for headroom"
-	} else {
-		report.Summary = "host ready for Splice " + v.Tag
-	}
-	return report
-}
+var runPreflightForVersion = preflight.Run

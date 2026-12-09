@@ -22,6 +22,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/httpsec"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
 )
@@ -451,21 +452,21 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		if req.PortBase != 0 {
-			nPorts := len(localnet.UIPortEnvVars())
+			nPorts := len(uiports.EnvVars())
 			for _, p := range req.Profiles {
 				if p == localnet.ObservabilityProfileName {
 					nPorts += len(localnet.ObservabilityPortEnvVars())
 				}
 			}
 			maxBase := 65535 - nPorts
-			if req.PortBase < localnet.MinPortBase || req.PortBase > maxBase {
+			if req.PortBase < uiports.MinBase || req.PortBase > maxBase {
 				cancelJob()
 				hub.ClearBuffer(topic)
 				jobs.Unregister(req.Name)
 				httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 					httpjson.ErrCodeInvalidRequest,
 					fmt.Sprintf("port_base %d is out of range", req.PortBase),
-					fmt.Sprintf("use 0 (auto) or a base in %d..%d", localnet.MinPortBase, maxBase))
+					fmt.Sprintf("use 0 (auto) or a base in %d..%d", uiports.MinBase, maxBase))
 				return
 			}
 		}

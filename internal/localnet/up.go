@@ -14,10 +14,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
@@ -120,7 +122,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		if !report.OK() {
 			prog.FailStep(StepPreflight,
 				"\nPreflight failed. Address the items above and re-run.",
-				WithCode(fmt.Errorf("preflight failed"), PreflightCodeFromReport(report)))
+				WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
 			return exitcode.ExitPreflightFail
 		}
 		prog.FinishStep(StepPreflight, "")
@@ -259,7 +261,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	// Pre-allocate UI host ports. Splice's nginx/swagger/postgres
 	// services don't honor TEST_PORT — they only consume the per-service
 	// env vars (APP_USER_UI_PORT etc).
-	portEnvVars := UIPortEnvVars()
+	portEnvVars := uiports.EnvVars()
 	if wantPrometheus {
 		portEnvVars = append(portEnvVars, "PROMETHEUS_HOST_PORT")
 	}
@@ -509,27 +511,6 @@ func diagnoseUnhealthy(ctx context.Context, project string) string {
 		}
 	}
 	return ""
-}
-
-func PreflightCodeFromReport(r *docker.Report) string {
-	for _, c := range r.Results {
-		if c.Status != docker.StatusFail {
-			continue
-		}
-		switch c.Name {
-		case "Docker CLI":
-			return ErrCodeDockerNotInstalled
-		case "Docker daemon":
-			return ErrCodeDockerDown
-		case "Docker Compose v2":
-			return ErrCodeComposeMissing
-		case "Docker memory":
-			return ErrCodeMemoryLow
-		case "Disk space":
-			return ErrCodeDiskLow
-		}
-	}
-	return ErrCodePreflightFailed
 }
 
 func orderedEndpointKeys() []endpointDisplay {

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
 func TestAllocateUIPorts_AllDistinctAndBound(t *testing.T) {
@@ -44,7 +46,7 @@ func TestAllocateUIPorts_AllDistinctAndBound(t *testing.T) {
 // no-prior-state path: every env var gets a fresh ephemeral port and
 // no two are equal.
 func TestReuseOrAllocateUIPorts_FirstRunAllocatesEphemeral(t *testing.T) {
-	got, err := ReuseOrAllocateUIPorts(UIPortEnvVars(), nil)
+	got, err := ReuseOrAllocateUIPorts(uiports.EnvVars(), nil)
 	if err != nil {
 		t.Fatalf("ReuseOrAllocateUIPorts: %v", err)
 	}
@@ -144,25 +146,6 @@ func contains(s, sub string) bool {
 	return false
 }
 
-func TestUIPortEnvVars_StableContract(t *testing.T) {
-	want := []string{
-		"APP_USER_UI_PORT",
-		"APP_PROVIDER_UI_PORT",
-		"SV_UI_PORT",
-		"SWAGGER_UI_PORT",
-		"DB_PORT",
-	}
-	got := UIPortEnvVars()
-	if len(got) != len(want) {
-		t.Fatalf("UIPortEnvVars length: got %d want %d", len(got), len(want))
-	}
-	for i, ev := range want {
-		if got[i] != ev {
-			t.Errorf("UIPortEnvVars[%d] = %q, want %q", i, got[i], ev)
-		}
-	}
-}
-
 // freeBase scans the dynamic/ephemeral range for a block of n consecutive
 // free 127.0.0.1 ports, so the determinism test doesn't flake when an
 // unrelated process (e.g. a leftover container) squats on a hardcoded base.
@@ -241,7 +224,7 @@ func TestDeriveUIPorts_RejectsBusyPort(t *testing.T) {
 	defer func() { _ = ln.Close() }()
 	busy := ln.Addr().(*net.TCPAddr).Port
 	base := busy - 1 // so base+1 == busy is occupied
-	if base < MinPortBase {
+	if base < uiports.MinBase {
 		t.Skipf("ephemeral port %d too low for this test", busy)
 	}
 	_, err = DeriveUIPorts([]string{"A", "B"}, base)
@@ -254,11 +237,11 @@ func TestDeriveUIPorts_RejectsBusyPort(t *testing.T) {
 	}
 }
 
-// TestDeriveUIPorts_RejectsOutOfRange guards the bounds: below MinPortBase
+// TestDeriveUIPorts_RejectsOutOfRange guards the bounds: below uiports.MinBase
 // and a block that overflows 65535.
 func TestDeriveUIPorts_RejectsOutOfRange(t *testing.T) {
 	if _, err := DeriveUIPorts([]string{"A"}, 80); err == nil {
-		t.Error("expected range error for base 80 (< MinPortBase)")
+		t.Error("expected range error for base 80 (< uiports.MinBase)")
 	}
 	if _, err := DeriveUIPorts([]string{"A", "B", "C"}, 65535); err == nil {
 		t.Error("expected range error when the block overflows 65535")

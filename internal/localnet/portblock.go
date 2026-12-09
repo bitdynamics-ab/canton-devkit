@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
 // AllocateUIPorts picks a free OS-assigned host port for each envVar
@@ -118,10 +120,6 @@ func ReuseOrAllocateUIPorts(envVars []string, prior map[string]int) (map[string]
 	return out, nil
 }
 
-// MinPortBase is the lowest --port-base we accept. Below 1024 needs root
-// on Unix and collides with well-known ports, so we reject it early.
-const MinPortBase = 1024
-
 // PortBaseConflict is returned by DeriveUIPorts when one or more of the
 // deterministic ports derived from --port-base is already bound. It lists
 // the busy `ENV=port` pairs so the user knows exactly what to free.
@@ -148,9 +146,9 @@ func (e *PortBaseConflict) Error() string {
 // required-port preflight" the explicit-port mode promises: the check
 // happens up front, before compose runs.
 func DeriveUIPorts(envVars []string, base int) (map[string]int, error) {
-	if base < MinPortBase || base+len(envVars) > 65535 {
+	if base < uiports.MinBase || base+len(envVars) > 65535 {
 		return nil, fmt.Errorf("port base %d out of range: must be %d..%d to fit %d consecutive ports",
-			base, MinPortBase, 65535-len(envVars), len(envVars))
+			base, uiports.MinBase, 65535-len(envVars), len(envVars))
 	}
 	out := make(map[string]int, len(envVars))
 	var busy []string
@@ -195,26 +193,6 @@ func allocateOneEphemeral() (int, error) {
 		}
 	}
 	return port, nil
-}
-
-// UIPortEnvVars enumerates the env-var names the Splice LocalNet compose
-// substitutes for host ports of non-canton services. Names are stable
-// across 0.5.x and 0.6.x.
-//
-// The observability profile's PROMETHEUS_HOST_PORT and
-// GRAFANA_HOST_PORT come via ObservabilityPortEnvVars (separate
-// helper) so they're conditionally appended only when the profile is
-// enabled. Keeping them out of the always-on list avoids a re-up
-// without `--profile observability` allocating two ephemeral ports
-// for services that won't start.
-func UIPortEnvVars() []string {
-	return []string{
-		"APP_USER_UI_PORT",
-		"APP_PROVIDER_UI_PORT",
-		"SV_UI_PORT",
-		"SWAGGER_UI_PORT",
-		"DB_PORT",
-	}
 }
 
 // ObservabilityPortEnvVars enumerates the env-var names the

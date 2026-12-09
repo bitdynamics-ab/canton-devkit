@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 )
 
 // osPipe + readAll are tiny wrappers so the test reads naturally.
@@ -43,7 +44,7 @@ func TestFriendlyError_ErrorIsMachineReadable(t *testing.T) {
 		t.Errorf("Error() should not contain ANSI escapes: %q", got)
 	}
 
-	noCause := NewFriendly(ErrCodeDockerDown, "docker daemon unreachable", nil)
+	noCause := NewFriendly(preflight.ErrCodeDockerDown, "docker daemon unreachable", nil)
 	if strings.Contains(noCause.Error(), "()") {
 		t.Errorf("Error() with no cause should not emit empty parens: %q", noCause.Error())
 	}
@@ -93,7 +94,7 @@ func TestFriendlyError_DoesNotLeakCauseByDefault(t *testing.T) {
 // pipe to lock in both halves of the new contract.
 func TestFriendlyExit_BoxRendersOnTTYWithoutColor(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
-	err := NewFriendly(ErrCodeDockerDown, "docker daemon unreachable", nil, "start docker")
+	err := NewFriendly(preflight.ErrCodeDockerDown, "docker daemon unreachable", nil, "start docker")
 
 	// bytes.Buffer: IsTerminal=false → no box.
 	var buf bytes.Buffer
@@ -218,7 +219,7 @@ func TestRenderFriendly_NilIsNoOp(t *testing.T) {
 // Error() string. With no ExitCodeError in the chain, the fallback
 // argument is the returned code.
 func TestFriendlyExit_NonTTYFallsBackToMachineReadable(t *testing.T) {
-	err := NewFriendly(ErrCodeDockerDown, "docker daemon unreachable", nil, "start docker")
+	err := NewFriendly(preflight.ErrCodeDockerDown, "docker daemon unreachable", nil, "start docker")
 	var buf bytes.Buffer
 	code := FriendlyExit(&buf, err, 99)
 	if code != 99 {
