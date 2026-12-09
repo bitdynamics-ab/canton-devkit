@@ -60,35 +60,6 @@ const (
 	// internal/localnet/portblock.go ErrPortBusy.
 	ErrCodePortsInUse = "PORTS_IN_USE"
 
-	// ErrCodeDockerDown: docker daemon is unreachable. Surfaced
-	// from preflight when `docker version` exits non-zero.
-	// Remediation: start Docker Desktop / `systemctl start docker`.
-	ErrCodeDockerDown = "DOCKER_DOWN"
-
-	// ErrCodeDockerNotInstalled: `docker` not in PATH. Distinct
-	// from DOCKER_DOWN — different remediation (install, not
-	// start).
-	ErrCodeDockerNotInstalled = "DOCKER_NOT_INSTALLED"
-
-	// ErrCodeComposeMissing: docker compose v2 not installed or
-	// is v1. Remediation: install compose v2 plugin.
-	ErrCodeComposeMissing = "COMPOSE_V1_OR_MISSING"
-
-	// ErrCodeMemoryLow: docker daemon's allocated memory is below
-	// the chosen Splice version's floor. Remediation: raise
-	// Docker Desktop memory (Preferences → Resources → Memory).
-	ErrCodeMemoryLow = "DOCKER_MEMORY_LOW"
-
-	// ErrCodeDiskLow: free disk space on the data dir is below
-	// the global minimum. Remediation: free space, or move
-	// CANTON_DEVKIT_REGISTRY to a roomier volume.
-	ErrCodeDiskLow = "DISK_LOW"
-
-	// ErrCodePreflightFailed: catch-all for a preflight gate
-	// rejection that doesn't map to a more specific code. Use
-	// only when no narrower code applies.
-	ErrCodePreflightFailed = "PREFLIGHT_FAILED"
-
 	// ErrCodeCantonOOM: wait_healthy failed and the canton
 	// container's recent logs contain the JVM "-Xmx exceeds half
 	// of the container's total memory" warning that precedes a

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Drift-detect env-var coverage between Splice's compose.yaml and DevKit's
-# adapter OverlayEnv()/UIPortEnvVars()/EnvFiles().
+# adapter OverlayEnv()/uiports.EnvVars()/EnvFiles().
 #
 # Splice's compose.yaml references env vars via `${SOMETHING}`. DevKit
 # satisfies them three ways:
 #
 #   1. Adapter.OverlayEnv()    - vars DevKit sets explicitly per instance
-#   2. UIPortEnvVars()         - host ports DevKit allocates ephemerally
+#   2. uiports.EnvVars()       - host ports DevKit allocates ephemerally
 #   3. Splice env files        - common.env / postgres.env / splice.env
 #                                / role-auth.env (loaded by adapter.EnvFiles)
 #
@@ -83,7 +83,7 @@ if [[ "$project_base" =~ ^splice-0\.6\. ]]; then
 fi
 
 # Vars DevKit allocates as ephemeral host ports. Mirrors
-# internal/localnet/portblock.go.UIPortEnvVars().
+# internal/platform/uiports/uiports.go EnvVars().
 ui_port_env=(
   APP_USER_UI_PORT APP_PROVIDER_UI_PORT SV_UI_PORT SWAGGER_UI_PORT DB_PORT
 )
@@ -122,7 +122,7 @@ done <<<"$missing"
 echo
 echo "Possible fixes:"
 echo "  1. Add to Adapter.OverlayEnv() if DevKit should compute it per instance."
-echo "  2. Add to UIPortEnvVars() if it's a new host-bound port."
+echo "  2. Add to uiports.EnvVars() if it's a new host-bound port."
 echo "  3. Add a Splice env file path to Adapter.EnvFiles() if upstream now ships it."
 echo "  4. Document a default if the empty-string fallback is intentional."
 exit 1

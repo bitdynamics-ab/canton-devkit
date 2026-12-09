@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 )
 
 // TestCodedError_RoundTrip pins the WithCode/CodeOf contract:
@@ -15,9 +15,9 @@ import (
 func TestCodedError_RoundTrip(t *testing.T) {
 	base := errors.New("docker daemon refused connection")
 
-	wrapped := WithCode(base, ErrCodeDockerDown)
-	if got := CodeOf(wrapped); got != ErrCodeDockerDown {
-		t.Errorf("CodeOf(wrapped) = %q, want %q", got, ErrCodeDockerDown)
+	wrapped := WithCode(base, preflight.ErrCodeDockerDown)
+	if got := CodeOf(wrapped); got != preflight.ErrCodeDockerDown {
+		t.Errorf("CodeOf(wrapped) = %q, want %q", got, preflight.ErrCodeDockerDown)
 	}
 	if !errors.Is(wrapped, base) {
 		t.Error("errors.Is(wrapped, base) = false; want true (Unwrap broken?)")
@@ -33,7 +33,7 @@ func TestCodedError_RoundTrip(t *testing.T) {
 // nil check. A non-nil return would convert "no error" into
 // "error with code" — a bug factory.
 func TestWithCode_NilCause(t *testing.T) {
-	if got := WithCode(nil, ErrCodeDockerDown); got != nil {
+	if got := WithCode(nil, preflight.ErrCodeDockerDown); got != nil {
 		t.Errorf("WithCode(nil, code) = %v, want nil", got)
 	}
 }
@@ -63,96 +63,5 @@ func TestCodeOf_DeepWrap(t *testing.T) {
 	if got := CodeOf(wrappedTwice); got != ErrCodePortsInUse {
 		t.Errorf("CodeOf(2x-wrapped) = %q, want %q (errors.As traversal broken?)",
 			got, ErrCodePortsInUse)
-	}
-}
-
-// TestPreflightCodeFromReport pins the priority order. The
-// concern was that the SSE-side helper and the HTTP-side
-// helper could drift; this test plus the dedupe (handlers/
-// preflight.go is now just an alias for this function) keeps them
-// in lockstep.
-func TestPreflightCodeFromReport(t *testing.T) {
-	mk := func(results ...docker.CheckResult) *docker.Report {
-		return &docker.Report{Results: results}
-	}
-	fail := func(name string) docker.CheckResult {
-		return docker.CheckResult{Name: name, Status: docker.StatusFail}
-	}
-	pass := func(name string) docker.CheckResult {
-		return docker.CheckResult{Name: name, Status: docker.StatusOK}
-	}
-
-	cases := []struct {
-		name   string
-		report *docker.Report
-		want   string
-	}{
-		{
-			name: "Docker CLI missing wins over everything else",
-			report: mk(
-				fail("Docker CLI"),
-				fail("Docker memory"),
-				fail("Disk space"),
-			),
-			want: ErrCodeDockerNotInstalled,
-		},
-		{
-			name: "Docker daemon down beats memory/disk/compose",
-			report: mk(
-				pass("Docker CLI"),
-				fail("Docker daemon"),
-				fail("Docker memory"),
-				fail("Disk space"),
-			),
-			want: ErrCodeDockerDown,
-		},
-		{
-			name: "Compose v1 beats memory/disk",
-			report: mk(
-				pass("Docker CLI"),
-				pass("Docker daemon"),
-				fail("Docker Compose v2"),
-				fail("Docker memory"),
-			),
-			want: ErrCodeComposeMissing,
-		},
-		{
-			name: "Memory beats disk",
-			report: mk(
-				pass("Docker CLI"),
-				fail("Docker memory"),
-				fail("Disk space"),
-			),
-			want: ErrCodeMemoryLow,
-		},
-		{
-			name:   "Disk alone",
-			report: mk(pass("Docker CLI"), fail("Disk space")),
-			want:   ErrCodeDiskLow,
-		},
-		{
-			name:   "Unknown failing check name → generic catch-all",
-			report: mk(docker.CheckResult{Name: "Future check", Status: docker.StatusFail}),
-			want:   ErrCodePreflightFailed,
-		},
-		{
-			name:   "Empty report → catch-all (defensive — caller shouldn't call this on OK)",
-			report: mk(),
-			want:   ErrCodePreflightFailed,
-		},
-		{
-			name:   "All passing → catch-all (same as empty — defensive)",
-			report: mk(pass("Docker CLI"), pass("Docker daemon")),
-			want:   ErrCodePreflightFailed,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := PreflightCodeFromReport(c.report)
-			if got != c.want {
-				t.Errorf("PreflightCodeFromReport() = %q, want %q",
-					got, c.want)
-			}
-		})
 	}
 }

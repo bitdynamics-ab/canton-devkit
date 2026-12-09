@@ -1,9 +1,10 @@
-package localnet
+package doctor
 
 import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -12,13 +13,12 @@ import (
 )
 
 func TestCollectDoctor_UsesVersionAwareUpThresholds(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
 	version, err := splice.Resolve(splice.LatestAlias)
 	if err != nil {
 		t.Fatalf("resolve latest: %v", err)
 	}
 	var got docker.Options
-	_, err = CollectDoctor(context.Background(), DoctorOptions{
+	_, err = collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:       "linux",
 		GOARCH:     "amd64",
 		ListenFunc: fakeListenOK,
@@ -28,7 +28,7 @@ func TestCollectDoctor_UsesVersionAwareUpThresholds(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	if got.MinDiskBytes != docker.DefaultMinDiskBytes {
 		t.Errorf("MinDiskBytes = %d, want %d", got.MinDiskBytes, docker.DefaultMinDiskBytes)
@@ -42,8 +42,7 @@ func TestCollectDoctor_UsesVersionAwareUpThresholds(t *testing.T) {
 }
 
 func TestCollectDoctor_AppendsDoctorAdvisories(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
-	rep, err := CollectDoctor(context.Background(), DoctorOptions{
+	rep, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:       "linux",
 		GOARCH:     "amd64",
 		ListenFunc: fakeListenOK,
@@ -52,7 +51,7 @@ func TestCollectDoctor_AppendsDoctorAdvisories(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	bucket := map[string]string{}
 	result := map[string]string{}
@@ -74,8 +73,7 @@ func TestCollectDoctor_AppendsDoctorAdvisories(t *testing.T) {
 }
 
 func TestCollectDoctor_UnsupportedPlatformWarnsWithoutFailing(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
-	rep, err := CollectDoctor(context.Background(), DoctorOptions{
+	rep, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:       "plan9",
 		GOARCH:     "riscv64",
 		ListenFunc: fakeListenOK,
@@ -84,7 +82,7 @@ func TestCollectDoctor_UnsupportedPlatformWarnsWithoutFailing(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	check := findPreflightCheck(t, rep, "Platform support")
 	if check.Result != "warn" {
@@ -99,8 +97,7 @@ func TestCollectDoctor_UnsupportedPlatformWarnsWithoutFailing(t *testing.T) {
 }
 
 func TestCollectDoctor_PortBindFailureWarnsWithoutFailing(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
-	rep, err := CollectDoctor(context.Background(), DoctorOptions{
+	rep, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:   "linux",
 		GOARCH: "amd64",
 		ListenFunc: func(string, string) (net.Listener, error) {
@@ -111,7 +108,7 @@ func TestCollectDoctor_PortBindFailureWarnsWithoutFailing(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	check := findPreflightCheck(t, rep, "Ephemeral loopback ports")
 	if check.Result != "warn" {
@@ -123,7 +120,7 @@ func TestCollectDoctor_PortBindFailureWarnsWithoutFailing(t *testing.T) {
 }
 
 func TestCollectDoctor_InvalidVersion(t *testing.T) {
-	_, err := CollectDoctor(context.Background(), DoctorOptions{Version: "nope"})
+	_, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{Version: "nope"})
 	if err == nil {
 		t.Fatal("expected invalid version error")
 	}
@@ -155,12 +152,8 @@ type fakeAddr string
 func (a fakeAddr) Network() string { return "tcp" }
 func (a fakeAddr) String() string  { return string(a) }
 
-// TestCollectDoctor_FixedPortBaseReplacesEphemeral verifies that with
-// PortBase set, doctor checks the FIXED port block (and not the ephemeral
-// probe) — and passes when the block is free.
 func TestCollectDoctor_FixedPortBaseReplacesEphemeral(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
-	rep, err := CollectDoctor(context.Background(), DoctorOptions{
+	rep, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:       "linux",
 		GOARCH:     "amd64",
 		PortBase:   20000,
@@ -170,13 +163,13 @@ func TestCollectDoctor_FixedPortBaseReplacesEphemeral(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	fixed := findPreflightCheck(t, rep, "Fixed ports (--port-base)")
 	if fixed.Result != "pass" {
 		t.Errorf("fixed-port check = %q, want pass", fixed.Result)
 	}
-	// The ephemeral check must NOT be present in fixed mode.
+
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
 			if c.Label == "Ephemeral loopback ports" {
@@ -186,11 +179,8 @@ func TestCollectDoctor_FixedPortBaseReplacesEphemeral(t *testing.T) {
 	}
 }
 
-// TestCollectDoctor_FixedPortBaseBusyFails verifies a busy fixed block is
-// a hard FAIL (doctor exits 2) — matching what `up --port-base` would do.
 func TestCollectDoctor_FixedPortBaseBusyFails(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir()) // hermetic: UI reachability check reads the registry
-	rep, err := CollectDoctor(context.Background(), DoctorOptions{
+	rep, err := collectDoctor(context.Background(), stubDeps(), doctorOptions{
 		GOOS:     "linux",
 		GOARCH:   "amd64",
 		PortBase: 20000,
@@ -202,7 +192,7 @@ func TestCollectDoctor_FixedPortBaseBusyFails(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CollectDoctor: %v", err)
+		t.Fatalf("collectDoctor: %v", err)
 	}
 	fixed := findPreflightCheck(t, rep, "Fixed ports (--port-base)")
 	if fixed.Result != "fail" {
@@ -210,5 +200,48 @@ func TestCollectDoctor_FixedPortBaseBusyFails(t *testing.T) {
 	}
 	if rep.OK {
 		t.Error("rep.OK = true, want false when fixed ports are busy")
+	}
+}
+
+func TestCollectDoctor_IncludesUIReachability(t *testing.T) {
+	deps := Deps{UIReachabilityCheck: func(context.Context) docker.CheckResult {
+		return docker.CheckResult{
+			Name:        "UI ports reachability (running instances)",
+			Status:      docker.StatusWarn,
+			Detail:      "1 of 1 UI endpoint not serving HTTP",
+			Remediation: "The port accepts TCP but nothing answers HTTP.\nRe-run `dpm localnet up old-instance` to regenerate its overlays.\n",
+		}
+	}}
+	rep, err := collectDoctor(context.Background(), deps, doctorOptions{
+		GOOS:       "linux",
+		GOARCH:     "amd64",
+		ListenFunc: fakeListenOK,
+		Prober: func(context.Context, docker.Options) *docker.Report {
+			return &docker.Report{Results: []docker.CheckResult{{Name: "Docker CLI", Status: docker.StatusOK}}}
+		},
+	})
+	if err != nil {
+		t.Fatalf("collectDoctor: %v", err)
+	}
+	var section string
+	for _, sec := range rep.Sections {
+		for _, c := range sec.Checks {
+			if c.Label == "UI ports reachability (running instances)" {
+				section = sec.Title
+			}
+		}
+	}
+	if section != "Network" {
+		t.Errorf("check filed under %q, want Network", section)
+	}
+	check := findPreflightCheck(t, rep, "UI ports reachability (running instances)")
+	if check.Result != "warn" {
+		t.Errorf("result = %q, want warn", check.Result)
+	}
+	if len(check.Remediation) != 2 || !strings.Contains(check.Remediation[1], "old-instance") {
+		t.Errorf("remediation = %v, want two lines naming the instance", check.Remediation)
+	}
+	if !rep.OK {
+		t.Error("rep.OK = false; UI reachability is advisory and must not fail doctor")
 	}
 }

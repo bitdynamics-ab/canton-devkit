@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
@@ -48,7 +49,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(buildStatus())
 	localnet.AddCommand(buildList())
 	localnet.AddCommand(env.Command())
-	localnet.AddCommand(buildDoctor())
+	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: engine.UIReachabilityCheck}))
 	localnet.AddCommand(buildLogs())
 	localnet.AddCommand(env.CredsCommand())
 

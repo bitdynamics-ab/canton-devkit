@@ -150,14 +150,14 @@ func uiProbeErrorDetail(err error) string {
 }
 
 // uiReachabilityCheckName intentionally contains "ports" so
-// PreflightReportFromDocker files the check under the Network section.
+// preflight.FromDocker files the check under the Network section.
 const uiReachabilityCheckName = "UI ports reachability (running instances)"
 
-// uiReachabilityCheck is the doctor surface of the UI probe: one GET
+// UIReachabilityCheck is the doctor surface of the UI probe: one GET
 // per recorded browser-UI port of every running instance. Warn, not
 // fail — a broken instance doesn't make the host unready for
 // `localnet up`, so doctor still exits 0.
-func uiReachabilityCheck(ctx context.Context) docker.CheckResult {
+func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 	idx, err := registry.ReadIndex()
 	if err != nil {
 		return docker.CheckResult{
@@ -257,12 +257,12 @@ func uiReachabilityCheck(ctx context.Context) docker.CheckResult {
 			Name:   uiReachabilityCheckName,
 			Status: docker.StatusOK,
 			Detail: fmt.Sprintf("%d UI endpoint%s answering HTTP across %d running instance%s",
-				len(targets), preflightPluralS(len(targets)), running, preflightPluralS(running)),
+				len(targets), pluralS(len(targets)), running, pluralS(running)),
 		}
 	}
 
 	detail := fmt.Sprintf("%d of %d UI endpoint%s not serving HTTP — %s",
-		len(brokenParts), len(targets), preflightPluralS(len(targets)),
+		len(brokenParts), len(targets), pluralS(len(targets)),
 		strings.Join(brokenParts, "; "))
 	if staleSeen {
 		detail += " — stale loopback-ports.yaml from an older DevKit detected"

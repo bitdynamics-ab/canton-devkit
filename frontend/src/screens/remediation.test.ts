@@ -4,7 +4,8 @@ import type { ErrorCode } from "../api";
 import { remediationForCode } from "./remediation";
 
 // Pins the silent-default regression risk: a new code added on the Go
-// side (internal/localnet/coded_error.go) without a frontend mapping
+// side (internal/localnet/coded_error.go or
+// internal/platform/preflight/preflight_code.go) without a frontend mapping
 // silently renders "no remediation panel" — the user gets the generic
 // cause-text with no targeted help.
 //
@@ -17,7 +18,8 @@ import { remediationForCode } from "./remediation";
 
 describe("remediationForCode", () => {
   // The full set of wire-stable codes, in sync with frontend/src/api.ts
-  // and internal/localnet/coded_error.go. If the Go side adds a new
+  // and internal/localnet/coded_error.go plus
+  // internal/platform/preflight/preflight_code.go. If the Go side adds a new
   // code, this list MUST be updated — that's the regression-catcher.
   const allKnownCodes: ErrorCode[] = [
     "PORTS_IN_USE",

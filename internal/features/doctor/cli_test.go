@@ -1,4 +1,4 @@
-package localnet
+package doctor
 
 import (
 	"bytes"
@@ -8,23 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 )
 
 func installFakeDoctorProber(t *testing.T, fn func(ctx context.Context, opts docker.Options) *docker.Report) {
 	t.Helper()
 	prev := doctorCollectFn
-	doctorCollectFn = func(ctx context.Context, _ localnet.DoctorOptions) (types.PreflightReport, error) {
-		return localnet.PreflightReportFromDocker(fn(ctx, docker.Options{})), nil
+	doctorCollectFn = func(ctx context.Context, _ Deps, _ doctorOptions) (types.PreflightReport, error) {
+		return preflight.FromDocker(fn(ctx, docker.Options{})), nil
 	}
 	t.Cleanup(func() { doctorCollectFn = prev })
 }
 
-// TestDoctor_AllPassExitsZero pins the happy-path UX: every check
-// returns OK → exit 0 + brand-colored summary Box.
 func TestDoctor_AllPassExitsZero(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -34,7 +32,7 @@ func TestDoctor_AllPassExitsZero(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -51,12 +49,6 @@ func TestDoctor_AllPassExitsZero(t *testing.T) {
 	}
 }
 
-// TestDoctor_AnyFailExitsPreflightCode is the contract that lets
-// shell scripts gate on `dpm localnet doctor` before `up`:
-//
-//	dpm localnet doctor && dpm localnet up --name demo
-//
-// A FAIL must produce ExitPreflightFail (2), not 1 (generic).
 func TestDoctor_AnyFailExitsPreflightCode(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -66,7 +58,7 @@ func TestDoctor_AnyFailExitsPreflightCode(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -85,14 +77,12 @@ func TestDoctor_AnyFailExitsPreflightCode(t *testing.T) {
 	if int(ece) != exitcode.ExitPreflightFail {
 		t.Errorf("exit code = %d, want ExitPreflightFail (%d)", int(ece), exitcode.ExitPreflightFail)
 	}
-	// The remediation lines must be present in the rendered Box.
+
 	if !strings.Contains(out.String(), "Stop the conflicting process") {
 		t.Errorf("expected remediation in output, got %q", out.String())
 	}
 }
 
-// TestDoctor_JSONShape pins the --format=json contract — same shape
-// the Web UI handler will consume.
 func TestDoctor_JSONShape(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -102,14 +92,14 @@ func TestDoctor_JSONShape(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
 	cmd.SetArgs([]string{"--format=json"})
-	_ = cmd.Execute() // exit 0 (no fails); ignore Exit-code
+	_ = cmd.Execute()
 
 	var got types.PreflightReport
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
@@ -121,7 +111,7 @@ func TestDoctor_JSONShape(t *testing.T) {
 	if !got.OK {
 		t.Error("OK = false, but no FAIL was present in the fake report")
 	}
-	// Find the Memory check and verify remediation came through.
+
 	var memCheck *types.PreflightCheck
 	for i, sec := range got.Sections {
 		for j, c := range sec.Checks {
@@ -143,16 +133,16 @@ func TestDoctor_JSONShape(t *testing.T) {
 
 func TestDoctor_PassesVersionToCollector(t *testing.T) {
 	prev := doctorCollectFn
-	var got localnet.DoctorOptions
-	doctorCollectFn = func(_ context.Context, opts localnet.DoctorOptions) (types.PreflightReport, error) {
+	var got doctorOptions
+	doctorCollectFn = func(_ context.Context, _ Deps, opts doctorOptions) (types.PreflightReport, error) {
 		got = opts
-		return localnet.PreflightReportFromDocker(&docker.Report{Results: []docker.CheckResult{
+		return preflight.FromDocker(&docker.Report{Results: []docker.CheckResult{
 			{Name: "Docker CLI", Status: docker.StatusOK},
 		}}), nil
 	}
 	t.Cleanup(func() { doctorCollectFn = prev })
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -180,7 +170,7 @@ func TestDoctor_CategoriserUpstreamNames(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -199,9 +189,9 @@ func TestDoctor_CategoriserUpstreamNames(t *testing.T) {
 		"Docker CLI":                 "System",
 		"Docker daemon":              "System",
 		"Docker Compose v2":          "System",
-		"Docker memory":              "Resources", // <-- the bug fix
+		"Docker memory":              "Resources",
 		"Disk space":                 "Resources",
-		"Host prerequisites (linux)": "System", // <-- the other bug fix
+		"Host prerequisites (linux)": "System",
 	}
 	for label, wantSec := range expect {
 		if bucket[label] != wantSec {
@@ -211,10 +201,6 @@ func TestDoctor_CategoriserUpstreamNames(t *testing.T) {
 	}
 }
 
-// TestDoctor_CategoriserBuckets is the synthetic-fixture sibling.
-// Kept because it covers the "Other" fallthrough (no real check
-// name does that, but the bucket must exist for forward
-// compatibility with future check additions).
 func TestDoctor_CategoriserBuckets(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -225,7 +211,7 @@ func TestDoctor_CategoriserBuckets(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -254,9 +240,6 @@ func TestDoctor_CategoriserBuckets(t *testing.T) {
 	}
 }
 
-// TestResultToken pins the docker.Status → string mapping. JSON
-// consumers branch on these tokens — renaming "pass" to "ok" would
-// break them silently.
 func TestResultToken(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -267,7 +250,7 @@ func TestResultToken(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -299,23 +282,8 @@ func TestResultToken(t *testing.T) {
 	}
 }
 
-// syntheticTestPort is the port number used in doctor test
-// fixtures. 65535 is the maximum TCP port and is deliberately
-// outside the range up.go ever allocates from (port allocation
-// starts in the low-thousands), so a future change to the real
-// port allocator can't accidentally make a test fixture look like
-// a real port.
-//
-// A clearly-synthetic 65535 (vs. a number near up.go's real
-// allocations like 4485) removes any ambiguity about whether a
-// fixture is asserting real behavior or a placeholder.
 const syntheticTestPort = 65535
 
-// TestDoctor_JSONErrorIsSurfacedOnStderr guards against swallowing
-// the JSON encode error: returning ExitRuntimeFailure without writing
-// anything to stderr leaves users with exit-4 and no diagnostic. We
-// exercise the error path by piping --format=json output to a writer
-// that fails on Write, and assert the error message reaches stderr.
 func TestDoctor_JSONErrorIsSurfacedOnStderr(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -323,7 +291,7 @@ func TestDoctor_JSONErrorIsSurfacedOnStderr(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var errBuf bytes.Buffer
 	cmd.SetOut(&failingWriter{})
 	cmd.SetErr(&errBuf)
@@ -334,9 +302,7 @@ func TestDoctor_JSONErrorIsSurfacedOnStderr(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when stdout Write fails")
 	}
-	// The underlying write error MUST appear on stderr — without
-	// the fix, stderr would be empty and the user would see only
-	// the exit code.
+
 	if errBuf.Len() == 0 {
 		t.Errorf("stderr empty — JSON encode error was swallowed")
 	}
@@ -354,7 +320,7 @@ func TestDoctor_InvalidFormatExitsUserError(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -383,12 +349,6 @@ func TestDoctor_InvalidFormatExitsUserError(t *testing.T) {
 	}
 }
 
-// TestDoctor_TableRendersAsAlignedColumns guards the columnar
-// layout: the (glyph, check, detail) columns must align across rows.
-// We pin the contract by asserting that two rows in the same section
-// have their detail strings at the same column offset (modulo ANSI).
-// A loose stack of whitespace-padded Step rows would allow
-// misalignment.
 func TestDoctor_TableRendersAsAlignedColumns(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -396,7 +356,7 @@ func TestDoctor_TableRendersAsAlignedColumns(t *testing.T) {
 			{Name: "Compose v2 plugin", Status: docker.StatusOK, Detail: "v2.27.1"},
 		}}
 	})
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -406,10 +366,7 @@ func TestDoctor_TableRendersAsAlignedColumns(t *testing.T) {
 	_ = cmd.Execute()
 
 	body := out.String()
-	// Find the two detail strings — they must appear at the same
-	// column offset on their respective lines (proves the table
-	// columns line up, which Step-based rendering didn't
-	// guarantee).
+
 	stripANSI := func(s string) string {
 		var b strings.Builder
 		inEsc := false
@@ -454,29 +411,14 @@ func TestDoctor_TableRendersAsAlignedColumns(t *testing.T) {
 	}
 }
 
-// failingWriter is an io.Writer that always returns an error.
-// Used by TestDoctor_JSONErrorIsSurfacedOnStderr to exercise the
-// JSON encoder's error branch.
 type failingWriter struct{}
 
 func (failingWriter) Write(p []byte) (int, error) {
 	return 0, errors.New("simulated stdout failure")
 }
 
-// _ = syntheticTestPort silences unused-const lint until a future
-// test fixture is updated to reference it directly.
 var _ = syntheticTestPort
 
-// TestDoctor_RemediationStepsRenderOnSeparateRows: each remediation
-// step must render on its own indented numbered row under the check
-// label. Joining a multi-step remediation into one Step row with
-// " · " separators visually fuses unrelated actions ("free port",
-// "retry up", "run doctor") into a single dense line.
-//
-// We pin the contract by seeding ONE failing check with THREE
-// remediation lines, then asserting the rendered output contains
-// three numbered ("1." "2." "3.") rows AND does NOT contain a " · "
-// separator joining them.
 func TestDoctor_RemediationStepsRenderOnSeparateRows(t *testing.T) {
 	installFakeDoctorProber(t, func(context.Context, docker.Options) *docker.Report {
 		return &docker.Report{Results: []docker.CheckResult{
@@ -485,7 +427,7 @@ func TestDoctor_RemediationStepsRenderOnSeparateRows(t *testing.T) {
 		}}
 	})
 
-	cmd := buildDoctor()
+	cmd := Command(Deps{})
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -495,13 +437,13 @@ func TestDoctor_RemediationStepsRenderOnSeparateRows(t *testing.T) {
 	_ = cmd.Execute()
 
 	body := out.String()
-	// Three numbered rows must appear.
+
 	for _, want := range []string{"1.", "2.", "3."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected numbered prefix %q in remediation output, got:\n%s", want, body)
 		}
 	}
-	// Each remediation string must appear individually.
+
 	for _, want := range []string{
 		"Stop the conflicting process",
 		"Retry localnet up",
@@ -511,10 +453,7 @@ func TestDoctor_RemediationStepsRenderOnSeparateRows(t *testing.T) {
 			t.Errorf("remediation step %q missing from output:\n%s", want, body)
 		}
 	}
-	// The pre-fix " · " separator joining ALL THREE on one line
-	// must NOT appear. (A single " · " elsewhere is allowed —
-	// term primitives use it for chrome — but the specific
-	// "step1 · step2" fusion is the regression marker.)
+
 	bad := "Stop the conflicting process · Retry localnet up"
 	if strings.Contains(body, bad) {
 		t.Errorf("remediation steps flattened with ' · ' separator:\n%s", body)
