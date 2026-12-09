@@ -42,7 +42,7 @@ implementation update show up as a visible row gap.
 | `screens-tokens-help.jsx` (snapshot — derived) | `internal/features/snapshot/cli.go` |
 | `screens-dar.jsx` | `internal/features/dar/` |
 | `screens-contracts.jsx` | `internal/features/ledger/cli.go` |
-| `screens-tokens-help.jsx` (token wizard/actions) | `internal/cli/localnet/token/` *(not landed)* |
+| `screens-tokens-help.jsx` (token wizard/actions) | `internal/features/token/` *(not landed)* |
 | `webui-shell.jsx` | `frontend/src/shell/` *(not landed)* |
 | `webui-dashboard.jsx` | `frontend/src/dashboard/` *(not landed)* |
 | `webui-explorer.jsx` | `frontend/src/explorer/` *(not landed)* |

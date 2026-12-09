@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
@@ -64,7 +65,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	dar.Mount(mux, hub)
 	ledger.Mount(mux)
 	skills.Mount(mux)
-	handlers.Mount(mux)
+	token.Mount(mux)
 	// /events (SSE). Handler does its own Origin check (sse.go)
 	// since EventSource sends GET and the global CSRF middleware
 	// is GET-exempt.
