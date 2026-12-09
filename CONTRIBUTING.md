@@ -145,7 +145,7 @@ Rules:
 - Formatters enabled: `gofmt`, `goimports`
 - Pre-commit hook available: install with `uvx pre-commit install`
 - Commit hooks
-  block AI authorship on `git commit`): see [`.githooks/README.md`](.githooks/README.md)
+  : see [`.githooks/README.md`](.githooks/README.md)
   and [`.cursor/hooks.json`](.cursor/hooks.json). Run
   `bash scripts/ci/ensure-cursor-commit-hooks.sh` once per Cloud Agent
   boot if commits happen before the Agent hook fires.
