@@ -54,7 +54,7 @@ func Build(viaDPM bool) *cobra.Command {
 	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
-	localnet.AddCommand(snapshot.RestoreCommand())
+	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: engine.RestoreState}))
 
 	localnet.AddCommand(versions.Command())
 	localnet.AddCommand(buildUI())

@@ -61,7 +61,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 		SharedPrometheusEndpoint:     localnet.SharedPrometheusEndpoint,
 		SharedGrafanaURL:             localnet.SharedGrafanaURL,
 	})
-	snapshot.Mount(mux)
+	snapshot.Mount(mux, snapshot.Deps{RestoreState: localnet.RestoreState})
 	dar.Mount(mux, hub)
 	ledger.Mount(mux)
 	skills.Mount(mux)
