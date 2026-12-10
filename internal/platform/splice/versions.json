@@ -41,6 +41,13 @@
       "major": "0.10"
     },
     {
+      "tag": "0.10.5",
+      "commit": "c8288945583a8e4870454370146d2441e374e7d9",
+      "content_sha": "edee866d9bbb3c8e7075c791fc6512ca021ced7fb180314651f7986565839b95",
+      "size": 227823085,
+      "major": "0.10"
+    },
+    {
       "tag": "0.5.18",
       "commit": "b162650cd18df5b96dddeffd9bd48be5b2ff37d7",
       "content_sha": "1a9d0b329cd7c9f76c04085674b9e8dc98169064b0404d007d7e2b22cb582150",
