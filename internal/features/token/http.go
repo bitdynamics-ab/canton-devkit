@@ -22,7 +22,7 @@ import (
 
 const tokensBodyMax = 64 << 10
 
-func Mount(mux *http.ServeMux) {
+func Mount(mux *http.ServeMux, deps Deps) {
 	mux.HandleFunc("GET /api/tokens", handleTokensList)
 	mux.HandleFunc("GET /api/tokens/identity", handleTokenIdentity)
 	mux.HandleFunc("GET /api/tokens/matrix", handleTokenMatrix)
@@ -31,8 +31,8 @@ func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tokens/{symbol}/activity", handleTokenActivity)
 	mux.HandleFunc("GET /api/tokens/{symbol}/holdings", handleTokenHoldings)
 	idem := idempotency.NewStore()
-	mux.HandleFunc("POST /api/tokens", idem.Wrap(handleTokensCreate))
-	mux.HandleFunc("POST /api/tokens/demo", idem.Wrap(handleTokensDemo))
+	mux.HandleFunc("POST /api/tokens", idem.Wrap(handleTokensCreate(deps)))
+	mux.HandleFunc("POST /api/tokens/demo", idem.Wrap(handleTokensDemo(deps)))
 	mux.HandleFunc("POST /api/tokens/{symbol}/mint", idem.Wrap(handleTokenMint))
 	mux.HandleFunc("POST /api/tokens/{symbol}/transfer", idem.Wrap(handleTokenTransfer))
 	mux.HandleFunc("GET /api/tokens/transfers", handlePendingTransfersList)
@@ -43,9 +43,9 @@ func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tokens/{symbol}/allocate", idem.Wrap(handleTokenAllocate))
 	mux.HandleFunc("POST /api/tokens/allocations/{id}/withdraw", idem.Wrap(handleAllocationWithdraw))
 	mux.HandleFunc("POST /api/tokens/allocations/{id}/cancel", idem.Wrap(handleAllocationCancel))
-	mux.HandleFunc("GET /api/parties", handlePartiesList)
-	mux.HandleFunc("POST /api/parties", handlePartiesCreate)
-	mux.HandleFunc("DELETE /api/parties/{alias}", handlePartiesRemove)
+	mux.HandleFunc("GET /api/parties", handlePartiesList(deps))
+	mux.HandleFunc("POST /api/parties", handlePartiesCreate(deps))
+	mux.HandleFunc("DELETE /api/parties/{alias}", handlePartiesRemove(deps))
 }
 
 func aliasMap(instance string) map[string]string {
@@ -62,72 +62,78 @@ func aliasMap(instance string) map[string]string {
 	return out
 }
 
-func handlePartiesList(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handlePartiesList(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role := roleFromQuery(r)
+		parties, err := RunPartyList(r.Context(), deps, PartyOptions{
+			Instance: instance, Role: role, Insecure: true,
+			Endpoint: liveLedgerEndpoint(instance, role),
+		})
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "list parties", err)
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+			"schema_version": types.SchemaVersion,
+			"parties":        parties,
+		})
 	}
-	role := roleFromQuery(r)
-	parties, err := RunPartyList(r.Context(), PartyOptions{
-		Instance: instance, Role: role, Insecure: true,
-		Endpoint: liveLedgerEndpoint(instance, role),
-	})
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "list parties", err)
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"schema_version": types.SchemaVersion,
-		"parties":        parties,
-	})
 }
 
-func handlePartiesCreate(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handlePartiesCreate(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var req struct {
+			Alias string `json:"alias"`
+			Role  string `json:"role"`
+		}
+		if err := decodeJSON(r.Body, &req); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role := req.Role
+		if role == "" {
+			role = DefaultRole
+		}
+		ep := liveLedgerEndpoint(instance, role)
+		if ep == "" {
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+				"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
+			return
+		}
+		ref, err := RunPartyNew(r.Context(), deps, PartyOptions{
+			Instance: instance, Alias: req.Alias, Role: role, Insecure: true, Endpoint: ep,
+		})
+		if err != nil {
+			mapTokenError(w, err, "party new")
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusCreated, ref)
 	}
-	var req struct {
-		Alias string `json:"alias"`
-		Role  string `json:"role"`
-	}
-	if err := decodeJSON(r.Body, &req); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role := req.Role
-	if role == "" {
-		role = DefaultRole
-	}
-	ep := liveLedgerEndpoint(instance, role)
-	if ep == "" {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
-			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
-		return
-	}
-	ref, err := RunPartyNew(r.Context(), PartyOptions{
-		Instance: instance, Alias: req.Alias, Role: role, Insecure: true, Endpoint: ep,
-	})
-	if err != nil {
-		mapTokenError(w, err, "party new")
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusCreated, ref)
 }
 
-func handlePartiesRemove(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handlePartiesRemove(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		if err := RunPartyRemove(deps, instance, r.PathValue("alias")); err != nil {
+			mapTokenError(w, err, "party rm")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
-	if err := RunPartyRemove(instance, r.PathValue("alias")); err != nil {
-		mapTokenError(w, err, "party rm")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
@@ -327,66 +333,70 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleTokensCreate(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokensCreate(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var req types.TokenCreateRequest
+		if err := decodeJSON(r.Body, &req); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role := roleFromQuery(r)
+		res, err := runTokenCreate(deps, CreateOptions{
+			Instance:      instance,
+			Name:          req.Name,
+			Symbol:        req.Symbol,
+			Decimals:      req.Decimals,
+			InitialSupply: req.InitialSupply,
+			Issuer:        req.Issuer,
+			Endpoint:      liveLedgerEndpoint(instance, role),
+			Role:          role,
+			Insecure:      true,
+		})
+		if err != nil {
+			mapTokenError(w, err, "create")
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusCreated, res.Response())
 	}
-	var req types.TokenCreateRequest
-	if err := decodeJSON(r.Body, &req); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role := roleFromQuery(r)
-	res, err := runTokenCreate(CreateOptions{
-		Instance:      instance,
-		Name:          req.Name,
-		Symbol:        req.Symbol,
-		Decimals:      req.Decimals,
-		InitialSupply: req.InitialSupply,
-		Issuer:        req.Issuer,
-		Endpoint:      liveLedgerEndpoint(instance, role),
-		Role:          role,
-		Insecure:      true,
-	})
-	if err != nil {
-		mapTokenError(w, err, "create")
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusCreated, res.Response())
 }
 
-func handleTokensDemo(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokensDemo(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var req struct {
+			Symbol        string `json:"symbol"`
+			InitialSupply string `json:"initial_supply"`
+			Decimals      int    `json:"decimals"`
+		}
+		if err := decodeJSON(r.Body, &req); err != nil && !errors.Is(err, io.EOF) {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role := roleFromQuery(r)
+		res, err := runTokenDemo(r.Context(), nil, deps, DemoOptions{
+			Instance:      instance,
+			Role:          role,
+			Endpoint:      liveLedgerEndpoint(instance, role),
+			Insecure:      true,
+			Symbol:        req.Symbol,
+			InitialSupply: req.InitialSupply,
+			Decimals:      req.Decimals,
+		})
+		if err != nil {
+			mapTokenError(w, err, "demo")
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusCreated, res)
 	}
-	var req struct {
-		Symbol        string `json:"symbol"`
-		InitialSupply string `json:"initial_supply"`
-		Decimals      int    `json:"decimals"`
-	}
-	if err := decodeJSON(r.Body, &req); err != nil && !errors.Is(err, io.EOF) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role := roleFromQuery(r)
-	res, err := runTokenDemo(r.Context(), nil, DemoOptions{
-		Instance:      instance,
-		Role:          role,
-		Endpoint:      liveLedgerEndpoint(instance, role),
-		Insecure:      true,
-		Symbol:        req.Symbol,
-		InitialSupply: req.InitialSupply,
-		Decimals:      req.Decimals,
-	})
-	if err != nil {
-		mapTokenError(w, err, "demo")
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusCreated, res)
 }
 
 func handleTokenMint(w http.ResponseWriter, r *http.Request) {
@@ -569,8 +579,8 @@ func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 	mapTokenError(w, err, "burn")
 }
 
-var runTokenCreate = func(opts CreateOptions) (*CreateResult, error) {
-	return RunCreate(nil, opts)
+var runTokenCreate = func(deps Deps, opts CreateOptions) (*CreateResult, error) {
+	return RunCreate(nil, deps, opts)
 }
 
 var runTokenTransfer = func(ctx context.Context, out io.Writer, opts TransferOptions) error {

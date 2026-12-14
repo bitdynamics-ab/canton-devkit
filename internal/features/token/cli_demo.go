@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildDemo() *cobra.Command {
+func buildDemo(deps Deps) *cobra.Command {
 	var (
 		instance string
 		role     string
@@ -44,7 +44,7 @@ orchestration via POST /api/tokens/demo.`,
 			if ep == "" {
 				ep = ResolveLedgerEndpoint(instance, role)
 			}
-			res, err := RunDemo(cmd.Context(), out, DemoOptions{
+			res, err := RunDemo(cmd.Context(), out, deps, DemoOptions{
 				Instance:      instance,
 				Role:          role,
 				Endpoint:      ep,

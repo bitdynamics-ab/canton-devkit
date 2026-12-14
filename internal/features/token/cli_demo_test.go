@@ -7,7 +7,7 @@ import (
 )
 
 func TestDemoCmd_RequiresInstance(t *testing.T) {
-	cmd := buildDemo()
+	cmd := buildDemo(registryDeps())
 	var out, errb bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errb)
@@ -19,7 +19,7 @@ func TestDemoCmd_RequiresInstance(t *testing.T) {
 
 func TestDemoCmd_NeedsV2WithoutEndpoint(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	cmd := buildDemo()
+	cmd := buildDemo(registryDeps())
 	var out, errb bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errb)

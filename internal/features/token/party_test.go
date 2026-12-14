@@ -33,7 +33,7 @@ func TestRunPartyNew_RejectsInvalidAlias(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo")
 	for _, bad := range []string{"", "1bob", "-bob", "bob::x", "Bob"} {
-		_, err := RunPartyNew(context.Background(), PartyOptions{Instance: "demo", Alias: bad})
+		_, err := RunPartyNew(context.Background(), registryDeps(), PartyOptions{Instance: "demo", Alias: bad})
 		if !errors.Is(err, ErrAliasInvalid) {
 			t.Errorf("alias %q: want ErrAliasInvalid, got %v", bad, err)
 		}
@@ -48,7 +48,7 @@ func TestRunPartyNew_RejectsDuplicateAlias(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
-	_, err := RunPartyNew(context.Background(), PartyOptions{Instance: "demo", Alias: "bob"})
+	_, err := RunPartyNew(context.Background(), registryDeps(), PartyOptions{Instance: "demo", Alias: "bob"})
 	if !errors.Is(err, ErrAliasInUse) {
 		t.Errorf("want ErrAliasInUse, got %v", err)
 	}
@@ -65,7 +65,7 @@ func TestRunPartyList_ReturnsRegisteredSorted(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
-	got, err := RunPartyList(context.Background(), PartyOptions{Instance: "demo"})
+	got, err := RunPartyList(context.Background(), registryDeps(), PartyOptions{Instance: "demo"})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -82,14 +82,14 @@ func TestRunPartyRemove(t *testing.T) {
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
-	if err := RunPartyRemove("demo", "bob"); err != nil {
+	if err := RunPartyRemove(registryDeps(), "demo", "bob"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	s2, _ := registry.Read("demo")
 	if _, ok := s2.Parties["bob"]; ok {
 		t.Error("alias bob still present after remove")
 	}
-	if err := RunPartyRemove("demo", "ghost"); !errors.Is(err, ErrAliasUnknown) {
+	if err := RunPartyRemove(registryDeps(), "demo", "ghost"); !errors.Is(err, ErrAliasUnknown) {
 		t.Errorf("want ErrAliasUnknown, got %v", err)
 	}
 }

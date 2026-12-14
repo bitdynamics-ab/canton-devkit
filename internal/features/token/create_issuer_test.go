@@ -19,7 +19,7 @@ func TestRunCreate_RejectsUnknownIssuer(t *testing.T) {
 	opts.Issuer = "alcie"
 
 	var out bytes.Buffer
-	if _, err := RunCreate(&out, opts); err == nil {
+	if _, err := RunCreate(&out, registryDeps(), opts); err == nil {
 		t.Fatal("want an error for an unknown issuer, got nil")
 	} else if !strings.Contains(err.Error(), "unknown issuer") {
 		t.Errorf("want an 'unknown issuer' error, got: %v", err)

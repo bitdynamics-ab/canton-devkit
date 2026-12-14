@@ -15,7 +15,7 @@ import (
 func snapshotMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux)
+	Mount(mux, registryDeps())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv

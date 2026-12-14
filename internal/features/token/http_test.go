@@ -21,7 +21,7 @@ import (
 func tokensSrv(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux)
+	Mount(mux, registryDeps())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -363,7 +363,7 @@ func TestHandleTokensCreate_WiresEndpointAndRole(t *testing.T) {
 
 	var captured CreateOptions
 	prev := runTokenCreate
-	runTokenCreate = func(opts CreateOptions) (*CreateResult, error) {
+	runTokenCreate = func(_ Deps, opts CreateOptions) (*CreateResult, error) {
 		captured = opts
 		return &CreateResult{TokenRef: registry.TokenRef{Symbol: opts.Symbol}}, nil
 	}
