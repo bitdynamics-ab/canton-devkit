@@ -23,7 +23,7 @@ var commandVerbs = []string{
 	"up", "down", "restart", "status", "list", "doctor", "logs", "env",
 	"creds", "remove", "clean", "snapshot", "restore", "versions", "ui", "container",
 	"refresh", "metrics", "contracts", "tx", "dar", "skills", "telemetry",
-	"pause", "resume", "token",
+	"pause", "resume", "token", "topology",
 }
 
 var tokenActions = []string{

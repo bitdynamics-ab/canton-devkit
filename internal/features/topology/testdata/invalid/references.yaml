@@ -1,0 +1,12 @@
+version: 1
+name: lab
+spliceVersion: 0.10.2
+dedicatedSynchronizers:
+  private-sync: {}
+validators:
+  - name: alpha
+    synchronizers: [{name: privat-sync}]
+  - name: alpha
+packages:
+  - dar: app.dar
+    uploadTo: [beta]

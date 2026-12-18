@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 1,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "spliceVersion",
+      "line": 3,
+      "column": 1,
+      "severity": "error",
+      "code": "invalid",
+      "message": "\"latest\" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4"
+    }
+  ]
+}

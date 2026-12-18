@@ -1,0 +1,7 @@
+version: 1
+name: lab
+spliceVersion: 0.10.2
+remote:
+  host: "bad host"
+  user: "-root"
+  port: 70000

@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 1,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "validators[0].partys",
+      "line": 6,
+      "column": 5,
+      "severity": "error",
+      "code": "unknown_key",
+      "message": "unknown key (did you mean \"parties\"?)"
+    }
+  ]
+}
