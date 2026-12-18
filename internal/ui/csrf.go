@@ -3,7 +3,7 @@ package ui
 import (
 	"net/http"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/httpsec"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpsec"
 )
 
 // withOriginCheck is the CSRF-protection middleware: state-changing
