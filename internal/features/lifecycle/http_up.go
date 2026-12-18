@@ -58,7 +58,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		topic := progress.TopicFor(name)
-		hub.EnableBuffering(topic, progressBufferCap)
+		hub.EnableBuffering(topic, progress.BufferCap)
 
 		opts := &UpOptions{
 			Name:    name,

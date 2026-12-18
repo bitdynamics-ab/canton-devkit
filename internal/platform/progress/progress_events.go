@@ -3,6 +3,7 @@ package progress
 import (
 	"bytes"
 	"io"
+	"regexp"
 	"sync"
 	"time"
 
@@ -96,13 +97,15 @@ func (p *EventProgress) emit(ev types.ProgressEvent, timed Step, starting bool) 
 	p.sink(ev)
 }
 
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
 type eventOutput struct {
 	p      *EventProgress
 	stream string
 }
 
 func (w *eventOutput) Write(b []byte) (int, error) {
-	text := bytes.TrimRight(b, "\n")
+	text := bytes.TrimRight(ansiEscape.ReplaceAll(b, nil), "\n")
 	if len(text) == 0 {
 		return len(b), nil
 	}

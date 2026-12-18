@@ -10,9 +10,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
@@ -20,8 +22,9 @@ import (
 
 func DownCommand() *cobra.Command {
 	var (
-		name  string
-		force bool
+		name         string
+		force        bool
+		progressMode string
 	)
 	cmd := &cobra.Command{
 		Use:   "down [name]",
@@ -59,15 +62,20 @@ normal path needs — and SIGKILLs containers that won't stop.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
+			if err := progress.ValidateProgressMode(progressMode); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
+			prog := progress.NewProgress(progressMode, types.OperationDown, name, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
-				runDownCommand(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
-					downCommandOptions{Name: name, Force: force}))
+				runDownCommandWithProgress(cmd.Context(), prog, downCommandOptions{Name: name, Force: force}))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "",
 		"Identifier of the LocalNet instance to stop. Can also be passed as a positional argument.")
 	cmd.Flags().BoolVar(&force, "force", false,
 		"Tear down by Docker project label only — resilient to an unhealthy/wedged instance a normal down can't remove.")
+	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }
 
@@ -102,8 +110,15 @@ func installStopper(t interface {
 }
 
 func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts downCommandOptions) int {
+	return runDownCommandWithProgress(ctx, progress.NewOperationTextProgress(out, errw), opts)
+}
+
+func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opts downCommandOptions) int {
 	ctx, stopSignal := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignal()
+	out, errw := prog.Out(), prog.Err()
+	steps := progress.NewOperationSteps(prog)
+	steps.Start(progress.StepPreflight, opts.Name)
 
 	state, err := registry.Read(opts.Name)
 	if err != nil {
@@ -114,16 +129,15 @@ func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts dow
 			}
 			_, _ = fmt.Fprintln(out, term.Dimc(fmt.Sprintf(
 				"No instance named %q is registered. Nothing to do.", opts.Name)))
+			steps.Done(fmt.Sprintf("no instance named %q is registered", opts.Name))
 			return exitcode.ExitSuccess
 		}
-		_, _ = fmt.Fprintf(errw, "read registry state: %s\n", err)
-		return exitcode.ExitRuntimeFailure
+		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("read registry state: %w", err))
 	}
 
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return exitcode.ExitUserError
+		return steps.Exit(exitcode.ExitUserError, err)
 	}
 	defer release()
 
@@ -133,6 +147,7 @@ func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts dow
 	if state.Status == registry.StatusStopped {
 		_, _ = fmt.Fprintln(out, term.Dimc(fmt.Sprintf(
 			"LocalNet %q is already stopped.", opts.Name)))
+		steps.Done(fmt.Sprintf("LocalNet %q is already stopped", opts.Name))
 		return exitcode.ExitSuccess
 	}
 
@@ -157,15 +172,18 @@ func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts dow
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy,
 		"Draining ledger", "in-flight commands", ""))
 
+	steps.Start(progress.StepStopServices, state.ComposeProject)
 	if err := stop(ctx, state); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, term.Errorc(
 				"Interrupted during docker compose down — retry once the host is idle"))
+			steps.Fail("Interrupted during docker compose down", ctx.Err())
 			markStatus(state, registry.StatusPartial, errw)
 			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw, "%s\n",
 			term.Step(term.StepCross, "Compose down failed", err.Error(), ""))
+		steps.Fail("Compose down failed", err)
 		_, _ = fmt.Fprintln(errw, term.Dimc(fmt.Sprintf(
 			"Registry state preserved at %s. Re-run `localnet down %s` "+
 				"once the host is healthy.",
@@ -174,6 +192,7 @@ func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts dow
 		return exitcode.ExitRuntimeFailure
 	}
 
+	steps.Finish(state.ComposeProject)
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck,
 		"Stopping services", state.ComposeProject, elapsedSince(start)))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck,
@@ -196,6 +215,7 @@ func runDownCommand(ctx context.Context, out io.Writer, errw io.Writer, opts dow
 				term.Textc(fmt.Sprintf("localnet up %s", opts.Name)),
 				term.Textc(fmt.Sprintf("localnet remove %s", opts.Name)))))))
 
+	steps.Done(fmt.Sprintf("Stopped LocalNet %q; state preserved", opts.Name))
 	return exitcode.ExitSuccess
 }
 

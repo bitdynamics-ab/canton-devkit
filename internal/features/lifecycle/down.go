@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -24,13 +25,19 @@ type DownOptions struct {
 }
 
 func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptions) int {
+	return runDownWithProgress(ctx, progress.NewOperationTextProgress(out, errw), opts)
+}
+
+func runDownWithProgress(ctx context.Context, prog progress.Progress, opts *DownOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	out, errw := prog.Out(), prog.Err()
+	steps := progress.NewOperationSteps(prog)
+	steps.Start(progress.StepPreflight, opts.Name)
 
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return exitcode.ExitUserError
+		return steps.Exit(exitcode.ExitUserError, err)
 	}
 	defer release()
 
@@ -40,10 +47,12 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 			_, _ = fmt.Fprintf(errw, "Warning: could not scrub orphan registry entry: %s\n", delErr)
 		}
 		_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to do.\n", opts.Name)
+		steps.Done(fmt.Sprintf("no instance named %q is registered", opts.Name))
 		return exitcode.ExitSuccess
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
+		steps.Fail("", err)
 		return exitcode.ExitRuntimeFailure
 	}
 
@@ -74,9 +83,11 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 			Profiles:     composeProfiles(state),
 		}
 	}
+	steps.Start(progress.StepStopServices, state.ComposeProject)
 	if err := runner.Stop(ctx, false); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose down — retry once the host is idle")
+			steps.Fail("Interrupted during docker compose down", ctx.Err())
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
 			return exitcode.ExitTimeout
@@ -85,6 +96,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 			"docker compose down failed: %s\nRegistry state preserved at %s. "+
 				"Re-run `localnet down %s` once the host is healthy.\n",
 			err, state.DataDir, state.Name)
+		steps.Fail("docker compose down failed", err)
 		state.Status = registry.StatusFailed
 		if werr := registry.Write(state); werr != nil {
 			_, _ = fmt.Fprintf(errw, "Warning: could not persist failed state: %s\n", werr)
@@ -92,6 +104,7 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 		return exitcode.ExitRuntimeFailure
 	}
 
+	steps.Finish(state.ComposeProject)
 	state.Status = registry.StatusStopped
 	if err := registry.Write(state); err != nil {
 		_, _ = fmt.Fprintf(errw, "Warning: state update failed: %s\n", err)
@@ -100,5 +113,6 @@ func RunDown(ctx context.Context, out io.Writer, errw io.Writer, opts *DownOptio
 	_ = DeregisterInstanceAndTeardownIfIdle(ctx, state.Name, io.Discard)
 
 	_, _ = fmt.Fprintf(out, "Canton LocalNet %q stopped.\n", state.Name)
+	steps.Done(fmt.Sprintf("Canton LocalNet %q stopped", state.Name))
 	return exitcode.ExitSuccess
 }

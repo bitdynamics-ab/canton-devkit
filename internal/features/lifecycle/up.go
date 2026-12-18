@@ -72,6 +72,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	startedAt := time.Now()
+	masker, _ := prog.(progress.SecretMasker)
+	reporter, _ := prog.(progress.ResultReporter)
 	timer := newStepTimer(prog)
 	prog = timer
 
@@ -431,6 +433,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	if creds := captureCredentials(projectDir, prog.Err()); creds != nil {
 		state.Credentials = creds
 	}
+	if masker != nil {
+		for _, c := range state.Credentials {
+			masker.Mask(c.JWT)
+		}
+	}
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
@@ -447,6 +454,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	renderWelcome(prog.Out(), opts.Name, version.Tag, state, time.Since(startedAt))
 
+	if reporter != nil {
+		if inst, err := CollectStatus(ctx, opts.Name, false); err == nil {
+			reporter.Result(inst)
+		}
+	}
 	prog.Done("")
 	return exitcode.ExitSuccess
 }

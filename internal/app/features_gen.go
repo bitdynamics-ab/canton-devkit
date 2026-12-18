@@ -35,6 +35,7 @@ func features() []feature.Feature {
 		skills.Feature(),
 		snapshot.Feature(snapshot.Deps{
 			RestoreState: lifecycle.RestoreState,
+			JobActive:    lifecycle.JobActive,
 		}),
 		token.Feature(token.Deps{
 			PutParty:      lifecycle.PutParty,

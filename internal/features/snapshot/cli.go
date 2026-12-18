@@ -3,13 +3,15 @@ package snapshot
 import (
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/spf13/cobra"
 )
 
 func Command() *cobra.Command {
-	var name, to string
+	var name, to, progressMode string
 	cmd := &cobra.Command{
 		Use:   "snapshot [name]",
 		Short: "Capture a LocalNet's database + registry state to a tarball",
@@ -48,18 +50,25 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--to is required")
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
+			if err := progress.ValidateProgressMode(progressMode); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
+			prog := progress.NewProgress(progressMode, types.OperationSnapshot, name,
+				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
-				runSnapshot(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), name, to))
+				runSnapshotWithProgress(cmd.Context(), prog, name, to))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to snapshot. Can also be passed as a positional argument.")
 	cmd.Flags().StringVar(&to, "to", "", "Required. Destination archive path (.tgz).")
 	_ = cmd.MarkFlagRequired("to")
+	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }
 
 func RestoreCommand(deps Deps) *cobra.Command {
-	var name, from string
+	var name, from, progressMode string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "restore [name]",
@@ -96,9 +105,14 @@ it on the restored database.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--from is required")
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
+			if err := progress.ValidateProgressMode(progressMode); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
+			prog := progress.NewProgress(progressMode, types.OperationRestore, name,
+				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
-				runRestore(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(),
-					deps, name, from, force))
+				runRestoreWithProgress(cmd.Context(), prog, deps, name, from, force))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to restore into. Can also be passed as a positional argument.")
@@ -106,5 +120,6 @@ it on the restored database.`,
 	cmd.Flags().BoolVar(&force, "force", false,
 		"Override Splice-version mismatch refusal. Use with care.")
 	_ = cmd.MarkFlagRequired("from")
+	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }

@@ -1,7 +1,9 @@
 package progress
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"strconv"
 	"time"
 
@@ -50,4 +52,27 @@ func PublishCancelled(hub *stream.Hub, name, reason string) {
 		Kind:          types.ProgressCancelled,
 		Reason:        reason,
 	})
+}
+
+const BufferCap = 128
+
+type operationProgress struct {
+	*SSEProgress
+	errw io.Writer
+}
+
+func (p operationProgress) Err() io.Writer { return p.errw }
+
+func StartOperation(hub *stream.Hub, name string, op types.Operation, errBuf *bytes.Buffer, jobActive bool) (Progress, func()) {
+	if hub == nil {
+		return NewOperationTextProgress(io.Discard, errBuf), func() {}
+	}
+	sse := NewSSEProgress(hub, name, op)
+	prog := operationProgress{SSEProgress: sse, errw: io.MultiWriter(errBuf, sse.Err())}
+	if jobActive {
+		return prog, func() {}
+	}
+	topic := TopicFor(name)
+	hub.EnableBuffering(topic, BufferCap)
+	return prog, func() { hub.ClearBuffer(topic) }
 }

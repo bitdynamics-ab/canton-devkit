@@ -1191,6 +1191,32 @@ export const STEP_LABELS: Record<StepName, string> = {
   capture_jwts: "Capture JWTs · register endpoints",
 };
 
+export type OperationStepName =
+  | "preflight"
+  | "stop_services"
+  | "quiesce"
+  | "dump_database"
+  | "write_archive"
+  | "validate_archive"
+  | "restore_database";
+
+export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = {
+  preflight: "Running preflight checks",
+  stop_services: "Stopping services",
+  quiesce: "Pausing writers",
+  dump_database: "Dumping Postgres",
+  write_archive: "Writing archive",
+  validate_archive: "Validating archive",
+  restore_database: "Restoring database",
+};
+
+export type OperationProgressEvent = ProgressEnvelope & {
+  kind: CreateProgressEvent["kind"];
+  step?: OperationStepName;
+  summary?: string;
+  cause?: string;
+};
+
 interface StepStartedEvent {
   kind: "step.started";
   step: StepName;

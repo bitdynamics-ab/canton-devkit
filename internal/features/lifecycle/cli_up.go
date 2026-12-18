@@ -13,7 +13,10 @@ import (
 )
 
 func UpCommand(knownProfiles []string) *cobra.Command {
-	var req types.CreateInstanceRequest
+	var (
+		req          types.CreateInstanceRequest
+		progressMode string
+	)
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",
@@ -48,7 +51,11 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := progress.NewTextProgress(
+			if err := progress.ValidateProgressMode(progressMode); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
+			prog := progress.NewProgress(progressMode, types.OperationUp, opts.Name,
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
 				RunUp(cmd.Context(), prog, opts))
@@ -80,5 +87,6 @@ Supported Splice versions: %s
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
 			"multi-instance or CI layouts; every derived port must be free or `up` fails "+
 			"fast (no silent fallback). 0 (default) = auto-allocate with stable reuse.")
+	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }
