@@ -35,7 +35,7 @@ function mockListResponse(
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: instances.map((i) => ({
                 name: i.name,
                 status: i.status,

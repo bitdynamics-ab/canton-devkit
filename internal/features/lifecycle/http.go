@@ -66,12 +66,6 @@ var (
 	runUp          = RunUp
 )
 
-type upAcceptedResponse struct {
-	SchemaVersion int    `json:"schema_version"`
-	Instance      string `json:"instance"`
-	EventsURL     string `json:"events_url"`
-}
-
 const downTimeout = 3 * time.Minute
 
 func firstLine(s string) string {

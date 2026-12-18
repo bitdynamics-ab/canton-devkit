@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -107,5 +108,9 @@ func printCredsEnv(out io.Writer, creds []registry.Credential) {
 func printCredsJSON(out io.Writer, creds []registry.Credential) {
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(creds)
+	shared := make([]types.Credential, 0, len(creds))
+	for _, c := range creds {
+		shared = append(shared, types.Credential{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT})
+	}
+	_ = enc.Encode(shared)
 }

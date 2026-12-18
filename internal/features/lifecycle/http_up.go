@@ -69,12 +69,12 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			prog := progress.NewSSEProgress(hub, name)
+			prog := progress.NewSSEProgress(hub, name, types.OperationUp)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()
 
-		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
+		httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",

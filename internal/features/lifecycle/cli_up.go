@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -12,7 +13,7 @@ import (
 )
 
 func UpCommand(knownProfiles []string) *cobra.Command {
-	opts := &UpOptions{KnownProfiles: knownProfiles}
+	var req types.CreateInstanceRequest
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",
@@ -37,7 +38,8 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			opts.Name = name
+			req.Name = name
+			opts := upOptionsFromRequest(req, knownProfiles)
 			if err := instancename.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -52,28 +54,28 @@ Supported Splice versions: %s
 				RunUp(cmd.Context(), prog, opts))
 		},
 	}
-	cmd.Flags().StringVar(&opts.Name, "name", "",
+	cmd.Flags().StringVar(&req.Name, "name", "",
 		"Identifier for this LocalNet instance (DNS label: lowercase a-z, 0-9, hyphens; no leading/trailing hyphen; 1-63 chars). Can also be passed as a positional argument.")
-	cmd.Flags().StringVar(&opts.Version, "version", "",
+	cmd.Flags().StringVar(&req.Version, "version", "",
 		"Splice LocalNet release tag. Defaults to the instance's current version, or latest for a new instance.")
-	cmd.Flags().BoolVar(&opts.AllowUncurated, "allow-uncurated", false,
+	cmd.Flags().BoolVar(&req.AllowUncurated, "allow-uncurated", false,
 		"Allow --version tags not in the curated DevKit catalogue. "+
 			"DevKit will resolve the tag against the upstream Splice GitHub "+
 			"repo and proceed. The resulting LocalNet is not tested by "+
 			"DevKit — use for prereleases / alphas at your own risk.")
-	cmd.Flags().StringSliceVar(&opts.Profiles, "profile", nil,
+	cmd.Flags().StringSliceVar(&req.Profiles, "profile", nil,
 		"Docker compose profiles to enable. "+
 			"`--profile prometheus` and `--profile grafana` can be enabled "+
 			"independently to control each observability sidecar separately; "+
 			"`--profile observability` (legacy umbrella) activates both at once. "+
 			"Each adds ~250-350 MiB; host ports are allocated and persisted so "+
 			"re-up preserves bookmarked URLs. Repeatable for multiple profiles.")
-	cmd.Flags().StringVar((*string)(&opts.ObservabilityMode), "observability-mode", "",
+	cmd.Flags().StringVar(&req.ObservabilityMode, "observability-mode", "",
 		"With an observability profile, choose the sidecar stack: `auto` (default) "+
 			"serves metrics from the host-shared Prometheus+Grafana and skips the "+
 			"redundant per-instance overlay when that stack is reachable; `shared` "+
 			"forces shared-only; `per-instance` forces a dedicated overlay.")
-	cmd.Flags().IntVar(&opts.PortBase, "port-base", 0,
+	cmd.Flags().IntVar(&req.PortBase, "port-base", 0,
 		"Pin host ports deterministically from this base instead of auto-allocating "+
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
 			"multi-instance or CI layouts; every derived port must be free or `up` fails "+

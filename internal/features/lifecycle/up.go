@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -46,6 +47,18 @@ type UpOptions struct {
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeOps
+}
+
+func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []string) *UpOptions {
+	return &UpOptions{
+		Name:              req.Name,
+		Version:           req.Version,
+		AllowUncurated:    req.AllowUncurated,
+		Profiles:          req.Profiles,
+		KnownProfiles:     knownProfiles,
+		PortBase:          req.PortBase,
+		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
+	}
 }
 
 func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {

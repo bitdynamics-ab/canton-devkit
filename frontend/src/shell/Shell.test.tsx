@@ -37,7 +37,7 @@ function renderShell(initialPath = "/") {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instances: [
                 {
                   name: "demo",
@@ -62,7 +62,7 @@ function renderShell(initialPath = "/") {
       if (url.includes("/api/version")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ name: "canton-devkit", schema_version: 1 }),
+            JSON.stringify({ name: "canton-devkit", schema_version: 2 }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         );
