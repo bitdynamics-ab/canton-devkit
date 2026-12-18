@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -83,7 +84,7 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 		var outBuf, errBuf bytes.Buffer
 		exit := runRemove(ctx, &outBuf, &errBuf, &RemoveOptions{Name: name, Force: force})
 		if exit == exitcode.ExitSuccess {
-			hub.ClearBuffer(TopicFor(name))
+			hub.ClearBuffer(progress.TopicFor(name))
 			log.Printf("remove instance %q via DELETE: ok", name)
 			w.WriteHeader(http.StatusNoContent)
 			return

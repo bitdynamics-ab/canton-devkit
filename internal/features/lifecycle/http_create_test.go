@@ -235,9 +235,9 @@ func TestCreate_UncuratedRunsPreflightGate(t *testing.T) {
 func TestInstanceEvents_StreamsBufferedEvents(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
-	hub.EnableBuffering(TopicFor("alpha"), 32)
+	hub.EnableBuffering(progress.TopicFor("alpha"), 32)
 
-	prog := NewSSEProgress(hub, "alpha")
+	prog := progress.NewSSEProgress(hub, "alpha")
 	prog.Warn("first")
 	prog.Warn("second")
 
