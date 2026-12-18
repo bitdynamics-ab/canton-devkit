@@ -74,6 +74,7 @@ func TestDARDiff_RejectsInvalidIDs(t *testing.T) {
 
 func TestDARVettingToggle_RejectsInvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedDARInstance(t, "demo", map[string]int{"app-user": 2902})
 	srv, _ := darMux(t)
 	id := strings.Repeat("a", 64)
 	body := bytes.NewReader([]byte(`{"vetted":true}`))

@@ -6,10 +6,11 @@ import (
 	"io"
 	"path/filepath"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
 )
 
@@ -149,7 +150,11 @@ func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
 	if conn.Instance == "" {
 		return nil, fmt.Errorf("--all-participants requires --instance")
 	}
-	return splice.AllRoleNames(), nil
+	state, err := registry.Read(conn.Instance)
+	if err != nil {
+		return nil, fmt.Errorf("read instance %q: %w", conn.Instance, err)
+	}
+	return participants.Names(state), nil
 }
 
 func optString(s string) *string {

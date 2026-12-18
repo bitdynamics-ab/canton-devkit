@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
@@ -61,20 +62,21 @@ func (f *connectFlags) resolve() (admin.Config, error) {
 		return admin.Config{}, fmt.Errorf("read instance state: %w", err)
 	}
 
-	portKey := "participant_admin_" + f.Role
-	port, ok := state.Ports[portKey]
-	if !ok {
+	p, err := participants.Resolve(state, f.Role)
+	if err != nil {
+		return admin.Config{}, err
+	}
+	port := p.Ports[registry.PortAdmin]
+	if port == 0 {
 		return admin.Config{}, fmt.Errorf("instance %q has no recorded port for %q. "+
 			"Pass --admin-host=localhost:<port> directly. "+
-			"For Splice LocalNet on default ports, app-user is :2902, app-provider :3902, sv :4902",
-			f.Instance, portKey)
+			"For Splice LocalNet on default ports, %s is :%d",
+			f.Instance, registry.ParticipantPortKey(registry.PortAdmin, p.Name), p.Name, p.InternalPorts[registry.PortAdmin])
 	}
 
 	token := f.Token
 	if token == "" {
-		if cred, ok := state.Credentials[f.Role]; ok {
-			token = cred.JWT
-		}
+		token = p.Auth.JWT
 	}
 
 	return admin.Config{

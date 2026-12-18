@@ -28,14 +28,14 @@ func localnetScanBaseURL() string {
 	return "http://scan.dev.localhost:4000"
 }
 
-func devLocalNetTokenSource(t *testing.T, role splice.Role) ledger.TokenSource {
+func devLocalNetTokenSource(t *testing.T, participant string) ledger.TokenSource {
 	t.Helper()
 
 	return ledger.TokenSourceFunc(func(context.Context) (string, error) {
 		in := splice.CredentialInputs{
-			Role:     role,
-			User:     "ledger-api-user",
-			Audience: "https://canton.network.global",
+			Participant: participant,
+			User:        "ledger-api-user",
+			Audience:    "https://canton.network.global",
 		}
 		return splice.SignToken(in)
 	})
@@ -47,7 +47,7 @@ func TestIntegration_LedgerEnd(t *testing.T) {
 
 	c, err := ledger.Dial(ctx, ledger.DialOptions{
 		Endpoint:  localnetParticipantEndpoint(),
-		Token:     devLocalNetTokenSource(t, splice.RoleAppUser),
+		Token:     devLocalNetTokenSource(t, "app-user"),
 		PlainText: true,
 	})
 	if err != nil {
@@ -75,7 +75,7 @@ func TestIntegration_ListKnownParties(t *testing.T) {
 
 	c, err := ledger.Dial(ctx, ledger.DialOptions{
 		Endpoint:  localnetParticipantEndpoint(),
-		Token:     devLocalNetTokenSource(t, splice.RoleAppUser),
+		Token:     devLocalNetTokenSource(t, "app-user"),
 		PlainText: true,
 	})
 	if err != nil {

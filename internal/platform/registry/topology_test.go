@@ -2,6 +2,7 @@ package registry
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,17 @@ func TestBuiltinInternalPorts(t *testing.T) {
 	}
 	if BuiltinInternalPorts("trader") != nil {
 		t.Error("a generated validator has built-in ports")
+	}
+}
+
+func TestParticipantPortKeys(t *testing.T) {
+	if got := ParticipantPortKey(PortAdmin, "alpha"); got != "participant_admin_alpha" {
+		t.Errorf("ParticipantPortKey(admin, alpha) = %q", got)
+	}
+	if got := PublishedParticipantAPIs(); !slices.Equal(got, []string{PortLedger, PortAdmin, PortJSON}) {
+		t.Errorf("PublishedParticipantAPIs = %v", got)
+	}
+	if got := BuiltinParticipantNames(); !slices.Equal(got, []string{"app-provider", "app-user", "sv"}) {
+		t.Errorf("BuiltinParticipantNames = %v", got)
 	}
 }

@@ -106,9 +106,21 @@ var sidecarProfiles = []string{"observability", "prometheus", "grafana"}
 func SidecarProfiles() []string { return slices.Clone(sidecarProfiles) }
 
 var participantPortKeys = map[string]string{
-	"ledger": "participant_ledger_",
-	"admin":  "participant_admin_",
-	"json":   "participant_json_",
+	PortLedger: "participant_ledger_",
+	PortAdmin:  "participant_admin_",
+	PortJSON:   "participant_json_",
+}
+
+func PublishedParticipantAPIs() []string { return []string{PortLedger, PortAdmin, PortJSON} }
+
+func ParticipantPortKey(api, name string) string { return participantPortKeys[api] + name }
+
+func BuiltinParticipantNames() []string {
+	names := make([]string, 0, len(builtinParticipants))
+	for _, b := range builtinParticipants {
+		names = append(names, b.name)
+	}
+	return names
 }
 
 func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]int, creds map[string]Credential) *Topology {
