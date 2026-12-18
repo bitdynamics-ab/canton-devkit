@@ -2,6 +2,7 @@ package participants
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -56,4 +57,31 @@ func LedgerAccess(w http.ResponseWriter, instance string, p registry.Participant
 		return "", nil, false
 	}
 	return "localhost:" + strconv.Itoa(port), ledger.StaticToken(p.Auth.JWT), true
+}
+
+func Query(w http.ResponseWriter, r *http.Request) (string, bool) {
+	q := r.URL.Query()
+	return Pick(w, q.Get("participant"), q.Get("role"))
+}
+
+func Pick(w http.ResponseWriter, participant, role string) (string, bool) {
+	if participant != "" && role != "" && participant != role {
+		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+			httpjson.ErrCodeInvalidRequest,
+			"participant and role disagree",
+			fmt.Sprintf("participant %q conflicts with role %q; send one of them", participant, role))
+		return "", false
+	}
+	if participant != "" {
+		return participant, true
+	}
+	return role, true
+}
+
+func ReadQuery(w http.ResponseWriter, r *http.Request, instance string) (*registry.State, registry.Participant, bool) {
+	name, ok := Query(w, r)
+	if !ok {
+		return nil, registry.Participant{}, false
+	}
+	return ReadInstance(w, instance, name)
 }

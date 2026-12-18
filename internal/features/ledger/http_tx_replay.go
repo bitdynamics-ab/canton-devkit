@@ -27,7 +27,7 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 			httpjson.ErrCodeInvalidRequest, "update_id is required")
 		return
 	}
-	_, p, ok := participants.ReadInstance(w, name, r.URL.Query().Get("role"))
+	_, p, ok := participants.ReadQuery(w, r, name)
 	if !ok {
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
@@ -24,15 +25,14 @@ func (f *connectFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.AdminHost, "admin-host", "",
 		"Participant Admin API target, host:port. Required unless --instance is set.")
 	cmd.Flags().StringVar(&f.Token, "token", "",
-		"Bearer JWT for the Admin API. For Splice LocalNet, use the per-role token from `localnet creds`.")
+		"Bearer JWT for the Admin API. For Splice LocalNet, use the per-participant token from `localnet creds`.")
 	cmd.Flags().BoolVar(&f.Insecure, "insecure", true,
 		"Use plaintext gRPC (Splice LocalNet default). Disable for production.")
 	cmd.Flags().StringVar(&f.CACertFile, "ca-cert", "",
 		"PEM-encoded CA bundle for TLS verification (when --insecure=false).")
 	cmd.Flags().StringVar(&f.Instance, "instance", "",
 		"DevKit LocalNet instance name")
-	cmd.Flags().StringVar(&f.Role, "role", "app-provider",
-		"Participant role within --instance: sv, app-provider, or app-user (default: app-provider).")
+	participantflag.Var(cmd.Flags(), &f.Role, "app-provider", "Participant within --instance.")
 	cmd.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "name" {
 			name = "instance"

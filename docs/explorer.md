@@ -41,7 +41,7 @@ The top-bar **Projecting through** widget controls two things:
    are `app-provider` (default), `app-user`, and `sv`. Each role is a
    different user in the participant's user management; the
    contracts you see are the ones that role's user has rights to
-   read. The default matches the CLI (`contracts` / `tx --role`) and
+   read. The default matches the CLI (`contracts` / `tx --participant`) and
    the shared ledger-endpoint resolver.
 
 Switching either control re-runs the ACS snapshot. There is no

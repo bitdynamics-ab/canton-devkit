@@ -20,28 +20,28 @@ canton-devkit localnet container logs
 canton-devkit localnet container restart
 canton-devkit localnet contracts
 canton-devkit localnet contracts ls
-  flags: --endpoint, --format, --name, --party, --role, --template, --token
+  flags: --endpoint, --format, --name, --participant, --party, --role (hidden), --template, --token, --validator (hidden)
 canton-devkit localnet contracts watch
-  flags: --endpoint, --format, --limit, --name, --party, --role, --template, --token
+  flags: --endpoint, --format, --limit, --name, --participant, --party, --role (hidden), --template, --token, --validator (hidden)
 canton-devkit localnet creds
-  flags: --format, --name, --role
+  flags: --format, --name, --participant, --role (hidden), --validator (hidden)
 canton-devkit localnet dar
 canton-devkit localnet dar build-upload
-  flags: --admin-host, --build-only, --builder, --ca-cert, --dry-run, --insecure, --instance, --project (direct-only), --role, --token, --vet
+  flags: --admin-host, --build-only, --builder, --ca-cert, --dry-run, --insecure, --instance, --participant, --project (direct-only), --role (hidden), --token, --validator (hidden), --vet
 canton-devkit localnet dar diff
   flags: --format
 canton-devkit localnet dar download
-  flags: --admin-host, --ca-cert, --insecure, --instance, --out, --role, --token
+  flags: --admin-host, --ca-cert, --insecure, --instance, --out, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet dar info
-  flags: --admin-host, --ca-cert, --deep, --format, --insecure, --instance, --role, --token, -v, --verbose
+  flags: --admin-host, --ca-cert, --deep, --format, --insecure, --instance, --participant, --role (hidden), --token, --validator (hidden), -v, --verbose
 canton-devkit localnet dar list
-  flags: --admin-host, --ca-cert, --enrich, --filter-name, --format, --insecure, --instance, --limit, --packages, --role, --token, --vetting
+  flags: --admin-host, --ca-cert, --enrich, --filter-name, --format, --insecure, --instance, --limit, --packages, --participant, --role (hidden), --token, --validator (hidden), --vetting
 canton-devkit localnet dar remove
-  flags: --admin-host, --ca-cert, --insecure, --instance, --purge, --role, --synchronize, --token
+  flags: --admin-host, --ca-cert, --insecure, --instance, --participant, --purge, --role (hidden), --synchronize, --token, --validator (hidden)
 canton-devkit localnet dar upload
-  flags: --admin-host, --all-participants, --ca-cert, --description, --dry-run, --insecure, --instance, --role, --synchronize, --token, --vet
+  flags: --admin-host, --all-participants, --ca-cert, --description, --dry-run, --insecure, --instance, --participant, --role (hidden), --synchronize, --token, --validator (hidden), --vet
 canton-devkit localnet dar watch
-  flags: --admin-host, --builder, --ca-cert, --insecure, --instance, --interval, --project, --publish-to, --role, --token, --vet
+  flags: --admin-host, --builder, --ca-cert, --insecure, --instance, --interval, --participant, --project, --publish-to, --role (hidden), --token, --validator (hidden), --vet
 canton-devkit localnet doctor
   flags: --format, --port-base, --version
 canton-devkit localnet down
@@ -60,6 +60,8 @@ canton-devkit localnet observability disable
 canton-devkit localnet observability enable
   flags: --format, --grafana, --name, --prometheus
 canton-devkit localnet observability status
+  flags: --format, --name
+canton-devkit localnet participants
   flags: --format, --name
 canton-devkit localnet pause
   flags: --name
@@ -88,53 +90,53 @@ canton-devkit localnet stop
   flags: --name
 canton-devkit localnet token
 canton-devkit localnet token activity
-  flags: --endpoint, --format, --insecure, --instance, --instrument, --limit, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --instrument, --limit, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token allocate
-  flags: --amount, --committed, --endpoint, --executor, --format, --from, --insecure, --instance, --instrument, --registry-url, --role, --settlement-deadline, --to, --token
+  flags: --amount, --committed, --endpoint, --executor, --format, --from, --insecure, --instance, --instrument, --participant, --registry-url, --role (hidden), --settlement-deadline, --to, --token, --validator (hidden)
 canton-devkit localnet token allocations
-  flags: --endpoint, --format, --insecure, --instance, --party, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --party, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token allocations cancel
-  flags: --allocation, --endpoint, --insecure, --instance, --party, --registry-url, --role, --token
+  flags: --allocation, --endpoint, --insecure, --instance, --participant, --party, --registry-url, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token allocations withdraw
-  flags: --allocation, --endpoint, --insecure, --instance, --party, --registry-url, --role, --token
+  flags: --allocation, --endpoint, --insecure, --instance, --participant, --party, --registry-url, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token balance
-  flags: --endpoint, --format, --insecure, --instance, --instrument, --party, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --instrument, --participant, --party, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token balances
-  flags: --endpoint, --format, --insecure, --instance, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token burn
-  flags: --amount, --endpoint, --from, --insecure, --instance, --instrument, --role, --token, -y, --yes
+  flags: --amount, --endpoint, --from, --insecure, --instance, --instrument, --participant, --role (hidden), --token, --validator (hidden), -y, --yes
 canton-devkit localnet token create
-  flags: --decimals, --endpoint, --format, --initial-supply, --insecure, --instance, --issuer, --name, --non-interactive, --role, --symbol
+  flags: --decimals, --endpoint, --format, --initial-supply, --insecure, --instance, --issuer, --name, --non-interactive, --participant, --role (hidden), --symbol, --validator (hidden)
 canton-devkit localnet token demo
-  flags: --decimals, --endpoint, --format, --insecure, --instance, --role, --supply, --symbol
+  flags: --decimals, --endpoint, --format, --insecure, --instance, --participant, --role (hidden), --supply, --symbol, --validator (hidden)
 canton-devkit localnet token faucet
-  flags: --endpoint, --insecure, --instance, --instrument, --registry-url, --role, --source, --token
+  flags: --endpoint, --insecure, --instance, --instrument, --participant, --registry-url, --role (hidden), --source, --token, --validator (hidden)
 canton-devkit localnet token identity
-  flags: --format, --instance, --role
+  flags: --format, --instance, --participant, --role (hidden), --validator (hidden)
 canton-devkit localnet token ls [aliases: instruments, list]
-  flags: --endpoint, --format, --insecure, --instance, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token mint
-  flags: --amount, --endpoint, --insecure, --instance, --instrument, --role, --to
+  flags: --amount, --endpoint, --insecure, --instance, --instrument, --participant, --role (hidden), --to, --validator (hidden)
 canton-devkit localnet token party
 canton-devkit localnet token party ls [aliases: list]
-  flags: --endpoint, --format, --insecure, --instance, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token party new
-  flags: --endpoint, --format, --insecure, --instance, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token party rm [aliases: remove]
   flags: --instance
 canton-devkit localnet token summary
-  flags: --endpoint, --format, --insecure, --instance, --instrument, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --instrument, --participant, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token transfer
-  flags: --amount, --atomic, --auto-accept, --endpoint, --from, --insecure, --instance, --instrument, --no-wait, --reason, --registry-url, --role, --to, --token
+  flags: --amount, --atomic, --auto-accept, --endpoint, --from, --insecure, --instance, --instrument, --no-wait, --participant, --reason, --registry-url, --role (hidden), --to, --token, --validator (hidden)
 canton-devkit localnet token transfer accept
-  flags: --endpoint, --id, --insecure, --instance, --party, --registry-url, --role, --token
+  flags: --endpoint, --id, --insecure, --instance, --participant, --party, --registry-url, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet token transfers
-  flags: --endpoint, --format, --insecure, --instance, --party, --role, --token
+  flags: --endpoint, --format, --insecure, --instance, --participant, --party, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet tx
 canton-devkit localnet tx ls
-  flags: --endpoint, --format, --from, --limit, --name, --party, --role, --template, --to, --token
+  flags: --endpoint, --format, --from, --limit, --name, --participant, --party, --role (hidden), --template, --to, --token, --validator (hidden)
 canton-devkit localnet tx replay
-  flags: --endpoint, --format, --id, --name, --offset, --party, --role, --token
+  flags: --endpoint, --format, --id, --name, --offset, --participant, --party, --role (hidden), --token, --validator (hidden)
 canton-devkit localnet ui
   flags: --allow-non-loopback, --host, --insecure-skip-origin-check, --port
 canton-devkit localnet up
@@ -193,6 +195,7 @@ GET /api/instances/{name}/metrics
 GET /api/instances/{name}/metrics/range
 GET /api/instances/{name}/metrics/summary
 POST /api/instances/{name}/observability
+GET /api/instances/{name}/participants
 POST /api/instances/{name}/pause
 POST /api/instances/{name}/recreate
 POST /api/instances/{name}/resume
