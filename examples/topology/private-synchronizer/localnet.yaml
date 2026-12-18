@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json
+version: 1
+name: private-sync
+spliceVersion: 0.10.2
+dedicatedSynchronizers:
+  settlement:
+validators:
+  - name: bank
+    synchronizers:
+      - name: settlement
+        priority: 10
+    parties:
+      - hint: alice
+        amulets: "1000"
+    users:
+      - id: alice-app
+        primaryParty: alice
+        rights: [CanReadAs]
+  - name: exchange
+    synchronizers:
+      - name: settlement
+    parties:
+      - hint: bob
+    users:
+      - id: ops
+        rights: [ParticipantAdmin]
+packages:
+  - project: assets
+    uploadTo: [bank, exchange]
+    vet:
+      global: [bank]
