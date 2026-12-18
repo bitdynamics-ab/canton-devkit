@@ -35,7 +35,9 @@ together with its <name>_test.go when one exists: package clauses, references
 to the package left behind, and every reference to the moved declarations are
 rewritten. A source file name may be a pattern, as in
 internal/ui/handlers/dar*.go: the matching files move together, so they may
-use each other's unexported names. Importers are rewritten in every case.
+use each other's unexported names. A moved file that build constraints
+exclude from the current build gets only its package clause rewritten and
+is listed to check by hand. Importers are rewritten in every case.
 Applied lines are detected from the tree, so reruns converge. A file line
 whose destination already holds files matching it is applied, so it refuses
 to move new matches there, such as another feature's staged files, unless an

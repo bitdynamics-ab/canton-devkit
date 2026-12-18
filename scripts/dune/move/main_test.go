@@ -145,6 +145,34 @@ func TestRunMovesFilesMatchingPatternTogether(t *testing.T) {
 	}
 }
 
+func TestRunMovesFileExcludedByBuildConstraintsWithItsPattern(t *testing.T) {
+	fixture(t)
+	spec := filepath.Join(t.TempDir(), "spec.txt")
+	writeFiles(t, map[string]string{
+		spec:                                "internal/engine/lock_*.go -> internal/features/lock\n",
+		"internal/engine/lock_default.go":   "//go:build !elsewhere\n\npackage engine\n\nfunc lock() string { return \"here\" }\n\nfunc Lock() string { return lock() }\n",
+		"internal/engine/lock_elsewhere.go": "//go:build elsewhere\n\npackage engine\n\nfunc lock() string { return \"elsewhere\" }\n\nfunc Lock() string { return lock() }\n",
+	})
+
+	out := mustRun(t, spec)
+
+	got, err := os.ReadFile("internal/features/lock/lock_elsewhere.go")
+	if err != nil || string(got) != "//go:build elsewhere\n\npackage lock\n\nfunc lock() string { return \"elsewhere\" }\n\nfunc Lock() string { return lock() }\n" {
+		t.Fatalf("lock_elsewhere.go = %q, %v; want it moved into package lock", got, err)
+	}
+	if !strings.Contains(out, "check by hand, excluded by build constraints: internal/engine/lock_elsewhere.go") {
+		t.Fatalf("output does not flag the excluded file:\n%s", out)
+	}
+	for _, tags := range []string{"", "elsewhere"} {
+		if out, err := exec.Command("go", "vet", "-tags="+tags, "./...").CombinedOutput(); err != nil {
+			t.Fatalf("go vet -tags=%s: %v\n%s", tags, err, out)
+		}
+	}
+	if out := mustRun(t, spec); !strings.Contains(out, "already applied") {
+		t.Fatalf("rerun output does not report the line applied:\n%s", out)
+	}
+}
+
 func TestRunRefusesPatternLineMergingAnotherSpecsStagedFiles(t *testing.T) {
 	dir := fixture(t)
 	specs := t.TempDir()

@@ -134,6 +134,13 @@ func moveFile(root, modPath string, m move, dstFilledThisRun bool) ([]string, er
 			changed = append(changed, name)
 		}
 	}
+	for _, srcFile := range srcFiles {
+		if _, typed := fm.moved[srcFile]; !typed {
+			if outputs[srcFile], err = renamePackage(srcFile, dstName); err != nil {
+				return nil, fmt.Errorf("%s: %w", relPath(root, srcFile), err)
+			}
+		}
+	}
 	for _, name := range changed {
 		if err := writeFile(name, outputs[name]); err != nil {
 			return actions, err
@@ -198,9 +205,6 @@ func newFileMove(fset *token.FileSet, pkgs []*packages.Package, srcFiles []strin
 				fm.declared[mf.srcPath][declared] = true
 			}
 		}
-	}
-	if len(fm.moved) != len(srcFiles) {
-		return nil, errors.New("source file is not part of any loaded package")
 	}
 	return fm, nil
 }
@@ -367,6 +371,19 @@ func (rw *fileRewrite) apply(fset *token.FileSet) ([]byte, error) {
 		astutil.AddNamedImport(out, file, local, importPath)
 	}
 	return formatGo(name, out, file)
+}
+
+func renamePackage(name, dstName string) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasSuffix(file.Name.Name, "_test") {
+		dstName += "_test"
+	}
+	file.Name.Name = dstName
+	return formatGo(name, fset, file)
 }
 
 func usesName(file *ast.File, name string) bool {
