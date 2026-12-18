@@ -1,8 +1,9 @@
 package types
 
 type ResolvedEndpoint struct {
-	Endpoint string `json:"endpoint"`
-	Role     string `json:"role"`
+	Endpoint    string `json:"endpoint"`
+	Role        string `json:"role"`
+	Participant string `json:"participant"`
 }
 
 type TokenRef struct {

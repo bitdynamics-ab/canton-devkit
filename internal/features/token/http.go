@@ -15,6 +15,7 @@ import (
 	regclient "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/idempotency"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -69,7 +70,10 @@ func handlePartiesList(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role := roleFromQuery(r)
+		role, ok := roleFromQuery(w, r)
+		if !ok {
+			return
+		}
 		parties, err := RunPartyList(r.Context(), deps, PartyOptions{
 			Instance: instance, Role: role, Insecure: true,
 			Endpoint: liveLedgerEndpoint(instance, role),
@@ -93,14 +97,18 @@ func handlePartiesCreate(deps Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			Alias string `json:"alias"`
-			Role  string `json:"role"`
+			Alias       string `json:"alias"`
+			Role        string `json:"role"`
+			Participant string `json:"participant"`
 		}
 		if err := decodeJSON(r.Body, &req); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role := req.Role
+		role, ok := participants.Pick(w, req.Participant, req.Role)
+		if !ok {
+			return
+		}
 		if role == "" {
 			role = DefaultRole
 		}
@@ -142,11 +150,15 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	httpjson.WriteJSON(w, http.StatusOK, types.TokenIdentityResponse{
 		SchemaVersion:  types.SchemaVersion,
 		Instance:       instance,
 		AvailableRoles: Identities(instance),
-		CurrentRole:    roleFromQuery(r),
+		CurrentRole:    role,
 	})
 }
 
@@ -156,7 +168,10 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	endpoint := liveLedgerEndpoint(instance, role)
 	resp, err := ListInstruments(r.Context(), BalanceOptions{
 		Instance: instance, Role: role, Insecure: true,
@@ -166,7 +181,7 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "list tokens", err)
 		return
 	}
-	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role}
+	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role}
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
@@ -176,7 +191,10 @@ func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -218,7 +236,10 @@ func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -251,7 +272,10 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -284,6 +308,7 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		"aliases":        aliasMap(instance),
 		"endpoint":       ep,
 		"role":           role,
+		"participant":    role,
 	})
 }
 
@@ -293,7 +318,10 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	endpoint := ResolveLedgerEndpoint(instance, role)
 	opts := BalanceOptions{
 		Instance:   instance,
@@ -326,7 +354,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role},
 		Source:           types.HoldingSource(source),
 		Holdings:         toHoldings(rows),
 		Truncated:        truncated,
@@ -345,7 +373,10 @@ func handleTokensCreate(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role := roleFromQuery(r)
+		role, ok := roleFromQuery(w, r)
+		if !ok {
+			return
+		}
 		res, err := runTokenCreate(deps, CreateOptions{
 			Instance:      instance,
 			Name:          req.Name,
@@ -381,7 +412,10 @@ func handleTokensDemo(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role := roleFromQuery(r)
+		role, ok := roleFromQuery(w, r)
+		if !ok {
+			return
+		}
 		res, err := runTokenDemo(r.Context(), nil, deps, DemoOptions{
 			Instance:      instance,
 			Role:          role,
@@ -413,7 +447,10 @@ func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = RunMint(r.Context(), nil, MintOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -445,7 +482,10 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	opts := TransferOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -515,7 +555,10 @@ func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -540,7 +583,10 @@ func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = runTokenAccept(r.Context(), AcceptOptions{
 		Instance:              instance,
 		TransferInstructionID: r.PathValue("id"),
@@ -566,7 +612,10 @@ func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = RunBurn(r.Context(), nil, BurnOptions{
 		Instance:   instance,
 		Instrument: r.PathValue("symbol"),
@@ -593,12 +642,12 @@ var runTokenAccept = func(ctx context.Context, opts AcceptOptions) error {
 
 var runTokenDemo = RunDemo
 
-func roleFromQuery(r *http.Request) string {
-	role := r.URL.Query().Get("role")
-	if role == "" {
+func roleFromQuery(w http.ResponseWriter, r *http.Request) (string, bool) {
+	role, ok := participants.Query(w, r)
+	if ok && role == "" {
 		role = DefaultRole
 	}
-	return role
+	return role, ok
 }
 
 var liveLedgerEndpoint = func(instance, role string) string {

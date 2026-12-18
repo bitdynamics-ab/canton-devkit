@@ -13,7 +13,10 @@ func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -36,7 +39,7 @@ func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.PendingTransfersResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Participant: role},
 		PendingTransfers: rows,
 		Truncated:        truncated,
 		Aliases:          aliasMap(instance),

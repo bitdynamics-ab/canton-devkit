@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -18,7 +19,7 @@ type ledgerEndpoint struct {
 }
 
 func resolveLedgerEndpoint(instance, participant string) (ledgerEndpoint, error) {
-	name, err := resolveInstanceName(instance)
+	name, err := instancename.ResolveDefault(instance)
 	if err != nil {
 		return ledgerEndpoint{}, err
 	}
@@ -57,34 +58,12 @@ func resolveLedgerEndpoint(instance, participant string) (ledgerEndpoint, error)
 	}, nil
 }
 
-func resolveInstanceName(instance string) (string, error) {
-	if instance != "" {
-		return instance, nil
-	}
-	idx, err := registry.ReadIndex()
-	if err != nil {
-		return "", fmt.Errorf("list instances: %w", err)
-	}
-	switch len(idx.Entries) {
-	case 0:
-		return "", fmt.Errorf("no LocalNet instances registered — run `localnet up <name>`")
-	case 1:
-		return idx.Entries[0].Name, nil
-	default:
-		names := make([]string, 0, len(idx.Entries))
-		for _, e := range idx.Entries {
-			names = append(names, e.Name)
-		}
-		return "", fmt.Errorf("multiple instances registered (%v) — pass --name to choose one", names)
-	}
-}
-
 func resolveLedgerJWT(state *registry.State, p registry.Participant) (string, error) {
 	tok, err := participants.Token(state, p)
 	if err != nil {
 		return "", redactLedgerJWTs(fmt.Errorf(
 			"no captured credentials for participant %q and could not sign a token (%w); "+
-				"run `localnet creds %s --role %s --format raw` to confirm token "+
+				"run `localnet creds %s --participant %s --format raw` to confirm token "+
 				"issuance, or pass --token explicitly",
 			p.Name, err, state.Name, p.Name))
 	}
