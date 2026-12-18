@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 	"time"
 
@@ -121,14 +120,6 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "pebble", "0.6.4",
 		map[string]int{"app_user_ui": 44440}, registry.StatusStopped)
-	state, err := registry.Read("pebble")
-	if err != nil {
-		t.Fatalf("read seeded state: %v", err)
-	}
-	state.Profiles = []string{"sv", "app-provider", "app-user", "swagger-ui", "prometheus"}
-	if err := registry.Write(state); err != nil {
-		t.Fatalf("write seeded profiles: %v", err)
-	}
 	upOpts := stubStartPath(t, nil)
 	srv := stopStartMux(t)
 	resp, err := http.Post(srv.URL+"/api/instances/pebble/start", "application/json", nil)
@@ -158,12 +149,6 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 		if opts.Name != "pebble" || opts.Version != "0.6.4" {
 			t.Errorf("bring-up opts = %q/%q, want pebble/0.6.4", opts.Name, opts.Version)
 		}
-		if len(opts.Profiles) != 5 {
-			t.Errorf("bring-up profiles = %v, want the 5 seeded", opts.Profiles)
-		}
-		if !slices.Equal(opts.KnownProfiles, Feature().Profiles) {
-			t.Errorf("bring-up known profiles = %v, want the mounted %v", opts.KnownProfiles, Feature().Profiles)
-		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("bring-up never ran")
 	}
@@ -183,4 +168,25 @@ func TestStartStub503WithoutHub(t *testing.T) {
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", resp.StatusCode)
 	}
+}
+
+func TestStart_RemovedContainersBringsUpWithSavedProfiles(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "rebuilt"
+	want := seedStoppedWithSavedProfiles(t, name)
+	origList := listContainers
+	t.Cleanup(func() { listContainers = origList })
+	listContainers = func(context.Context, string) ([]containers.Info, error) { return nil, nil }
+	results := runRealUpWithFakes(t)
+	srv := stopStartMux(t)
+
+	resp, err := http.Post(srv.URL+"/api/instances/"+name+"/start", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", resp.StatusCode)
+	}
+	assertBroughtUpWithSavedProfiles(t, name, want, results)
 }

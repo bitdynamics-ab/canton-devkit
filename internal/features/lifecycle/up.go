@@ -96,7 +96,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 
 	if prior, rerr := registry.Read(opts.Name); rerr == nil {
 		if len(opts.Profiles) == 0 {
-			if optIns := subtractProfiles(prior.Profiles, adapter.Profiles()); len(optIns) > 0 {
+			if optIns := subtractProfiles(savedProfiles(prior), adapter.Profiles()); len(optIns) > 0 {
 				opts.Profiles = optIns
 				prog.Warn(fmt.Sprintf(
 					"re-enabling profiles from the previous up of %q: %s "+

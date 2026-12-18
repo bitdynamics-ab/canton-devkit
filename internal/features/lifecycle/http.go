@@ -25,7 +25,7 @@ func Mount(mux *http.ServeMux, hub *stream.Hub, knownProfiles []string) {
 		mux.HandleFunc("DELETE /api/instances/{name}", handleRemoveInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/down", handleDownInstance())
 		mux.HandleFunc("POST /api/instances/{name}/up", handleResumeInstance(hub))
-		mux.HandleFunc("POST /api/instances/{name}/recreate", handleRecreateInstance(hub, knownProfiles))
+		mux.HandleFunc("POST /api/instances/{name}/recreate", handleRecreateInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/observability", handleObservabilityToggle())
 	} else {
 		stub := func(w http.ResponseWriter, _ *http.Request) {
@@ -49,7 +49,7 @@ func Mount(mux *http.ServeMux, hub *stream.Hub, knownProfiles []string) {
 	mux.HandleFunc("POST /api/instances/{name}/resume", handlePauseInstance(false))
 	mux.HandleFunc("POST /api/instances/{name}/stop", handleStopInstance())
 	if hub != nil {
-		mux.HandleFunc("POST /api/instances/{name}/start", handleStartInstance(hub, knownProfiles))
+		mux.HandleFunc("POST /api/instances/{name}/start", handleStartInstance(hub))
 	} else {
 		mux.HandleFunc("POST /api/instances/{name}/start", func(w http.ResponseWriter, _ *http.Request) {
 			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,

@@ -92,6 +92,37 @@ func ComposeProfilesFor(state *registry.State) []string {
 	return composeProfiles(state)
 }
 
+func savedProfiles(state *registry.State) []string {
+	if len(state.Profiles) > 0 {
+		return state.Profiles
+	}
+	return profilesFromComposeFiles(state.ComposeFiles)
+}
+
+func profilesFromComposeFiles(files []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range files {
+		base := f
+		if i := strings.LastIndexByte(f, '/'); i >= 0 {
+			base = f[i+1:]
+		}
+		switch base {
+		case "observability.yaml":
+			if !seen[ObservabilityProfileName] {
+				out = append(out, ObservabilityProfileName)
+				seen[ObservabilityProfileName] = true
+			}
+		case "tokens-v2.yaml":
+			if !seen[TokensV2ProfileName] {
+				out = append(out, TokensV2ProfileName)
+				seen[TokensV2ProfileName] = true
+			}
+		}
+	}
+	return out
+}
+
 func subtractProfiles(a, b []string) []string {
 	if len(a) == 0 {
 		return nil

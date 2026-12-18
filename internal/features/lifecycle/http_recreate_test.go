@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -16,7 +15,7 @@ func restartMux(t *testing.T) (*httptest.Server, *stream.Hub) {
 	t.Helper()
 	jobsReset()
 	prevWork := recreateWork
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {}
+	recreateWork = func(context.Context, *stream.Hub, string, string) {}
 	t.Cleanup(func() { recreateWork = prevWork })
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
@@ -33,9 +32,9 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 		map[string]int{"app_user_ui": 44440}, registry.StatusStopped)
 	srv, _ := restartMux(t)
 
-	known := make(chan []string, 1)
-	recreateWork = func(_ context.Context, _ *stream.Hub, _, _ string, _, knownProfiles []string) {
-		known <- knownProfiles
+	versions := make(chan string, 1)
+	recreateWork = func(_ context.Context, _ *stream.Hub, _, version string) {
+		versions <- version
 	}
 
 	resp, err := http.Post(srv.URL+"/api/instances/pebble/recreate",
@@ -50,8 +49,8 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 	if h := resp.Header.Get("Content-Type"); h != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", h)
 	}
-	if got := <-known; !slices.Equal(got, Feature().Profiles) {
-		t.Errorf("recreate known profiles = %v, want the mounted %v", got, Feature().Profiles)
+	if got := <-versions; got != "0.6.4" {
+		t.Errorf("recreate version = %q, want the recorded 0.6.4", got)
 	}
 	var body upAcceptedResponse
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
@@ -73,7 +72,7 @@ func TestRestart_RunningInstance202(t *testing.T) {
 	srv, _ := restartMux(t)
 
 	done := make(chan struct{})
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {
+	recreateWork = func(context.Context, *stream.Hub, string, string) {
 		close(done)
 	}
 
@@ -131,7 +130,7 @@ func TestRestart_AlreadyInFlight409(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan struct{})
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {
+	recreateWork = func(context.Context, *stream.Hub, string, string) {
 		close(started)
 		<-release
 		close(done)
@@ -162,55 +161,26 @@ func TestRestart_AlreadyInFlight409(t *testing.T) {
 	<-done
 }
 
-func TestProfilesFromComposeFiles(t *testing.T) {
-	cases := []struct {
-		name  string
-		files []string
-		want  []string
-	}{
-		{
-			name:  "no overlays",
-			files: []string{"/abs/path/docker-compose.yaml"},
-			want:  nil,
-		},
-		{
-			name: "observability overlay",
-			files: []string{
-				"/abs/path/docker-compose.yaml",
-				"/abs/path/compose/observability.yaml",
-			},
-			want: []string{"observability"},
-		},
-		{
-			name: "tokens-v2 overlay",
-			files: []string{
-				"/abs/path/docker-compose.yaml",
-				"/abs/path/compose/tokens-v2.yaml",
-			},
-			want: []string{"tokens-v2"},
-		},
-		{
-			name: "both overlays",
-			files: []string{
-				"/abs/path/docker-compose.yaml",
-				"/abs/path/compose/observability.yaml",
-				"/abs/path/compose/tokens-v2.yaml",
-			},
-			want: []string{"observability", "tokens-v2"},
-		},
+func TestRecreate_BringsUpWithSavedProfiles(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "recycled"
+	want := seedStoppedWithSavedProfiles(t, name)
+	results := runRealUpWithFakes(t)
+	jobsReset()
+	hub := stream.New()
+	t.Cleanup(func() { hub.Close() })
+	mux := http.NewServeMux()
+	Mount(mux, hub, Feature().Profiles)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Post(srv.URL+"/api/instances/"+name+"/recreate", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := profilesFromComposeFiles(tc.files)
-			if len(got) != len(tc.want) {
-				t.Fatalf("len = %d, want %d (got=%v want=%v)",
-					len(got), len(tc.want), got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Errorf("[%d] = %q, want %q", i, got[i], tc.want[i])
-				}
-			}
-		})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", resp.StatusCode)
 	}
+	assertBroughtUpWithSavedProfiles(t, name, want, results)
 }
