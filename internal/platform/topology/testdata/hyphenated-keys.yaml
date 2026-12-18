@@ -1,0 +1,35 @@
+version: 1
+name: localnet-1
+
+splice: 0.10.4
+
+basePort: 6000
+
+dedicated-synchronizers:
+  private-sync-1:
+    alias: private-sync-1
+
+validators:
+  - name: validator-1
+    synchronizers:
+      - name: private-sync-1
+        priority: 10
+    parties:
+      - hint: alice
+        amulets: 1000
+      - hint: bob
+
+  - name: validator-2
+    synchronizers:
+      - name: private-sync-1
+        priority: 10
+    parties:
+      - hint: charlie
+
+packages:
+   - project: .
+     uploadTo: [validator-1]
+     vet:
+       private-sync-1: [validator-1]
+   - dar: deps/token-standard.dar
+     uploadTo: [validator-1, validator-2]
