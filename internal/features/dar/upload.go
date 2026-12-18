@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
@@ -48,7 +49,7 @@ Exit codes:
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			data, err := ReadDARFile(path)
+			data, err := darfile.ReadDARFile(path)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar upload: %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitUserError)

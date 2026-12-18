@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -118,7 +119,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 }
 
 func buildInspectTree(payload []byte) (map[string]any, error) {
-	info, err := OpenBytes(payload)
+	info, err := darfile.OpenBytes(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -252,12 +253,12 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	fetch := func(id string) (*Info, error) {
+	fetch := func(id string) (*darfile.Info, error) {
 		resp, err := client.Package.GetDar(ctx, &adminproto.GetDarRequest{MainPackageId: id})
 		if err != nil {
 			return nil, err
 		}
-		return OpenBytes(resp.GetPayload())
+		return darfile.OpenBytes(resp.GetPayload())
 	}
 	infoA, err := fetch(a)
 	if err != nil {
@@ -277,11 +278,11 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, diff)
 }
 
-func structuralDiff(a, b *Info) map[string]any {
+func structuralDiff(a, b *darfile.Info) map[string]any {
 	type tplKey struct{ Module, Name string }
 	type ifKey struct{ Module, Name string }
 
-	gather := func(info *Info) (
+	gather := func(info *darfile.Info) (
 		modules map[string]struct{},
 		templates map[tplKey][]string,
 		interfaces map[ifKey]struct {

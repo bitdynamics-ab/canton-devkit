@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
@@ -78,7 +79,7 @@ Exit codes:
 				return nil
 			}
 
-			data, err := ReadDARFile(darPath)
+			data, err := darfile.ReadDARFile(darPath)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: read %s: %s\n", darPath, err)
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)

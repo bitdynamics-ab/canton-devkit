@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -108,13 +109,13 @@ func TestRunStart_FastStartStoppedWithContainers(t *testing.T) {
 			start: func(context.Context) error { started = true; return nil },
 			wait:  func(context.Context) error { return nil },
 		}),
-		runUp: func(context.Context, Progress, *UpOptions) int {
+		runUp: func(context.Context, progress.Progress, *UpOptions) int {
 			t.Fatal("must not fall back to up when containers exist")
 			return exitcode.ExitRuntimeFailure
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
+	if exit := RunStart(context.Background(), progress.NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !started {
@@ -138,7 +139,7 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 		listContainers: func(context.Context, string) ([]containers.Info, error) {
 			return nil, nil
 		},
-		runUp: func(_ context.Context, _ Progress, o *UpOptions) int {
+		runUp: func(_ context.Context, _ progress.Progress, o *UpOptions) int {
 			upCalled = true
 			if o.Name != "demo" {
 				t.Errorf("up name = %q, want demo", o.Name)
@@ -156,7 +157,7 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
+	if exit := RunStart(context.Background(), progress.NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !upCalled {
@@ -169,7 +170,7 @@ func TestRunStart_UnregisteredRunsUp(t *testing.T) {
 	upCalled := false
 	opts := &StartOptions{
 		Name: "fresh",
-		runUp: func(_ context.Context, _ Progress, o *UpOptions) int {
+		runUp: func(_ context.Context, _ progress.Progress, o *UpOptions) int {
 			upCalled = true
 			if o.Name != "fresh" {
 				t.Errorf("up name = %q, want fresh", o.Name)
@@ -178,7 +179,7 @@ func TestRunStart_UnregisteredRunsUp(t *testing.T) {
 		},
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
+	if exit := RunStart(context.Background(), progress.NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("RunStart exit=%d, stderr=%s", exit, errb.String())
 	}
 	if !upCalled {
@@ -190,10 +191,10 @@ func TestRunStart_AlreadyRunning(t *testing.T) {
 	seedRunningInstance(t, "demo")
 	opts := &StartOptions{
 		Name:  "demo",
-		runUp: func(context.Context, Progress, *UpOptions) int { t.Fatal("must not run up"); return 0 },
+		runUp: func(context.Context, progress.Progress, *UpOptions) int { t.Fatal("must not run up"); return 0 },
 	}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
+	if exit := RunStart(context.Background(), progress.NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitSuccess {
 		t.Fatalf("start of a running instance should be a no-op success, got %d", exit)
 	}
 }
@@ -206,7 +207,7 @@ func TestRunStart_PausedIsUserError(t *testing.T) {
 
 	opts := &StartOptions{Name: "demo"}
 	var out, errb bytes.Buffer
-	if exit := RunStart(context.Background(), NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitUserError {
+	if exit := RunStart(context.Background(), progress.NewTextProgress(&out, &errb), &out, &errb, opts); exit != exitcode.ExitUserError {
 		t.Fatalf("start of a paused instance should be ExitUserError, got %d", exit)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -26,7 +27,7 @@ func TestMain(m *testing.M) {
 		return types.PreflightReport{SchemaVersion: types.SchemaVersion, OK: true}
 	}
 
-	runUp = func(context.Context, Progress, *UpOptions) int {
+	runUp = func(context.Context, progress.Progress, *UpOptions) int {
 		return exitcode.ExitSuccess
 	}
 

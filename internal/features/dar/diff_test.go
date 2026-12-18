@@ -3,10 +3,12 @@ package dar
 import (
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 )
 
-func infoFixture(path, mainName, mainVersion, mainPkgID, lfMajor, lfMinor string, deps ...*PackageMeta) *Info {
-	main := &PackageMeta{
+func infoFixture(path, mainName, mainVersion, mainPkgID, lfMajor, lfMinor string, deps ...*darfile.PackageMeta) *darfile.Info {
+	main := &darfile.PackageMeta{
 		PackageID: mainPkgID,
 		Name:      mainName,
 		Version:   mainVersion,
@@ -14,17 +16,17 @@ func infoFixture(path, mainName, mainVersion, mainPkgID, lfMajor, lfMinor string
 		LFMinor:   lfMinor,
 		IsMain:    true,
 	}
-	pkgs := append([]*PackageMeta{main}, deps...)
-	return &Info{
+	pkgs := append([]*darfile.PackageMeta{main}, deps...)
+	return &darfile.Info{
 		Path:          path,
-		Manifest:      &Manifest{SdkVersion: "test-sdk"},
+		Manifest:      &darfile.Manifest{SdkVersion: "test-sdk"},
 		MainPackageID: mainPkgID,
 		Packages:      pkgs,
 	}
 }
 
-func pkg(name, version, id, lfMajor, lfMinor string) *PackageMeta {
-	return &PackageMeta{
+func pkg(name, version, id, lfMajor, lfMinor string) *darfile.PackageMeta {
+	return &darfile.PackageMeta{
 		PackageID: id,
 		Name:      name,
 		Version:   version,

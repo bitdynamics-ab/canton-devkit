@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/spf13/cobra"
 )
 
@@ -33,7 +34,7 @@ Use 'localnet up' directly when you need to choose a version or profiles.`,
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
-			prog := NewTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr())
+			prog := progress.NewTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
 				RunStart(cmd.Context(), prog, cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))
 		},

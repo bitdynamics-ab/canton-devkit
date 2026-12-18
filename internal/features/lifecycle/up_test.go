@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -30,7 +31,7 @@ func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{Name: name})
+	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{Name: name})
 
 	if code != exitcode.ExitUserError {
 		t.Errorf("expected ExitUserError (%d), got %d\nstdout=%q\nstderr=%q",
@@ -78,7 +79,7 @@ func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, opts)
+	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &errBuf}, opts)
 	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q",
 			code, out.String(), errBuf.String())
@@ -126,7 +127,7 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	stub := &composeRunnerStub{}
 	var out, errBuf bytes.Buffer
 	code := RunUp(context.Background(),
-		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          name,
 			Version:       splice.LatestAlias,
@@ -158,7 +159,7 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 }
 
 type doneRecorder struct {
-	NopProgress
+	progress.NopProgress
 	doneCalls int
 }
 
@@ -222,7 +223,7 @@ func TestRunUp_AlphaVersionWarns(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunUp(context.Background(),
-		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          "alpha-warn",
 			Version:       "token-standard-v2",
@@ -247,7 +248,7 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	var out, errBuf bytes.Buffer
-	code := RunUp(context.Background(), &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
+	code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
 		Name:           "uncurated-default",
 		Version:        "0.99.0-this-tag-does-not-exist",
 		SkipPreflight:  true,
@@ -302,7 +303,7 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 
 	var out, errBuf bytes.Buffer
 	code := RunUp(context.Background(),
-		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          "cli-bytes",
 			Version:       splice.LatestAlias,
@@ -333,11 +334,11 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 	}
 
 	mustNotContain := []string{
-		stepLabel[StepResolveVersion],
-		stepLabel[StepAcquireLock],
-		stepLabel[StepFetchSplice],
-		stepLabel[StepPersistState],
-		stepLabel[StepCaptureJWTs],
+		"Resolving version + adapter",
+		"Acquiring instance lock",
+		"Fetching Splice LocalNet",
+		"Persisting state + writing overlay",
+		"Capturing JWTs · registering endpoints",
 	}
 	for _, banned := range mustNotContain {
 		if strings.Contains(stdout, banned) {

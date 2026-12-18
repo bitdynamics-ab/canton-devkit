@@ -3,25 +3,27 @@ package dar
 import (
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 )
 
 func TestStructuralDiff_PackageLevel(t *testing.T) {
-	a := &Info{
+	a := &darfile.Info{
 		MainPackageID: "aaaa",
-		Packages: []*PackageMeta{
+		Packages: []*darfile.PackageMeta{
 			{
 				IsMain:    true,
 				PackageID: "aaaa",
 				Name:      "demo",
 				Version:   "1",
-				Contents: &PackageContents{
-					Modules: []ModuleContents{
+				Contents: &darfile.PackageContents{
+					Modules: []darfile.ModuleContents{
 						{
 							Name: "M",
-							Templates: []TemplateContents{
+							Templates: []darfile.TemplateContents{
 								{Name: "T1", Choices: []string{"C1", "C2"}},
 							},
-							Interfaces: []IfaceContents{
+							Interfaces: []darfile.IfaceContents{
 								{Name: "I1", Choices: []string{"X"}, Methods: []string{"m1"}},
 							},
 						},
@@ -30,23 +32,23 @@ func TestStructuralDiff_PackageLevel(t *testing.T) {
 			},
 		},
 	}
-	b := &Info{
+	b := &darfile.Info{
 		MainPackageID: "bbbb",
-		Packages: []*PackageMeta{
+		Packages: []*darfile.PackageMeta{
 			{
 				IsMain:    true,
 				PackageID: "bbbb",
 				Name:      "demo",
 				Version:   "2",
-				Contents: &PackageContents{
-					Modules: []ModuleContents{
+				Contents: &darfile.PackageContents{
+					Modules: []darfile.ModuleContents{
 						{
 							Name: "M",
-							Templates: []TemplateContents{
+							Templates: []darfile.TemplateContents{
 								{Name: "T1", Choices: []string{"C1", "C3"}},
 								{Name: "T2", Choices: []string{"C4"}},
 							},
-							Interfaces: []IfaceContents{
+							Interfaces: []darfile.IfaceContents{
 								{Name: "I1", Choices: []string{"X", "Y"}, Methods: []string{"m1", "m2"}},
 							},
 						},

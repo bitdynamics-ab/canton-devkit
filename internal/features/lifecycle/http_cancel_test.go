@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -81,7 +82,7 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })
-	runUp = func(ctx context.Context, _ Progress, _ *UpOptions) int {
+	runUp = func(ctx context.Context, _ progress.Progress, _ *UpOptions) int {
 		<-ctx.Done()
 		return exitcode.ExitUserError
 	}

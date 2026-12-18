@@ -6,6 +6,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
 )
@@ -45,7 +46,7 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := NewTextProgress(
+			prog := progress.NewTextProgress(
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
 				RunUp(cmd.Context(), prog, opts))

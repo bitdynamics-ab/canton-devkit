@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 )
 
 type Diff struct {
@@ -18,9 +20,9 @@ type Diff struct {
 
 	MainLFMajorChanged bool `json:"main_lf_major_changed"`
 
-	AddedPackages   []*PackageMeta  `json:"added_packages"`
-	RemovedPackages []*PackageMeta  `json:"removed_packages"`
-	ChangedPackages []PackageChange `json:"changed_packages"`
+	AddedPackages   []*darfile.PackageMeta `json:"added_packages"`
+	RemovedPackages []*darfile.PackageMeta `json:"removed_packages"`
+	ChangedPackages []PackageChange        `json:"changed_packages"`
 
 	SCUSignals []SCUSignal `json:"scu_signals"`
 }
@@ -49,7 +51,7 @@ type SCUSignal struct {
 	Message  string `json:"message"`
 }
 
-func Compare(left, right *Info) *Diff {
+func Compare(left, right *darfile.Info) *Diff {
 	leftMain := left.MainPackage()
 	rightMain := right.MainPackage()
 
@@ -74,7 +76,7 @@ func Compare(left, right *Info) *Diff {
 	return d
 }
 
-func sideOf(info *Info, main *PackageMeta) *DiffSide {
+func sideOf(info *darfile.Info, main *darfile.PackageMeta) *DiffSide {
 	side := &DiffSide{
 		Path:          info.Path,
 		MainPackageID: info.MainPackageID,
@@ -192,7 +194,7 @@ func atoi(s string) (int, bool) {
 	return n, true
 }
 
-func packageDelta(left, right []*PackageMeta) (added, removed []*PackageMeta, changed []PackageChange) {
+func packageDelta(left, right []*darfile.PackageMeta) (added, removed []*darfile.PackageMeta, changed []PackageChange) {
 	leftByName := indexByName(left)
 	rightByName := indexByName(right)
 
@@ -225,8 +227,8 @@ func packageDelta(left, right []*PackageMeta) (added, removed []*PackageMeta, ch
 	return
 }
 
-func indexByName(pkgs []*PackageMeta) map[string]*PackageMeta {
-	m := make(map[string]*PackageMeta, len(pkgs))
+func indexByName(pkgs []*darfile.PackageMeta) map[string]*darfile.PackageMeta {
+	m := make(map[string]*darfile.PackageMeta, len(pkgs))
 	for _, p := range pkgs {
 		if p.IsMain {
 			continue
@@ -239,7 +241,7 @@ func indexByName(pkgs []*PackageMeta) map[string]*PackageMeta {
 	return m
 }
 
-func computeSCUSignals(d *Diff, leftMain, rightMain *PackageMeta) []SCUSignal {
+func computeSCUSignals(d *Diff, leftMain, rightMain *darfile.PackageMeta) []SCUSignal {
 	var out []SCUSignal
 
 	if leftMain == nil || rightMain == nil {
