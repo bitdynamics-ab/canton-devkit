@@ -1,0 +1,48 @@
+package {{.Name}}
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
+
+func runCommand(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	cmd := Command({{if .HasDeps}}Deps{}{{end}})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestCommandText(t *testing.T) {
+	out, err := runCommand(t)
+	if err != nil {
+		t.Fatalf("{{.Name}}: %v\n%s", err, out)
+	}
+	if out != "{{.Name}} ok\n" {
+		t.Errorf("{{.Name}} = %q, want %q", out, "{{.Name}} ok\n")
+	}
+}
+
+func TestCommandJSON(t *testing.T) {
+	out, err := runCommand(t, "--format", "json")
+	if err != nil {
+		t.Fatalf("{{.Name}} --format json: %v\n%s", err, out)
+	}
+	var got status
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	if got != readStatus() {
+		t.Errorf("{{.Name}} --format json = %+v, want %+v", got, readStatus())
+	}
+}
+
+func TestCommandRejectsUnknownFormat(t *testing.T) {
+	if _, err := runCommand(t, "--format", "yaml"); err == nil {
+		t.Fatal("{{.Name}} --format yaml succeeded, want a user error")
+	}
+}

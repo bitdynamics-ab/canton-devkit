@@ -14,7 +14,7 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). It is the source of truth for proje
 
 The codebase follows the Dune rules in CONTRIBUTING "Architecture". Before writing code:
 
-- Put new feature code in its own feature folder, modeled on the nearest migrated feature. Do not add branches to shared files.
+- Start a new feature with `make feature NAME=<f>`, which creates and wires its folder. Do not add branches to shared files.
 - Never import one feature from another, or a feature/CLI/UI package from platform. Move shared code to platform.
 - Never call `registry.Write` outside the lifecycle engine.
 - Run `make lint-boundaries`. Do not add violations, `//nolint`, or config exemptions to get past it; an exemption is its own PR with a linked issue.

@@ -1,0 +1,13 @@
+package {{.Name}}
+{{if .DepImports}}
+import (
+{{- range .DepImports}}
+	{{.}}
+{{- end}}
+)
+{{end}}
+type Deps struct {
+{{- range .Deps}}
+	{{.Name}} {{.Type}}
+{{- end}}
+}
