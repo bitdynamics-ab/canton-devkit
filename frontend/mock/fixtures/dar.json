@@ -2,6 +2,7 @@
   "schema_version": 2,
   "instance": "demo",
   "role": "app-user",
+  "participant": "app-user",
   "dars": [
     {
       "main": "de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54",

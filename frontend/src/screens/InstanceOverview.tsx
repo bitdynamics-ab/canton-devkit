@@ -29,6 +29,7 @@ import {
   unpauseInstance,
 } from "../api";
 import { W, wMono, wideCaps, tableCaps, tint, R, fs } from "../tokens";
+import { choose, useParticipants } from "../shell/useParticipants";
 import { Button } from "../components/Button";
 import {
   Dot,
@@ -1304,11 +1305,10 @@ function ContainersPanel({
 
 // ── JWT panel ───────────────────────────────────────────────
 
-const ROLES = ["app-provider", "app-user", "sv"] as const;
-type Role = (typeof ROLES)[number];
-
 function JwtPanel({ name }: { name: string }) {
-  const [role, setRole] = useState<Role>("app-provider");
+  const participants = useParticipants(name);
+  const [picked, setRole] = useState<string | null>(null);
+  const role = choose(participants, picked);
   const [audience, setAudience] = useState("https://canton.network.global");
   const [jwt, setJwt] = useState<JwtResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -1345,11 +1345,11 @@ function JwtPanel({ name }: { name: string }) {
         </span>
       </div>
       <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
-        <FieldRow label="role">
+        <FieldRow label="participant">
           <Segmented
-            options={ROLES as unknown as string[]}
+            options={[...participants.names]}
             value={role}
-            onChange={(v) => setRole(v as Role)}
+            onChange={setRole}
           />
         </FieldRow>
         <FieldRow label="audience">
@@ -1554,6 +1554,7 @@ function AppConfigPanel({ name }: { name: string }) {
 // Snapshot with manual refresh — /transactions is a window scan, not an
 // SSE stream. Mounted only while the Activity tab is open.
 function RecentActivity({ name }: { name: string }) {
+  const { defaultParticipant } = useParticipants(name);
   const [tick, setTick] = useState(0);
   const [state, setState] = useState<
     | { kind: "loading" }
@@ -1565,7 +1566,7 @@ function RecentActivity({ name }: { name: string }) {
   useEffect(() => {
     let cancelled = false;
     setState({ kind: "loading" });
-    fetchTransactions(name, "app-provider", 40)
+    fetchTransactions(name, defaultParticipant, 40)
       .then((r) => {
         if (cancelled) return;
         setState({ kind: "ok", rows: r.transactions, truncated: !!r.window_truncated });
@@ -1584,7 +1585,7 @@ function RecentActivity({ name }: { name: string }) {
     return () => {
       cancelled = true;
     };
-  }, [name, tick]);
+  }, [name, defaultParticipant, tick]);
 
   const events = useMemo(() => {
     if (state.kind !== "ok") return [];
