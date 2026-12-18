@@ -269,7 +269,7 @@ func runRealUpWithFakes(t *testing.T) <-chan bringUpResult {
 	results := make(chan bringUpResult, 1)
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })
-	runUp = func(ctx context.Context, _ Progress, opts *UpOptions) int {
+	runUp = func(ctx context.Context, _ progress.Progress, opts *UpOptions) int {
 		opts.SkipPreflight = true
 		opts.FetchFn = func(context.Context, splice.Version, string, io.Writer) (string, error) {
 			return projectDir, nil
@@ -278,7 +278,7 @@ func runRealUpWithFakes(t *testing.T) <-chan bringUpResult {
 			return &composeRunnerStub{}
 		}
 		var output bytes.Buffer
-		code := RunUp(ctx, &TextProgress{OutW: &output, ErrW: &output}, opts)
+		code := RunUp(ctx, &progress.TextProgress{OutW: &output, ErrW: &output}, opts)
 		results <- bringUpResult{code: code, output: output.String()}
 		return code
 	}
