@@ -11,4 +11,12 @@ func New() *Adapter { return &Adapter{v06.New()} }
 
 func (*Adapter) MajorVersion() string { return "0.10" }
 
+func (a *Adapter) OverlayEnv(p splice.InstanceParams) map[string]string {
+	env := a.Adapter.OverlayEnv(p)
+	if p.Ephemeral {
+		env["TEST_PORT"] = "0:"
+	}
+	return env
+}
+
 var _ splice.Adapter = (*Adapter)(nil)

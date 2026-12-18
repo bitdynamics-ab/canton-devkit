@@ -1,6 +1,10 @@
 package v10
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+)
 
 func TestMajorVersion(t *testing.T) {
 	if got := New().MajorVersion(); got != "0.10" {
@@ -15,5 +19,28 @@ func TestDelegatesComposeSurface(t *testing.T) {
 	}
 	if !a.SupportsAlphaProtocol() {
 		t.Fatal("0.10 must keep alpha-protocol support from 0.6")
+	}
+}
+
+func TestOverlayEnvEphemeralUsesExplicitZeroHostPort(t *testing.T) {
+	a := New()
+	env := a.OverlayEnv(splice.InstanceParams{
+		Name:       "dev",
+		Version:    splice.Version{Tag: "0.10.0", Major: "0.10"},
+		ProjectDir: "/tmp/cache/splice-0.10.0",
+		Ephemeral:  true,
+	})
+	if got := env["TEST_PORT"]; got != "0:" {
+		t.Fatalf("TEST_PORT = %q, want %q", got, "0:")
+	}
+
+	nonEphemeral := a.OverlayEnv(splice.InstanceParams{
+		Name:       "dev",
+		Version:    splice.Version{Tag: "0.10.0", Major: "0.10"},
+		ProjectDir: "/tmp/cache/splice-0.10.0",
+		Ephemeral:  false,
+	})
+	if _, ok := nonEphemeral["TEST_PORT"]; ok {
+		t.Fatalf("non-ephemeral OverlayEnv unexpectedly set TEST_PORT=%q", nonEphemeral["TEST_PORT"])
 	}
 }
