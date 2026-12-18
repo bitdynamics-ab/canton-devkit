@@ -226,7 +226,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 			m = meta{label: k, scheme: "tcp"}
 		}
 		host := "localhost"
-		if vh := walletVHostForKey(k, instance); vh != "" {
+		if vh := walletVHostForKey(k, instance, ps); vh != "" {
 			host = vh
 		}
 		out = append(out, types.Endpoint{

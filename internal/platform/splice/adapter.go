@@ -28,6 +28,7 @@ type InstanceParams struct {
 	ProjectDir      string
 	Ephemeral       bool
 	UIPortOverrides map[string]int
+	HostBindIP      string
 }
 
 type ServicePort struct {

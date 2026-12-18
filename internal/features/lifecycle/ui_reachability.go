@@ -16,6 +16,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -74,7 +75,7 @@ func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.
 		if e.Scheme != "http" || !uiPorts[e.Port] {
 			continue
 		}
-		host := walletVHostForKey(e.Key, s.Name)
+		host := walletVHostForKey(e.Key, s.Name, participants.List(s))
 		dialURL := fmt.Sprintf("http://localhost:%d", e.Port)
 		wg.Add(1)
 		go func() {
@@ -147,7 +148,7 @@ func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 		stale := hasStaleLoopbackOverlay(s.DataDir)
 		for _, key := range uiProbePortKeys {
 			if port := s.Ports[key]; port > 0 {
-				host := walletVHostForKey(key, e.Name)
+				host := walletVHostForKey(key, e.Name, participants.List(s))
 				targets = append(targets, uiTarget{
 					instance: e.Name,
 					key:      key,
