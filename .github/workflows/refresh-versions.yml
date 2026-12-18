@@ -1,22 +1,8 @@
 name: Refresh Splice versions
 
-# Weekly cron that asks GitHub "what Splice tags exist?" and, for each
-# uncatalogued forward-compatible tag, runs scripts/add-splice-version.sh
-# to compute its commit + ContentSHA + size, then opens a PR with the
-# diff. Humans vet and merge.
-#
-# Candidates are limited to semver tags newer than the highest already-
-# catalogued semver whose major has a DevKit adapter (0.5 / 0.6 / 0.7 /
-# 0.8 / 0.9 / 0.10) — see internal/features/lifecycle/adapters.go. Historical gaps and
-# unsupported majors are left for a deliberate maintainer add.
-#
-# The script refuses to overwrite existing entries, so a force-pushed
-# upstream tag is never silently swallowed (the dpm localnet versions
-# command surfaces "drifted" status for those instead).
-
 on:
   schedule:
-    - cron: "0 6 * * 1"   # Monday 06:00 UTC
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -42,16 +28,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # Adapter majors from internal/features/lifecycle/adapters.go — cataloguing
-          # a tag whose major has no adapter makes Resolve succeed then
-          # adapterFor fail at up time.
-          supported_majors="0.5 0.6 0.7 0.8 0.9 0.10"
+          supported_majors="0.5 0.6 0.7 0.8 0.9 0.10 0.11 0.12"
 
           catalogued=$(python3 -c "import json;print(' '.join(v['tag'] for v in json.load(open('internal/platform/splice/versions.json'))['versions']))")
           echo "Catalogued: $catalogued"
 
-          # Highest catalogued N.N.N (ignore non-semver entries like
-          # token-standard-v2) so we only pull forward, not historical gaps.
           max_catalogued=$(python3 -c "
           import json,re
           tags=[v['tag'] for v in json.load(open('internal/platform/splice/versions.json'))['versions']
@@ -76,7 +57,6 @@ jobs:
             major="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
             if [[ " $supported_majors " != *" $major "* ]]; then continue; fi
             if [[ " $catalogued " == *" $t "* ]]; then continue; fi
-            # Semver tuple compare: skip tags <= max already catalogued.
             newer=$(python3 -c "
           a=tuple(int(p) for p in '$t'.split('.'))
           b=tuple(int(p) for p in '$max_catalogued'.split('.'))
@@ -91,7 +71,6 @@ jobs:
             echo "any=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Newest first so reviewers see the tip of the line first.
           IFS=$'\n' sorted=($(printf '%s\n' "${missing[@]}" | python3 -c "
           import sys
           tags=[l.strip() for l in sys.stdin if l.strip()]
@@ -159,8 +138,7 @@ jobs:
           set -euo pipefail
           # When the bot branch lags main, create-pull-request rewrites it and
           # pushes with --force-with-lease. GitHub has rejected that push with
-          # "fatal error in commit_refs" (run 41819610460). Drop the stale tip
-          # so the next step creates a clean branch from current main instead.
+          # "fatal error in commit_refs" (run 41819610460).
           if ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             echo "No existing $BRANCH on origin."
             exit 0

@@ -29,6 +29,8 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	v08 := CoreServicesFor("0.8.1")
 	v09 := CoreServicesFor("0.9.0")
 	v10 := CoreServicesFor("0.10.0")
+	v11 := CoreServicesFor("0.11.0")
+	v12 := CoreServicesFor("0.12.0")
 	if !reflect.DeepEqual(v06, v07) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.7.5=%v", v06, v07)
 	}
@@ -40,5 +42,11 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	}
 	if !reflect.DeepEqual(v06, v10) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.10.0=%v", v06, v10)
+	}
+	if !reflect.DeepEqual(v06, v11) {
+		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.11.0=%v", v06, v11)
+	}
+	if !reflect.DeepEqual(v06, v12) {
+		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.12.0=%v", v06, v12)
 	}
 }

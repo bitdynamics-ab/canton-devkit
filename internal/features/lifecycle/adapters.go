@@ -10,6 +10,8 @@ import (
 	v08 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v08"
 	v09 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v09"
 	v10 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v10"
+	v11 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v11"
+	v12 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v12"
 )
 
 func adapterFor(v splice.Version) (splice.Adapter, error) {
@@ -26,6 +28,10 @@ func adapterFor(v splice.Version) (splice.Adapter, error) {
 		return v09.New(), nil
 	case "0.10":
 		return v10.New(), nil
+	case "0.11":
+		return v11.New(), nil
+	case "0.12":
+		return v12.New(), nil
 	default:
 		return nil, fmt.Errorf("no adapter registered for Splice major %q (tag %s) — this is a canton-devkit bug",
 			v.Major, v.Tag)
