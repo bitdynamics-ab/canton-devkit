@@ -1,0 +1,55 @@
+package feature
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
+	"github.com/spf13/cobra"
+)
+
+type Section int
+
+const (
+	Lifecycle Section = iota
+	Developing
+)
+
+var sectionTitles = [...]string{
+	Lifecycle:  "lifecycle",
+	Developing: "developing",
+}
+
+func (s Section) String() string {
+	return sectionTitles[s]
+}
+
+type CLI struct {
+	ViaDPM   bool
+	Profiles []string
+}
+
+type HTTP struct {
+	Hub      *stream.Hub
+	Profiles []string
+}
+
+type Command struct {
+	Section Section
+	Rank    int
+	Summary string
+	New     func(CLI) *cobra.Command
+}
+
+type Feature struct {
+	Commands   []Command
+	Mount      func(*http.ServeMux, HTTP)
+	Profiles   []string
+	Background func(context.Context)
+}
+
+func Static(build func() *cobra.Command) func(CLI) *cobra.Command {
+	return func(CLI) *cobra.Command {
+		return build()
+	}
+}
