@@ -129,7 +129,7 @@ Full write-ups are in [troubleshooting](troubleshooting.md).
 | Symptom | Cause | Fix |
 |---|---|---|
 | `doctor` says **Docker daemon** FAILED | Docker is not running | Start Docker Desktop, or `sudo systemctl start docker` |
-| `doctor` says **Compose v2** FAILED | Only Compose v1 is present | Upgrade so `docker compose version` works (`docker compose`, not `docker-compose`) |
+| `doctor` says **Compose v2** FAILED | Only Compose v1 is present, or Compose is older than v2.24.4 | Upgrade so `docker compose version` reports v2.24.4 or later (`docker compose`, not `docker-compose`) |
 | `up` hangs at "waiting for healthy", or Canton containers OOM-loop | Docker memory is below the version floor (~8 GiB for Splice 0.6.x) | Raise Docker Desktop → Settings → Resources to the value `doctor` prints. Two instances on 8 GB will OOM. |
 | `PORTS_IN_USE` on `up` | Another instance or a stale container holds the port block | `canton-devkit localnet list`, then `localnet down <other>`. Or pick a different instance name. |
 | Linux: `permission denied` on the Docker socket | User is not in the `docker` group | `sudo usermod -aG docker $USER`, then log out and back in |
