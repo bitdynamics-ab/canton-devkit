@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
@@ -34,8 +35,6 @@ const (
 	archiveStateName  = "state.json"
 	archiveDumpName   = "database/dumpall.sql"
 
-	pgDataDir = "/var/lib/postgresql/data"
-
 	maxDump = 64 << 30
 )
 
@@ -44,6 +43,7 @@ type pgInfo struct {
 	User         string
 	Image        string
 	VolumeSuffix string
+	DataMount    string
 }
 
 type pgArchiver interface {
@@ -52,7 +52,7 @@ type pgArchiver interface {
 	Quiesce(ctx context.Context, composeProject, pgContainer string) (resume func(), err error)
 	DumpAll(ctx context.Context, container, user string, w io.Writer) error
 	CountDatabases(ctx context.Context, container, user string) int
-	RestoreInto(ctx context.Context, image, volume, user string, r io.Reader) error
+	RestoreInto(ctx context.Context, image, volume, dataMount, user string, r io.Reader) error
 	VolumeStorageAvailableBytes(ctx context.Context) (uint64, error)
 }
 
@@ -73,6 +73,7 @@ type fakeArchiver struct {
 	RestoreErr     error
 	Restored       []byte
 	RestoredVolume string
+	RestoredMount  string
 	Quiesced       bool
 	Resumed        bool
 }
@@ -92,7 +93,7 @@ func (f *fakeArchiver) ResolvePostgres(_ context.Context, project string) (pgInf
 		image = "postgres:14"
 	}
 	return pgInfo{Container: project + "-postgres", User: user, Image: image,
-		VolumeSuffix: "postgres"}, nil
+		VolumeSuffix: "postgres", DataMount: postgresDataMount(image)}, nil
 }
 
 func (f *fakeArchiver) AnyContainerRunning(context.Context, string) (bool, error) {
@@ -113,7 +114,7 @@ func (f *fakeArchiver) DumpAll(_ context.Context, _, _ string, w io.Writer) erro
 
 func (f *fakeArchiver) CountDatabases(context.Context, string, string) int { return f.DBCount }
 
-func (f *fakeArchiver) RestoreInto(_ context.Context, _, volume, _ string, r io.Reader) error {
+func (f *fakeArchiver) RestoreInto(_ context.Context, _, volume, dataMount, _ string, r io.Reader) error {
 	if f.RestoreErr != nil {
 		return f.RestoreErr
 	}
@@ -123,6 +124,7 @@ func (f *fakeArchiver) RestoreInto(_ context.Context, _, volume, _ string, r io.
 	}
 	f.Restored = b
 	f.RestoredVolume = volume
+	f.RestoredMount = dataMount
 	return nil
 }
 
@@ -202,10 +204,11 @@ func runSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest 
 		Instance:      name,
 		SpliceVersion: state.SpliceVersion,
 		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
-		DevKitVersion: "dev",
+		DevKitVersion: buildinfo.Version(),
 		Database: &types.SnapshotDatabase{
 			Engine:        "postgresql",
 			PostgresImage: pg.Image,
+			PgDataMount:   pg.DataMount,
 			User:          pg.User,
 			VolumeSuffix:  pg.VolumeSuffix,
 			DatabaseCount: archiverFn.CountDatabases(ctx, pg.Container, pg.User),
@@ -371,6 +374,11 @@ func restoreDatabase(ctx context.Context, out io.Writer, errw io.Writer, name, s
 				"Re-capture with this DevKit version.\n")
 		return nil, exitcode.ExitCodeError(exitcode.ExitUserError)
 	}
+	dataMount, err := restoreDataMount(meta.Database)
+	if err != nil {
+		_, _ = fmt.Fprintf(errw, "%s\n", err)
+		return nil, exitcode.ExitCodeError(exitcode.ExitUserError)
+	}
 
 	embedded, err := readEmbeddedState(tr)
 	if err != nil {
@@ -470,7 +478,7 @@ func restoreDatabase(ctx context.Context, out io.Writer, errw io.Writer, name, s
 
 	hasher := sha256.New()
 	tee := io.TeeReader(io.LimitReader(tr, hdr.Size), hasher)
-	if err := archiverFn.RestoreInto(ctx, meta.Database.PostgresImage, volume, meta.Database.User, tee); err != nil {
+	if err := archiverFn.RestoreInto(ctx, meta.Database.PostgresImage, volume, dataMount, meta.Database.User, tee); err != nil {
 		_, _ = fmt.Fprintf(errw, "restore database: %s\n", err)
 		return nil, exitcode.ExitCodeError(exitcode.ExitRuntimeFailure)
 	}
@@ -602,14 +610,15 @@ func (dockerPgArchiver) ResolvePostgres(ctx context.Context, composeProject stri
 	image := strings.TrimSpace(string(err2nil(
 		exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.Config.Image}}", container).Output())))
 
-	volume := strings.TrimSpace(string(err2nil(exec.CommandContext(ctx, "docker", "inspect", "-f",
-		`{{range .Mounts}}{{if eq .Destination "`+pgDataDir+`"}}{{.Name}}{{end}}{{end}}`, container).Output())))
-	if volume == "" {
-		volume = composeProject + "_postgres"
+	mounts := parseContainerMounts(string(err2nil(exec.CommandContext(ctx, "docker", "inspect", "-f",
+		`{{range .Mounts}}{{.Type}}|{{.Destination}}|{{.Name}}{{"\n"}}{{end}}`, container).Output())))
+	volume, dataMount, found := pickDataVolume(mounts, image)
+	if !found {
+		volume, dataMount = composeProject+"_postgres", postgresDataMount(image)
 	}
 	suffix := strings.TrimPrefix(volume, composeProject+"_")
 
-	return pgInfo{Container: container, User: user, Image: image, VolumeSuffix: suffix}, nil
+	return pgInfo{Container: container, User: user, Image: image, VolumeSuffix: suffix, DataMount: dataMount}, nil
 }
 
 func (dockerPgArchiver) AnyContainerRunning(ctx context.Context, composeProject string) (bool, error) {
@@ -667,15 +676,15 @@ func (dockerPgArchiver) CountDatabases(ctx context.Context, container, user stri
 	return n
 }
 
-func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, user string, r io.Reader) error {
-	if image == "" || volume == "" || user == "" {
-		return fmt.Errorf("incomplete restore target (image=%q volume=%q user=%q)", image, volume, user)
+func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, dataMount, user string, r io.Reader) error {
+	if image == "" || volume == "" || dataMount == "" || user == "" {
+		return fmt.Errorf("incomplete restore target (image=%q volume=%q mount=%q user=%q)", image, volume, dataMount, user)
 	}
 	tmpName := "dpm-restore-pg-" + sanitizeContainerName(volume)
 	_ = exec.CommandContext(ctx, "docker", "rm", "-f", tmpName).Run()
 
 	if err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", tmpName,
-		"-v", volume+":"+pgDataDir,
+		"-v", volume+":"+dataMount,
 		"-e", "POSTGRES_USER="+user,
 		"-e", "POSTGRES_HOST_AUTH_METHOD=trust",
 		image).Run(); err != nil {
@@ -793,4 +802,46 @@ func err2nil(out []byte, err error) []byte {
 		return nil
 	}
 	return out
+}
+
+type containerMount struct {
+	Type        string
+	Destination string
+	Name        string
+}
+
+func parseContainerMounts(out string) []containerMount {
+	var mounts []containerMount
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.SplitN(strings.TrimSpace(line), "|", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		mounts = append(mounts, containerMount{Type: parts[0], Destination: parts[1], Name: parts[2]})
+	}
+	return mounts
+}
+
+func pickDataVolume(mounts []containerMount, image string) (volume, dataMount string, found bool) {
+	preferred := postgresDataMount(image)
+	for _, want := range []string{preferred, pgDataMountMajor18, pgDataMountLegacy} {
+		for _, m := range mounts {
+			if m.Type == "volume" && m.Name != "" && m.Destination == want {
+				return m.Name, m.Destination, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+func restoreDataMount(db *types.SnapshotDatabase) (string, error) {
+	switch db.PgDataMount {
+	case "":
+		return postgresDataMount(db.PostgresImage), nil
+	case pgDataMountMajor18, pgDataMountLegacy:
+		return db.PgDataMount, nil
+	default:
+		return "", fmt.Errorf("unsupported snapshot: pg_data_mount %q is not %s or %s",
+			db.PgDataMount, pgDataMountMajor18, pgDataMountLegacy)
+	}
 }
