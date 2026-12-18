@@ -225,7 +225,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 		if !ok {
 			m = meta{label: k, scheme: "tcp"}
 		}
-		scheme, url := endpointURL(k, m.scheme, instance, ports)
+		scheme, url := endpointURL(k, m.scheme, instance, ports, ps)
 		out = append(out, types.Endpoint{
 			Key:    k,
 			Label:  m.label,

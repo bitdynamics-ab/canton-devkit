@@ -24,7 +24,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 type composeOps interface {
@@ -192,7 +191,13 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
 	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
-	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, composeLabels(opts.Name, topology.Fingerprint))
+	hostBinding := &registry.HostBinding{Mode: registry.HostBindingLoopback}
+	bindIP, err := hostBindIP(hostBinding)
+	if err != nil {
+		prog.FailStep(progress.StepPersistState, "Invalid host binding", err)
+		return exitcode.ExitUserError
+	}
+	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, composeLabels(opts.Name, topology.Fingerprint), topology.Participants)
 	if err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write container-rename overlay", err)
 		return exitcode.ExitRuntimeFailure
@@ -201,14 +206,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	composeFiles := append([]string(nil), adapter.ComposeFiles()...)
 	composeFiles = append(composeFiles, overlayPath)
 
-	loopbackPath, err := WriteLoopbackPortsOverlay(dataDir)
+	loopbackPath, err := WriteLoopbackPortsOverlay(dataDir, topology.Participants, bindIP)
 	if err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write loopback-ports overlay", err)
 		return exitcode.ExitRuntimeFailure
 	}
 	composeFiles = append(composeFiles, loopbackPath)
 
-	nginxPath, err := WriteNginxVhostOverlay(dataDir, opts.Name, prog.Err())
+	nginxPath, err := WriteNginxVhostOverlay(dataDir, opts.Name, topology.Participants, prog.Err())
 	if err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write nginx-vhost overlay", err)
 		return exitcode.ExitRuntimeFailure
@@ -301,6 +306,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.Ports = adapter.EndpointMap()
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
 	state.Topology = topology
+	state.HostBinding = hostBinding
 	state.DevKitVersion = buildinfo.Version()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
@@ -352,6 +358,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		ProjectDir:      projectDir,
 		Ephemeral:       true,
 		UIPortOverrides: uiOverrides,
+		HostBindIP:      bindIP,
 	}
 	overlayVars := adapter.OverlayEnv(params)
 
@@ -507,7 +514,7 @@ func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.St
 		if _, ok := state.Ports[e.key]; !ok {
 			continue
 		}
-		_, url := endpointURL(e.key, e.scheme, name, state.Ports)
+		_, url := endpointURL(e.key, e.scheme, name, state.Ports, participants.List(state))
 		endpoints = append(endpoints, term.Endpoint{
 			Category: e.category,
 			Label:    e.label,
@@ -576,20 +583,6 @@ type endpointDisplay struct {
 	scheme   string
 	category string
 	external bool
-}
-
-var walletUIRoleByKey = map[string]string{
-	"app_user_ui":     "app-user",
-	"app_provider_ui": "app-provider",
-	"sv_ui":           "sv",
-}
-
-func walletVHostForKey(key, instance string) string {
-	role, ok := walletUIRoleByKey[key]
-	if !ok {
-		return ""
-	}
-	return vhost.RoleHost(vhost.ServiceWallet, role, instance)
 }
 
 func shortSHA(s string) string {
