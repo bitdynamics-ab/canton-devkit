@@ -14,12 +14,13 @@ import (
 )
 
 type Info struct {
-	Name    string `json:"name"`
-	Service string `json:"service"`
-	State   string `json:"state"`
-	Health  string `json:"health,omitempty"`
-	Status  string `json:"status"`
-	Image   string `json:"image,omitempty"`
+	Name     string `json:"name"`
+	Service  string `json:"service"`
+	State    string `json:"state"`
+	Health   string `json:"health,omitempty"`
+	Status   string `json:"status"`
+	Image    string `json:"image,omitempty"`
+	ExitCode int    `json:"exit_code"`
 }
 
 func List(ctx context.Context, project string) ([]Info, error) {
@@ -155,10 +156,11 @@ func firstLine(s string) string {
 }
 
 type dockerComposePsEntry struct {
-	Name    string `json:"Name"`
-	Service string `json:"Service"`
-	State   string `json:"State"`
-	Health  string `json:"Health"`
-	Status  string `json:"Status"`
-	Image   string `json:"Image"`
+	Name     string `json:"Name"`
+	Service  string `json:"Service"`
+	State    string `json:"State"`
+	Health   string `json:"Health"`
+	Status   string `json:"Status"`
+	Image    string `json:"Image"`
+	ExitCode int    `json:"ExitCode"`
 }

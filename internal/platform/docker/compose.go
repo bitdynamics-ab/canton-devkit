@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +27,8 @@ type ComposeRunner struct {
 	WorkDir      string
 	LogWriter    io.Writer
 	Profiles     []string
+
+	OneShotServices []string
 
 	commandFn func(ctx context.Context, name string, arg ...string) *exec.Cmd
 }
@@ -110,7 +114,7 @@ func (c *ComposeRunner) WaitForHealthy(ctx context.Context) error {
 			lastSnapshot = raw
 		}
 		if fatal != nil {
-			return fatal
+			return c.withOneShotLogs(ctx, fatal)
 		}
 		if ready {
 			return nil
@@ -141,6 +145,7 @@ func (c *ComposeRunner) allBlockersAreSpliceStarting(raw []byte) bool {
 	if len(raw) == 0 {
 		return false
 	}
+	oneShot := c.oneShotSet()
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	sawSplice := false
 	for scanner.Scan() {
@@ -148,15 +153,14 @@ func (c *ComposeRunner) allBlockersAreSpliceStarting(raw []byte) bool {
 		if line == "" {
 			continue
 		}
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
+		row, ok := parsePsRow(line)
+		if !ok {
 			return false
 		}
-		name, state, health := parts[0], parts[1], strings.TrimSpace(parts[2])
-		if state == "running" && (health == "healthy" || health == "") {
+		if ClassifyContainer(row.State, row.Health, row.ExitCode, oneShot[row.Service]).Healthy() {
 			continue
 		}
-		if state != "running" || health != "starting" || !strings.HasSuffix(name, "-splice") {
+		if row.State != "running" || row.Health != "starting" || !strings.HasSuffix(row.Name, "-splice") {
 			return false
 		}
 		sawSplice = true
@@ -181,13 +185,12 @@ func (c *ComposeRunner) spliceReadyzOK(ctx context.Context, raw []byte) bool {
 func spliceContainerName(raw []byte) string {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	for scanner.Scan() {
-		line := strings.TrimRight(scanner.Text(), "\r")
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
+		row, ok := parsePsRow(scanner.Text())
+		if !ok {
 			continue
 		}
-		if strings.HasSuffix(parts[0], "-splice") {
-			return parts[0]
+		if strings.HasSuffix(row.Name, "-splice") {
+			return row.Name
 		}
 	}
 	return ""
@@ -205,12 +208,15 @@ func formatHealthSnapshot(raw []byte) string {
 		if line == "" {
 			continue
 		}
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
+		row, ok := parsePsRow(line)
+		if !ok {
 			continue
 		}
-		fmt.Fprintf(&b, "  %-32s  %-11s  %s\n",
-			parts[0], parts[1], strings.TrimSpace(parts[2]))
+		state := row.State
+		if state == "exited" && strings.Count(line, "\t") >= 4 {
+			state = fmt.Sprintf("exited (%d)", row.ExitCode)
+		}
+		fmt.Fprintf(&b, "  %-32s  %-11s  %s\n", row.Name, state, row.Health)
 	}
 	return b.String()
 }
@@ -221,12 +227,12 @@ func (c *ComposeRunner) healthSnapshot(ctx context.Context) (ready bool, fatal e
 }
 
 func (c *ComposeRunner) healthSnapshotRaw(ctx context.Context) (raw []byte, ready bool, fatal error) {
-	args := append(c.composeBase(), "ps", "--all", "--format", "{{.Name}}\t{{.State}}\t{{.Health}}")
+	args := append(c.composeBase(), "ps", "--all", "--format", psRowFormat)
 	out, err := c.command(ctx, args...).Output()
 	if err != nil {
 		return nil, false, nil
 	}
-	ready, fatal = classifyHealth(out)
+	ready, fatal = classifyHealth(out, c.oneShotSet())
 	return out, ready, fatal
 }
 
@@ -238,37 +244,65 @@ func (c *ComposeRunner) healthSnapshotRaw(ctx context.Context) (raw []byte, read
 // snapshot in the error message) is the actual gate; classifyHealth's
 // job is just "is this snapshot good enough to stop polling?", and the
 // honest answer for unhealthy is "no, wait".
-func classifyHealth(raw []byte) (ready bool, fatal error) {
+func classifyHealth(raw []byte, oneShot map[string]bool) (ready bool, fatal error) {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	count := 0
+	waiting := false
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r")
 		if line == "" {
 			continue
 		}
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
+		row, ok := parsePsRow(line)
+		if !ok {
 			return false, nil
 		}
-		name := parts[0]
-		state := parts[1]
-		health := strings.TrimSpace(parts[2])
 		count++
 
-		switch state {
-		case "running":
-			switch health {
-			case "healthy", "":
-			default:
-				return false, nil
+		isOneShot := oneShot[row.Service]
+		switch ClassifyContainer(row.State, row.Health, row.ExitCode, isOneShot) {
+		case VerdictFailed:
+			if isOneShot && row.State == "exited" {
+				return false, &OneShotFailure{Service: row.Service, ExitCode: row.ExitCode}
 			}
-		case "exited", "dead", "removing", "paused":
-			return false, fmt.Errorf("service %q is in state %q", name, state)
-		default:
-			return false, nil
+			return false, fmt.Errorf("service %q is in state %q", row.Name, row.State)
+		case VerdictWaiting:
+			waiting = true
 		}
 	}
-	return count > 0, nil
+	return count > 0 && !waiting, nil
+}
+
+func (c *ComposeRunner) oneShotSet() map[string]bool {
+	set := make(map[string]bool, len(c.OneShotServices))
+	for _, s := range c.OneShotServices {
+		set[s] = true
+	}
+	return set
+}
+
+const oneShotLogTail = 60
+
+func (c *ComposeRunner) withOneShotLogs(ctx context.Context, fatal error) error {
+	var failure *OneShotFailure
+	if !errors.As(fatal, &failure) {
+		return fatal
+	}
+	args := append(c.composeBase(), "logs", "--no-color", "--tail", strconv.Itoa(oneShotLogTail), failure.Service)
+	out, err := c.command(ctx, args...).CombinedOutput()
+	if err != nil || len(bytes.TrimSpace(out)) == 0 {
+		return fatal
+	}
+	return fmt.Errorf("%w\nLast %d log lines of %s:\n%s", fatal, oneShotLogTail, failure.Service, out)
+}
+
+func (c *ComposeRunner) DetectOneShotServices(ctx context.Context) ([]string, error) {
+	args := append(c.composeBase(), "config", "--format", "json")
+	out, err := c.command(ctx, args...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker compose config: %w", err)
+	}
+	return oneShotServicesFromConfig(out)
 }
 
 func (c *ComposeRunner) Endpoints(ctx context.Context) map[string]string {
@@ -295,7 +329,7 @@ func (c *ComposeRunner) Endpoints(ctx context.Context) map[string]string {
 }
 
 func (c *ComposeRunner) Ps(ctx context.Context) ([]byte, error) {
-	args := append(c.composeBase(), "ps", "--all", "--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}")
+	args := append(c.composeBase(), "ps", "--all", "--format", "{{.Name}}\t{{.State}}\t{{.Health}}\t{{.Image}}\t{{.Publishers}}\t{{.Service}}\t{{.ExitCode}}")
 	out, err := c.command(ctx, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("docker compose ps: %w", err)
