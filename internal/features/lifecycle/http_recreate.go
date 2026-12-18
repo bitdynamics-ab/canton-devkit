@@ -40,7 +40,7 @@ func profilesFromComposeFiles(files []string) []string {
 	return out
 }
 
-func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
+func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := instancename.ValidateName(name); err != nil {
@@ -89,7 +89,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles)
+			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles, knownProfiles)
 		}()
 
 		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
@@ -102,7 +102,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 
 var recreateWork = realRecreateWork
 
-func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string, profiles []string) {
+func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string, profiles, knownProfiles []string) {
 	prog := NewSSEProgress(hub, name)
 
 	var downOut, downErr bytes.Buffer
@@ -116,9 +116,10 @@ func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string
 	}
 
 	upOpts := &UpOptions{
-		Name:     name,
-		Version:  version,
-		Profiles: profiles,
+		Name:          name,
+		Version:       version,
+		Profiles:      profiles,
+		KnownProfiles: knownProfiles,
 	}
 	exitCode := runUp(ctx, prog, upOpts)
 	log.Printf("restart instance %q: down_exit=%d up_exit=%d",

@@ -22,7 +22,7 @@ func TestCancelUp_NotInFlightReturns404(t *testing.T) {
 	defer hub.Close()
 
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/notrunning/up", nil)
@@ -46,7 +46,7 @@ func TestCancelUp_InvalidNameReturns400(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/Invalid_Name/up", nil)
@@ -59,7 +59,7 @@ func TestCancelUp_InvalidNameReturns400(t *testing.T) {
 
 func TestCancelUp_NoHubReturns503(t *testing.T) {
 	mux := http.NewServeMux()
-	Mount(mux, nil)
+	Mount(mux, nil, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/demo/up", nil)
@@ -77,7 +77,7 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 	defer hub.Close()
 
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })

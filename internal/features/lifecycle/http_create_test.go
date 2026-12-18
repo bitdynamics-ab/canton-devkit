@@ -22,7 +22,7 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 	jobsReset()
 	hub := stream.New()
 	defer hub.Close()
-	handler := handleCreate(hub)
+	handler := handleCreate(hub, Feature().Profiles)
 
 	cases := []struct {
 		name     string
@@ -81,7 +81,7 @@ func TestCreate_OversizedBodyRejected(t *testing.T) {
 	jobsReset()
 	hub := stream.New()
 	defer hub.Close()
-	handler := handleCreate(hub)
+	handler := handleCreate(hub, Feature().Profiles)
 
 	bigName := strings.Repeat("a", 5000)
 	body := []byte(`{"name":"` + bigName + `"}`)
@@ -97,7 +97,7 @@ func TestCreate_OversizedBodyRejected(t *testing.T) {
 
 func TestCreate_NoHubReturns503(t *testing.T) {
 	mux := http.NewServeMux()
-	Mount(mux, nil)
+	Mount(mux, nil, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
 		strings.NewReader(`{"name":"demo"}`))
@@ -121,7 +121,7 @@ func TestCreate_AcceptedReturns202WithEventsURL(t *testing.T) {
 	jobsReset()
 	hub := stream.New()
 	defer hub.Close()
-	handler := handleCreate(hub)
+	handler := handleCreate(hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
 		strings.NewReader(`{"name":"democreate"}`))
@@ -152,7 +152,7 @@ func TestCreate_DuplicateNameReturns409(t *testing.T) {
 	jobsReset()
 	hub := stream.New()
 	defer hub.Close()
-	handler := handleCreate(hub)
+	handler := handleCreate(hub, Feature().Profiles)
 
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })
@@ -213,7 +213,7 @@ func TestCreate_UncuratedRunsPreflightGate(t *testing.T) {
 
 	hub := stream.New()
 	defer hub.Close()
-	handler := handleCreate(hub)
+	handler := handleCreate(hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
 		strings.NewReader(`{"name":"unc","version":"0.6.99-rc.1","allow_uncurated":true}`))
@@ -241,7 +241,7 @@ func TestInstanceEvents_StreamsBufferedEvents(t *testing.T) {
 	prog.Warn("second")
 
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -281,7 +281,7 @@ func TestInstanceEvents_InvalidName400(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/instances/Invalid_Name/events", nil)

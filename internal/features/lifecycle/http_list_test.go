@@ -35,7 +35,7 @@ func seedInstance(t *testing.T, name, version string, ports map[string]int, stat
 func servingMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux, nil)
+	Mount(mux, nil, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -237,7 +237,7 @@ func writeBytes(path string, body []byte) error {
 func TestCreate_RejectsOutOfRangePortBase(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	mux := http.NewServeMux()
-	Mount(mux, stream.New())
+	Mount(mux, stream.New(), Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 

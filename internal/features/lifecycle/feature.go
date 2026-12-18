@@ -4,12 +4,13 @@ import (
 	"net/http"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
+	"github.com/spf13/cobra"
 )
 
 func Feature() feature.Feature {
 	return feature.Feature{
 		Commands: []feature.Command{
-			{Section: feature.Lifecycle, Rank: 10, Summary: "create and start a named LocalNet with preflight checks and readiness wait", New: feature.Static(UpCommand)},
+			{Section: feature.Lifecycle, Rank: 10, Summary: "create and start a named LocalNet with preflight checks and readiness wait", New: func(c feature.CLI) *cobra.Command { return UpCommand(c.Profiles) }},
 			{Section: feature.Lifecycle, Rank: 20, Summary: "start a stopped LocalNet (creates it if it doesn't exist)", New: feature.Static(StartCommand)},
 			{Section: feature.Lifecycle, Rank: 30, Summary: "gracefully stop a running LocalNet and keep it restartable", New: feature.Static(StopCommand)},
 			{Section: feature.Lifecycle, Rank: 40, Summary: "stop services and remove runtime containers", New: feature.Static(DownCommand)},
@@ -23,7 +24,7 @@ func Feature() feature.Feature {
 			{Section: feature.Lifecycle, Rank: 170, Summary: "refresh saved instance status from running services", New: feature.Static(RefreshCommand)},
 			{Section: feature.Developing, Rank: 30, Summary: "inspect, restart, and tail individual containers", New: feature.Static(ContainerCommand)},
 		},
-		Mount:      func(mux *http.ServeMux, h feature.HTTP) { Mount(mux, h.Hub) },
+		Mount:      func(mux *http.ServeMux, h feature.HTTP) { Mount(mux, h.Hub, h.Profiles) },
 		Profiles:   []string{ObservabilityProfileName, PrometheusProfileName, GrafanaProfileName, TokensV2ProfileName},
 		Background: StartReconciler,
 	}

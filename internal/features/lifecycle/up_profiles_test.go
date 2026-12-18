@@ -60,7 +60,7 @@ func TestValidateProfiles(t *testing.T) {
 		{"observability ok", []string{ObservabilityProfileName}, false},
 		{"per-component ok", []string{PrometheusProfileName, GrafanaProfileName}, false},
 		{"tokens-v2 ok", []string{TokensV2ProfileName}, false},
-		{"all known ok", KnownProfiles(), false},
+		{"all known ok", Feature().Profiles, false},
 		{"typo rejected", []string{"observabilty"}, true},
 		{"arbitrary rejected", []string{"production"}, true},
 		{"underscore variant rejected", []string{"tokens_v2"}, true},
@@ -68,7 +68,7 @@ func TestValidateProfiles(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ValidateProfiles(tc.profiles)
+			err := ValidateProfiles(tc.profiles, Feature().Profiles)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("ValidateProfiles(%v) err=%v, wantErr=%v", tc.profiles, err, tc.wantErr)
 			}
@@ -192,6 +192,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 			Name:          name,
 			Version:       splice.LatestAlias,
 			Profiles:      []string{TokensV2ProfileName},
+			KnownProfiles: Feature().Profiles,
 			SkipPreflight: true,
 			FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
 				return projectDir, nil

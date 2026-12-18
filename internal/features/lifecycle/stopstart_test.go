@@ -149,7 +149,7 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 			if len(o.Profiles) != 0 {
 				t.Errorf("up profiles = %v, want empty so RunUp can recover opt-ins", o.Profiles)
 			}
-			if err := ValidateProfiles(o.Profiles); err != nil {
+			if err := ValidateProfiles(o.Profiles, o.KnownProfiles); err != nil {
 				t.Errorf("fallback passed invalid public profiles: %v", err)
 			}
 			return exitcode.ExitSuccess

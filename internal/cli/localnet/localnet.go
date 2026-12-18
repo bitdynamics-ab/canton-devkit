@@ -3,18 +3,19 @@ package localnet
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
+	"github.com/bitdynamics-ab/canton-devkit/internal/app"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
 	"github.com/spf13/cobra"
 )
+
+func Commands() []feature.Command {
+	return app.Commands(feature.Command{
+		Section: feature.Developing,
+		Rank:    20,
+		Summary: "launch the browser-based LocalNet dashboard",
+		New:     feature.Static(buildUI),
+	})
+}
 
 // Build wires the `localnet` command tree. viaDPM is true when the binary
 // was launched by DPM (`dpm localnet …`); it lets subcommands hide flags
@@ -32,62 +33,9 @@ func Build(viaDPM bool) *cobra.Command {
 			return cmd.Help()
 		},
 	}
-
-	// Lifecycle. The trio start/stop/down mirrors Docker Compose:
-	// stop = graceful halt (containers kept), start = resume them,
-	// down = remove containers. pause/resume freeze without stopping.
-	localnet.AddCommand(lifecycle.UpCommand())
-	localnet.AddCommand(lifecycle.StartCommand())
-	localnet.AddCommand(lifecycle.StopCommand())
-	localnet.AddCommand(lifecycle.DownCommand())
-	localnet.AddCommand(lifecycle.RestartCommand())
-	localnet.AddCommand(lifecycle.PauseCommand())
-	localnet.AddCommand(lifecycle.ResumeCommand())
-	localnet.AddCommand(lifecycle.RemoveCommand())
-
-	// Inspection.
-	localnet.AddCommand(lifecycle.StatusCommand())
-	localnet.AddCommand(lifecycle.ListCommand())
-	localnet.AddCommand(env.Command())
-	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: lifecycle.UIReachabilityCheck}))
-	localnet.AddCommand(lifecycle.LogsCommand())
-	localnet.AddCommand(env.CredsCommand())
-
-	localnet.AddCommand(snapshot.Command())
-	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: lifecycle.RestoreState}))
-
-	localnet.AddCommand(versions.Command())
-	localnet.AddCommand(buildUI())
-
-	localnet.AddCommand(skills.Command())
-
-	// CLI ↔ Web UI parity (see CONTRIBUTING.md): every per-container
-	// HTTP endpoint has a CLI mirror under `container <verb>`,
-	// and the on-demand reconciler runs via `refresh`.
-	localnet.AddCommand(lifecycle.ContainerCommand())
-	localnet.AddCommand(lifecycle.RefreshCommand())
-	obs := observability.Deps{
-		ReadObservabilityState:       lifecycle.ReadObservabilityState,
-		SetObservability:             lifecycle.SetObservability,
-		InstanceObservabilityEnabled: lifecycle.InstanceObservabilityEnabled,
-		SharedPrometheusEndpoint:     lifecycle.SharedPrometheusEndpoint,
-		SharedGrafanaURL:             lifecycle.SharedGrafanaURL,
+	cli := app.CLI(viaDPM)
+	for _, c := range Commands() {
+		localnet.AddCommand(c.New(cli))
 	}
-	localnet.AddCommand(observability.MetricsCommand(obs))
-	localnet.AddCommand(observability.Command(obs))
-
-	localnet.AddCommand(ledger.ContractsCommand())
-	localnet.AddCommand(ledger.TxCommand())
-
-	// DAR admin and Token Standard commands live in their own
-	// subpackages, each owning its command tree.
-	localnet.AddCommand(dar.Command(viaDPM))
-	localnet.AddCommand(token.Command(token.Deps{
-		PutParty:      lifecycle.PutParty,
-		DeleteParty:   lifecycle.DeleteParty,
-		SeedRoleParty: lifecycle.SeedRoleParty,
-		PutToken:      lifecycle.PutToken,
-	}))
-
 	return localnet
 }

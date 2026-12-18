@@ -18,7 +18,7 @@ func resumeMux(t *testing.T) (*httptest.Server, *stream.Hub) {
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, hub

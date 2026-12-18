@@ -69,8 +69,8 @@ func TestLocalnetHelp_AvoidsImplementationDetails(t *testing.T) {
 	}
 }
 
-// TestLocalnetHelp_MatchesWiredCommandSet pins the hand-written
-// helpCategories() list to the live cobra tree in BOTH directions:
+// TestLocalnetHelp_MatchesWiredCommandSet pins the helpCategories()
+// list to the live cobra tree in BOTH directions:
 //
 //   - every visible command registered in localnet.Build() must have
 //     a help row, or users can't discover it from --help;
@@ -116,8 +116,8 @@ func TestLocalnetHelp_MatchesWiredCommandSet(t *testing.T) {
 	}
 }
 
-// TestLocalnetHelp_AdvertisedCommandsAreWired makes the hand-written
-// category list prove its own safety: every listed row must resolve to
+// TestLocalnetHelp_AdvertisedCommandsAreWired makes the category
+// list prove its own safety: every listed row must resolve to
 // an actual Cobra command, and it must not be one of the placeholder
 // DisableFlagParsing stubs.
 func TestLocalnetHelp_AdvertisedCommandsAreWired(t *testing.T) {

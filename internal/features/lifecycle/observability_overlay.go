@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
@@ -119,24 +120,11 @@ const PrometheusProfileName = "prometheus"
 
 const GrafanaProfileName = "grafana"
 
-func KnownProfiles() []string {
-	return []string{
-		ObservabilityProfileName,
-		PrometheusProfileName,
-		GrafanaProfileName,
-		TokensV2ProfileName,
-	}
-}
-
-func ValidateProfiles(profiles []string) error {
-	known := make(map[string]bool, len(KnownProfiles()))
-	for _, p := range KnownProfiles() {
-		known[p] = true
-	}
+func ValidateProfiles(profiles, known []string) error {
 	for _, p := range profiles {
-		if !known[p] {
+		if !slices.Contains(known, p) {
 			return fmt.Errorf("unknown profile %q — supported profiles: %s",
-				p, strings.Join(KnownProfiles(), ", "))
+				p, strings.Join(known, ", "))
 		}
 	}
 	return nil

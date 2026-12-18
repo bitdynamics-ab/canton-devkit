@@ -69,17 +69,6 @@ func TestFailedObservabilityServiceNamesComponent(t *testing.T) {
 	}
 }
 
-func TestAllowedProfilesIncludesPerComponent(t *testing.T) {
-	for _, p := range []string{
-		PrometheusProfileName,
-		GrafanaProfileName,
-	} {
-		if !allowedProfiles[p] {
-			t.Errorf("profile %q must be accepted by the HTTP surface", p)
-		}
-	}
-}
-
 func TestObservabilityToggle_HeldLockReturns409Busy(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seeded := registry.NewState("held", "0.6.4")

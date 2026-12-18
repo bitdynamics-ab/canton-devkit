@@ -28,15 +28,7 @@ type upRequest struct {
 	ObservabilityMode string   `json:"observability_mode,omitempty"`
 }
 
-var allowedProfiles = func() map[string]bool {
-	m := make(map[string]bool, len(KnownProfiles()))
-	for _, p := range KnownProfiles() {
-		m[p] = true
-	}
-	return m
-}()
-
-func handleCreate(hub *stream.Hub) http.HandlerFunc {
+func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, upBodyMax)
 
@@ -119,14 +111,14 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		if err := ValidateProfiles(req.Profiles); err != nil {
+		if err := ValidateProfiles(req.Profiles, knownProfiles); err != nil {
 			cancelJob()
 			hub.ClearBuffer(topic)
 			jobs.Unregister(req.Name)
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				err.Error(),
-				"supported profiles: "+strings.Join(KnownProfiles(), ", "))
+				"supported profiles: "+strings.Join(knownProfiles, ", "))
 			return
 		}
 
@@ -155,6 +147,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			Version:           req.Version,
 			AllowUncurated:    req.AllowUncurated,
 			Profiles:          req.Profiles,
+			KnownProfiles:     knownProfiles,
 			PortBase:          req.PortBase,
 			ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 		}

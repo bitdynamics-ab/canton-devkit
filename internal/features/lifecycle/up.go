@@ -34,7 +34,8 @@ type UpOptions struct {
 
 	AllowUncurated bool
 
-	Profiles []string
+	Profiles      []string
+	KnownProfiles []string
 
 	ObservabilityMode ObservabilityMode
 
@@ -50,7 +51,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := ValidateProfiles(opts.Profiles); err != nil {
+	if err := ValidateProfiles(opts.Profiles, opts.KnownProfiles); err != nil {
 		prog.FailStep(StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitUserError
 	}
