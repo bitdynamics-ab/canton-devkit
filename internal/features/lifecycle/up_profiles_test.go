@@ -237,3 +237,68 @@ func TestSubtractProfiles(t *testing.T) {
 		})
 	}
 }
+
+type bringUpResult struct {
+	code   int
+	output string
+}
+
+func seedStoppedWithSavedProfiles(t *testing.T, name string) []string {
+	t.Helper()
+	version, err := splice.Resolve(splice.LatestAlias)
+	if err != nil {
+		t.Fatalf("resolve version: %v", err)
+	}
+	seedInstance(t, name, version.Tag, map[string]int{}, registry.StatusStopped)
+	state, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("read seeded state: %v", err)
+	}
+	state.Profiles = append(adapterBaseProfiles(t), ObservabilityProfileName)
+	if err := registry.Write(state); err != nil {
+		t.Fatalf("write seeded profiles: %v", err)
+	}
+	return state.Profiles
+}
+
+func runRealUpWithFakes(t *testing.T) <-chan bringUpResult {
+	t.Helper()
+	stubSharedRunner(t, &recordingSharedRunner{upErr: errors.New("shared stack stubbed out")})
+	projectDir := fakeSpliceProjectDir(t)
+	results := make(chan bringUpResult, 1)
+	origUp := runUp
+	t.Cleanup(func() { runUp = origUp })
+	runUp = func(ctx context.Context, _ Progress, opts *UpOptions) int {
+		opts.SkipPreflight = true
+		opts.FetchFn = func(context.Context, splice.Version, string, io.Writer) (string, error) {
+			return projectDir, nil
+		}
+		opts.NewRunner = func(string, []string, []string, []string, string, io.Writer) composeOps {
+			return &composeRunnerStub{}
+		}
+		var output bytes.Buffer
+		code := RunUp(ctx, &TextProgress{OutW: &output, ErrW: &output}, opts)
+		results <- bringUpResult{code: code, output: output.String()}
+		return code
+	}
+	return results
+}
+
+func assertBroughtUpWithSavedProfiles(t *testing.T, name string, want []string, results <-chan bringUpResult) {
+	t.Helper()
+	select {
+	case got := <-results:
+		if got.code != exitcode.ExitSuccess {
+			t.Fatalf("bring-up exit = %d, want %d\n%s", got.code, exitcode.ExitSuccess, got.output)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("bring-up never ran")
+	}
+	state, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("registry.Read: %v", err)
+	}
+	if !slices.Equal(state.Profiles, want) {
+		t.Errorf("compose profiles = %v, want the saved set %v", state.Profiles, want)
+	}
+}

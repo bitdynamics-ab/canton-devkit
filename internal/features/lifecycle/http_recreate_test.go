@@ -214,3 +214,27 @@ func TestProfilesFromComposeFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestRecreate_BringsUpWithSavedProfiles(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "recycled"
+	want := seedStoppedWithSavedProfiles(t, name)
+	results := runRealUpWithFakes(t)
+	jobsReset()
+	hub := stream.New()
+	t.Cleanup(func() { hub.Close() })
+	mux := http.NewServeMux()
+	Mount(mux, hub, Feature().Profiles)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Post(srv.URL+"/api/instances/"+name+"/recreate", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", resp.StatusCode)
+	}
+	assertBroughtUpWithSavedProfiles(t, name, want, results)
+}

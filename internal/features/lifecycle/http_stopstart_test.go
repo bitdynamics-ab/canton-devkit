@@ -184,3 +184,24 @@ func TestStartStub503WithoutHub(t *testing.T) {
 		t.Fatalf("status = %d, want 503", resp.StatusCode)
 	}
 }
+
+func TestStart_RemovedContainersBringsUpWithSavedProfiles(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "rebuilt"
+	want := seedStoppedWithSavedProfiles(t, name)
+	origList := listContainers
+	t.Cleanup(func() { listContainers = origList })
+	listContainers = func(context.Context, string) ([]containers.Info, error) { return nil, nil }
+	results := runRealUpWithFakes(t)
+	srv := stopStartMux(t)
+
+	resp, err := http.Post(srv.URL+"/api/instances/"+name+"/start", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", resp.StatusCode)
+	}
+	assertBroughtUpWithSavedProfiles(t, name, want, results)
+}
