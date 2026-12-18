@@ -166,7 +166,7 @@ func handleCreate(hub *stream.Hub) http.HandlerFunc {
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(req.Name)
 
-			prog := progress.New(hub, req.Name)
+			prog := progress.NewSSEProgress(hub, req.Name)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()

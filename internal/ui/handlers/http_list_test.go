@@ -17,8 +17,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-// seedInstance writes a minimal registry state.json so the handlers
-// have something to read.
 func seedInstance(t *testing.T, name, version string, ports map[string]int, status registry.Status) {
 	t.Helper()
 	s := registry.NewState(name, version)
@@ -34,24 +32,15 @@ func seedInstance(t *testing.T, name, version string, ports map[string]int, stat
 	}
 }
 
-// servingMux returns an http.ServeMux with the instance handlers
-// mounted — the shape the production NewRouter assembles. Tests
-// drive it via httptest.NewServer so we exercise the real Go 1.22
-// pattern-matching path resolution (which differs subtly from
-// raw HandlerFunc invocation).
 func servingMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	MountInstances(mux, nil)
+	Mount(mux, nil)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-// TestList_EmptyRegistryReturnsEmptyArray pins the empty-state
-// contract: with no instances registered, the API returns an
-// empty `instances: []`, NOT `null` and NOT a 404. Frontends
-// rendering an empty grid expect a JSON array.
 func TestList_EmptyRegistryReturnsEmptyArray(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := servingMux(t)
@@ -79,10 +68,6 @@ func TestList_EmptyRegistryReturnsEmptyArray(t *testing.T) {
 	}
 }
 
-// TestList_RegisteredInstancesAppearSorted verifies the read path
-// AND the sort: names come back in alphabetical order regardless
-// of registration order. Browsers expect stable ordering between
-// renders.
 func TestList_RegisteredInstancesAppearSorted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "zulu", "0.6.4",
@@ -141,9 +126,6 @@ func TestList_RunningInstanceIncludesStartedAgo(t *testing.T) {
 	}
 }
 
-// TestDetail_ReturnsInstance is the happy path for /api/instances/{name}.
-// We seed an instance, GET its detail endpoint, and assert the
-// shape carries the registry fields via the shared status projection.
 func TestDetail_ReturnsInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4",
@@ -177,10 +159,6 @@ func TestDetail_ReturnsInstance(t *testing.T) {
 	}
 }
 
-// TestDetail_UnknownNameReturns404 — well-formed but not-registered
-// name MUST return 404 (not 500, not 400). The frontend reads the
-// status to decide whether to show "no instance" empty-state vs
-// "something broke" toast.
 func TestDetail_UnknownNameReturns404(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := servingMux(t)
@@ -193,7 +171,6 @@ func TestDetail_UnknownNameReturns404(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", resp.StatusCode)
 	}
-	// Error body shape pin — frontend toasts read `error` field.
 	var body httpjson.ErrorBody
 	_ = json.NewDecoder(resp.Body).Decode(&body)
 	if body.Error == "" {
@@ -201,17 +178,10 @@ func TestDetail_UnknownNameReturns404(t *testing.T) {
 	}
 }
 
-// TestDetail_InvalidNameReturns400 — malformed name (slash, path
-// traversal attempt) is a 400 (user-error), not 404. Distinguishing
-// these tells the frontend whether to surface "you typed garbage"
-// vs "we don't have that instance".
 func TestDetail_InvalidNameReturns400(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := servingMux(t)
 
-	// Slash in name triggers ValidateName failure. Use raw query
-	// path that bypasses encoding so we hit the handler with the
-	// actual character.
 	resp, err := http.Get(srv.URL + "/api/instances/" + "bad..name")
 	if err != nil {
 		t.Fatalf("GET: %v", err)
@@ -222,12 +192,6 @@ func TestDetail_InvalidNameReturns400(t *testing.T) {
 	}
 }
 
-// TestList_PartialStateFileSurfacesWarning is the adversarial pin:
-// a corrupt per-instance state.json on disk must NOT crash the
-// list endpoint AND must surface in the response `warning` field.
-// Mirrors the same regression class caught by
-// TestList_PartialStateFileIsToleratedWithWarning on the p1-08
-// branch.
 func TestList_PartialStateFileSurfacesWarning(t *testing.T) {
 	regRoot := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", regRoot)
@@ -235,8 +199,6 @@ func TestList_PartialStateFileSurfacesWarning(t *testing.T) {
 		map[string]int{"app_user_ui": 4441}, registry.StatusRunning)
 	seedInstance(t, "bad", "0.6.4",
 		map[string]int{"app_user_ui": 5441}, registry.StatusRunning)
-	// Corrupt one state file. registry.ReadIndex still sees both
-	// (it reads index.json); the per-row registry.Read(bad) fails.
 	badPath := regRoot + "/bad/state.json"
 	if err := writeBytes(badPath, []byte("{not json")); err != nil {
 		t.Fatalf("corrupt: %v", err)
@@ -259,7 +221,6 @@ func TestList_PartialStateFileSurfacesWarning(t *testing.T) {
 	if !strings.Contains(got.Warning, "bad") {
 		t.Errorf("Warning should name the bad instance, got %q", got.Warning)
 	}
-	// Both rows still rendered.
 	names := map[string]bool{}
 	for _, in := range got.Instances {
 		names[in.Name] = true
@@ -269,21 +230,14 @@ func TestList_PartialStateFileSurfacesWarning(t *testing.T) {
 	}
 }
 
-// writeBytes is a small helper for the corrupt-state-file test.
-// Pulled out to keep the test body readable.
 func writeBytes(path string, body []byte) error {
 	return os.WriteFile(path, body, 0o600)
 }
 
-// TestCreate_RejectsOutOfRangePortBase pins the full-range 400 contract
-// on the create handler: BOTH a too-low and a too-high port_base must be
-// rejected synchronously with a 400, before the async bring-up spawns —
-// matching DeriveUIPorts' bounds and the CLI flag. Regression for the
-// case where only the lower bound was guarded.
 func TestCreate_RejectsOutOfRangePortBase(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	mux := http.NewServeMux()
-	MountInstances(mux, stream.New()) // create route needs a real hub
+	Mount(mux, stream.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
@@ -302,10 +256,6 @@ func TestCreate_RejectsOutOfRangePortBase(t *testing.T) {
 	}
 }
 
-// TestAggregateContainerStats pins the "never a fabricated zero" contract:
-// nil when docker stats had no sample for any of the project's containers,
-// summed values when at least one did, and a nil MemLimitBytes when no
-// container reported a limit.
 func TestAggregateContainerStats(t *testing.T) {
 	health := []ContainerHealth{{Name: "demo-canton-1"}, {Name: "demo-postgres-1"}}
 

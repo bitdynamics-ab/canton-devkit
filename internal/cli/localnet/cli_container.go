@@ -17,16 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildContainer wires `dpm localnet container <verb>` — the CLI
-// mirror of the per-container HTTP endpoints under
-// /api/instances/{name}/containers/ (CLI ↔ Web UI parity, see
-// CONTRIBUTING.md). Every verb calls into the same shared
-// internal/platform/containers package as the HTTP handlers:
-//
-//	list     → GET  /api/instances/{name}/containers
-//	restart  → POST /api/instances/{name}/containers/{c}/restart
-//	logs     → GET  /api/instances/{name}/containers/{c}/logs
-func buildContainer() *cobra.Command {
+func ContainerCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "container",
 		Short:         "Operate on individual containers within an instance",
@@ -41,11 +32,6 @@ func buildContainer() *cobra.Command {
 	return cmd
 }
 
-// validServiceArg loosely validates the second positional arg
-// (container name) before it reaches the shared library — the
-// library re-validates via BelongsToProject, but a friendlier
-// up-front error avoids a docker subprocess for typos. Same
-// regex the HTTP handler uses (validContainerName).
 var validServiceArg = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,127}$`)
 
 func buildContainerList() *cobra.Command {
@@ -98,11 +84,6 @@ func buildContainerList() *cobra.Command {
 	return cmd
 }
 
-// renderContainerSection draws the table inside a Section header
-// (matches the JSX ScreenStatus / Container Health mockup). Each
-// row is prefixed with a coloured glyph reflecting health/state
-// — same convention as the Web UI's signalFor() function so a
-// user moving between surfaces reads the same signal at a glance.
 func renderContainerSection(out io.Writer, instance, project string, infos []containers.Info) {
 	var body strings.Builder
 	for _, c := range infos {
@@ -118,10 +99,6 @@ func renderContainerSection(out io.Writer, instance, project string, infos []con
 	))
 }
 
-// renderContainerRow formats one container line with a status
-// glyph + service name + state/health + raw status. Service names
-// are pinned to a 28-rune column so the rest aligns; container
-// names in Splice's compose are well under that.
 func renderContainerRow(c containers.Info) string {
 	glyph := containerGlyph(c)
 	service := c.Service
@@ -136,9 +113,6 @@ func renderContainerRow(c containers.Info) string {
 		glyph, service, state, term.Dimc(c.Status))
 }
 
-// containerGlyph mirrors the Web UI's signalFor() — same colour
-// vocabulary so the same incident reads identically in CLI and UI.
-// See frontend/src/screens/ContainerHealth.tsx for the source.
 func containerGlyph(c containers.Info) string {
 	switch c.State {
 	case "restarting":
@@ -182,10 +156,6 @@ func buildContainerRestart() *cobra.Command {
 					"invalid container/service name (alphanumeric + . _ - only)")
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			// Resolve service name → actual container name (the
-			// CLI accepts either; the Web UI always passes the
-			// full container name). Most users will type
-			// `splice` not `pr432-splice`.
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 			defer cancel()
 			containerName, err := resolveContainerName(ctx, state.ComposeProject, serviceOrContainer)
@@ -261,12 +231,6 @@ func buildContainerLogs() *cobra.Command {
 	return cmd
 }
 
-// resolveContainerName accepts either a service short-name
-// (e.g. `splice`) or the full container name (e.g.
-// `pr432-splice`) and returns the canonical container name docker
-// recognizes. Verifies the container actually belongs to the
-// instance's compose project — defence-in-depth so a typo or
-// hostile arg can't restart an arbitrary container on the host.
 func resolveContainerName(ctx context.Context, project, serviceOrContainer string) (string, error) {
 	infos, err := containers.List(ctx, project)
 	if err != nil {

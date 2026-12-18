@@ -36,21 +36,21 @@ func Build(viaDPM bool) *cobra.Command {
 	// Lifecycle. The trio start/stop/down mirrors Docker Compose:
 	// stop = graceful halt (containers kept), start = resume them,
 	// down = remove containers. pause/resume freeze without stopping.
-	localnet.AddCommand(buildUp())
-	localnet.AddCommand(buildStart())
-	localnet.AddCommand(buildStop())
-	localnet.AddCommand(buildDown())
-	localnet.AddCommand(buildRestart())
-	localnet.AddCommand(buildPause())
-	localnet.AddCommand(buildResume())
-	localnet.AddCommand(buildRemove())
+	localnet.AddCommand(UpCommand())
+	localnet.AddCommand(StartCommand())
+	localnet.AddCommand(StopCommand())
+	localnet.AddCommand(DownCommand())
+	localnet.AddCommand(RestartCommand())
+	localnet.AddCommand(PauseCommand())
+	localnet.AddCommand(ResumeCommand())
+	localnet.AddCommand(RemoveCommand())
 
 	// Inspection.
-	localnet.AddCommand(buildStatus())
-	localnet.AddCommand(buildList())
+	localnet.AddCommand(StatusCommand())
+	localnet.AddCommand(ListCommand())
 	localnet.AddCommand(env.Command())
 	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: engine.UIReachabilityCheck}))
-	localnet.AddCommand(buildLogs())
+	localnet.AddCommand(LogsCommand())
 	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
@@ -64,8 +64,8 @@ func Build(viaDPM bool) *cobra.Command {
 	// CLI ↔ Web UI parity (see CONTRIBUTING.md): every per-container
 	// HTTP endpoint has a CLI mirror under `container <verb>`,
 	// and the on-demand reconciler runs via `refresh`.
-	localnet.AddCommand(buildContainer())
-	localnet.AddCommand(buildRefresh())
+	localnet.AddCommand(ContainerCommand())
+	localnet.AddCommand(RefreshCommand())
 	obs := observability.Deps{
 		ReadObservabilityState:       engine.ReadObservabilityState,
 		SetObservability:             engine.SetObservability,

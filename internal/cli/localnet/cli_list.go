@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildList() *cobra.Command {
+func ListCommand() *cobra.Command {
 	opts := &localnet.ListOptions{Format: "text"}
 	cmd := &cobra.Command{
 		Use:           "list",

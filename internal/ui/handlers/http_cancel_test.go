@@ -17,11 +17,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui/progress"
 )
 
-// TestCancelUp_NotInFlightReturns404 pins the "nothing to cancel"
-// contract. A DELETE for a name that isn't actively being created
-// (e.g. the up finished, or the user mistyped) returns 404 — the
-// frontend hides the cancel button on those states, but a stale
-// click shouldn't 500.
 func TestCancelUp_NotInFlightReturns404(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	jobsReset()
@@ -29,7 +24,7 @@ func TestCancelUp_NotInFlightReturns404(t *testing.T) {
 	defer hub.Close()
 
 	mux := http.NewServeMux()
-	MountInstances(mux, hub)
+	Mount(mux, hub)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/notrunning/up", nil)
@@ -48,13 +43,12 @@ func TestCancelUp_NotInFlightReturns404(t *testing.T) {
 	}
 }
 
-// TestCancelUp_InvalidNameReturns400 pins path-param validation.
 func TestCancelUp_InvalidNameReturns400(t *testing.T) {
 	jobsReset()
 	hub := stream.New()
 	defer hub.Close()
 	mux := http.NewServeMux()
-	MountInstances(mux, hub)
+	Mount(mux, hub)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/Invalid_Name/up", nil)
@@ -65,10 +59,9 @@ func TestCancelUp_InvalidNameReturns400(t *testing.T) {
 	}
 }
 
-// TestCancelUp_NoHubReturns503 pins the stub when no hub configured.
 func TestCancelUp_NoHubReturns503(t *testing.T) {
 	mux := http.NewServeMux()
-	MountInstances(mux, nil)
+	Mount(mux, nil)
 
 	req := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/demo/up", nil)
@@ -79,13 +72,6 @@ func TestCancelUp_NoHubReturns503(t *testing.T) {
 	}
 }
 
-// TestCancelUp_HappyPath_204AndCancelledEventEmitted pins the invariant —
-// end-to-end pin: spawn a create job, DELETE it, verify
-//
-//	(a) the response is 204
-//	(b) a kind=cancelled event lands on the SSE topic BEFORE
-//	    the step.failed events from RunUp's ctx.Err() handling
-//	(c) the jobs registry is empty after the goroutine exits
 func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	jobsReset()
@@ -93,9 +79,8 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 	defer hub.Close()
 
 	mux := http.NewServeMux()
-	MountInstances(mux, hub)
+	Mount(mux, hub)
 
-	// Must block so the job is still in-flight when the DELETE lands.
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })
 	runUp = func(ctx context.Context, _ localnet.Progress, _ *localnet.UpOptions) int {
@@ -103,13 +88,10 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 		return exitcode.ExitUserError
 	}
 
-	// Subscribe BEFORE the POST so we don't depend on the
-	// replay buffer for this test (cleaner ordering check).
 	hub.EnableBuffering(progress.TopicFor("cancelme"), 32)
 	ch, cancelSub := hub.SubscribeWithReplay(progress.TopicFor("cancelme"))
 	defer cancelSub()
 
-	// Spawn the create.
 	postReq := httptest.NewRequest(http.MethodPost,
 		"/api/instances",
 		strings.NewReader(`{"name":"cancelme"}`))
@@ -119,14 +101,8 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 		t.Fatalf("POST status = %d, want 202; body=%s", postRec.Code, postRec.Body.String())
 	}
 
-	// Give the goroutine a moment to start — without this the
-	// DELETE could race the goroutine's first publish and emit
-	// the cancelled event ahead of step.started, which the
-	// frontend would render correctly anyway but the test pin
-	// here is "cancelled appears in the stream".
 	time.Sleep(20 * time.Millisecond)
 
-	// Cancel.
 	delReq := httptest.NewRequest(http.MethodDelete,
 		"/api/instances/cancelme/up", nil)
 	delRec := httptest.NewRecorder()
@@ -135,9 +111,6 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 		t.Errorf("DELETE status = %d, want 204; body=%s", delRec.Code, delRec.Body.String())
 	}
 
-	// Drain events until we see the cancelled marker (or time
-	// out). Expected stream: some step events, then cancelled,
-	// then more step events (the natural failure path).
 	deadline := time.After(2 * time.Second)
 	sawCancelled := false
 	for !sawCancelled {
@@ -157,6 +130,5 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 		}
 	}
 
-	// Goroutine should exit shortly after cancel.
 	waitJobsDrain(t, time.Second)
 }

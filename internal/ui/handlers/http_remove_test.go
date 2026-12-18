@@ -24,9 +24,6 @@ func serveRemoveHandler(t *testing.T, runRemove runRemoveFunc) *httptest.Server 
 	return srv
 }
 
-// DELETE must use the shared localnet removal service. RunRemove's own tests
-// pin that this path invokes compose down with removeVolumes=true before it
-// deletes registry state.
 func TestRemoveInstance_DelegatesToLocalnetRemove(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "old-test", "0.6.12", nil, registry.StatusStopped)
@@ -61,9 +58,6 @@ func TestRemoveInstance_DelegatesToLocalnetRemove(t *testing.T) {
 	}
 }
 
-// ?force=true is the wire form of the CLI's confirmation prompt: the Web UI
-// sends it once the user accepts the remove dialog, and the running instance
-// is then torn down and removed in one step.
 func TestRemoveInstance_RunningInstanceRemovedWithForce(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "live-force", "0.6.12", nil, registry.StatusRunning)

@@ -9,21 +9,18 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// TestComposeEnvForInstance_NilState verifies a clear error for nil state.
 func TestComposeEnvForInstance_NilState(t *testing.T) {
 	if _, err := ComposeEnvForInstance(nil, nil); err == nil {
 		t.Error("expected error for nil state, got nil")
 	}
 }
 
-// TestComposeEnvForInstance_MissingOverlay verifies that when
-// overlay.env doesn't exist, ComposeEnvForInstance returns an error.
 func TestComposeEnvForInstance_MissingOverlay(t *testing.T) {
 	state := &registry.State{
 		Name:          "test",
 		SpliceVersion: "0.6.4",
 		ProjectDir:    "/cache/splice-0.6.4",
-		DataDir:       t.TempDir(), // empty — no overlay.env
+		DataDir:       t.TempDir(),
 	}
 	_, err := ComposeEnvForInstance(state, nil)
 	if err == nil {
@@ -34,9 +31,6 @@ func TestComposeEnvForInstance_MissingOverlay(t *testing.T) {
 	}
 }
 
-// TestComposeEnvForInstance_UsesOverlayEnvFile verifies that when
-// overlay.env exists on disk, ComposeEnvForInstance returns it in
-// EnvFiles and sets Env to nil (inheriting process env).
 func TestComposeEnvForInstance_UsesOverlayEnvFile(t *testing.T) {
 	dataDir := t.TempDir()
 	overlay := map[string]string{
@@ -77,8 +71,6 @@ func TestComposeEnvForInstance_UsesOverlayEnvFile(t *testing.T) {
 	}
 }
 
-// TestComposeEnvForInstance_OverlayWithPortOverrides verifies that
-// uiPortOverrides generate an override.env file appended after overlay.env.
 func TestComposeEnvForInstance_OverlayWithPortOverrides(t *testing.T) {
 	dataDir := t.TempDir()
 	_, err := WriteOverlayEnv(dataDir, map[string]string{
@@ -124,8 +116,6 @@ func TestComposeEnvForInstance_OverlayWithPortOverrides(t *testing.T) {
 	}
 }
 
-// TestWriteOverlayEnv_RoundTrip verifies the file format is valid
-// docker-compose env file syntax.
 func TestWriteOverlayEnv_RoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	vars := map[string]string{
@@ -163,8 +153,6 @@ func TestWriteOverlayEnv_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestComposeContext_UsesOverlayFile verifies composeContext returns
-// the overlay.env file and nil env.
 func TestComposeContext_UsesOverlayFile(t *testing.T) {
 	dataDir := t.TempDir()
 	_, err := WriteOverlayEnv(dataDir, map[string]string{
@@ -202,16 +190,7 @@ func TestComposeContext_UsesOverlayFile(t *testing.T) {
 	}
 }
 
-// TestComposeContext_UncuratedInstanceResolves is the operability
-// regression: an instance brought up with --allow-uncurated has a
-// splice_version tag that ISN'T in the catalogue. composeContext must
-// still reconstruct its env-file list (so down / logs / restart / remove
-// work from a fresh shell) by inferring the adapter Major from the tag,
-// rather than failing with ErrUncuratedTag the way catalogue-only
-// Resolve would.
 func TestComposeContext_UncuratedInstanceResolves(t *testing.T) {
-	// Temp HOME so ResolveForOperation's resolved-cache read can't touch
-	// the real ~/.canton-devkit.
 	t.Setenv("HOME", t.TempDir())
 
 	dataDir := t.TempDir()
@@ -224,7 +203,7 @@ func TestComposeContext_UncuratedInstanceResolves(t *testing.T) {
 
 	state := &registry.State{
 		Name:          "unc",
-		SpliceVersion: "0.6.99-rc.1", // NOT in the curated catalogue
+		SpliceVersion: "0.6.99-rc.1",
 		ProjectDir:    "/cache/splice-0.6.99-rc.1",
 		DataDir:       dataDir,
 	}
@@ -233,7 +212,6 @@ func TestComposeContext_UncuratedInstanceResolves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("composeContext for uncurated instance failed (the #68 bug): %v", err)
 	}
-	// The 0.6 adapter's env files plus the overlay must be present.
 	found := false
 	for _, f := range envFiles {
 		if filepath.Base(f) == OverlayEnvFile {
@@ -245,8 +223,6 @@ func TestComposeContext_UncuratedInstanceResolves(t *testing.T) {
 	}
 }
 
-// TestComposeContext_ErrorWithoutOverlay verifies composeContext returns
-// an error when overlay.env doesn't exist.
 func TestComposeContext_ErrorWithoutOverlay(t *testing.T) {
 	state := &registry.State{
 		Name:          "test",

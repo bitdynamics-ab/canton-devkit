@@ -27,14 +27,11 @@ func installFakeUIProbe(t *testing.T, fn func(ctx context.Context, rawURL, hostH
 	t.Cleanup(func() { uiProbeFn = prev })
 }
 
-// recordingUIProbe is a fake probe that records every URL it was asked
-// to check and fails those in failWith. Concurrency-safe: the probe
-// runs from multiple goroutines.
 type recordingUIProbe struct {
 	mu       sync.Mutex
 	calls    []string
-	hosts    map[string]string // URL → Host header the probe received
-	failWith map[string]error  // URL → error; nil entry = reachable
+	hosts    map[string]string
+	failWith map[string]error
 }
 
 func (p *recordingUIProbe) probe(_ context.Context, rawURL, hostHeader string) error {
@@ -62,7 +59,7 @@ func (p *recordingUIProbe) hostFor(rawURL string) string {
 
 func TestDefaultUIProbe_AnyHTTPStatusIsReachable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotFound) // 404 still proves nginx answers
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
 	if err := defaultUIProbe(context.Background(), srv.URL, ""); err != nil {
@@ -95,7 +92,7 @@ func TestDefaultUIProbe_EmptyReplyIsUnreachable(t *testing.T) {
 			if aerr != nil {
 				return
 			}
-			_ = conn.Close() // accept, then slam shut: the "empty reply"
+			_ = conn.Close()
 		}
 	}()
 
@@ -115,12 +112,6 @@ func TestUIProbeErrorDetail_Timeout(t *testing.T) {
 	}
 }
 
-// TestUIProbeErrorDetail_ECONNRESET pins the classification directly
-// (rather than relying on a real TCP close racing EOF vs. ECONNRESET
-// depending on OS/timing, which is what made
-// TestDefaultUIProbe_EmptyReplyIsUnreachable flake on Linux CI): both
-// io.EOF and syscall.ECONNRESET, wrapped the way http.Client wraps
-// transport errors in a *url.Error, must classify as "empty reply".
 func TestUIProbeErrorDetail_ECONNRESET(t *testing.T) {
 	for name, cause := range map[string]error{
 		"EOF":        io.EOF,
@@ -157,7 +148,7 @@ services:
 `
 	cases := []struct {
 		name    string
-		content string // "" = don't write the file
+		content string
 		want    bool
 	}{
 		{"fixed container ports", stale, true},
@@ -194,7 +185,7 @@ func TestProbeUIEndpoints_MarksOnlyBrowserUIPorts(t *testing.T) {
 		Ports: map[string]int{
 			"app_user_ui": 4485,
 			"sv_ui":       4487,
-			"swagger_ui":  9090, // http, but not overlay-affected: not probed
+			"swagger_ui":  9090,
 			"postgres":    5432,
 		},
 	}
@@ -220,9 +211,6 @@ func TestProbeUIEndpoints_MarksOnlyBrowserUIPorts(t *testing.T) {
 	if calls := probe.called(); len(calls) != 2 {
 		t.Errorf("probe called for %v, want exactly the two UI ports", calls)
 	}
-	// Wallet UIs are dialed on loopback (multi-label *.localhost doesn't
-	// resolve) but carry their role-scoped wallet vhost as the Host
-	// header, else nginx routes to a different server block.
 	if got := probe.hostFor("http://localhost:4485"); got != "wallet.app-user.demo.localhost" {
 		t.Errorf("app_user_ui probe Host = %q, want wallet.app-user.demo.localhost", got)
 	}

@@ -8,10 +8,6 @@ import (
 	"testing"
 )
 
-// TestMaterializeTokensV2Overlay_WritesExpectedFile pins the materialiser
-// contract: a fresh dataDir gets the overlay written under tokens-v2/,
-// the returned path is the overlay file, and the contents carry the four
-// Canton alpha-protocol flags V2 needs.
 func TestMaterializeTokensV2Overlay_WritesExpectedFile(t *testing.T) {
 	dataDir := t.TempDir()
 	out, err := MaterializeTokensV2Overlay(dataDir, nil)
@@ -41,10 +37,6 @@ func TestMaterializeTokensV2Overlay_WritesExpectedFile(t *testing.T) {
 	}
 }
 
-// TestMaterializeTokensV2Overlay_Idempotent reruns the materialiser on
-// the same dataDir twice and confirms the second call returns the same
-// path with no error — operators must be able to repeat `up` without
-// the materialiser clobbering or panicking.
 func TestMaterializeTokensV2Overlay_Idempotent(t *testing.T) {
 	dataDir := t.TempDir()
 	first, err := MaterializeTokensV2Overlay(dataDir, nil)
@@ -60,10 +52,6 @@ func TestMaterializeTokensV2Overlay_Idempotent(t *testing.T) {
 	}
 }
 
-// TestMaterializeTokensV2Overlay_NoOpWhenBytesMatch pins the
-// write-if-unchanged contract: when the destination already has the
-// canonical embedded bytes, re-materialising MUST NOT call WriteFile
-// — proven by checking the file's mtime is unchanged across calls.
 func TestMaterializeTokensV2Overlay_NoOpWhenBytesMatch(t *testing.T) {
 	dataDir := t.TempDir()
 	out, err := MaterializeTokensV2Overlay(dataDir, nil)
@@ -74,8 +62,7 @@ func TestMaterializeTokensV2Overlay_NoOpWhenBytesMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat after first: %v", err)
 	}
-	// Backdate the mtime so a re-write would be observable.
-	old := stat1.ModTime().Add(-1 * 60 * 60 * 1_000_000_000) // -1h
+	old := stat1.ModTime().Add(-1 * 60 * 60 * 1_000_000_000)
 	if err := os.Chtimes(out, old, old); err != nil {
 		t.Fatalf("chtimes: %v", err)
 	}
@@ -93,11 +80,6 @@ func TestMaterializeTokensV2Overlay_NoOpWhenBytesMatch(t *testing.T) {
 	}
 }
 
-// TestMaterializeTokensV2Overlay_PreservesOperatorEdits is the
-// regression for the inverted edit-preservation logic: an operator who
-// tweaks the overlay in place (the workflow the doc comment promises is
-// safe) must keep their edit across a re-materialise, and the drift
-// must be reported on the warn writer rather than silently stomped.
 func TestMaterializeTokensV2Overlay_PreservesOperatorEdits(t *testing.T) {
 	dataDir := t.TempDir()
 	out, err := MaterializeTokensV2Overlay(dataDir, nil)
@@ -127,9 +109,6 @@ func TestMaterializeTokensV2Overlay_PreservesOperatorEdits(t *testing.T) {
 	}
 }
 
-// TestMaterializeTokensV2Overlay_RejectsEmptyDataDir guards the same
-// contract as the observability overlay: an empty dataDir is a caller
-// bug, not a silent CWD-relative materialise.
 func TestMaterializeTokensV2Overlay_RejectsEmptyDataDir(t *testing.T) {
 	_, err := MaterializeTokensV2Overlay("", nil)
 	if err == nil {

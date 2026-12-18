@@ -9,22 +9,14 @@ import (
 	"time"
 )
 
-// ObservabilityMode selects how the Prometheus + Grafana sidecars are
-// provisioned when an observability profile is enabled.
 type ObservabilityMode string
 
 const (
-	// ObservabilityModeAuto uses the host-shared stack and skips the
-	// per-instance overlay when the shared stack is reachable. Default.
-	ObservabilityModeAuto ObservabilityMode = "auto"
-	// ObservabilityModeShared forces shared-only: never materialize the
-	// per-instance overlay.
-	ObservabilityModeShared ObservabilityMode = "shared"
-	// ObservabilityModePerInstance forces the per-instance overlay.
+	ObservabilityModeAuto        ObservabilityMode = "auto"
+	ObservabilityModeShared      ObservabilityMode = "shared"
 	ObservabilityModePerInstance ObservabilityMode = "per-instance"
 )
 
-// ObservabilityModes lists the accepted --observability-mode values.
 func ObservabilityModes() []string {
 	return []string{
 		string(ObservabilityModeAuto),
@@ -40,7 +32,6 @@ func normalizeObservabilityMode(m ObservabilityMode) ObservabilityMode {
 	return m
 }
 
-// ValidateObservabilityMode rejects an unknown --observability-mode value.
 func ValidateObservabilityMode(m ObservabilityMode) error {
 	switch normalizeObservabilityMode(m) {
 	case ObservabilityModeAuto, ObservabilityModeShared, ObservabilityModePerInstance:
@@ -51,9 +42,6 @@ func ValidateObservabilityMode(m ObservabilityMode) error {
 	}
 }
 
-// usePerInstanceOverlay reports whether to materialize the per-instance
-// Prometheus + Grafana overlay: per-instance always does, shared never does,
-// and auto keeps it only as a fallback when the shared stack is unreachable.
 func usePerInstanceOverlay(mode ObservabilityMode, sharedReachable bool) bool {
 	switch normalizeObservabilityMode(mode) {
 	case ObservabilityModePerInstance:
@@ -70,10 +58,6 @@ const (
 	sharedHealthPollInterval = time.Second
 )
 
-// sharedStackReachable brings the host-shared observability stack up
-// (idempotent) and reports whether its Prometheus is actually serving. A stack
-// that is up but corrupt/unhealthy is treated as unreachable so auto falls back
-// to the per-instance overlay rather than binding to a broken data source.
 func sharedStackReachable(ctx context.Context, logw io.Writer) bool {
 	if _, err := EnsureSharedStack(ctx, logw); err != nil {
 		return false
@@ -85,8 +69,6 @@ func sharedStackReachable(ctx context.Context, logw io.Writer) bool {
 	return sharedPrometheusHealthy(ctx, fmt.Sprintf("http://%s:%d/-/healthy", host, port))
 }
 
-// sharedPrometheusHealthy polls a Prometheus readiness URL, retrying briefly so
-// a just-started stack isn't misread as unhealthy.
 func sharedPrometheusHealthy(ctx context.Context, url string) bool {
 	probeCtx, cancel := context.WithTimeout(ctx, sharedHealthTimeout)
 	defer cancel()

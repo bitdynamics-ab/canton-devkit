@@ -110,9 +110,6 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	coreServices := coreServicesFor(state.SpliceVersion)
 	newStatus := evalStatus(state.Status, probed, coreServices)
 
-	// Gate also includes `partial` — the V2 Token Standard image set
-	// has a perpetually-`starting` splice healthcheck that pegs the
-	// reconciler at `partial` forever (see assets/compose/tokens-v2.yml).
 	var livePorts map[string]int
 	if state.ComposeProject != "" &&
 		(newStatus == registry.StatusRunning || newStatus == registry.StatusPartial) {

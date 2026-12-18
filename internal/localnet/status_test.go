@@ -361,7 +361,6 @@ func TestEndpointsFromPorts(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d endpoints, want 2", len(got))
 	}
-	// Wallet UIs get the role-scoped wallet vhost URL.
 	if got[0].Key != "app_user_ui" || got[0].Label != "Wallet · app-user" || got[0].URL != "http://wallet.app-user.localnet-2.localhost:4485" {
 		t.Errorf("known endpoint mapping wrong: %+v", got[0])
 	}
@@ -370,8 +369,6 @@ func TestEndpointsFromPorts(t *testing.T) {
 	}
 }
 
-// Pins the per-role wallet endpoint keys and labels; the Wallet
-// screen resolves its iframe URL by key.
 func TestEndpointsFromPorts_WalletKeysStablePerRole(t *testing.T) {
 	got := endpointsFromPorts("localnet-2", map[string]int{
 		"app_user_ui":     4485,
@@ -395,7 +392,6 @@ func TestEndpointsFromPorts_WalletKeysStablePerRole(t *testing.T) {
 		if e.Label != want.label {
 			t.Errorf("key %q label = %q, want %q", key, e.Label, want.label)
 		}
-		// Every wallet UI resolves to its role-scoped wallet vhost.
 		if !strings.Contains(e.URL, "//"+want.host+":") {
 			t.Errorf("key %q URL = %q, want host %q", key, e.URL, want.host)
 		}

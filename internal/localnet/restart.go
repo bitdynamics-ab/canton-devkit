@@ -16,51 +16,21 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// listProjectContainers is a test seam over containers.List. The
-// unknown-service validation branch needs live project membership,
-// which normally requires a running docker daemon; tests override
-// this to script the known-service set.
 var listProjectContainers = containers.List
 
-// composeRestarter is the subset of *docker.ComposeRunner that
-// RunRestart drives. Extracted for the test seam (mirrors
-// DownOptions.NewRunner). *docker.ComposeRunner satisfies it.
 type composeRestarter interface {
 	Restart(ctx context.Context, services ...string) error
 	WaitForHealthy(ctx context.Context) error
 }
 
-// RestartOptions captures `localnet restart` flags.
 type RestartOptions struct {
-	Name string
-	// Services, when non-empty, restarts only those compose services
-	// (e.g. "canton", "splice"). Empty restarts the whole instance.
+	Name     string
 	Services []string
-	// SkipWait skips the post-restart readiness poll (useful for a
-	// single non-critical service bounce).
 	SkipWait bool
 
-	// NewRunner is a test-only seam. When nil, RunRestart builds the
-	// real *docker.ComposeRunner.
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeRestarter
 }
 
-// RunRestart bounces a running instance (or specific services) in
-// place via `docker compose restart`, then re-runs the readiness
-// wait and re-captures Canton's ephemeral gRPC ports.
-//
-// Why re-capture ports: Splice's compose publishes the participant
-// admin/ledger/json gRPC ports on EPHEMERAL host ports (no fixed
-// host-side bind). Docker re-assigns those on every container
-// restart, so the registry's cached participant_* ports would point
-// at dead host ports after a restart — breaking the Web UI Explorer,
-// DAR Manager, and `contracts`/`tx` CLI. The fixed UI ports
-// (app_user_ui, etc.) are explicit binds and survive a restart, so
-// only the Canton gRPC ports need re-capture here.
-//
-// Exit: ExitSuccess on a healthy restart, ExitUserError when the
-// instance isn't registered, ExitTimeout on interruption /
-// readiness timeout, ExitRuntimeFailure on a compose error.
 func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *RestartOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -89,12 +59,6 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		return exitcode.ExitRuntimeFailure
 	}
 
-	// Validate requested services against the live compose project
-	// (mirrors internal/cli/localnet/container.go's resolveContainerName):
-	// a typo'd `--service cantn` gets a friendly "known services: [...]"
-	// instead of a raw compose error. Best-effort: if the docker probe
-	// fails (daemon hiccup), fall through and let compose surface the
-	// error rather than blocking.
 	if len(opts.Services) > 0 {
 		if known, perr := listProjectContainers(ctx, state.ComposeProject); perr == nil && len(known) > 0 {
 			valid := make(map[string]bool, len(known))
@@ -141,9 +105,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			Env:          env,
 			WorkDir:      state.ProjectDir,
 			LogWriter:    out,
-			// Every Splice service is profile-gated; replay the enabled
-			// set or `restart` targets zero services. See composeProfiles.
-			Profiles: composeProfiles(state),
+			Profiles:     composeProfiles(state),
 		}
 	}
 
@@ -164,13 +126,6 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 				_, _ = fmt.Fprintln(errw, "Interrupted while waiting for services to become healthy")
 				return exitcode.ExitTimeout
 			}
-			// NOTE: we intentionally do NOT re-capture Canton ports
-			// on the readiness-timeout path. The containers aren't
-			// healthy yet, so a CaptureCantonPorts now could read
-			// half-bound or still-shifting ephemeral ports. The
-			// background reconciler (internal/ui/handlers/reconciler.go)
-			// re-captures once the instance reaches `running`, so the
-			// registry self-heals without us persisting bad ports here.
 			_, _ = fmt.Fprintf(errw, "Services did not become healthy after restart: %s\n", err)
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
@@ -178,9 +133,6 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		}
 	}
 
-	// Re-capture Canton's ephemeral gRPC ports (see godoc). Best-
-	// effort: an empty result (docker unavailable in tests) is a
-	// no-op merge that leaves the cached ports untouched.
 	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
 		state.Ports[key] = port
 	}

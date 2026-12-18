@@ -8,16 +8,6 @@ import (
 	"testing"
 )
 
-// TestTextProgress_StartStepOutput pins the exact byte sequence
-// TextProgress.StartStep produces for each visible step. CLI output
-// must remain byte-identical; this test catches drift introduced
-// when a refactor migrates a fmt.Fprintf callsite over to
-// progress.StartStep.
-//
-// "Visible" here = the three steps the existing CLI emits a header
-// line for (preflight / start_services / wait_healthy). The five
-// silent steps are covered by TestTextProgress_StartStepSilentSteps
-// below.
 func TestTextProgress_StartStepOutput(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -65,15 +55,6 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 	}
 }
 
-// TestTextProgress_StartStepSilentSteps pins the "silent" contract
-// for the five steps the existing CLI doesn't print a header for.
-// These steps still happen — and a future SSEProgress impl will
-// emit typed events for them — but TextProgress must produce zero
-// bytes or a refactor would accidentally add new lines to
-// `localnet up` output.
-//
-// Adding a step to textVisibleSteps is a deliberate CLI behaviour
-// change; this test fails loudly if someone slips one in.
 func TestTextProgress_StartStepSilentSteps(t *testing.T) {
 	silent := []Step{
 		StepResolveVersion,
@@ -99,10 +80,6 @@ func TestTextProgress_StartStepSilentSteps(t *testing.T) {
 	}
 }
 
-// TestTextProgress_FailStep pins the failure-line shape — the
-// existing up.go writes "Failed to X: <cause>" or just "X" when
-// cause is nil. The future SSEProgress impl needs to know the
-// expected separator so the typed event carries the same prose.
 func TestTextProgress_FailStep(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -138,11 +115,6 @@ func TestTextProgress_FailStep(t *testing.T) {
 	}
 }
 
-// TestTextProgress_DoneEmitsSurroundingBlankLines pins the success
-// marker shape — the existing up.go writes a leading newline before
-// "ready" and a trailing newline before the endpoint block. SSE
-// consumers don't render whitespace the same way, but for CLI byte
-// parity we must keep both newlines.
 func TestTextProgress_Done(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
@@ -153,9 +125,6 @@ func TestTextProgress_Done(t *testing.T) {
 	}
 }
 
-// TestTextProgress_DoneEmptyDetailIsNoop — calling Done with no
-// detail shouldn't print anything. SSEProgress will use this path
-// to publish a "done" event without text.
 func TestTextProgress_DoneEmptyDetailIsNoop(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
@@ -165,9 +134,6 @@ func TestTextProgress_DoneEmptyDetailIsNoop(t *testing.T) {
 	}
 }
 
-// TestTextProgress_WarnPrefix — every warning carries a "warning:"
-// prefix on stderr. Mirrors the existing dev-secret + JWT-capture
-// warning lines in up.go so the refactor doesn't drop the prefix.
 func TestTextProgress_WarnPrefix(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
@@ -178,11 +144,6 @@ func TestTextProgress_WarnPrefix(t *testing.T) {
 	}
 }
 
-// TestTextProgress_UpdateAndFinishAreNoops — the CLI doesn't print
-// mid-step progress or per-step completion lines today (the next
-// step's StartStep IS the implicit "previous step done" signal).
-// Pinning this contract ensures a refactor doesn't accidentally add
-// "% complete" spam to the terminal.
 func TestTextProgress_UpdateAndFinishAreNoops(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
@@ -194,11 +155,6 @@ func TestTextProgress_UpdateAndFinishAreNoops(t *testing.T) {
 	}
 }
 
-// TestTextProgress_OutErrEscapeHatches — the verbatim Out/Err
-// writers must round-trip exact bytes for already-formatted blocks
-// (preflight report tables, docker compose log forwarding,
-// endpoint listings). Anything that mangles those would break the
-// CLI byte-parity contract.
 func TestTextProgress_OutErrEscapeHatches(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
@@ -217,9 +173,6 @@ func TestTextProgress_OutErrEscapeHatches(t *testing.T) {
 	}
 }
 
-// TestNopProgress_DoesNothing — RunUp's tests use NopProgress when
-// they don't care about output. Verify every method is silent and
-// the Out/Err writers don't error.
 func TestNopProgress_DoesNothing(t *testing.T) {
 	p := NopProgress{}
 	p.StartStep(StepPreflight, "x")
@@ -236,19 +189,6 @@ func TestNopProgress_DoesNothing(t *testing.T) {
 	}
 }
 
-// TestStepConstants_FrontendParity is a forward-looking pin: every
-// Step constant declared here must show up in the frontend's
-// step→label map (webui-create.jsx::stepLabels) once that exists.
-//
-// Today the frontend lives at docs/design/mockups/webui-create.jsx
-// (a JSX mockup, not a TS module). Once an SSEProgress impl ships
-// and the frontend gains a real step renderer, this test should
-// grep the .ts/.tsx source for each token and fail if a constant
-// lacks a corresponding entry.
-//
-// Until then, this test pins the enum membership against the
-// labels map so an internal drift (new constant added without
-// updating stepLabel) is caught locally.
 func TestStepConstants_AllHaveLabels(t *testing.T) {
 	want := []Step{
 		StepResolveVersion,
@@ -266,8 +206,6 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		}
 	}
 	if len(stepLabel) != len(want) {
-		// Any extra entry in stepLabel that doesn't have a
-		// corresponding constant is a typo or stale label.
 		var extras []string
 		known := make(map[Step]bool, len(want))
 		for _, s := range want {

@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildUp() *cobra.Command {
+func UpCommand() *cobra.Command {
 	opts := &localnet.UpOptions{}
 	cmd := &cobra.Command{
 		Use:   "up [name]",
@@ -46,10 +46,6 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			// TextProgress renders RunUp's typed step events as
-			// terminal lines (the Web UI handler passes an
-			// SSEProgress instead). NewTextProgress auto-detects
-			// TTY vs plain output (pipes, CI).
 			prog := localnet.NewTextProgress(
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(

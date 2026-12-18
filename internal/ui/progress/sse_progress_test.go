@@ -13,17 +13,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-// TestSSEProgress_PublishesTypedStepEvents pins the JSON wire
-// shape the frontend consumes. webui-create.jsx's event log
-// renderer switches on `kind`; a missing or renamed field would
-// silently break the modal even though the SSE stream still
-// "works."
 func TestSSEProgress_PublishesTypedStepEvents(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 32)
 
-	p := New(hub, "demo")
+	p := NewSSEProgress(hub, "demo")
 	p.StartStep(localnet.StepPreflight, "")
 	p.UpdateStep(localnet.StepStartServices, "11/15 containers up", 71)
 	p.FinishStep(localnet.StepStartServices, "")
@@ -71,15 +66,12 @@ func TestSSEProgress_PublishesTypedStepEvents(t *testing.T) {
 	}
 }
 
-// TestSSEProgress_IDsMonotonic — the frontend's gap-detection
-// relies on event IDs being strictly increasing per stream. A
-// concurrent emit must not skip or reorder.
 func TestSSEProgress_IDsMonotonic(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 64)
 
-	p := New(hub, "demo")
+	p := NewSSEProgress(hub, "demo")
 	for i := 0; i < 20; i++ {
 		p.Warn(fmt.Sprintf("msg%d", i))
 	}
@@ -88,8 +80,6 @@ func TestSSEProgress_IDsMonotonic(t *testing.T) {
 	defer cancel()
 	events := drain(t, ch, 20, time.Second)
 
-	// IDs are stringified uint64s; compare numerically, not
-	// lexicographically (otherwise "9" > "10" trips the check).
 	for i := 0; i < len(events)-1; i++ {
 		gotN, _ := strconv.ParseUint(events[i].ID, 10, 64)
 		nextN, _ := strconv.ParseUint(events[i+1].ID, 10, 64)
@@ -103,17 +93,12 @@ func TestSSEProgress_IDsMonotonic(t *testing.T) {
 	}
 }
 
-// TestSSEProgress_OutErrEmitOutputEvents pins the io.Writer
-// adapter contract: each Write produces ONE event with stream
-// = "stdout" or "stderr", and the text drops the trailing
-// newline so the SSE wire layer doesn't emit a trailing empty
-// data: line.
 func TestSSEProgress_OutErrEmitOutputEvents(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 32)
 
-	p := New(hub, "demo")
+	p := NewSSEProgress(hub, "demo")
 	if _, err := p.Out().Write([]byte("ledger ready\n")); err != nil {
 		t.Fatalf("Out write: %v", err)
 	}
@@ -146,20 +131,15 @@ func TestSSEProgress_OutErrEmitOutputEvents(t *testing.T) {
 	}
 }
 
-// TestSSEProgress_OutWriter_EmptyAndWhitespaceWritesSkipped —
-// `fmt.Fprintln(w)` (just "\n") is common in the localnet code
-// for spacing; we don't want every blank line to fire an empty
-// output event on the wire. Pin the no-emit contract.
 func TestSSEProgress_OutWriter_EmptyAndWhitespaceWritesSkipped(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 8)
 
-	p := New(hub, "demo")
+	p := NewSSEProgress(hub, "demo")
 	_, _ = p.Out().Write([]byte(""))
 	_, _ = p.Out().Write([]byte("\n"))
 	_, _ = p.Out().Write([]byte("\n\n"))
-	// Then a real write — only this should produce an event.
 	_, _ = p.Out().Write([]byte("real content\n"))
 
 	ch, cancel := hub.SubscribeWithReplay(TopicFor("demo"))
@@ -177,17 +157,14 @@ func TestSSEProgress_OutWriter_EmptyAndWhitespaceWritesSkipped(t *testing.T) {
 	}
 }
 
-// TestSSEProgress_TopicNamespaced — events for instance "alpha"
-// must never appear on the "beta" subscription. Pins the
-// per-instance isolation that the create-flow relies on.
 func TestSSEProgress_TopicNamespaced(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("alpha"), 8)
 	hub.EnableBuffering(TopicFor("beta"), 8)
 
-	pa := New(hub, "alpha")
-	pb := New(hub, "beta")
+	pa := NewSSEProgress(hub, "alpha")
+	pb := NewSSEProgress(hub, "beta")
 	pa.Warn("alpha-msg")
 	pb.Warn("beta-msg")
 
@@ -207,8 +184,6 @@ func TestSSEProgress_TopicNamespaced(t *testing.T) {
 	}
 }
 
-// TestSSEProgress_SatisfiesProgressInterface is a compile-time
-// proof that SSEProgress is a valid localnet.Progress impl.
 func TestSSEProgress_SatisfiesProgressInterface(t *testing.T) {
 	var _ localnet.Progress = (*SSEProgress)(nil)
 }

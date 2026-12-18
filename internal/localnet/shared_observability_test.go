@@ -26,15 +26,6 @@ func seedMetricsState(name string, cantonPort, splicePort int) *registry.State {
 	return s
 }
 
-// TestReconcileSharedTargets_DropsOrphanAndDeadStatuses pins the
-// orphan-target GC: a target is kept only while its instance is present
-// in the registry index AND in a live (or imminently/temporarily live)
-// state — running, creating, paused. It is reaped when the instance is
-// absent (a crash that left the file behind) or in a dead state. The
-// failed/partial cases matter most: a failed or interrupted `down`
-// persists StatusFailed/StatusPartial and returns BEFORE deregistering,
-// so without reaping them the dead target would be scraped forever and
-// pin the refcount so the idle teardown never fires.
 func TestReconcileSharedTargets_DropsOrphanAndDeadStatuses(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
@@ -61,7 +52,7 @@ func TestReconcileSharedTargets_DropsOrphanAndDeadStatuses(t *testing.T) {
 	for _, st := range reap {
 		register("reap-"+string(st), st, true)
 	}
-	register("orphan", "", false) // target file but no index entry
+	register("orphan", "", false)
 
 	reconcileSharedTargets()
 
@@ -83,10 +74,6 @@ func TestReconcileSharedTargets_DropsOrphanAndDeadStatuses(t *testing.T) {
 	}
 }
 
-// TestRegisterInstanceTargets_WritesFileSDShape pins the file_sd JSON the
-// shared Prometheus reads: host.docker.internal:<hostport> targets with
-// {instance,component} labels so the bundled dashboard's `instance` var
-// keeps working.
 func TestRegisterInstanceTargets_WritesFileSDShape(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := seedMetricsState("demo", 54101, 54102)
@@ -128,9 +115,6 @@ func TestRegisterInstanceTargets_WritesFileSDShape(t *testing.T) {
 	}
 }
 
-// TestRegisterInstanceTargets_NoPortsFailsLoudly: a bring-up that didn't
-// capture the metrics ports must not register an empty (useless) target
-// file silently.
 func TestRegisterInstanceTargets_NoPortsFailsLoudly(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := seedMetricsState("noports", 0, 0)
@@ -142,7 +126,6 @@ func TestRegisterInstanceTargets_NoPortsFailsLoudly(t *testing.T) {
 	}
 }
 
-// TestDeregisterInstanceTargets_Idempotent
 func TestDeregisterInstanceTargets_Idempotent(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := DeregisterInstanceTargets("absent"); err != nil {
@@ -158,9 +141,6 @@ func TestDeregisterInstanceTargets_Idempotent(t *testing.T) {
 	}
 }
 
-// recordingSharedRunner is a sharedComposeOps stub that records whether
-// Up/Stop were called, for the refcount decision tests. upErr makes Up
-// fail, i.e. the shared stack is unreachable.
 type recordingSharedRunner struct {
 	upCalled, stopCalled bool
 	upErr                error
@@ -175,7 +155,6 @@ func (r *recordingSharedRunner) DiscoverPort(context.Context, string, int) (int,
 	return 39090, nil
 }
 
-// stubSharedRunner swaps newSharedRunner for rec until the test ends.
 func stubSharedRunner(t *testing.T, rec sharedComposeOps) {
 	t.Helper()
 	orig := newSharedRunner
@@ -183,13 +162,8 @@ func stubSharedRunner(t *testing.T, rec sharedComposeOps) {
 	t.Cleanup(func() { newSharedRunner = orig })
 }
 
-// TestNewSharedRunner_RefusesDockerUnderGoTest: the default runner must
-// not reach Docker from a test binary unless explicitly allowed, so an
-// unstubbed test can't boot (or tear down) the fixed-name shared project.
 func TestNewSharedRunner_RefusesDockerUnderGoTest(t *testing.T) {
 	t.Setenv(allowSharedStackInTestsEnv, "")
-	// Type-check before calling anything: on a regression, Stop would run
-	// the real `-p` teardown against the developer's shared stack.
 	got := newSharedRunner("compose.yaml", nil, t.TempDir(), io.Discard)
 	r, ok := got.(refusedSharedRunner)
 	if !ok {
@@ -212,20 +186,15 @@ func TestNewSharedRunner_RefusesDockerUnderGoTest(t *testing.T) {
 	}
 }
 
-// TestTeardownSharedStackIfIdle_RefcountGate: the shared stack is torn
-// down ONLY when no instance still references it (no target files). This
-// is the refcount that keeps the stack alive while any instance uses it.
 func TestTeardownSharedStackIfIdle_RefcountGate(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	rec := &recordingSharedRunner{}
 	stubSharedRunner(t, rec)
 
-	// Materialise so the compose file exists (teardown short-circuits if not).
 	if err := materializeSharedAssets(); err != nil {
 		t.Fatalf("materialize: %v", err)
 	}
 
-	// Two instances referenced → teardown must be a no-op.
 	_ = RegisterInstanceTargets(seedMetricsState("a", 1, 2))
 	_ = RegisterInstanceTargets(seedMetricsState("b", 3, 4))
 	if err := TeardownSharedStackIfIdle(context.Background(), io.Discard); err != nil {
@@ -235,7 +204,6 @@ func TestTeardownSharedStackIfIdle_RefcountGate(t *testing.T) {
 		t.Error("teardown stopped the shared stack while 2 instances still reference it")
 	}
 
-	// Deregister one → still referenced → still no teardown.
 	_ = DeregisterInstanceTargets("a")
 	rec.stopCalled = false
 	_ = TeardownSharedStackIfIdle(context.Background(), io.Discard)
@@ -243,7 +211,6 @@ func TestTeardownSharedStackIfIdle_RefcountGate(t *testing.T) {
 		t.Error("teardown stopped the shared stack while 1 instance still references it")
 	}
 
-	// Deregister the last → now idle → teardown fires.
 	_ = DeregisterInstanceTargets("b")
 	rec.stopCalled = false
 	_ = TeardownSharedStackIfIdle(context.Background(), io.Discard)
@@ -252,7 +219,6 @@ func TestTeardownSharedStackIfIdle_RefcountGate(t *testing.T) {
 	}
 }
 
-// TestMaterializeSharedAssets_WritesComposeAndConfig
 func TestMaterializeSharedAssets_WritesComposeAndConfig(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := materializeSharedAssets(); err != nil {
@@ -268,16 +234,12 @@ func TestMaterializeSharedAssets_WritesComposeAndConfig(t *testing.T) {
 			t.Errorf("expected materialised asset %s: %v", p, err)
 		}
 	}
-	// The shared prometheus config must use file_sd, not the per-instance
-	// static canton:10013 scrape.
 	body, _ := os.ReadFile(sharedPromConfigFile())
 	if !strings.Contains(string(body), "file_sd_configs") {
 		t.Error("shared-prometheus.yml should use file_sd_configs")
 	}
 }
 
-// TestSharedObservabilityRoot_HonorsRegistryOverride keeps the shared
-// stack inside the test's temp registry (no escape to the real ~/.canton).
 func TestSharedObservabilityRoot_HonorsRegistryOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", dir)

@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildRemove() *cobra.Command {
+func RemoveCommand() *cobra.Command {
 	opts := &localnet.RemoveOptions{}
 	cmd := &cobra.Command{
 		Use:     "remove [name]",
@@ -41,7 +41,6 @@ would be removed.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "--all and an instance name are mutually exclusive")
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			case opts.All:
-				// name stays empty; RunRemove walks every instance.
 			case !hasPos && !hasFlag:
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"instance name required: `localnet %s <name>` (or --name), or --all for every instance\n", cmd.Name())
@@ -75,10 +74,6 @@ would be removed.`,
 	return cmd
 }
 
-// confirmStopPrompt asks whether a running instance may be torn down as
-// part of remove. Non-TTY stdin (piped, redirected, /dev/null — the CI
-// shapes) returns an error pointing at --force instead of prompting
-// where nobody can answer.
 func confirmStopPrompt(in io.Reader, errw io.Writer) func(string) (bool, error) {
 	return func(name string) (bool, error) {
 		if !term.CanPrompt(in) {

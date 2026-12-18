@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestParseComposeImagesJSON pins the parse of `docker compose images
-// --format json` into a repository:tag → digest map, including the
-// dedupe of an image used by multiple containers and the skipping of
-// entries with no repository/ID.
 func TestParseComposeImagesJSON(t *testing.T) {
 	raw := []byte(`[
 	  {"ID":"sha256:aaa","ContainerName":"x-canton","Repository":"ghcr.io/ds/canton","Tag":"0.6.4"},
@@ -26,16 +22,13 @@ func TestParseComposeImagesJSON(t *testing.T) {
 	}
 	want := map[string]string{
 		"ghcr.io/ds/canton:0.6.4":        "sha256:aaa",
-		"ghcr.io/ds/wallet-web-ui:0.6.4": "sha256:bbb", // deduped across two containers
+		"ghcr.io/ds/wallet-web-ui:0.6.4": "sha256:bbb",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseComposeImagesJSON = %v, want %v", got, want)
 	}
 }
 
-// TestParseComposeImagesJSON_EmptyAndGarbage covers the best-effort
-// contract: empty output is (nil, nil); malformed JSON is an error so
-// CaptureImageDigests treats it as "couldn't capture" and skips.
 func TestParseComposeImagesJSON_EmptyAndGarbage(t *testing.T) {
 	if got, err := parseComposeImagesJSON([]byte("  \n")); err != nil || got != nil {
 		t.Errorf("empty: got (%v,%v), want (nil,nil)", got, err)
@@ -43,15 +36,11 @@ func TestParseComposeImagesJSON_EmptyAndGarbage(t *testing.T) {
 	if got, err := parseComposeImagesJSON([]byte("not json")); err == nil || got != nil {
 		t.Errorf("garbage: got (%v,%v), want (nil, error)", got, err)
 	}
-	// Valid JSON, but every entry lacks repo/ID → nil (nothing to track).
 	if got, err := parseComposeImagesJSON([]byte(`[{"ID":"","Repository":""}]`)); err != nil || got != nil {
 		t.Errorf("all-empty entries: got (%v,%v), want (nil,nil)", got, err)
 	}
 }
 
-// TestDiffImageDigests pins the drift logic: only keys present in BOTH
-// with a CHANGED digest are reported. Added/dropped images (key on one
-// side only) are not drift — that's a profile toggle, not a republish.
 func TestDiffImageDigests(t *testing.T) {
 	prior := map[string]string{
 		"ghcr.io/ds/canton:0.6.4":  "sha256:aaa",
@@ -59,9 +48,9 @@ func TestDiffImageDigests(t *testing.T) {
 		"ghcr.io/ds/dropped:0.6.4": "sha256:ddd",
 	}
 	current := map[string]string{
-		"ghcr.io/ds/canton:0.6.4": "sha256:aaa",     // unchanged
-		"ghcr.io/ds/splice:0.6.4": "sha256:CHANGED", // republished → drift
-		"ghcr.io/ds/added:0.6.4":  "sha256:eee",     // newly added → not drift
+		"ghcr.io/ds/canton:0.6.4": "sha256:aaa",
+		"ghcr.io/ds/splice:0.6.4": "sha256:CHANGED",
+		"ghcr.io/ds/added:0.6.4":  "sha256:eee",
 	}
 	got := DiffImageDigests(prior, current)
 	want := []string{"ghcr.io/ds/splice:0.6.4"}
@@ -69,7 +58,6 @@ func TestDiffImageDigests(t *testing.T) {
 		t.Errorf("DiffImageDigests = %v, want %v", got, want)
 	}
 
-	// No prior (first up) or no current (capture failed) → no drift.
 	if got := DiffImageDigests(nil, current); got != nil {
 		t.Errorf("DiffImageDigests(nil, current) = %v, want nil", got)
 	}
@@ -78,9 +66,6 @@ func TestDiffImageDigests(t *testing.T) {
 	}
 }
 
-// TestCaptureImageDigests_Seam exercises the capture path via the
-// composeImagesCmd seam: a successful JSON response maps to digests, and
-// a command error returns nil (best-effort, never fails the bring-up).
 func TestCaptureImageDigests_Seam(t *testing.T) {
 	orig := composeImagesCmd
 	defer func() { composeImagesCmd = orig }()

@@ -70,7 +70,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			prog := progress.New(hub, name)
+			prog := progress.NewSSEProgress(hub, name)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()

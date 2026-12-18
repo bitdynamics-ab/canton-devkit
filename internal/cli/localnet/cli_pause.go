@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildPause() *cobra.Command {
+func PauseCommand() *cobra.Command {
 	opts := &localnet.PauseOptions{}
 	cmd := &cobra.Command{
 		Use:   "pause [name]",
@@ -36,7 +36,7 @@ CPU. Resume with 'localnet resume' — no boot cost, no port changes. The
 	return cmd
 }
 
-func buildResume() *cobra.Command {
+func ResumeCommand() *cobra.Command {
 	opts := &localnet.PauseOptions{}
 	cmd := &cobra.Command{
 		Use:     "resume [name]",

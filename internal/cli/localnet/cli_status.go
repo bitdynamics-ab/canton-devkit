@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildStatus() *cobra.Command {
+func StatusCommand() *cobra.Command {
 	opts := &localnet.StatusOptions{}
 	cmd := &cobra.Command{
 		Use:   "status [name]",

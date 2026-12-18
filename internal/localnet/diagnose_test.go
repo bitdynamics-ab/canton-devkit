@@ -2,12 +2,6 @@ package localnet
 
 import "testing"
 
-// TestDiagnoseFromObs pins the JVM-warning false-positive guard: the JVM
-// `-Xmx exceeds half of the container's total memory` warning is
-// logged on EVERY startup of a memory-tight canton — it must NOT
-// alone trigger ErrCodeCantonOOM (that would false-positive every
-// 4 GiB Docker Desktop boot), AND a real OOM-kill must still be
-// detected even when the JVM didn't get a chance to log.
 func TestDiagnoseFromObs(t *testing.T) {
 	jvmWarn := "WARN: -Xmx (2.50 GB) exceeds half of the container's total memory 4.00 GB."
 	healthyUp := "Up 5 minutes (healthy)"
@@ -124,11 +118,6 @@ func TestDiagnoseFromObs(t *testing.T) {
 	}
 }
 
-// TestIsRestartingOOM pins the docker-status parsing. The status
-// string format is brittle (docker's wire format isn't a typed
-// API) — locking the strings we match means a docker version
-// bump that changes the wording is caught by this test rather
-// than a silent false-negative in production.
 func TestIsRestartingOOM(t *testing.T) {
 	yes := []string{
 		"Restarting (137) 3 seconds ago",
@@ -138,8 +127,8 @@ func TestIsRestartingOOM(t *testing.T) {
 	no := []string{
 		"Up 5 minutes (healthy)",
 		"Restarting (0) 1 second ago",
-		"Restarting (1) 3 seconds ago", // generic app error, not OOM
-		"Exited (137) 10 minutes ago",  // exited, not restart-looping
+		"Restarting (1) 3 seconds ago",
+		"Exited (137) 10 minutes ago",
 		"",
 	}
 	for _, s := range yes {

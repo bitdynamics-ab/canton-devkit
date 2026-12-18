@@ -10,7 +10,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// pauserFn adapts inline functions to composePauser.
 type pauserFn struct {
 	pause   func(context.Context) error
 	unpause func(context.Context) error
@@ -46,7 +45,7 @@ func TestRunPause_FreezesRunningInstance(t *testing.T) {
 }
 
 func TestRunResume_RequiresPaused(t *testing.T) {
-	seedRunningInstance(t, "demo") // running, not paused
+	seedRunningInstance(t, "demo")
 	opts := &PauseOptions{
 		Name: "demo",
 		NewRunner: fakePauser(pauserFn{

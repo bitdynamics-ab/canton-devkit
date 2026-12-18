@@ -16,23 +16,20 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-// ListOptions captures `localnet list` flags.
 type ListOptions struct {
-	Format string // "text" (default) or "json"
+	Format string
 }
 
-// listRow is one row of the output table, enriched with live status.
 type listRow struct {
 	Name          string `json:"name"`
 	SpliceVersion string `json:"splice_version"`
-	Status        string `json:"status"` // from index.json
-	Live          string `json:"live"`   // "yes"/"no" — does docker actually have containers
+	Status        string `json:"status"`
+	Live          string `json:"live"`
 	Ports         string `json:"ports"`
 	StartedAgo    string `json:"started_ago"`
 	CreatedAt     string `json:"created_at"`
 }
 
-// RunList prints every known instance.
 func RunList(ctx context.Context, out io.Writer, errw io.Writer, opts *ListOptions) int {
 	if opts == nil {
 		opts = &ListOptions{Format: "text"}
@@ -233,8 +230,6 @@ func humanSince(ts string) string {
 	}
 }
 
-// InstanceStartedAgo is the shared CLI/Web UI projection for a running
-// instance's age. Non-running instances intentionally have no uptime.
 func InstanceStartedAgo(createdAt string, status registry.Status) string {
 	if status != registry.StatusRunning {
 		return ""
@@ -242,9 +237,6 @@ func InstanceStartedAgo(createdAt string, status registry.Status) string {
 	return humanSince(createdAt)
 }
 
-// liveContainerCheck returns "yes" if at least one running container
-// carries the compose project label for the named instance, "no"
-// otherwise. Fails-soft: "?" on any docker error so the table still prints.
 func liveContainerCheck(ctx context.Context, project string) string {
 	cmd := exec.CommandContext(ctx, "docker", "ps",
 		"--filter", "label=com.docker.compose.project="+project,

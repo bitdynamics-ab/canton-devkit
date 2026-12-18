@@ -17,9 +17,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-// fakeSpliceProjectDir builds a tempdir with the env/<role>-auth-on.env
-// files captureCredentials reads, so a fake-driven RunUp reaches the
-// success path.
 func fakeSpliceProjectDir(t *testing.T) string {
 	t.Helper()
 	projectDir := t.TempDir()
@@ -39,8 +36,6 @@ func fakeSpliceProjectDir(t *testing.T) string {
 	return projectDir
 }
 
-// adapterBaseProfiles resolves the adapter's base --profile set for the
-// default test version (the services enabledProfiles always re-adds).
 func adapterBaseProfiles(t *testing.T) []string {
 	t.Helper()
 	version, err := splice.Resolve(splice.LatestAlias)
@@ -54,8 +49,6 @@ func adapterBaseProfiles(t *testing.T) []string {
 	return adapter.Profiles()
 }
 
-// TestValidateProfiles is the unit-level guard for the shared
-// allowlist both surfaces use.
 func TestValidateProfiles(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -79,9 +72,6 @@ func TestValidateProfiles(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("ValidateProfiles(%v) err=%v, wantErr=%v", tc.profiles, err, tc.wantErr)
 			}
-			// On the error path the message must name the offending
-			// profile and list the supported set so a CLI user can
-			// self-correct.
 			if tc.wantErr {
 				msg := err.Error()
 				if !strings.Contains(msg, "unknown profile") ||
@@ -93,10 +83,6 @@ func TestValidateProfiles(t *testing.T) {
 	}
 }
 
-// TestRunUp_RejectsUnknownProfile: a typo'd profile must fail
-// RunUp with ExitUserError BEFORE any docker work — mirroring the Web
-// UI's 400 guard so `dpm localnet up --profile observabilty` can't
-// silently produce a metric-less instance.
 func TestRunUp_RejectsUnknownProfile(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
@@ -107,7 +93,7 @@ func TestRunUp_RejectsUnknownProfile(t *testing.T) {
 		&UpOptions{
 			Name:          "typo",
 			Version:       splice.LatestAlias,
-			Profiles:      []string{"observabilty"}, // missing 'i'
+			Profiles:      []string{"observabilty"},
 			SkipPreflight: true,
 			FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
 				fetchCalled = true
@@ -129,23 +115,13 @@ func TestRunUp_RejectsUnknownProfile(t *testing.T) {
 	}
 }
 
-// TestRunUp_InheritsOptInProfilesOnReup: a plain `down` -> `up` with no
-// --profile re-enables the opt-in profiles the instance was last brought
-// up with. state.Profiles persists the FULL set (adapter base +
-// opt-ins); the re-up recovers just the opt-ins by subtracting the base,
-// and enabledProfiles re-adds the base — so the persisted set is the same
-// full set, with no double-counting.
 func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	// The inherited observability profile probes the shared stack; report it
-	// unreachable so RunUp falls back to the (stubbed) per-instance overlay.
 	stubSharedRunner(t, &recordingSharedRunner{upErr: errors.New("shared stack stubbed out")})
 	projectDir := fakeSpliceProjectDir(t)
 	base := adapterBaseProfiles(t)
 
 	const name = "survivor"
-	// Seed a prior STOPPED state recording the FULL set (base + observability),
-	// as `up --profile observability` then `down` persists it.
 	seeded := registry.NewState(name, splice.LatestAlias)
 	seeded.Status = registry.StatusStopped
 	seeded.Profiles = append(append([]string(nil), base...), ObservabilityProfileName)
@@ -157,7 +133,6 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out, errBuf bytes.Buffer
-	// NOTE: Profiles intentionally empty — the inheritance is the point.
 	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          name,
@@ -195,9 +170,6 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	}
 }
 
-// TestRunUp_ExplicitProfilesOverrideStoredOnReup: an explicit --profile on
-// re-up REPLACES the stored set (doesn't merge / inherit), so a user can
-// deliberately change or drop the opt-ins.
 func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	projectDir := fakeSpliceProjectDir(t)
@@ -219,7 +191,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 		&UpOptions{
 			Name:          name,
 			Version:       splice.LatestAlias,
-			Profiles:      []string{TokensV2ProfileName}, // explicit, different
+			Profiles:      []string{TokensV2ProfileName},
 			SkipPreflight: true,
 			FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
 				return projectDir, nil
@@ -243,9 +215,6 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 	}
 }
 
-// TestSubtractProfiles pins the opt-in recovery: full set minus the adapter
-// base yields the opt-ins; an old opts-only persisted set (no base) passes
-// through unchanged so it still re-enables.
 func TestSubtractProfiles(t *testing.T) {
 	base := []string{"sv", "app-provider", "app-user", "swagger-ui"}
 	cases := []struct {

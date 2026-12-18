@@ -16,23 +16,18 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-// stopStartMux mounts the instance handlers with a hub (required for
-// the /start bring-up fallback path).
 func stopStartMux(t *testing.T) *httptest.Server {
 	t.Helper()
 	jobsReset()
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
 	mux := http.NewServeMux()
-	MountInstances(mux, hub)
+	Mount(mux, hub)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-// Without stubbing, the bring-up branch really boots Canton, and the
-// containers it leaves behind push every later run down the fast-start
-// branch instead.
 func stubStartPath(t *testing.T, existing []containers.Info) chan *localnet.UpOptions {
 	t.Helper()
 	upOpts := make(chan *localnet.UpOptions, 1)
@@ -69,7 +64,6 @@ func TestStop_InvalidName400(t *testing.T) {
 func TestStop_UnknownInstance400(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv := stopStartMux(t)
-	// RunStop surfaces an unregistered instance as ExitUserError → 400.
 	resp, err := http.Post(srv.URL+"/api/instances/ghost/stop", "application/json", nil)
 	if err != nil {
 		t.Fatalf("POST: %v", err)
@@ -123,10 +117,6 @@ func TestStart_Paused409(t *testing.T) {
 	}
 }
 
-// TestStart_StoppedNoContainers202 — a stopped instance whose compose
-// project no longer has any containers (containers.List returns empty,
-// no error, when the project is absent) falls back to a full bring-up,
-// which is async: 202 + events_url.
 func TestStart_StoppedNoContainers202(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "pebble", "0.6.4",
@@ -176,12 +166,10 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 	}
 }
 
-// TestStartStub503WithoutHub — without a hub the /start route is
-// stubbed 503 (the bring-up fallback needs SSE).
 func TestStartStub503WithoutHub(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	mux := http.NewServeMux()
-	MountInstances(mux, nil)
+	Mount(mux, nil)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	resp, err := http.Post(srv.URL+"/api/instances/demo/start", "application/json", nil)

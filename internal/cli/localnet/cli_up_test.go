@@ -6,12 +6,8 @@ import (
 	"testing"
 )
 
-// TestUpProfileFlagHelp pins the --profile help text so the per-
-// component prometheus/grafana flags surface to users who run
-// `localnet up --help`. The text is the discoverability contract;
-// without it users couldn't find the new flags.
 func TestUpProfileFlagHelp(t *testing.T) {
-	cmd := buildUp()
+	cmd := UpCommand()
 	flag := cmd.Flag("profile")
 	if flag == nil {
 		t.Fatal("expected --profile flag on `up`")
@@ -24,12 +20,6 @@ func TestUpProfileFlagHelp(t *testing.T) {
 	}
 }
 
-// TestUpProfileFlagParses ensures the cobra --profile flag accepts
-// each of the four observability combinations end-to-end. This
-// catches accidental flag-type changes (e.g. switching from
-// StringSlice to StringArray would silently break comma-separated
-// invocations like `--profile prometheus,grafana` documented in
-// the CLI help).
 func TestUpProfileFlagParses(t *testing.T) {
 	cases := []struct {
 		name string
@@ -48,8 +38,7 @@ func TestUpProfileFlagParses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := buildUp()
-			// Don't actually run — just parse.
+			cmd := UpCommand()
 			cmd.RunE = nil
 			if err := cmd.ParseFlags(tc.argv); err != nil {
 				t.Fatalf("parse %v: %v", tc.argv, err)
@@ -65,11 +54,8 @@ func TestUpProfileFlagParses(t *testing.T) {
 	}
 }
 
-// TestUpHasNoStartAlias confirms `start` is NOT an alias for `up`:
-// `start` is now its own command (intelligent compose-start with an
-// up fallback), so aliasing it here would shadow that command.
 func TestUpHasNoStartAlias(t *testing.T) {
-	cmd := buildUp()
+	cmd := UpCommand()
 	for _, a := range cmd.Aliases {
 		if a == "start" {
 			t.Fatal("`up` must not alias 'start' — it's a standalone command now")
@@ -77,10 +63,8 @@ func TestUpHasNoStartAlias(t *testing.T) {
 	}
 }
 
-// TestUpRejectsPositionalAndFlag confirms that providing the name
-// both as a positional arg and --name is an error.
 func TestUpRejectsPositionalAndFlag(t *testing.T) {
-	cmd := buildUp()
+	cmd := UpCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)

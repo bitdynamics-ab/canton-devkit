@@ -14,9 +14,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// stubProjectContainers swaps the listProjectContainers seam for the
-// duration of a test, returning the given services as live compose
-// containers. Restores the real containers.List on cleanup.
 func stubProjectContainers(t *testing.T, services ...string) {
 	t.Helper()
 	prev := listProjectContainers
@@ -30,8 +27,6 @@ func stubProjectContainers(t *testing.T, services ...string) {
 	}
 }
 
-// restarterFn adapts inline functions to composeRestarter so each
-// test can script the Restart + WaitForHealthy outcomes.
 type restarterFn struct {
 	restart func(context.Context, ...string) error
 	wait    func(context.Context) error
@@ -74,7 +69,6 @@ func TestRunRestart_HappyPath(t *testing.T) {
 	if !called {
 		t.Error("Restart was not invoked")
 	}
-	// Status persists as running.
 	st, err := registry.Read("rs-happy")
 	if err != nil {
 		t.Fatalf("read after restart: %v", err)
@@ -166,7 +160,7 @@ func TestRunRestart_UnknownServiceRejected(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	code := RunRestart(context.Background(), &out, &errBuf, &RestartOptions{
 		Name:     "rs-typo",
-		Services: []string{"cantn"}, // typo of "canton"
+		Services: []string{"cantn"},
 		NewRunner: func(string, []string, []string, []string, string, io.Writer) composeRestarter {
 			return restarterFn{
 				restart: func(context.Context, ...string) error { restartCalled = true; return nil },
@@ -184,7 +178,6 @@ func TestRunRestart_UnknownServiceRejected(t *testing.T) {
 	if !strings.Contains(stderr, `unknown service "cantn"`) {
 		t.Errorf("expected the typo'd service in the error; stderr=%q", stderr)
 	}
-	// Known services listed, sorted, for the user to copy.
 	if !strings.Contains(stderr, "Known services: canton, postgres, splice") {
 		t.Errorf("expected sorted known-services hint; stderr=%q", stderr)
 	}
@@ -212,23 +205,18 @@ func TestRunRestart_KnownServiceAccepted(t *testing.T) {
 func TestRunRestart_PortRecapturePersisted(t *testing.T) {
 	seedRunningInstance(t, "rs-ports")
 
-	// Seed stale ports into the registry.
 	st, _ := registry.Read("rs-ports")
 	st.Ports = map[string]int{
-		"participant_ledger_app-user": 11111, // stale
-		"app_user_ui":                 2000,  // fixed UI port, should survive
+		"participant_ledger_app-user": 11111,
+		"app_user_ui":                 2000,
 	}
 	if err := registry.Write(st); err != nil {
 		t.Fatalf("seed ports: %v", err)
 	}
 
-	// Stub composePortCmd so CaptureCantonPorts returns refreshed
-	// values without requiring a running docker daemon.
 	prev := composePortCmd
 	t.Cleanup(func() { composePortCmd = prev })
 	composePortCmd = func(_ context.Context, project, service string, internal int) ([]byte, error) {
-		// Return a new host port = internal + 50000 for every known
-		// Canton internal port.
 		return []byte(fmt.Sprintf("0.0.0.0:%d\n", internal+50000)), nil
 	}
 
@@ -246,16 +234,12 @@ func TestRunRestart_PortRecapturePersisted(t *testing.T) {
 		t.Fatalf("read after restart: %v", err)
 	}
 
-	// The stale ledger port should be replaced by the refreshed value.
-	// Internal port 2901 → host 52901.
 	if got := after.Ports["participant_ledger_app-user"]; got != 52901 {
 		t.Errorf("participant_ledger_app-user = %d, want 52901 (refreshed)", got)
 	}
-	// A fixed UI port that CaptureCantonPorts doesn't touch should survive.
 	if got := after.Ports["app_user_ui"]; got != 2000 {
 		t.Errorf("app_user_ui = %d, want 2000 (preserved)", got)
 	}
-	// Spot-check another Canton port was captured.
 	if got := after.Ports["participant_admin_sv"]; got != 54902 {
 		t.Errorf("participant_admin_sv = %d, want 54902", got)
 	}

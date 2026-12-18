@@ -12,21 +12,16 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// LogsOptions captures `localnet logs` flags.
 type LogsOptions struct {
 	Name     string
 	Services []string
 	Follow   bool
-	Tail     string // "100" or "all"; passed through to docker compose
-	Since    string // duration string, optional
+	Tail     string
+	Since    string
 
-	// RunFn is a test seam for the docker invocation. Production callers
-	// leave it nil so RunLogs uses exec.CommandContext.
 	RunFn func(ctx context.Context, args []string, dir string, env []string, out io.Writer, errw io.Writer) error
 }
 
-// RunLogs proxies to `docker compose logs`. SIGINT is forwarded to the
-// child process so Ctrl-C cleanly terminates `--follow` streams.
 func RunLogs(ctx context.Context, out io.Writer, errw io.Writer, opts *LogsOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -41,10 +36,6 @@ func RunLogs(ctx context.Context, out io.Writer, errw io.Writer, opts *LogsOptio
 		return exitcode.ExitRuntimeFailure
 	}
 
-	// `logs` only needs the already-created containers for this Compose
-	// project. Do not replay -f/--env-file here: doing so rebuilds the
-	// active Compose model and can exclude profile-gated services unless
-	// every profile from `up` is replayed exactly.
 	args := []string{"compose", "-p", state.ComposeProject}
 	args = append(args, "logs")
 	if opts.Follow {
@@ -64,7 +55,7 @@ func RunLogs(ctx context.Context, out io.Writer, errw io.Writer, opts *LogsOptio
 	}
 	if err := run(ctx, args, "", nil, out, errw); err != nil {
 		if ctx.Err() != nil {
-			return exitcode.ExitSuccess // graceful Ctrl-C
+			return exitcode.ExitSuccess
 		}
 		_, _ = fmt.Fprintf(errw, "docker compose logs: %s\n", err)
 		return exitcode.ExitRuntimeFailure

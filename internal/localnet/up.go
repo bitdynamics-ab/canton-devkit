@@ -258,9 +258,6 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		return exitcode.ExitRuntimeFailure
 	}
 
-	// Pre-allocate UI host ports. Splice's nginx/swagger/postgres
-	// services don't honor TEST_PORT — they only consume the per-service
-	// env vars (APP_USER_UI_PORT etc).
 	portEnvVars := uiports.EnvVars()
 	if wantPrometheus {
 		portEnvVars = append(portEnvVars, "PROMETHEUS_HOST_PORT")
@@ -326,16 +323,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 			EnvFiles:     envFiles,
 			WorkDir:      projectDir,
 			LogWriter:    prog.Out(),
-			// docker compose v5 treats CLI --profile as REPLACING (not
-			// augmenting) COMPOSE_PROFILES from the env, so an
-			// `up --profile tokens-v2` invocation activates only
-			// tokens-v2 and every base service (sv / app-provider /
-			// app-user / swagger-ui) is filtered out → "no service
-			// selected". Merge the adapter's base profiles with the
-			// user's opt-ins on the CLI so the union is what docker
-			// compose sees. Persisted as state.Profiles above so
-			// restart/pause/status replay the identical set.
-			Profiles: enabledProfiles,
+			Profiles:     enabledProfiles,
 		}
 	}
 
@@ -480,13 +468,6 @@ func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.St
 	}.Render(out)
 }
 
-// The JVM logs that warning on EVERY startup of a memory-tight
-// canton container — it's a JVM config-time advisory, not an OOM
-// event. Pattern-matching it would false-positive on every boot
-// of a 4 GiB Docker Desktop, AND would false-negative when canton
-// actually OOM-kills (the kernel kills the JVM before it can log
-// anything; the container restarts and the new JVM's startup log
-// has no OOM trace).
 func diagnoseUnhealthy(ctx context.Context, project string) string {
 	infos, err := containers.List(ctx, project)
 	if err != nil {

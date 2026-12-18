@@ -130,7 +130,6 @@ func seedLogsInstance(t *testing.T, name string) string {
 		t.Fatalf("registry.Write: %v", err)
 	}
 
-	// Write overlay.env so downstream commands can resolve env files.
 	if _, err := WriteOverlayEnv(state.DataDir, map[string]string{
 		"LOCALNET_DIR":   projectDir,
 		"IMAGE_TAG":      "0.6.4",

@@ -1,32 +1,5 @@
 //go:build integration
 
-// Package localnet contains integration tests gated behind the `integration`
-// build tag. Run with:
-//
-//	go test -tags=integration -timeout=30m ./internal/localnet/...
-//
-// Requires:
-//   - Docker daemon running on the host
-//   - Network access to github.com to fetch the Splice tarball
-//   - ~3-5 minutes per `up` (Splice onboarding is slow)
-//   - At least 10 GB free disk + 4 GB Docker daemon memory
-//
-// Skipped automatically by `go test ./...` (no tag). Run nightly or on
-// release tags via .github/workflows/integration.yml.
-//
-// What this catches that unit tests don't:
-//   - Real `docker compose up` against Splice: exercises the WorkDir+
-//     Env wiring on a fresh subprocess, every adapter env var,
-//     classifyHealth against actual `docker compose ps` output, the
-//     full container-rename overlay.
-//   - Whether `status`, `creds`, `logs`, `down` actually function after
-//     `up` returns (the family of "fresh shell" bugs that prompted
-//     composeenv.go).
-//
-// What it does NOT catch:
-//   - Cross-platform issues (only ubuntu-latest in CI).
-//   - UI behaviour (no headless browser).
-
 package localnet
 
 import (
@@ -43,10 +16,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// instanceName is unique per CI run (use the runner attempt number) so
-// failed previous runs don't collide. Locally, fall back to a stable
-// name so `go test -tags=integration` repeatedly against the same dev
-// box reuses the cache.
 func instanceName() string {
 	if v := os.Getenv("GITHUB_RUN_ATTEMPT"); v != "" {
 		return "ci-" + v
@@ -61,11 +30,8 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 
 	name := instanceName()
 
-	// Best-effort pre-clean: ignore errors so a fresh runner with no
-	// prior state still proceeds.
 	_ = runDown(t, name)
 
-	// up
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	t.Logf("Bringing up instance %q (this can take 3-5 min)...", name)
@@ -73,7 +39,6 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		t.Fatalf("up: exit %d", code)
 	}
 	defer func() {
-		// Always tear down, even on later assertion failure.
 		t.Logf("Tearing down instance %q...", name)
 		_ = runDown(t, name)
 	}()
@@ -100,16 +65,12 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 		}
 	}
 
-	// state.json was written
 	stateFile := filepath.Join(os.Getenv("HOME"), ".canton-devkit", "localnet", name, "state.json")
 	if _, err := os.Stat(stateFile); err != nil {
 		t.Errorf("state.json missing at %s: %v", stateFile, err)
 	}
 }
 
-// runDown invokes RunDown with a generous timeout. Returns the exit code
-// from RunDown so callers can tell "instance didn't exist" (success or
-// user-error, both acceptable) from a real failure.
 func runDown(t *testing.T, name string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

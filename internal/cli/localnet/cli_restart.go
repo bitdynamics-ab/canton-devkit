@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildRestart() *cobra.Command {
+func RestartCommand() *cobra.Command {
 	opts := &localnet.RestartOptions{}
 	cmd := &cobra.Command{
 		Use:   "restart [name]",
@@ -32,9 +32,6 @@ restart). Use --service to restart only specific compose services.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			// Format-validate each --service up front (cheap, no
-			// docker) — same regex container/logs use. RunRestart
-			// additionally checks membership against the live project.
 			for _, svc := range opts.Services {
 				if !validServiceArg.MatchString(svc) {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(),

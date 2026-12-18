@@ -13,25 +13,18 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-// resumeMux mounts the instance handlers (including the new
-// POST /api/instances/{name}/up). The hub IS required — the resume
-// flow registers a buffer + spawns the same goroutine as create.
 func resumeMux(t *testing.T) (*httptest.Server, *stream.Hub) {
 	t.Helper()
 	jobsReset()
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
 	mux := http.NewServeMux()
-	MountInstances(mux, hub)
+	Mount(mux, hub)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, hub
 }
 
-// TestResume_StoppedInstance202 — the happy path the user-reported
-// bug needs: instance is stopped (registry says so, containers are
-// gone), and POST /up brings it back up. The recording stub also pins
-// the no-silent-upgrade rule: resume reuses the recorded version.
 func TestResume_StoppedInstance202(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "pebble", "0.6.4",
@@ -73,10 +66,6 @@ func TestResume_StoppedInstance202(t *testing.T) {
 	}
 }
 
-// TestResume_UnknownInstance404 — a name that's not in the registry
-// can't be "resumed". This catches typos and prevents the handler
-// from quietly spawning an up-from-scratch for a name the user
-// didn't explicitly create.
 func TestResume_UnknownInstance404(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv, _ := resumeMux(t)
@@ -92,11 +81,6 @@ func TestResume_UnknownInstance404(t *testing.T) {
 	}
 }
 
-// TestResume_AlreadyRunning409 — if the registry says running, the
-// resume endpoint refuses. The user should be using /down to
-// restart, not the resume verb. The 409 makes the distinction
-// surface in the UI as an actionable error instead of silently
-// duplicating work.
 func TestResume_AlreadyRunning409(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4",
@@ -114,9 +98,6 @@ func TestResume_AlreadyRunning409(t *testing.T) {
 	}
 }
 
-// TestResume_InvalidName400 — same gate as every other instance
-// endpoint. A malformed name (path-traversal, illegal chars) must
-// 400 before we touch the registry.
 func TestResume_InvalidName400(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	srv, _ := resumeMux(t)

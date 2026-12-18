@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildStart() *cobra.Command {
+func StartCommand() *cobra.Command {
 	opts := &localnet.StartOptions{}
 	cmd := &cobra.Command{
 		Use:   "start [name]",
@@ -34,9 +34,6 @@ Use 'localnet up' directly when you need to choose a version or profiles.`,
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			opts.Name = name
-			// TextProgress renders RunUp's typed step events on the
-			// up-fallback paths; the fast compose-start path writes
-			// plain lines to stdout.
 			prog := localnet.NewTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
 				localnet.RunStart(cmd.Context(), prog, cmd.OutOrStdout(), cmd.ErrOrStderr(), opts))

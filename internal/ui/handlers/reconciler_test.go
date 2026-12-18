@@ -7,11 +7,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// TestCachedCaptureCantonPorts_ServesFromCache pins the
-// fix: the reconciler hit `docker compose port` 9 times per port
-// per cycle (so 9 subprocesses every 15s per running instance). A
-// TTL cache eliminates the burst for the common stable case while
-// still letting drift propagate within one TTL window.
 func TestCachedCaptureCantonPorts_ServesFromCache(t *testing.T) {
 	resetCantonPortsCache()
 	calls := 0
@@ -32,11 +27,6 @@ func TestCachedCaptureCantonPorts_ServesFromCache(t *testing.T) {
 	}
 }
 
-// TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache asserts
-// a probe failure (empty map) is NOT cached — otherwise a single
-// flaky docker call would suppress port discovery for the full TTL
-// window and consumers would render stale data even after the
-// daemon recovers.
 func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 	resetCantonPortsCache()
 	calls := 0
@@ -45,15 +35,13 @@ func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 	captureCantonPorts = func(context.Context, string) map[string]int {
 		calls++
 		if calls == 1 {
-			return nil // first call fails
+			return nil
 		}
 		return map[string]int{"participant_admin_app-user": 61252}
 	}
-	// First call: probe failure, not cached.
 	if got := cachedCaptureCantonPorts(context.Background(), "p"); len(got) != 0 {
 		t.Errorf("first call: want empty (probe failure), got %v", got)
 	}
-	// Second call: must re-probe (no cached entry from failure).
 	got := cachedCaptureCantonPorts(context.Background(), "p")
 	if got["participant_admin_app-user"] != 61252 {
 		t.Errorf("second call: want fresh probe, got %v", got)
@@ -63,33 +51,18 @@ func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 	}
 }
 
-// TestReconcileOne_LockedAgainstConcurrentWrite pins the invariant —
-// regression: ReconcileOne used to read state, probe (slow), and
-// write the full struct back without re-reading under the lock —
-// so any field a concurrent writer (e.g. `localnet down` updating
-// Credentials, or the token CLI updating Tokens) flipped while we
-// were probing got clobbered.
-//
-// The fix takes the registry lock, re-reads, and applies ONLY the
-// port-drift delta. This test simulates the race by mutating the
-// on-disk state.Credentials from inside the captureCantonPorts
-// stub — i.e. between our pre-lock snapshot and the lock-acquire
-// — then asserts the post-reconcile state still carries the
-// "concurrent writer's" credential.
 func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	jobsReset()
 	resetCantonPortsCache()
 
-	// Seed: an instance the reconciler thinks is running, with
-	// known ports and one credential.
 	initial := &registry.State{
 		SchemaVersion:  registry.SchemaVersion,
 		Name:           "inst",
 		Status:         registry.StatusRunning,
 		ComposeProject: "canton-inst",
 		Ports: map[string]int{
-			"participant_admin_app-user": 58953, // stale — will drift
+			"participant_admin_app-user": 58953,
 		},
 		Credentials: map[string]registry.Credential{
 			"app-user": {Role: "app-user", User: "alice", JWT: "OLD"},
@@ -99,36 +72,19 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 		t.Fatalf("seed write: %v", err)
 	}
 
-	// containersList stub: report one healthy container so
-	// evalStatus stays at StatusRunning (no flip, only port drift).
 	origContainers := reconcileContainersList
 	t.Cleanup(func() { reconcileContainersList = origContainers })
 	reconcileContainersList = func(context.Context, string) ([]ContainerHealth, error) {
 		return []ContainerHealth{{State: "running", Health: "healthy"}}, nil
 	}
 
-	// with the core-services hoist, evalStatus collapses to
-	// `failed` when any core service is missing from the snapshot.
-	// This test isn't about that path — stub the resolver to nil so
-	// evalStatus skips the core check and we exercise only the
-	// lock+re-read invariant.
 	origCore := coreServicesFor
 	t.Cleanup(func() { coreServicesFor = origCore })
 	coreServicesFor = func(string) []string { return nil }
 
-	// captureCantonPorts stub: simulate a concurrent writer
-	// flipping Credentials between our pre-lock state-read and
-	// the lock acquisition. If the fix is correct, ReconcileOne
-	// re-reads fresh state under the lock and our NEW jwt
-	// survives. If the bug is back, ReconcileOne's Write of the
-	// stale snapshot clobbers it back to "OLD".
 	origCapture := captureCantonPorts
 	t.Cleanup(func() { captureCantonPorts = origCapture })
 	captureCantonPorts = func(_ context.Context, project string) map[string]int {
-		// Concurrent-writer simulation: rewrite Credentials on
-		// disk. The writer-side is intentionally lock-free here
-		// because the only thing we're testing is that the
-		// READER (ReconcileOne) re-reads under its lock.
 		racy, err := registry.Read("inst")
 		if err != nil {
 			t.Errorf("concurrent-writer read: %v", err)
@@ -138,8 +94,6 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 		if err := registry.Write(racy); err != nil {
 			t.Errorf("concurrent-writer write: %v", err)
 		}
-		// Return a drifted port set so the reconciler has a
-		// reason to write at all.
 		return map[string]int{"participant_admin_app-user": 61252}
 	}
 
@@ -159,13 +113,9 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 	}
 }
 
-// TestEvalStatus pins the decision table. Each row reads
-// like a contract: "given the docker compose ps snapshot, what
-// status should the dashboard show?" Failures here would silently
-// re-introduce the bug the reconciler exists to fix.
 func TestEvalStatus(t *testing.T) {
 	healthy := ContainerHealth{State: "running", Health: "healthy"}
-	noHealthcheckRunning := ContainerHealth{State: "running"} // nginx, swagger-ui style
+	noHealthcheckRunning := ContainerHealth{State: "running"}
 	starting := ContainerHealth{State: "running", Health: "starting"}
 	unhealthy := ContainerHealth{State: "running", Health: "unhealthy"}
 	restarting := ContainerHealth{State: "restarting"}
@@ -240,17 +190,12 @@ func TestEvalStatus(t *testing.T) {
 			want:       registry.StatusFailed,
 		},
 		{
-			// `localnet stop` leaves exited containers in place; a
-			// cleanly-stopped instance must stay stopped, not flip to
-			// partial (which would look broken + hide the Start button).
 			name:       "cached stopped + all exited → stopped (localnet stop resting state)",
 			cached:     registry.StatusStopped,
 			containers: []ContainerHealth{exited, exited},
 			want:       registry.StatusStopped,
 		},
 		{
-			// A running container against a cached-stopped instance means
-			// it was started out-of-band; the normal eval should take over.
 			name:       "cached stopped + something running → running (started out-of-band)",
 			cached:     registry.StatusStopped,
 			containers: []ContainerHealth{healthy, healthy},
@@ -259,9 +204,6 @@ func TestEvalStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// nil coreServices = skip the core check; these
-			// cases pin the pre-health-averaging behaviour
-			// and must keep passing unchanged.
 			got := evalStatus(c.cached, c.containers, nil)
 			if got != c.want {
 				t.Errorf("evalStatus(%v, %d containers) = %v; want %v",
@@ -271,26 +213,15 @@ func TestEvalStatus(t *testing.T) {
 	}
 }
 
-// TestRefreshCantonPorts pins the fix: when canton has been
-// recreated and ephemeral host ports drifted, the reconciler must
-// rewrite state.Ports with the live capture, regardless of whether
-// the high-level status changed.
-//
-// The motivating bug: v2-canton restarts (clean exit 0 → docker
-// recreates → new ports) while the reconciler still sees the same
-// "all-healthy" snapshot before AND after. Status doesn't flip;
-// without this fix Explorer / DAR / contracts 502 against the closed
-// old port for the entire 15s reconcile interval (or forever if the
-// container never goes unhealthy in between).
 func TestRefreshCantonPorts(t *testing.T) {
 	t.Run("stale canton ports overwritten with live capture", func(t *testing.T) {
 		state := &registry.State{
 			ComposeProject: "canton-v2",
 			Ports: map[string]int{
-				"participant_admin_app-user":      58953, // stale
-				"participant_ledger_app-user":     58955, // stale
+				"participant_admin_app-user":      58953,
+				"participant_ledger_app-user":     58955,
 				"participant_json_app-user":       58956,
-				"app_user_ui":                     65320, // NOT a canton port — must not be touched
+				"app_user_ui":                     65320,
 				"participant_admin_app-provider":  58954,
 				"participant_ledger_app-provider": 58952,
 				"participant_json_app-provider":   58957,
@@ -384,9 +315,6 @@ func TestRefreshCantonPorts(t *testing.T) {
 		origCapture := captureCantonPorts
 		t.Cleanup(func() { captureCantonPorts = origCapture })
 		captureCantonPorts = func(context.Context, string) map[string]int {
-			// Only admin probe succeeded — the contract from
-			// canton_ports.go is "missing key = I don't know,
-			// leave cached value alone."
 			return map[string]int{"participant_admin_app-user": 61252}
 		}
 		if !refreshCantonPorts(context.Background(), state, "v2") {
@@ -401,12 +329,6 @@ func TestRefreshCantonPorts(t *testing.T) {
 	})
 }
 
-// TestEvalStatus_CoreServices pins . The reconciler must
-// recognize the zombie state where the core stack (canton + splice +
-// postgres + nginx) has been torn down but the `--profile
-// observability` sidecars (prometheus, grafana) survived. Before
-// this check, evalStatus would happily report `running` because
-// every surviving container was healthy.
 func TestEvalStatus_CoreServices(t *testing.T) {
 	core := []string{"canton", "splice", "postgres", "nginx"}
 	healthy := func(svc string) ContainerHealth {
@@ -465,7 +387,6 @@ func TestEvalStatus_CoreServices(t *testing.T) {
 			registry.StatusRunning,
 			[]ContainerHealth{
 				healthy("canton"), healthy("splice"), healthy("postgres"),
-				// nginx is gone — partial stack can't actually serve, treat as failed.
 				healthy("wallet-web-ui-sv"),
 			},
 			core,

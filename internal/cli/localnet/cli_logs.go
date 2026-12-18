@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildLogs() *cobra.Command {
+func LogsCommand() *cobra.Command {
 	opts := &localnet.LogsOptions{Tail: "100"}
 	cmd := &cobra.Command{
 		Use:           "logs [name]",

@@ -7,26 +7,11 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// ComposeEnv captures everything a `docker compose` invocation against
-// an ALREADY-running instance needs to interpolate the Splice base
-// compose correctly: the ordered --env-file arguments and (optionally)
-// the process environment.
 type ComposeEnv struct {
-	// EnvFiles are the --env-file paths. Relative paths are resolved
-	// against ProjectDir (the ComposeRunner's WorkDir).
 	EnvFiles []string
-	// Env, when non-nil, replaces the process environment for the
-	// compose invocation. When nil, the process inherits normally
-	// (which provides PATH, DOCKER_HOST, etc.).
-	Env []string
+	Env      []string
 }
 
-// ComposeEnvForInstance returns the compose invocation environment for
-// an existing instance. All compose interpolation vars come from the
-// overlay.env file written at `up` time — Env is always nil.
-//
-// uiPortOverrides (e.g. observability toggle) are written to a
-// temporary override.env file appended after overlay.env so they win.
 func ComposeEnvForInstance(state *registry.State, uiPortOverrides map[string]int) (ComposeEnv, error) {
 	if state == nil {
 		return ComposeEnv{}, fmt.Errorf("ComposeEnvForInstance: nil state")
@@ -55,8 +40,6 @@ func ComposeEnvForInstance(state *registry.State, uiPortOverrides map[string]int
 	}, nil
 }
 
-// writeOverrideEnv writes a small env file for per-invocation overrides
-// (e.g. port reallocation during the observability toggle).
 func writeOverrideEnv(dataDir string, vars map[string]string) (string, error) {
 	path := fmt.Sprintf("%s/override.env", dataDir)
 	var b []byte

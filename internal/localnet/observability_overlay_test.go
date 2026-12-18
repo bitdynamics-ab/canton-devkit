@@ -11,11 +11,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/assets"
 )
 
-// TestExpandObservabilityProfiles pins the mapping from the user-
-// facing `--profile` strings to the (prometheus, grafana) booleans
-// the bring-up path branches on. The umbrella `observability` MUST
-// keep activating both — that's the legacy behaviour we preserve for
-// existing scripts, docs, and registry state.
 func TestExpandObservabilityProfiles(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -43,9 +38,6 @@ func TestExpandObservabilityProfiles(t *testing.T) {
 	}
 }
 
-// TestObservabilityProfileConstants pins the compose profile name
-// strings. Changing them is a user-visible breakage (CLI flags +
-// registered state) so the test exists to make the breakage loud.
 func TestObservabilityProfileConstants(t *testing.T) {
 	if ObservabilityProfileName != "observability" {
 		t.Errorf("ObservabilityProfileName = %q; legacy users rely on this exact string", ObservabilityProfileName)
@@ -87,10 +79,6 @@ func TestMaterializeObservabilityOverlay_RewritesVolumeMountsAbsolute(t *testing
 	}
 }
 
-// TestMaterializeObservabilityOverlay_PreservesDashboardEdits is the
-// regression for the inverted Y5 logic: a hand-edited Grafana dashboard
-// (the exact workload the comment claims to protect) must survive a
-// re-materialise, with the drift reported on the warn writer.
 func TestMaterializeObservabilityOverlay_PreservesDashboardEdits(t *testing.T) {
 	dataDir := t.TempDir()
 	projectDir := t.TempDir()
@@ -121,12 +109,6 @@ func TestMaterializeObservabilityOverlay_PreservesDashboardEdits(t *testing.T) {
 	}
 }
 
-// TestMaterializeObservabilityOverlay_RefreshesComposeOverlay pins the
-// one deliberate exception to edit-preservation: the compose overlay
-// carries per-instance absolute mount paths that must track dataDir, so
-// it is always rewritten from the baseline (and never reported as
-// operator drift). Materialising into a second dataDir must produce a
-// compose file pointing at the SECOND dataDir, not the first.
 func TestMaterializeObservabilityOverlay_RefreshesComposeOverlay(t *testing.T) {
 	projectDir := t.TempDir()
 
@@ -135,10 +117,6 @@ func TestMaterializeObservabilityOverlay_RefreshesComposeOverlay(t *testing.T) {
 		t.Fatalf("materialise into dataDir1: %v", err)
 	}
 
-	// Stage the embedded compose overlay (pre-rewrite, relative mounts)
-	// into a fresh dataDir, then materialise — the function must rewrite
-	// the mounts to dataDir2 absolutes rather than preserve the staged
-	// relative form as if it were an operator edit.
 	dataDir2 := t.TempDir()
 	embedded, err := fs.ReadFile(assets.FS, "compose/observability.yaml")
 	if err != nil {

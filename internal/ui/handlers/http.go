@@ -16,7 +16,7 @@ const upJobTimeout = 30 * time.Minute
 
 const progressBufferCap = 128
 
-func MountInstances(mux *http.ServeMux, hub *stream.Hub) {
+func Mount(mux *http.ServeMux, hub *stream.Hub) {
 	mux.HandleFunc("GET /api/instances", handleList)
 	mux.HandleFunc("GET /api/instances/{name}", handleDetail)
 	if hub != nil {

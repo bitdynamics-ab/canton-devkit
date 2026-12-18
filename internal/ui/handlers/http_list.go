@@ -32,9 +32,9 @@ func handleList(w http.ResponseWriter, _ *http.Request) {
 			StartedAgo:    localnet.InstanceStartedAgo(e.CreatedAt, e.Status),
 		}
 		if s, err := registry.Read(e.Name); err == nil {
-			row.Ports = formatPortRange(s.Ports)
+			row.Ports = httpFormatPortRange(s.Ports)
 		} else {
-			row.Ports = formatPortRange(nil)
+			row.Ports = httpFormatPortRange(nil)
 			unreadable = append(unreadable, e.Name)
 		}
 		resp.Instances = append(resp.Instances, row)
@@ -67,7 +67,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, inst)
 }
 
-func formatPortRange(ports map[string]int) string {
+func httpFormatPortRange(ports map[string]int) string {
 	if len(ports) == 0 {
 		return "—"
 	}

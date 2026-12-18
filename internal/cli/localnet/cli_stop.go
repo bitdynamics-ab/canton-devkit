@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildStop() *cobra.Command {
+func StopCommand() *cobra.Command {
 	opts := &localnet.StopOptions{}
 	cmd := &cobra.Command{
 		Use:   "stop [name]",

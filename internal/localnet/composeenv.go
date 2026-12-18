@@ -11,28 +11,18 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-// OverlayEnvFile is the filename written to each instance's DataDir at
-// `up` time. It captures the exact compose interpolation vars the
-// adapter produced so downstream commands (down, logs, pause, restart,
-// remove) replay them without re-deriving from the adapter.
 const OverlayEnvFile = "overlay.env"
 
-// overlayEnvPath returns the absolute path to the instance's persisted
-// overlay env file.
 func overlayEnvPath(state *registry.State) string {
 	return filepath.Join(state.DataDir, OverlayEnvFile)
 }
 
-// WriteOverlayEnv writes the adapter's overlay env to the instance's
-// DataDir as a docker-compose-compatible env file. Called once during
-// `up`, after port allocation and before `docker compose up`.
 func WriteOverlayEnv(dataDir string, overlay map[string]string) (string, error) {
 	path := filepath.Join(dataDir, OverlayEnvFile)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return "", fmt.Errorf("create data dir %s: %w", dataDir, err)
 	}
 
-	// Sort keys for deterministic output.
 	keys := make([]string, 0, len(overlay))
 	for k := range overlay {
 		keys = append(keys, k)
@@ -51,21 +41,12 @@ func WriteOverlayEnv(dataDir string, overlay map[string]string) (string, error) 
 	return path, nil
 }
 
-// composeEnvFiles returns the full ordered list of --env-file paths for
-// a docker compose invocation against the given instance. The overlay
-// env file (written at `up` time) comes last so its values win over
-// upstream Splice defaults.
 func composeEnvFiles(state *registry.State) ([]string, error) {
 	overlay := overlayEnvPath(state)
 	if !fileExists(overlay) {
 		return nil, fmt.Errorf("overlay.env not found at %s — was this instance started with the current version?", overlay)
 	}
 
-	// ResolveForOperation (not Resolve): an instance brought up with
-	// --allow-uncurated has a tag that isn't in the catalogue, but it
-	// already exists and must stay operable (down / logs / restart /
-	// remove). The adapter only needs the Major, which ResolveForOperation
-	// recovers from the resolved-versions cache or the tag itself.
 	v, err := splice.ResolveForOperation(state.SpliceVersion)
 	if err != nil {
 		return nil, fmt.Errorf("resolve version %q: %w", state.SpliceVersion, err)
@@ -79,12 +60,6 @@ func composeEnvFiles(state *registry.State) ([]string, error) {
 	return files, nil
 }
 
-// composeContext returns the env-file list for a docker compose
-// invocation against the given instance.
-//
-// All compose interpolation vars come from env files — no process-env
-// injection needed. The returned env is nil, which makes ComposeRunner
-// inherit the calling process's environment (PATH, DOCKER_HOST, etc.).
 func composeContext(state *registry.State) (env []string, envFiles []string, err error) {
 	files, err := composeEnvFiles(state)
 	if err != nil {
@@ -98,18 +73,6 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// composeProfiles returns the `docker compose --profile` set to replay
-// for an existing instance on a service-model compose subcommand
-// (restart / pause / ps). Every Splice service is profile-gated, so
-// omitting these targets zero services.
-//
-// Prefers the set persisted at `up` time (state.Profiles). For instances
-// created before that field existed (state.Profiles == nil) it falls
-// back to re-deriving the adapter's base profiles from the recorded
-// Splice version — which covers the core sv/app-provider/app-user/
-// swagger-ui services. User `--profile` opt-ins (observability,
-// tokens-v2) can't be recovered from old state and are best-effort only
-// on the fallback path.
 func composeProfiles(state *registry.State) []string {
 	if len(state.Profiles) > 0 {
 		return state.Profiles
@@ -125,22 +88,10 @@ func composeProfiles(state *registry.State) []string {
 	return adapter.Profiles()
 }
 
-// ComposeProfilesFor is the exported accessor for composeProfiles. The CLI
-// `down` command lives in a different package (internal/cli/localnet) and
-// needs the same up-time `--profile` set to pass to its teardown runner,
-// so a profile-less `compose -f down` doesn't skip every profile-gated
-// Splice service while reporting success. Same semantics as composeProfiles
-// (the persisted full set, with the adapter-base fallback for instances
-// created before the Profiles field existed).
 func ComposeProfilesFor(state *registry.State) []string {
 	return composeProfiles(state)
 }
 
-// subtractProfiles returns the elements of a that are not in b, preserving
-// a's order. RunUp uses it to recover a user's --profile opt-ins from the
-// persisted FULL profile set (state.Profiles = adapter base + opt-ins) by
-// subtracting the adapter's base services — so a no-flag re-up can
-// re-enable just the opt-ins without double-counting the base.
 func subtractProfiles(a, b []string) []string {
 	if len(a) == 0 {
 		return nil

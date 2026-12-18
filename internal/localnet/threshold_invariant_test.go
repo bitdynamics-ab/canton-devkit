@@ -18,8 +18,6 @@ func TestSpliceMemoryFloors_NeverBelowDockerGate(t *testing.T) {
 				"the preflight surfaces would admit a host the doctor gate rejects",
 				tag, min, docker.DefaultMinMemoryBytes)
 		}
-		// The recommended floor must also dominate the hard minimum, or
-		// the "recommended" hint would advise less than the gate requires.
 		if rec := splice.RecommendedMemoryFor(v); rec < min {
 			t.Errorf("splice.RecommendedMemoryFor(%q) = %d < MinMemoryFor = %d", tag, rec, min)
 		}

@@ -39,11 +39,6 @@ func TestConfirmStopPrompt_DefaultsToNo(t *testing.T) {
 	}
 }
 
-// A stdin that cannot answer a prompt must fail fast with a --force
-// hint instead of prompting into the void. /dev/null is covered
-// explicitly: it is a character device, so a mode-based TTY check
-// mistakes it for a terminal, prompts, reads EOF, and silently reports
-// the instance as kept.
 func TestConfirmStopPrompt_NonInteractiveStdinErrors(t *testing.T) {
 	regular, err := os.CreateTemp(t.TempDir(), "stdin")
 	if err != nil {
@@ -87,13 +82,11 @@ func TestConfirmStopPrompt_NonInteractiveStdinErrors(t *testing.T) {
 	}
 }
 
-// End to end through the cobra command: a running instance is offered
-// for teardown rather than refused, and answering "n" leaves it alone.
 func TestRemoveCommand_RunningDeclinedPreservesInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedDownInstance(t, "live-cli", registry.StatusRunning)
 
-	cmd := buildRemove()
+	cmd := RemoveCommand()
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)

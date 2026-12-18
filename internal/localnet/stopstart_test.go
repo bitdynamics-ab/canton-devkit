@@ -12,14 +12,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// --- RunStop --------------------------------------------------------------
+type stopContainersFunc func(context.Context) error
 
-type stopperFn func(context.Context) error
-
-func (f stopperFn) StopContainers(ctx context.Context) error { return f(ctx) }
+func (f stopContainersFunc) StopContainers(ctx context.Context) error { return f(ctx) }
 
 func fakeStopper(fn func(context.Context) error) func(string, string, io.Writer) composeStopper {
-	return func(string, string, io.Writer) composeStopper { return stopperFn(fn) }
+	return func(string, string, io.Writer) composeStopper { return stopContainersFunc(fn) }
 }
 
 func TestRunStop_StopsRunningInstance(t *testing.T) {
@@ -43,7 +41,6 @@ func TestRunStop_StopsRunningInstance(t *testing.T) {
 
 func TestRunStop_AlreadyStopped(t *testing.T) {
 	seedRunningInstance(t, "demo")
-	// Flip to stopped first.
 	s, _ := registry.Read("demo")
 	s.Status = registry.StatusStopped
 	_ = registry.Write(s)
@@ -59,7 +56,7 @@ func TestRunStop_AlreadyStopped(t *testing.T) {
 }
 
 func TestRunStop_UnknownInstance(t *testing.T) {
-	seedRunningInstance(t, "demo") // sets registry root; "ghost" not seeded
+	seedRunningInstance(t, "demo")
 	opts := &StopOptions{Name: "ghost"}
 	var out, errb bytes.Buffer
 	if exit := RunStop(context.Background(), &out, &errb, opts); exit != exitcode.ExitUserError {
@@ -81,8 +78,6 @@ func TestRunStop_ComposeFailureMarksFailed(t *testing.T) {
 		t.Errorf("status = %s, want failed", s.Status)
 	}
 }
-
-// --- RunStart -------------------------------------------------------------
 
 type starterFn struct {
 	start func(context.Context) error
@@ -141,7 +136,7 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 	opts := &StartOptions{
 		Name: "demo",
 		listContainers: func(context.Context, string) ([]containers.Info, error) {
-			return nil, nil // no containers
+			return nil, nil
 		},
 		runUp: func(_ context.Context, _ Progress, o *UpOptions) int {
 			upCalled = true
@@ -151,9 +146,6 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 			if o.Version != "0.6.4" {
 				t.Errorf("up reused version = %q, want 0.6.4", o.Version)
 			}
-			// RunUp reads the persisted state and recovers only opt-in profiles.
-			// Passing the full set here would expose adapter-internal profiles
-			// such as "sv" to the public --profile validator and fail start.
 			if len(o.Profiles) != 0 {
 				t.Errorf("up profiles = %v, want empty so RunUp can recover opt-ins", o.Profiles)
 			}
@@ -173,7 +165,7 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 }
 
 func TestRunStart_UnregisteredRunsUp(t *testing.T) {
-	seedRunningInstance(t, "demo") // sets registry root; "fresh" not seeded
+	seedRunningInstance(t, "demo")
 	upCalled := false
 	opts := &StartOptions{
 		Name: "fresh",

@@ -72,7 +72,6 @@ func TestSharedPrometheusHealthy(t *testing.T) {
 	if !sharedPrometheusHealthy(context.Background(), ok.URL) {
 		t.Error("healthy server reported unhealthy")
 	}
-	// Bound the retry with a short parent deadline so the unhealthy path is fast.
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	if sharedPrometheusHealthy(ctx, bad.URL) {

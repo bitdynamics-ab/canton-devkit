@@ -10,24 +10,6 @@ import (
 	"testing"
 )
 
-// TestHandlersSchemaPin_AllResponsesCarrySchemaVersion scans the
-// handlers package source for every top-level struct used as a
-// JSON response and asserts each carries a SchemaVersion field
-// with the canonical json:"schema_version" tag. The central
-// reflection check in api/types/schema_pin_test.go doesn't reach
-// types declared in this package, so a lint that fires every CI
-// run prevents a new response shape from shipping without the
-// SchemaVersion field.
-//
-// Detection heuristic: any struct whose name ends in "Response"
-// OR "Payload" is treated as a top-level JSON response. New
-// suffixes can join the responseTypeSuffix slice; the value of
-// being conservative (vs reflecting on every struct) is that
-// internal-only structs (httpjson.ErrorBody, scannedCommand) don't need
-// a SchemaVersion field.
-//
-// Catch class: a contributor adds `type FoosResponse struct {...}`
-// without SchemaVersion. CI fails on the next push.
 func TestHandlersSchemaPin_AllResponsesCarrySchemaVersion(t *testing.T) {
 	pkg, err := readPackageStructs(".")
 	if err != nil {
@@ -49,7 +31,6 @@ func TestHandlersSchemaPin_AllResponsesCarrySchemaVersion(t *testing.T) {
 				name, suffixes)
 			continue
 		}
-		// And the json tag must be the canonical "schema_version".
 		if tag := fields["SchemaVersion"]; !strings.Contains(tag, `json:"schema_version"`) {
 			t.Errorf("type %q SchemaVersion field has json tag %q, want schema_version",
 				name, tag)
@@ -60,10 +41,6 @@ func TestHandlersSchemaPin_AllResponsesCarrySchemaVersion(t *testing.T) {
 	}
 }
 
-// readPackageStructs parses every .go file in dir (non-recursive)
-// and returns a map of structName → fieldName → fieldTag.
-// Test code is excluded so types defined in _test.go don't trip
-// the lint with their internal helpers.
 func readPackageStructs(dir string) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
 	entries, err := os.ReadDir(dir)
@@ -108,7 +85,6 @@ func readPackageStructs(dir string) (map[string]map[string]string, error) {
 	return out, nil
 }
 
-// endsWithAny reports whether s ends with any of the suffixes.
 func endsWithAny(s string, suffixes []string) bool {
 	for _, suf := range suffixes {
 		if strings.HasSuffix(s, suf) {

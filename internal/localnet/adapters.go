@@ -12,10 +12,6 @@ import (
 	v10 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v10"
 )
 
-// adapterFor returns the splice.Adapter implementation for a Version.
-// Lives outside the splice package to avoid an import cycle: splice/v0X
-// already import splice for InstanceParams/Adapter, so a registration
-// in splice/ would close the cycle.
 func adapterFor(v splice.Version) (splice.Adapter, error) {
 	switch v.Major {
 	case "0.5":
@@ -36,17 +32,6 @@ func adapterFor(v splice.Version) (splice.Adapter, error) {
 	}
 }
 
-// CoreServicesFor resolves the core-services list (compose service
-// names whose absence collapses the reconciler's evalStatus to
-// `failed`) for a given persisted splice_version. Returns nil when the
-// version isn't resolvable — callers treat nil as "skip the
-// core-services check" to stay compatible with registry entries whose
-// splice_version has been renamed or removed.
-//
-// Uses ResolveForOperation (not Resolve) so an uncurated instance —
-// whose tag isn't in the catalogue — still gets its core services
-// evaluated; the list depends only on the adapter Major, which
-// ResolveForOperation recovers from the resolved cache or the tag.
 func CoreServicesFor(spliceVersion string) []string {
 	v, err := splice.ResolveForOperation(spliceVersion)
 	if err != nil {

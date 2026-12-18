@@ -13,9 +13,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// seedInstanceStatus writes a minimal registry entry with a chosen
-// status into the CURRENT registry root (caller sets the root once
-// via t.Setenv so multiple instances share it — needed for --all).
 func seedInstanceStatus(t *testing.T, name string, status registry.Status) {
 	t.Helper()
 	dataDir := registry.DataDirFor(name)
@@ -36,8 +33,6 @@ func seedInstanceStatus(t *testing.T, name string, status registry.Status) {
 	}
 }
 
-// nilDowner returns a RemoveOptions runner factory whose Down() always
-// succeeds — the common case (containers already gone / teardown OK).
 func nilDowner() func(string, []string, []string, []string, string, io.Writer) composeDowner {
 	return func(string, []string, []string, []string, string, io.Writer) composeDowner {
 		return downerFn(func(context.Context) error { return nil })
@@ -73,7 +68,6 @@ func TestRunRemove_RunningRefusedWithoutForce(t *testing.T) {
 	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove = %d, want ExitUserError", code)
 	}
-	// Registry must be PRESERVED — we refused.
 	if _, err := registry.Read("live-one"); err != nil {
 		t.Errorf("running instance must survive a refused remove, got err=%v", err)
 	}
@@ -139,8 +133,6 @@ func TestRunRemove_RunningDeclinedKeepsInstance(t *testing.T) {
 	}
 }
 
-// A ConfirmStop that cannot ask (non-interactive stdin) surfaces its
-// error and leaves the instance alone.
 func TestRunRemove_ConfirmErrorKeepsInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstanceStatus(t, "live-err", registry.StatusRunning)
@@ -186,8 +178,6 @@ func TestRunRemove_RunningForcedTearsDownAndDeletes(t *testing.T) {
 	if !downCalled {
 		t.Error("--force remove must invoke compose down on a running instance")
 	}
-	// `remove` is the destructive verb: unlike `down`, it MUST remove the
-	// ledger volumes (the symmetric half of the data-loss fix).
 	if !removedVolumes {
 		t.Error("--force remove must pass removeVolumes=true to reclaim ledger volumes")
 	}
@@ -211,16 +201,11 @@ func TestRunRemove_ForceTeardownFailurePreservesState(t *testing.T) {
 	if code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("RunRemove = %d, want ExitRuntimeFailure", code)
 	}
-	// A failed forced teardown must NOT scrub state — that would
-	// orphan live containers.
 	if _, err := registry.Read("live-fail"); err != nil {
 		t.Errorf("state must survive a failed --force teardown, got err=%v", err)
 	}
 }
 
-// downerWithContainers is a composeDowner whose Stop fails and that
-// reports a fixed set of still-present containers — exercising remove's
-// "don't scrub the registry while containers linger" guard.
 type downerWithContainers struct{ remaining []string }
 
 func (d downerWithContainers) Stop(context.Context, bool) error { return context.DeadlineExceeded }
@@ -229,9 +214,6 @@ func (d downerWithContainers) RemainingContainers(context.Context) ([]string, er
 	return d.remaining, nil
 }
 
-// A STOPPED instance whose teardown errors AND still has containers must
-// keep its registry entry — deleting it would orphan those containers
-// (the exact bug behind the e2e-metrics-demo-style orphans).
 func TestRunRemove_StoppedTeardownFailureWithLingeringContainersPreservesRegistry(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstanceStatus(t, "stuck", registry.StatusStopped)
@@ -251,9 +233,6 @@ func TestRunRemove_StoppedTeardownFailureWithLingeringContainersPreservesRegistr
 	}
 }
 
-// The lenient case stays lenient: a teardown error with NO remaining
-// containers (the usual "no such project" for an already-gone instance)
-// still scrubs the registry.
 func TestRunRemove_StoppedTeardownErrorButContainersGoneStillDeletes(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstanceStatus(t, "gone", registry.StatusStopped)
@@ -323,8 +302,6 @@ func TestRunRemove_DryRunOrphanDoesNotCreateLockArtifacts(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstanceStatus(t, "dry-ghost", registry.StatusStopped)
 	dataDir := registry.DataDirFor("dry-ghost")
-	// Leave the index entry behind but remove the state directory. A
-	// dry-run must report the planned scrub without recreating the dir.
 	if err := os.RemoveAll(dataDir); err != nil {
 		t.Fatalf("wipe dataDir: %v", err)
 	}
@@ -379,8 +356,6 @@ func TestRunRemove_MissingNameDoesNotCreateLockArtifacts(t *testing.T) {
 func TestRunRemove_OrphanIndexEntryScrubbed(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstanceStatus(t, "ghost", registry.StatusStopped)
-	// Wipe the data dir (incl. state.json) but leave the index entry —
-	// the orphan condition remove must repair.
 	if err := os.RemoveAll(registry.DataDirFor("ghost")); err != nil {
 		t.Fatalf("wipe dataDir: %v", err)
 	}
@@ -415,11 +390,9 @@ func TestRunRemove_AllSweep(t *testing.T) {
 		All:       true,
 		NewRunner: nilDowner(),
 	})
-	// One running instance refused → soft ExitUserError overall.
 	if code != exitcode.ExitUserError {
 		t.Fatalf("RunRemove --all = %d, want ExitUserError (running refused)", code)
 	}
-	// Stopped + failed removed; running preserved.
 	if _, err := registry.Read("a-stopped"); err != registry.ErrNotFound {
 		t.Errorf("a-stopped should be removed, got %v", err)
 	}

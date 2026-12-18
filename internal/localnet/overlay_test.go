@@ -24,7 +24,6 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 	}
 	s := string(body)
 
-	// Every known container must appear with the prefix applied.
 	for _, svc := range splice610Containers {
 		want := "container_name: alice-" + svc
 		if !strings.Contains(s, want) {
@@ -32,7 +31,6 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 		}
 	}
 
-	// Service block must precede each container_name (basic YAML shape).
 	if !strings.Contains(s, "services:\n") {
 		t.Errorf("overlay missing `services:` header")
 	}
@@ -57,13 +55,6 @@ func TestWriteContainerRenameOverlay_DeterministicOrder(t *testing.T) {
 	}
 }
 
-// TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep locks the fix
-// for the dep-health-timeout bug: nginx's depends_on:splice condition
-// must be downgraded to service_started. Without this, `docker compose
-// up -d` blocks on splice's healthcheck and times out before Splice's
-// ~10-min onboarding completes.
-// --------------- loopback-ports overlay tests ---------------
-
 func TestWriteLoopbackPortsOverlay(t *testing.T) {
 	tmp := t.TempDir()
 	path, err := WriteLoopbackPortsOverlay(tmp)
@@ -80,12 +71,10 @@ func TestWriteLoopbackPortsOverlay(t *testing.T) {
 	}
 	s := string(body)
 
-	// Every port binding must include 127.0.0.1.
 	if !strings.Contains(s, "services:\n") {
 		t.Errorf("overlay missing `services:` header")
 	}
 
-	// Every service in the table must appear.
 	for _, svc := range loopbackPortTable() {
 		svcHeader := "  " + svc.Name + ":\n"
 		if !strings.Contains(s, svcHeader) {
@@ -99,12 +88,10 @@ func TestWriteLoopbackPortsOverlay(t *testing.T) {
 		}
 	}
 
-	// Must use !override to replace (not append) the ports list.
 	if !strings.Contains(s, "ports: !override") {
 		t.Errorf("overlay must use `ports: !override` to replace upstream port lists\n---\n%s\n---", s)
 	}
 
-	// Must NOT contain 0.0.0.0 anywhere.
 	if strings.Contains(s, "0.0.0.0") {
 		t.Errorf("overlay must not contain 0.0.0.0\n---\n%s\n---", s)
 	}
@@ -149,9 +136,6 @@ func TestWriteLoopbackPortsOverlay_DeterministicOrder(t *testing.T) {
 	}
 }
 
-// TestWriteLoopbackPortsOverlay_CoversAllCantonPorts ensures the
-// overlay covers every port in CantonPortInternal. If Splice adds a
-// new participant port, this test catches the omission.
 func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 	path, err := WriteLoopbackPortsOverlay(t.TempDir())
 	if err != nil {
@@ -170,8 +154,6 @@ func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 	}
 }
 
-// TestWriteLoopbackPortsOverlay_CoversAllSplicePorts ensures the
-// overlay covers all splice internal ports.
 func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 	path, err := WriteLoopbackPortsOverlay(t.TempDir())
 	if err != nil {
@@ -190,8 +172,6 @@ func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 	}
 }
 
-// --------------- container-rename overlay tests (continued) ---------------
-
 func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
 	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-")
 	if err != nil {
@@ -203,7 +183,6 @@ func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
 	}
 	src := string(body)
 
-	// Must contain the relaxation block under nginx.
 	for _, want := range []string{
 		"  nginx:",
 		"    depends_on:",
@@ -215,8 +194,6 @@ func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
 		}
 	}
 
-	// Must NOT carry a service_healthy condition under nginx — that's
-	// what we're explicitly overriding.
 	if strings.Contains(src, "        condition: service_healthy") {
 		t.Errorf("overlay still has service_healthy condition; the relaxation didn't take\n%s", src)
 	}
@@ -233,12 +210,6 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		t.Errorf("unexpected filename: %s", path)
 	}
 
-	// The three role .conf files must be materialized. Their server_name
-	// directives are ${VHOST_*} env vars (expanded by envsubst at nginx
-	// boot), so the materialized copies carry the placeholders, not the
-	// resolved hostnames. The wallet block is role-scoped, so each conf
-	// carries its own ${VHOST_WALLET_<ROLE>} var. The flat Splice names
-	// must be gone.
 	walletVarByConf := map[string]string{
 		"app-provider.conf": "${VHOST_WALLET_APP_PROVIDER}",
 		"app-user.conf":     "${VHOST_WALLET_APP_USER}",
@@ -255,7 +226,6 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		if !strings.Contains(s, "server_name "+walletVar+";") {
 			t.Errorf("%s: wallet block missing %s server_name\n---\n%s", name, walletVar, s)
 		}
-		// Drop the flat wallet.localhost name entirely (comments aside).
 		for _, line := range strings.Split(s, "\n") {
 			trimmed := strings.TrimSpace(line)
 			if strings.HasPrefix(trimmed, "#") {
@@ -267,7 +237,6 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		}
 	}
 
-	// The sv catch-all stays the bare `_`.
 	svBody, err := os.ReadFile(filepath.Join(tmp, "nginx", "sv.conf"))
 	if err != nil {
 		t.Fatal(err)
@@ -286,9 +255,6 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		t.Errorf("sv.conf missing the `server_name _;` catch-all directive\n%s", svBody)
 	}
 
-	// The http-context tuning snippet must be materialized with the
-	// bigger server-name hash bucket — nginx can't boot with the longer
-	// role-scoped vhosts under the default 64-byte bucket.
 	tuning, err := os.ReadFile(filepath.Join(tmp, "nginx", "00-devkit-tuning.conf"))
 	if err != nil {
 		t.Fatalf("missing materialized tuning conf: %v", err)
@@ -297,10 +263,6 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		t.Errorf("tuning conf missing bucket-size directive\n%s", tuning)
 	}
 
-	// The compose overlay must inject the per-instance ${VHOST_*} values
-	// as nginx container env and remap the three role templates onto the
-	// materialized copies under !override while leaving nginx.conf and
-	// includes/ pointed at the untouched Splice cache.
 	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -356,7 +318,6 @@ func TestWriteNginxVhostOverlay_PreservesOperatorEdits(t *testing.T) {
 	if err := os.WriteFile(edited, custom, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// A second run must not clobber the operator's edit.
 	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", nil); err != nil {
 		t.Fatalf("second write: %v", err)
 	}

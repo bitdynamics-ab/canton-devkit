@@ -2,11 +2,6 @@ package handlers
 
 import "testing"
 
-// TestFirstNonWarningLine_SkipsWarnings pins : the user
-// saw "Stop failed: Warning: could not reconstruct compose
-// context..." when the actual fatal cause was on a later line.
-// This test locks the warning-skip behavior so a future change to
-// firstNonWarningLine can't silently reintroduce that bug.
 func TestFirstNonWarningLine_SkipsWarnings(t *testing.T) {
 	cases := []struct {
 		name string
@@ -52,15 +47,11 @@ func TestFirstNonWarningLine_SkipsWarnings(t *testing.T) {
 			want: "single line cause",
 		},
 		{
-			// docker-compose on Windows emits CRLF line endings;
-			// the \r must NOT defeat the prefix match.
 			name: "CRLF line endings — \\r before \\n must not break the prefix match",
 			in:   "Warning: stale state\r\nthe real cause line\r\n",
 			want: "the real cause line",
 		},
 		{
-			// Covers the WARN: arm that the original test set
-			// missed.
 			name: "WARN: short form — case variants all match",
 			in:   "WARN: short form\nwarn: lower form\nWarn: title form\nthe real cause\n",
 			want: "the real cause",
@@ -71,9 +62,6 @@ func TestFirstNonWarningLine_SkipsWarnings(t *testing.T) {
 			want: "the real cause",
 		},
 		{
-			// Edge: warning prefix that's only 7 chars (no colon)
-			// must NOT match — protects against eating "Warning"
-			// as a substring of a legitimate cause.
 			name: "no colon after Warning — must not match",
 			in:   "Warning is the way\nactual cause\n",
 			want: "Warning is the way",

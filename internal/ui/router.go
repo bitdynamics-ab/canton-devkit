@@ -50,7 +50,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 	mux.HandleFunc("GET /healthz", handleHealthz)
 	mux.HandleFunc("GET /api/version", handleVersion)
 	// REST handlers under /api/*; each handler package owns one resource.
-	handlers.MountInstances(mux, hub)
+	handlers.Mount(mux, hub)
 	env.Mount(mux)
 	versions.Mount(mux)
 	doctor.Mount(mux, doctor.Deps{UIReachabilityCheck: localnet.UIReachabilityCheck})

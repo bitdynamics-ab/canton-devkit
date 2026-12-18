@@ -15,37 +15,17 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-// TestRunUp_RejectsConcurrentSameNameOp covers the concurrent-`up`
-// contract: a second `localnet up` against the same name must
-// return ExitUserError immediately when another op is holding the
-// per-instance lock. Without this, two parallel `up`s would race
-// the Docker compose project name collision and produce confusing
-// errors.
-//
-// Test approach: acquire the registry lock directly (as a stand-in
-// for "another canton-devkit process is doing something"), then call
-// RunUp against the same name. Lock acquisition is step 2 of RunUp,
-// before Fetch or compose — so the test doesn't need network or
-// Docker, and never reaches the slow code paths.
 func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
-	// Point the registry at a temp dir for the test's lifetime so we
-	// don't touch ~/.canton-devkit/.
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	name := "dup-test"
 
-	// Hold the lock as if another canton-devkit op were in flight.
 	release, err := registry.Lock(name)
 	if err != nil {
 		t.Fatalf("setup Lock: %v", err)
 	}
 	defer release()
 
-	// Now invoke RunUp against the same name. It must fail fast with
-	// ExitUserError; we deliberately do NOT pass SkipPreflight, because
-	// Lock acquisition fires BEFORE preflight — if Lock isn't rejecting
-	// us, the test would proceed to preflight (which calls docker) and
-	// hang.
 	var out, errBuf bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -62,29 +42,9 @@ func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
 	}
 }
 
-// TestRunUp_HappyPath_FakeDriven proves the bring-up orchestration
-// sequence end-to-end without docker or network. We swap in two
-// seams:
-//
-//   - FetchFn returns a tempdir pre-populated with env/<role>-auth-on.env
-//     files (so captureCredentials reaches signing).
-//   - NewRunner returns a stub whose Up + WaitForHealthy both succeed.
-//
-// We then assert:
-//
-//   - return code is ExitSuccess
-//   - registry.State for --name was written with Status=running
-//   - state.Ports contains the five UI keys we hand to compose
-//   - state.Credentials has one entry per Splice role
-//   - the runner stub saw Up *and* WaitForHealthy called (sequence
-//     matters — a regression that called WaitForHealthy before Up
-//     would deadlock under real docker)
 func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
-	// Build a fake project dir containing the env/ files
-	// LoadCredentialInputs expects. Three roles, each with VALIDATOR_USER
-	// and AUDIENCE set; everything else can be omitted.
 	projectDir := t.TempDir()
 	envDir := filepath.Join(projectDir, "env")
 	if err := os.MkdirAll(envDir, 0o755); err != nil {
@@ -124,7 +84,6 @@ func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 			code, out.String(), errBuf.String())
 	}
 
-	// Sequence: Up before WaitForHealthy, both exactly once.
 	if stub.upCalls != 1 {
 		t.Errorf("compose Up called %d times, want 1", stub.upCalls)
 	}
@@ -136,7 +95,6 @@ func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 			stub.firstCall, "Up")
 	}
 
-	// Registry has the expected terminal state.
 	state, err := registry.Read("happy")
 	if err != nil {
 		t.Fatalf("registry.Read: %v", err)
@@ -154,12 +112,6 @@ func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
 	}
 }
 
-// TestRunUp_RefusesAlreadyRunning guards the corruption fix: re-running
-// `up` against an instance that is already StatusRunning must refuse with
-// ExitUserError WITHOUT overwriting the live state. The pre-fix code
-// stamped Status=creating, then failed port allocation (the live ports
-// are still held) and returned without rollback, stranding the healthy
-// instance as a permanent `creating` zombie. Mirrors the Web UI's 409.
 func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
@@ -205,10 +157,6 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	}
 }
 
-// doneRecorder is a Progress that discards everything (via the embedded
-// NopProgress) except Done, which it counts. Used to pin that RunUp emits
-// the terminal `done` event on success — the signal the Web UI needs to
-// leave its "running" modal state.
 type doneRecorder struct {
 	NopProgress
 	doneCalls int
@@ -216,10 +164,6 @@ type doneRecorder struct {
 
 func (d *doneRecorder) Done(string) { d.doneCalls++ }
 
-// TestRunUp_EmitsDoneOnSuccess guards the Web UI hang fix: a successful
-// bring-up MUST call Progress.Done(). Without it, SSEProgress never
-// publishes the terminal marker and the create/resume/restart modal hangs
-// on "running" forever, never refreshing the dashboard.
 func TestRunUp_EmitsDoneOnSuccess(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
@@ -298,13 +242,9 @@ func TestRunUp_AlphaVersionWarns(t *testing.T) {
 	}
 }
 
-// TestRunUp_UncuratedTagWithoutOptInRejected locks in the security
-// floor of the two-layer version model: without
-// --allow-uncurated, a tag that isn't in the curated catalogue must
-// be rejected as a user error BEFORE any expensive work.
 func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	t.Setenv("HOME", t.TempDir()) // isolate resolved-versions.json
+	t.Setenv("HOME", t.TempDir())
 
 	var out, errBuf bytes.Buffer
 	code := RunUp(context.Background(), &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
@@ -321,9 +261,6 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 	}
 }
 
-// composeRunnerStub is the fake injected via UpOptions.NewRunner in
-// the happy-path test. It records call order so a regression that
-// flips Up/WaitForHealthy is caught immediately.
 type composeRunnerStub struct {
 	upCalls, waitCalls int
 	firstCall          string
@@ -345,17 +282,6 @@ func (s *composeRunnerStub) WaitForHealthy(context.Context) error {
 	return nil
 }
 
-// TestRunUp_CLIByteEquivalence pins the CLI output contract: the
-// TextProgress-backed RunUp must emit the same set of header lines
-// today's users see, AND must NOT emit new lines for the five
-// "silent" steps (resolve, lock, fetch, persist, capture_jwts) —
-// adding terminal noise for those is a deliberate CLI behaviour
-// change, not a side-effect of refactoring.
-//
-// Asserts on substring presence rather than full byte sequence so a
-// future tweak to the "Starting Canton LocalNet ..." header
-// formatting doesn't fail spuriously — the spirit of the contract
-// is "these phases are visible / those phases are silent."
 func TestRunUp_CLIByteEquivalence(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
@@ -364,7 +290,6 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 	if err := os.MkdirAll(envDir, 0o755); err != nil {
 		t.Fatalf("mkdir env: %v", err)
 	}
-	// Minimal env files so captureCredentials doesn't error mid-run.
 	for name, body := range map[string]string{
 		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=u\nAUTH_SV_AUDIENCE=a\n",
 		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=u\nAUTH_APP_PROVIDER_AUDIENCE=a\n",
@@ -395,26 +320,18 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 
 	stdout := out.String()
 
-	// VISIBLE step lines — must be present.
 	mustContain := []string{
-		"Starting Canton LocalNet",                  // the verbatim header preserved via prog.Out()
-		"Starting services...",                      // StepStartServices via TextProgress.StartStep
-		"Waiting for services to become healthy...", // StepWaitHealthy
-		"is ready", // Done() success marker (welcome line: `"x" is ready · Splice …`)
+		"Starting Canton LocalNet",
+		"Starting services...",
+		"Waiting for services to become healthy...",
+		"is ready",
 	}
-	// SkipPreflight is true in this test, so "Running preflight checks..."
-	// is intentionally absent. The non-test CLI run hits that path and
-	// TextProgress_StartStepOutput pins its byte form.
 	for _, want := range mustContain {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("CLI stdout missing %q\nfull:\n%s", want, stdout)
 		}
 	}
 
-	// SILENT step labels — must NOT appear in CLI output. Adding any
-	// of these would be a CLI behaviour change, not a refactor side-
-	// effect; this guard catches accidental promotion of a step into
-	// textVisibleSteps.
 	mustNotContain := []string{
 		stepLabel[StepResolveVersion],
 		stepLabel[StepAcquireLock],
@@ -430,23 +347,17 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 	}
 }
 
-// TestRunUp_LockReleasedAfterDownIsReusable proves the symmetric
-// contract: once the lock holder releases, a fresh RunUp against the
-// same name should be able to ACQUIRE the lock again. Sanity check
-// that release() doesn't leave the lock file flock'd.
 func TestRunUp_LockReleasedAfterDownIsReusable(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	name := "reuse-test"
 
-	// Acquire + release.
 	release, err := registry.Lock(name)
 	if err != nil {
 		t.Fatalf("first Lock: %v", err)
 	}
 	release()
 
-	// Should be able to acquire again.
 	release2, err := registry.Lock(name)
 	if err != nil {
 		t.Fatalf("second Lock after release: %v", err)

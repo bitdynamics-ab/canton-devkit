@@ -19,46 +19,18 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-// UI reachability probe.
-//
-// A UI host port can accept TCP without serving anything: docker-proxy
-// owns the host port even when the container-side mapping points at a
-// port nothing listens on (e.g. an instance whose generated
-// loopback-ports.yaml predates the env-templated nginx ports). That
-// state is invisible to `docker compose ps` health, so status probes
-// the recorded UI endpoints over HTTP directly.
-
-// uiProbePortKeys are the state.json port keys that carry a browser UI
-// behind Splice's nginx. Other endpoints are not probed: grpc and
-// postgres don't speak plain HTTP, and swagger-ui is served by its own
-// container with a fixed port mapping.
 var uiProbePortKeys = []string{"app_user_ui", "app_provider_ui", "sv_ui"}
 
-// uiProbeTimeout bounds each endpoint GET. Loopback either answers in
-// milliseconds or never; anything slower than this is unreachable for
-// status purposes.
 const uiProbeTimeout = 2 * time.Second
 
-// uiProbeFn is the test seam for the per-URL HTTP probe. nil selects
-// defaultUIProbe (same pattern as statusProberFn). hostHeader, when
-// non-empty, overrides the request Host — needed for the wallet UI,
-// whose route only matches the instance-scoped wallet vhost (the flat
-// loopback Host now falls through to a different server block).
 var uiProbeFn func(ctx context.Context, rawURL, hostHeader string) error
 
-// uiProbeClient never follows redirects: a 30x from nginx already
-// proves the UI answers HTTP, and login redirects would otherwise
-// multiply the probe cost.
 var uiProbeClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},
 }
 
-// defaultUIProbe answers "does this URL speak HTTP at all". Any status
-// code counts as reachable — a 404/502 still proves nginx is serving
-// on the port. Only transport-level failures (empty reply, refused,
-// timeout) count as unreachable.
 func defaultUIProbe(ctx context.Context, rawURL, hostHeader string) error {
 	ctx, cancel := context.WithTimeout(ctx, uiProbeTimeout)
 	defer cancel()
@@ -78,9 +50,6 @@ func defaultUIProbe(ctx context.Context, rawURL, hostHeader string) error {
 	return nil
 }
 
-// probeUIEndpoints marks the browser-UI rows of endpoints with a
-// reachability verdict. Probes run concurrently; total added latency
-// is one probe timeout in the worst case. Mutates endpoints in place.
 func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.Endpoint) {
 	probe := uiProbeFn
 	if probe == nil {
@@ -105,11 +74,6 @@ func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.
 		if e.Scheme != "http" || !uiPorts[e.Port] {
 			continue
 		}
-		// Always dial loopback (multi-label *.localhost does NOT resolve
-		// via the OS/Go resolver on macOS, so we can't dial the vhost
-		// directly). Wallet UIs only answer on their role-scoped vhost,
-		// so carry it as the Host header to validate the real route
-		// rather than whatever server block owns the bare Host.
 		host := walletVHostForKey(e.Key, s.Name)
 		dialURL := fmt.Sprintf("http://localhost:%d", e.Port)
 		wg.Add(1)
@@ -130,10 +94,6 @@ func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.
 	wg.Wait()
 }
 
-// uiProbeErrorDetail humanizes transport errors. EOF and ECONNRESET —
-// TCP accepted, zero HTTP bytes back, whichever way the peer slams
-// the connection shut — get their own wording because the raw error
-// alone tells the user nothing.
 func uiProbeErrorDetail(err error) string {
 	var uerr *url.Error
 	if errors.As(err, &uerr) {
@@ -149,14 +109,8 @@ func uiProbeErrorDetail(err error) string {
 	}
 }
 
-// uiReachabilityCheckName intentionally contains "ports" so
-// preflight.FromDocker files the check under the Network section.
 const uiReachabilityCheckName = "UI ports reachability (running instances)"
 
-// UIReachabilityCheck is the doctor surface of the UI probe: one GET
-// per recorded browser-UI port of every running instance. Warn, not
-// fail — a broken instance doesn't make the host unready for
-// `localnet up`, so doctor still exits 0.
 func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 	idx, err := registry.ReadIndex()
 	if err != nil {
@@ -175,9 +129,9 @@ func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 		instance string
 		key      string
 		url      string
-		host     string // Host-header override for vhost-scoped routes
+		host     string
 		stale    bool
-		detail   string // filled by the probe on failure
+		detail   string
 	}
 	var targets []uiTarget
 	running := 0
@@ -187,16 +141,12 @@ func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 		}
 		s, rerr := registry.Read(e.Name)
 		if rerr != nil {
-			// Unreadable state files are list/status's problem to
-			// surface; doctor just probes what it can read.
 			continue
 		}
 		running++
 		stale := hasStaleLoopbackOverlay(s.DataDir)
 		for _, key := range uiProbePortKeys {
 			if port := s.Ports[key]; port > 0 {
-				// All probed UI keys are wallet UIs, which only answer
-				// on their role-scoped wallet vhost.
 				host := walletVHostForKey(key, e.Name)
 				targets = append(targets, uiTarget{
 					instance: e.Name,
@@ -280,13 +230,6 @@ func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 	}
 }
 
-// hasStaleLoopbackOverlay reports whether the instance's generated
-// loopback-ports.yaml still maps UI host ports onto fixed container
-// ports 2000/3000/4000, as older DevKits emitted. Current DevKits
-// template both sides of the nginx mapping
-// ("${SV_UI_PORT}:${SV_UI_PORT}"), so a literal container side is a
-// definitive stale-overlay signal. Best effort: a missing or
-// unreadable overlay is not evidence of staleness.
 func hasStaleLoopbackOverlay(dataDir string) bool {
 	if dataDir == "" {
 		return false

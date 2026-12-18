@@ -14,18 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildRefresh wires `dpm localnet refresh` — the CLI mirror of
-// the background docker→registry reconciler that runs inside
-// `dpm localnet ui` (CLI ↔ Web UI parity, see CONTRIBUTING.md):
-// users who never start the Web UI shouldn't be stuck with a stale
-// `failed`/`partial` status after fixing the underlying cause
-// (Docker memory bump, manual container restart, etc.).
-//
-// For each registered instance (or just `--name <inst>`), probe
-// docker via `compose ps`, evaluate the aggregate status, and write
-// back to the registry if it changed. Each flip is logged to stdout;
-// nothing is printed for instances already in sync.
-func buildRefresh() *cobra.Command {
+func RefreshCommand() *cobra.Command {
 	var (
 		name   string
 		format string

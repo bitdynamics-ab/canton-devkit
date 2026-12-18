@@ -73,15 +73,6 @@ func handleInstanceEvents(hub *stream.Hub) http.HandlerFunc {
 	}
 }
 
-// We DO NOT emit an `event:` line. The hub's Topic field is
-// internal routing data (e.g. "instance:test"); when emitted on
-// the wire it becomes a NAMED SSE event, which EventSource's
-// onmessage handler ignores by spec (only the default-type events
-// fire onmessage; named events require addEventListener(name, …)).
-//
-// Per spec, multi-line data needs one "data:" prefix per line; we
-// strip a trailing newline so the payload doesn't gain a trailing
-// empty data: line.
 func writeInstanceEventFrame(w http.ResponseWriter, e stream.Event) {
 	if e.ID != "" {
 		_, _ = fmt.Fprintf(w, "id: %s\n", e.ID)

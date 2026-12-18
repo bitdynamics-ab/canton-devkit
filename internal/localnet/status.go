@@ -18,18 +18,14 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-// StatusOptions captures `localnet status` flags.
 type StatusOptions struct {
 	Name   string
-	Format string // "table" (default) or "json"
+	Format string
 	NoLive bool
 }
 
-// statusProberFn is the test seam for live Docker service status.
 var statusProberFn func(ctx context.Context, state *registry.State) ([]types.ServiceStatus, error)
 
-// RunStatus prints the health summary for one instance. Docker probe failures
-// are soft-failures: users still get the registry view and an exit-0 status.
 func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusOptions) int {
 	inst, err := CollectStatus(ctx, opts.Name, !opts.NoLive)
 	if err != nil {
@@ -63,7 +59,6 @@ func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusO
 	return exitcode.ExitSuccess
 }
 
-// CollectStatus is the exported entry point for non-CLI callers.
 func CollectStatus(ctx context.Context, name string, live bool) (types.Instance, error) {
 	s, err := registry.Read(name)
 	if err != nil {
@@ -97,9 +92,6 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 			inst.Services = nil
 		} else {
 			inst.Services = svcs
-			// Probe only when docker itself answered, so
-			// "unreachable UI" always points at the instance, not
-			// at a stopped daemon.
 			if s.Status == registry.StatusRunning {
 				probeUIEndpoints(ctx, s, inst.Endpoints)
 			}
@@ -168,13 +160,8 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 	}
 	type meta struct{ label, scheme string }
 	known := map[string]meta{
-		"app_user_ui":     {"Wallet · app-user", "http"},
-		"app_provider_ui": {"Wallet · app-provider", "http"},
-		// The wallet URLs are the role-scoped vhost
-		// (wallet.<role>.<instance>.localhost) served by the DevKit
-		// nginx-vhost overlay (see WriteNginxVhostOverlay); the Scan /
-		// name-service / ledger-API UIs sit behind their own
-		// <service>[.<role>].<instance>.localhost vhosts on the same ports.
+		"app_user_ui":         {"Wallet · app-user", "http"},
+		"app_provider_ui":     {"Wallet · app-provider", "http"},
 		"sv_ui":               {"Wallet · sv", "http"},
 		"swagger_ui":          {"Swagger · JSON API", "http"},
 		"postgres":            {"Postgres", "postgresql"},
@@ -198,8 +185,6 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 		if !ok {
 			m = meta{label: k, scheme: "tcp"}
 		}
-		// Wallet UIs are served at the role-scoped wallet vhost;
-		// everything else stays on the bare loopback host.
 		host := "localhost"
 		if vh := walletVHostForKey(k, instance); vh != "" {
 			host = vh
@@ -326,10 +311,6 @@ func writeStatusTable(w io.Writer, inst types.Instance) {
 	writeUIReachabilityWarning(w, inst)
 }
 
-// writeUIReachabilityWarning renders the remediation box for UI
-// endpoints that never answered HTTP. Placed last so the remediation
-// is the final thing the eye lands on, matching doctor's
-// table-then-box layout.
 func writeUIReachabilityWarning(w io.Writer, inst types.Instance) {
 	var broken []types.Endpoint
 	for _, e := range inst.Endpoints {

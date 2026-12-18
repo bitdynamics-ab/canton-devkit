@@ -13,18 +13,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
-// This file holds the neutral observability-toggle orchestration that
-// BOTH the Web UI handler (POST /api/instances/{name}/observability)
-// and the CLI verb (`dpm localnet observability enable|disable`) call.
-// The logic is pure orchestration (materialize overlay → docker
-// compose up/stop+rm → discover host port), so it lives in the neutral
-// package; the two surfaces are thin wrappers that resolve the
-// instance, hold the per-instance lock, and translate the typed result
-// into an HTTP envelope / CLI text respectively.
-
-// ReadObservabilityState derives the current state from the instance's
-// persisted port map (per-instance overlay) and its shared-stack
-// registration. Nil-safe.
 func ReadObservabilityState(state *registry.State) sidecars.State {
 	var s sidecars.State
 	if state == nil {
@@ -42,36 +30,10 @@ func ReadObservabilityState(state *registry.State) sidecars.State {
 	return s
 }
 
-// GrafanaWithoutPrometheusWarning is the advisory surfaced (not an
-// error) when Grafana is enabled without Prometheus — a user may
-// legitimately point Grafana at an external scrape source, but an
-// empty dashboard is a common surprise. Shared so the CLI and UI emit
-// the same wording.
 const GrafanaWithoutPrometheusWarning = "Grafana enabled without Prometheus — dashboards " +
 	"will have no bundled data source. Enable Prometheus or " +
 	"configure an external scrape source manually."
 
-// SetObservability brings the prometheus / grafana sidecars on a
-// RUNNING instance to the requested (wantProm, wantGraf) target without
-// disturbing canton/splice, then persists the resulting host ports into
-// state.json and returns the typed result.
-//
-// Contract:
-//   - The CALLER must hold the per-instance registry lock and must have
-//     already verified the instance is running. SetObservability re-reads
-//     state under the lock before persisting so it never clobbers a
-//     concurrent writer.
-//   - Only the components whose desired state DIFFERS from the current
-//     state are touched: enabling an already-on sidecar is a no-op, and
-//     the still-running neighbor's port is preserved (Docker reuses the
-//     container when the env values are unchanged).
-//   - logw (may be nil) receives the overlay's "preserving local edits"
-//     drift notices.
-//
-// On a docker failure it returns the combined command output wrapped in
-// the error so the caller can log it; partial progress already applied
-// to the live stack is left in place (the caller surfaces a 502 / exit
-// code and the user can re-issue the toggle).
 func SetObservability(ctx context.Context, state *registry.State, wantProm, wantGraf bool, logw io.Writer) (sidecars.Result, error) {
 	if state == nil {
 		return sidecars.Result{}, fmt.Errorf("SetObservability: nil state")
@@ -110,11 +72,6 @@ func SetObservability(ctx context.Context, state *registry.State, wantProm, want
 		}
 	}
 
-	// Re-read under the caller's lock before persisting so we don't
-	// clobber a concurrent writer that ran AND released between the
-	// caller's Read and now (defensive but cheap — the lock makes this
-	// rare). Fall back to the in-memory state when the re-read fails so
-	// a transient registry hiccup doesn't strand a just-toggled stack.
 	if fresh, err := registry.Read(state.Name); err == nil {
 		state = fresh
 	}
@@ -137,9 +94,6 @@ func SetObservability(ctx context.Context, state *registry.State, wantProm, want
 		delete(state.Ports, "grafana_ui")
 	}
 
-	// Keep the persisted Profiles in sync so a later down → up re-up
-	// re-enables exactly the components that are on NOW. We map
-	// the two booleans to the per-component profile names.
 	state.Profiles = syncObservabilityProfiles(state.Profiles, wantProm, wantGraf)
 
 	if err := registry.Write(state); err != nil {
@@ -151,19 +105,11 @@ func SetObservability(ctx context.Context, state *registry.State, wantProm, want
 	return res, nil
 }
 
-// syncObservabilityProfiles updates the persisted profile list to
-// reflect the post-toggle observability state, preserving any
-// non-observability profiles (e.g. tokens-v2) untouched. It collapses
-// the legacy umbrella `observability` into its per-component members so
-// the stored set is unambiguous after a partial toggle (e.g. disabling
-// just Grafana on an instance created with `--profile observability`
-// must leave `prometheus` recorded, not the umbrella).
 func syncObservabilityProfiles(existing []string, prom, graf bool) []string {
 	out := make([]string, 0, len(existing)+2)
 	for _, p := range existing {
 		switch p {
 		case ObservabilityProfileName, PrometheusProfileName, GrafanaProfileName:
-			// drop — re-added below from the resolved booleans
 		default:
 			out = append(out, p)
 		}
@@ -180,16 +126,6 @@ func syncObservabilityProfiles(existing []string, prom, graf bool) []string {
 	return out
 }
 
-// observabilityUpProfiles returns the docker-compose profile set that
-// must be ACTIVE for a valid `up` of the named sidecar. Grafana declares
-// `depends_on: prometheus` in the overlay, so the prometheus profile has
-// to be active whenever grafana is started — otherwise Compose filters
-// prometheus out of the project model and rejects the whole project with
-// "grafana depends on undefined service prometheus". Prometheus stands
-// alone. The `--no-deps` on the `up` (see observabilityUpArgs) keeps
-// activating the prometheus profile from actually starting a Prometheus
-// container in a grafana-only (external-scrape) setup — it only makes
-// the dependency target *defined*.
 func observabilityUpProfiles(service string) []string {
 	if service == "grafana" {
 		return []string{PrometheusProfileName, GrafanaProfileName}
@@ -197,13 +133,6 @@ func observabilityUpProfiles(service string) []string {
 	return []string{PrometheusProfileName}
 }
 
-// observabilityUpArgs builds the `docker compose … up` argv that brings
-// up a single observability sidecar. It activates every profile the
-// service's compose project needs to be valid (observabilityUpProfiles)
-// and passes `--no-deps` so the up is scoped to exactly the named
-// service — activating the prometheus profile for a grafana up makes
-// grafana's dependency resolvable without dragging a Prometheus
-// container up when the user only asked for Grafana.
 func observabilityUpArgs(project string, envFiles, composeFiles []string, service string) []string {
 	args := []string{"compose", "-p", project}
 	for _, f := range envFiles {
@@ -218,19 +147,7 @@ func observabilityUpArgs(project string, envFiles, composeFiles []string, servic
 	return append(args, "up", "-d", "--no-deps", service)
 }
 
-// enableObservabilitySidecar runs the docker-compose subcommands that
-// materialize the observability overlay and bring up a single named
-// sidecar service. The up activates the profile set the service needs to
-// form a valid compose project (grafana pulls in the prometheus profile
-// to satisfy its `depends_on`) and is scoped with `--no-deps` so only
-// the named service is touched. Returns the captured combined output
-// (for the error path) and the discovered host port. portInternal is the
-// in-container port to look up via `docker compose port <svc> <port>`
-// after the up succeeds.
 func enableObservabilitySidecar(ctx context.Context, state *registry.State, service string, portInternal int, logw io.Writer) (string, int, error) {
-	// Capture the overlay's "preserving local edits" drift notices so a
-	// caller toggling a sidecar still learns their local dashboard /
-	// scrape-config copy diverges from the bundled default.
 	var overlayWarn bytes.Buffer
 	overlay, err := MaterializeObservabilityOverlay(state.DataDir, state.ProjectDir, &overlayWarn)
 	if err != nil {
@@ -251,9 +168,6 @@ func enableObservabilitySidecar(ctx context.Context, state *registry.State, serv
 		state.ComposeFiles = append(state.ComposeFiles, overlay)
 	}
 
-	// Reuse the instance's already-published UI host ports; let docker
-	// auto-assign the observability ports (HOST_PORT=0) — the freshly
-	// allocated port is discovered below via `docker compose port`.
 	uiOverrides := map[string]int{
 		"APP_USER_UI_PORT":     state.Ports["app_user_ui"],
 		"APP_PROVIDER_UI_PORT": state.Ports["app_provider_ui"],
@@ -263,7 +177,6 @@ func enableObservabilitySidecar(ctx context.Context, state *registry.State, serv
 		"PROMETHEUS_HOST_PORT": existingOrZeroPort(state.Ports, "prometheus_ui"),
 		"GRAFANA_HOST_PORT":    existingOrZeroPort(state.Ports, "grafana_ui"),
 	}
-	// Force a fresh allocation for the service we're enabling.
 	switch service {
 	case "prometheus":
 		uiOverrides["PROMETHEUS_HOST_PORT"] = 0
@@ -301,10 +214,6 @@ func enableObservabilitySidecar(ctx context.Context, state *registry.State, serv
 	return string(out), port, nil
 }
 
-// disableObservabilitySidecar stops + removes a single named sidecar
-// (prometheus or grafana) without touching anything else. We
-// deliberately do NOT mutate state.ComposeFiles — keeping the overlay
-// in the list makes a future re-enable a no-op materialize + spin-up.
 func disableObservabilitySidecar(ctx context.Context, state *registry.State, service string) (string, error) {
 	stopCmd := exec.CommandContext(ctx, "docker", "compose",
 		"-p", state.ComposeProject, "stop", service)
@@ -321,8 +230,6 @@ func disableObservabilitySidecar(ctx context.Context, state *registry.State, ser
 	return "", nil
 }
 
-// existingOrZeroPort returns the int at key or 0 if absent. Keeps the
-// still-running sidecar's port stable when toggling its neighbor.
 func existingOrZeroPort(m map[string]int, key string) int {
 	if v, ok := m[key]; ok {
 		return v
@@ -330,14 +237,6 @@ func existingOrZeroPort(m map[string]int, key string) int {
 	return 0
 }
 
-// parseObservabilityHostPort pulls the port number out of `docker
-// compose port` output. Output shape examples:
-//
-//	0.0.0.0:60471
-//	127.0.0.1:60471
-//	[::]:60471
-//
-// Returns 0 if no port found.
 func parseObservabilityHostPort(s string) int {
 	s = strings.TrimSpace(s)
 	if s == "" {
