@@ -7,7 +7,7 @@ import (
 )
 
 func TestUpProfileFlagHelp(t *testing.T) {
-	cmd := UpCommand()
+	cmd := UpCommand(Feature().Profiles)
 	flag := cmd.Flag("profile")
 	if flag == nil {
 		t.Fatal("expected --profile flag on `up`")
@@ -38,7 +38,7 @@ func TestUpProfileFlagParses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := UpCommand()
+			cmd := UpCommand(Feature().Profiles)
 			cmd.RunE = nil
 			if err := cmd.ParseFlags(tc.argv); err != nil {
 				t.Fatalf("parse %v: %v", tc.argv, err)
@@ -55,7 +55,7 @@ func TestUpProfileFlagParses(t *testing.T) {
 }
 
 func TestUpHasNoStartAlias(t *testing.T) {
-	cmd := UpCommand()
+	cmd := UpCommand(Feature().Profiles)
 	for _, a := range cmd.Aliases {
 		if a == "start" {
 			t.Fatal("`up` must not alias 'start' — it's a standalone command now")
@@ -64,7 +64,7 @@ func TestUpHasNoStartAlias(t *testing.T) {
 }
 
 func TestUpRejectsPositionalAndFlag(t *testing.T) {
-	cmd := UpCommand()
+	cmd := UpCommand(Feature().Profiles)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)

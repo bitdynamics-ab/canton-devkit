@@ -99,10 +99,11 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
-internal/cli/           CLI surface; internal/cli/localnet/localnet.go wires each feature's commands
-internal/ui/            Web UI server; internal/ui/router.go mounts each feature's routes
+internal/app/           wiring generated from every feature.go; the only package that imports features
+internal/cli/           CLI surface; internal/cli/localnet/localnet.go adds the commands internal/app returns
+internal/ui/            Web UI server; internal/ui/router.go mounts the routes internal/app returns
 ```
 
 `internal/features/lifecycle/` owns instance state: the engine, the lifecycle verbs (`up`, `down`, `status`, ...) and the `/api/instances` routes.
@@ -112,14 +113,16 @@ internal/ui/            Web UI server; internal/ui/router.go mounts each feature
 `internal/features/skills/` is the reference. Each feature copies it:
 
 - `internal/features/<f>/`, package `<f>`, one package.
-- `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command. Wire it with one `AddCommand(<f>.Command())` line in `internal/cli/localnet/localnet.go`.
-- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own `AddCommand` line, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
-- `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs. Wire it with one `<f>.Mount(mux)` line in `internal/ui/router.go`.
+- `feature.go` is reserved: `func Feature() feature.Feature` returns the `internal/platform/feature` contract. It lists each top-level command with its `localnet --help` section, rank, and summary, the `Mount` for its routes, the compose profiles it owns (`localnet up --profile` accepts every feature's), and any work that runs while `localnet ui` serves. Rank orders the help within a section, so pick one no other command in that section uses.
+- `go generate ./internal/app` runs `scripts/dune/wire`, which reads every `feature.go` and rewrites `internal/app/features_gen.go`. Commit that file; a test fails when it is stale. Adding a feature edits no other file.
+- `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command.
+- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own entry in `feature.go`, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
+- `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs.
 - Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
 - Export only what the wiring calls.
 - Exit codes, `--format` validation, instance-name arguments, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, `internal/platform/instancename`, and `internal/platform/httpjson`.
-- A feature never imports `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. `make lint-boundaries` fails on each.
-- Lifecycle behavior the feature needs arrives as `type Deps struct` of function fields in `deps.go`, named after the `lifecycle` functions they hold. `localnet.go` and `router.go` fill it from `lifecycle.<Name>` at the wiring line and pass it to `Command(deps)` and `Mount(mux, deps)`, as `observability.Deps` does.
+- A feature never imports `internal/app`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. Only `internal/app` imports features. `make lint-boundaries` fails on each.
+- Lifecycle behavior the feature needs arrives as `type Deps struct` of function fields in `deps.go`, and `feature.go` takes it as `func Feature(deps Deps)`, as `observability` does. The generator fills each field from `lifecycle.<Name>` and fails when no lifecycle function has that name and type. Deps hold only lifecycle functions, named after them; a dependency from anywhere else is an architecture change. Lifecycle itself has no Deps.
 - Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.
 
 ### Rules

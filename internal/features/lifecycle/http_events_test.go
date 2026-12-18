@@ -15,7 +15,7 @@ func hubServingMux(t *testing.T) (*httptest.Server, *stream.Hub) {
 	t.Helper()
 	hub := stream.New()
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	t.Cleanup(hub.Close)

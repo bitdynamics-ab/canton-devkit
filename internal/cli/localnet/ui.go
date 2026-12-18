@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
+	"github.com/bitdynamics-ab/canton-devkit/internal/app"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
@@ -122,14 +122,7 @@ identifiers and is not designed for LAN-wide exposure.`,
 				syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 
-			// Start the docker→registry reconciler. Runs until ctx
-			// is cancelled (same shutdown signal as the HTTP
-			// server). Keeps registry status eventually-consistent
-			// with `docker compose ps` so the dashboard status pill
-			// catches up after changes the orchestrator didn't
-			// witness (memory bump, manual container restart,
-			// terminal-side `docker compose down`).
-			lifecycle.StartReconciler(ctx)
+			app.StartBackground(ctx)
 
 			errCh := make(chan error, 1)
 			go func() { errCh <- srv.Serve() }()

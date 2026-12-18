@@ -42,7 +42,7 @@ func TestScrub_OrphanIndexEntry(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 	req := httptest.NewRequest(http.MethodDelete, "/api/instances/ghost", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -67,7 +67,7 @@ func TestScrub_TrulyUnknownStill404(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/instances/never-existed", nil)
 	rec := httptest.NewRecorder()

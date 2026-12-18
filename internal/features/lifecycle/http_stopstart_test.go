@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func stopStartMux(t *testing.T) *httptest.Server {
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -160,6 +161,9 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 		if len(opts.Profiles) != 5 {
 			t.Errorf("bring-up profiles = %v, want the 5 seeded", opts.Profiles)
 		}
+		if !slices.Equal(opts.KnownProfiles, Feature().Profiles) {
+			t.Errorf("bring-up known profiles = %v, want the mounted %v", opts.KnownProfiles, Feature().Profiles)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("bring-up never ran")
 	}
@@ -168,7 +172,7 @@ func TestStart_StoppedNoContainers202(t *testing.T) {
 func TestStartStub503WithoutHub(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	mux := http.NewServeMux()
-	Mount(mux, nil)
+	Mount(mux, nil, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	resp, err := http.Post(srv.URL+"/api/instances/demo/start", "application/json", nil)

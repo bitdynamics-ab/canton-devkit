@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func UpCommand() *cobra.Command {
-	opts := &UpOptions{}
+func UpCommand(knownProfiles []string) *cobra.Command {
+	opts := &UpOptions{KnownProfiles: knownProfiles}
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",

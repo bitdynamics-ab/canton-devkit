@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/spf13/cobra"
 )
@@ -84,51 +86,17 @@ func renderNarrowHelp(name string) string {
 	return b.String()
 }
 
-// helpCategories returns the canonical hand-list shared by the boxed
-// and narrow renderers. Hand-listed (not scraped from cobra) because
-// the listing groups by intent, not alphabetically. It must stay in
-// sync with the commands wired in localnet.Build();
-// TestLocalnetHelp_MatchesWiredCommandSet enforces both directions.
 func helpCategories() []helpCategory {
-	return []helpCategory{
-		{
-			Title: "lifecycle",
-			Commands: []helpRow{
-				{"up", "create and start a named LocalNet with preflight checks and readiness wait"},
-				{"start", "start a stopped LocalNet (creates it if it doesn't exist)"},
-				{"stop", "gracefully stop a running LocalNet and keep it restartable"},
-				{"down", "stop services and remove runtime containers"},
-				{"restart", "restart services in place without removing containers"},
-				{"pause", "pause a running LocalNet"},
-				{"resume", "resume a paused LocalNet"},
-				{"remove", "remove instance state, containers, and volumes"},
-				{"snapshot", "capture a LocalNet snapshot to a tarball"},
-				{"restore", "restore a LocalNet snapshot from a tarball"},
-				{"status", "services, endpoints, identities, version"},
-				{"logs", "tail or follow service logs with filters"},
-				{"env", "emit .env values for ledger/json/admin/wallet/scan"},
-				{"creds", "show local ledger API credentials"},
-				{"list", "discover devkit-managed LocalNets on this host"},
-				{"doctor", "check docker, ports, resources, host prereqs"},
-				{"refresh", "refresh saved instance status from running services"},
-			},
-		},
-		{
-			Title: "developing",
-			Commands: []helpRow{
-				{"versions", "list available Splice versions"},
-				{"ui", "launch the browser-based LocalNet dashboard"},
-				{"container", "inspect, restart, and tail individual containers"},
-				{"contracts", "query active contracts from a participant endpoint"},
-				{"tx", "inspect transactions from a participant endpoint"},
-				{"dar", "upload, list, download, diff, and watch DAR files"},
-				{"token", "create, mint, transfer, burn, and check token balances"},
-				{"metrics", "inspect observability endpoints and metrics state"},
-				{"observability", "enable, disable, or inspect Prometheus + Grafana sidecars"},
-				{"skills", "browse and install workflow guides for DevKit commands"},
-			},
-		},
+	var categories []helpCategory
+	for _, c := range localnet.Commands() {
+		title := c.Section.String()
+		if len(categories) == 0 || categories[len(categories)-1].Title != title {
+			categories = append(categories, helpCategory{Title: title})
+		}
+		last := &categories[len(categories)-1]
+		last.Commands = append(last.Commands, helpRow{c.New(feature.CLI{}).Name(), c.Summary})
 	}
+	return categories
 }
 
 func renderBoxedHelp(name string) string {

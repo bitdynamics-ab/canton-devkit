@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -15,12 +16,12 @@ func restartMux(t *testing.T) (*httptest.Server, *stream.Hub) {
 	t.Helper()
 	jobsReset()
 	prevWork := recreateWork
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string) {}
+	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {}
 	t.Cleanup(func() { recreateWork = prevWork })
 	hub := stream.New()
 	t.Cleanup(func() { hub.Close() })
 	mux := http.NewServeMux()
-	Mount(mux, hub)
+	Mount(mux, hub, Feature().Profiles)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, hub
@@ -32,9 +33,9 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 		map[string]int{"app_user_ui": 44440}, registry.StatusStopped)
 	srv, _ := restartMux(t)
 
-	done := make(chan struct{})
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string) {
-		close(done)
+	known := make(chan []string, 1)
+	recreateWork = func(_ context.Context, _ *stream.Hub, _, _ string, _, knownProfiles []string) {
+		known <- knownProfiles
 	}
 
 	resp, err := http.Post(srv.URL+"/api/instances/pebble/recreate",
@@ -49,6 +50,9 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 	if h := resp.Header.Get("Content-Type"); h != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", h)
 	}
+	if got := <-known; !slices.Equal(got, Feature().Profiles) {
+		t.Errorf("recreate known profiles = %v, want the mounted %v", got, Feature().Profiles)
+	}
 	var body upAcceptedResponse
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
@@ -60,7 +64,6 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 		t.Errorf("events_url = %q, want /api/instances/pebble/events",
 			body.EventsURL)
 	}
-	<-done
 }
 
 func TestRestart_RunningInstance202(t *testing.T) {
@@ -70,7 +73,7 @@ func TestRestart_RunningInstance202(t *testing.T) {
 	srv, _ := restartMux(t)
 
 	done := make(chan struct{})
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string) {
+	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {
 		close(done)
 	}
 
@@ -128,7 +131,7 @@ func TestRestart_AlreadyInFlight409(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan struct{})
-	recreateWork = func(context.Context, *stream.Hub, string, string, []string) {
+	recreateWork = func(context.Context, *stream.Hub, string, string, []string, []string) {
 		close(started)
 		<-release
 		close(done)
