@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 )
@@ -60,9 +60,6 @@ func resolveAcceptConn(conn LedgerConn, instance, receiverPartyID string) Ledger
 }
 
 func ResolveLedgerEndpoint(instance, role string) string {
-	if role == "" {
-		role = DefaultRole
-	}
 	state, err := registry.Read(instance)
 	if err != nil {
 		return ""
@@ -70,7 +67,11 @@ func ResolveLedgerEndpoint(instance, role string) string {
 	if state.Status != registry.StatusRunning {
 		return ""
 	}
-	if port, ok := state.Ports["participant_ledger_"+role]; ok && port > 0 {
+	p, err := participants.Resolve(state, role)
+	if err != nil {
+		return ""
+	}
+	if port := p.Ports[registry.PortLedger]; port > 0 {
 		return "localhost:" + strconv.Itoa(port)
 	}
 	return ""
@@ -219,37 +220,19 @@ func resolveLedgerTokenRaw(conn LedgerConn) (string, error) {
 		return "", fmt.Errorf("read instance state: %w", err)
 	}
 
-	role := conn.Role
-	if role == "" {
-		role = DefaultRole
+	p, err := participants.Resolve(state, conn.Role)
+	if err != nil {
+		return "", err
 	}
-
-	if c, ok := state.Credentials[role]; ok && c.JWT != "" {
-		return c.JWT, nil
-	}
-
-	inputs, err := splice.LoadCredentialInputs(state.ProjectDir)
+	tok, err := participants.Token(state, p)
 	if err != nil {
 		return "", fmt.Errorf(
-			"no captured credentials for role %q and could not load env files (%w); "+
-				"run `canton-devkit localnet creds %s --role %s --format raw` "+
+			"no captured credentials for participant %q and could not sign a token (%w); "+
+				"run `canton-devkit localnet creds %s --participant %s --format raw` "+
 				"to confirm token issuance, or pass --token explicitly",
-			role, err, conn.Instance, role)
+			p.Name, err, conn.Instance, p.Name)
 	}
-	for _, in := range inputs {
-		if string(in.Role) == role {
-			tok, signErr := splice.SignToken(in)
-			if signErr != nil {
-				return "", fmt.Errorf("sign token for role %q: %w", role, signErr)
-			}
-			return tok, nil
-		}
-	}
-	return "", fmt.Errorf(
-		"no captured credentials AND no env entry for role %q on instance %q; "+
-			"run `canton-devkit localnet creds %s --role %s --format raw` "+
-			"to confirm what's available, or pass --token explicitly",
-		role, conn.Instance, conn.Instance, role)
+	return tok, nil
 }
 
 type Generation int

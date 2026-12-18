@@ -15,6 +15,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
@@ -90,11 +91,11 @@ func buildContractsLs() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	cmd.Flags().StringVar(&role, "role", "app-provider", "Participant role to read from: sv, app-provider, or app-user (default: app-provider)")
+	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter; repeat or comma-separate for multi-party. Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeat for multiple.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
-	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per-role from the registry)")
+	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per participant from the registry)")
 	return cmd
 }
 
@@ -155,11 +156,11 @@ func buildContractsWatch() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	cmd.Flags().StringVar(&role, "role", "app-provider", "Participant role to read from: sv, app-provider, or app-user (default: app-provider)")
+	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable). Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeatable.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json (NDJSON in stream mode)")
-	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per-role from the registry)")
+	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per participant from the registry)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "Stop after N updates (0 = unbounded; Ctrl-C also works)")
 	return cmd
 }
@@ -246,11 +247,11 @@ func buildTxLs() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	cmd.Flags().StringVar(&role, "role", "app-provider", "Participant role to read from: sv, app-provider, or app-user (default: app-provider)")
+	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable). Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeatable.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
-	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per-role from the registry)")
+	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per participant from the registry)")
 	cmd.Flags().IntVar(&limit, "limit", 50, "Max transactions to return (newest first)")
 	cmd.Flags().Int64Var(&fromOff, "from", 0, "Begin offset (exclusive). Unset = a generous recent window; pass 0 to read from genesis.")
 	cmd.Flags().Int64Var(&toOff, "to", 0, "End offset (inclusive). Unset = current ledger end.")
@@ -351,10 +352,10 @@ func buildTxReplay() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	cmd.Flags().StringVar(&role, "role", "app-provider", "Participant role to read from: sv, app-provider, or app-user (default: app-provider)")
+	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable)")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
-	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per-role from the registry)")
+	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per participant from the registry)")
 	cmd.Flags().StringVar(&updateID, "id", "", "Transaction (update) ID to fetch — mutually exclusive with --offset")
 	cmd.Flags().Int64Var(&offset, "offset", 0, "Ledger offset to fetch — mutually exclusive with --id")
 	return cmd

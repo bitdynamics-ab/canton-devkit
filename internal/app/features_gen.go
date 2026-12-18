@@ -9,6 +9,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
@@ -32,6 +33,7 @@ func features() []feature.Feature {
 			SharedPrometheusEndpoint:     lifecycle.SharedPrometheusEndpoint,
 			SharedGrafanaURL:             lifecycle.SharedGrafanaURL,
 		}),
+		participants.Feature(),
 		skills.Feature(),
 		snapshot.Feature(snapshot.Deps{
 			RestoreState: lifecycle.RestoreState,

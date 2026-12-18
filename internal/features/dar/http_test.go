@@ -74,6 +74,7 @@ func TestDARDiff_RejectsInvalidIDs(t *testing.T) {
 
 func TestDARVettingToggle_RejectsInvalidRole(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedDARInstance(t, "demo", map[string]int{"app-user": 2902})
 	srv, _ := darMux(t)
 	id := strings.Repeat("a", 64)
 	body := bytes.NewReader([]byte(`{"vetted":true}`))
@@ -428,5 +429,62 @@ func TestDARUpload_TooLargeMapsTo413(t *testing.T) {
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		raw, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status = %d, want 413; body=%s", resp.StatusCode, raw)
+	}
+}
+
+func darUploadFields(t *testing.T, fields map[string][]string) (*bytes.Buffer, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for key, values := range fields {
+		for _, v := range values {
+			if err := mw.WriteField(key, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	fw, err := mw.CreateFormFile("file", "app.dar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write([]byte("dar-bytes"))
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &buf, mw.FormDataContentType()
+}
+
+func TestDARUpload_ParticipantFields(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	stub := &darPackageStub{darIDs: []string{"uploaded-id-1"}}
+	port := startDARStub(t, stub)
+	seedDARInstance(t, "demo", map[string]int{"app-user": port})
+	srv, _ := darMux(t)
+
+	cases := []struct {
+		name   string
+		fields map[string][]string
+		code   int
+		body   string
+	}{
+		{"participants", map[string][]string{"participants": {"app-user"}}, http.StatusOK, `"participant": "app-user"`},
+		{"participant", map[string][]string{"participant": {"app-user"}}, http.StatusOK, `"participant": "app-user"`},
+		{"agreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"app-user"}}, http.StatusOK, `"role": "app-user"`},
+		{"disagreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"sv"}}, http.StatusBadRequest, "participants and roles disagree"},
+		{"disagreeing single", map[string][]string{"participant": {"app-user"}, "role": {"sv"}}, http.StatusBadRequest, "participant and role disagree"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body, ct := darUploadFields(t, c.fields)
+			resp, err := http.Post(srv.URL+"/api/instances/demo/dar", ct, body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != c.code || !strings.Contains(string(raw), c.body) {
+				t.Errorf("status = %d body = %s; want %d containing %q", resp.StatusCode, raw, c.code, c.body)
+			}
+		})
 	}
 }

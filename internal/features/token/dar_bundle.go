@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -41,8 +42,6 @@ var ErrTokenDARUnavailable = errors.New("test-token DAR not available for this S
 var dialTokenDARAdmin darops.AdminDialer = darops.DialPackageAdmin
 
 func darFileName(d darops.DARRef) string { return d.String() + ".dar" }
-
-func tokenDARRoles() []string { return splice.AllRoleNames() }
 
 func ensureTokenDARs(ctx context.Context, opts CreateOptions, out io.Writer) ([]string, error) {
 	state, err := registry.Read(opts.Instance)
@@ -80,7 +79,7 @@ func ensureTokenDARs(ctx context.Context, opts CreateOptions, out io.Writer) ([]
 
 	vetted, err := darops.EnsureVetted(ctx, dialTokenDARAdmin, darops.VetRequest{
 		State:       state,
-		Roles:       tokenDARRoles(),
+		Roles:       participants.Names(state),
 		DARs:        tokenBundleDARs,
 		Load:        load,
 		Description: darUploadDescription,

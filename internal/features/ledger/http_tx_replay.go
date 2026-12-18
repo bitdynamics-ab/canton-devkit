@@ -7,8 +7,8 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/grpc/codes"
@@ -27,21 +27,14 @@ func handleTxReplay(w http.ResponseWriter, r *http.Request) {
 			httpjson.ErrCodeInvalidRequest, "update_id is required")
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := participants.ReadQuery(w, r, name)
+	if !ok {
 		return
 	}
 
 	reqParties := splitCSV(r.URL.Query()["party"])
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := participants.LedgerAccess(w, name, p)
 	if !ok {
 		return
 	}

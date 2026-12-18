@@ -209,6 +209,7 @@ export interface JwtResponse {
   party: string;
   audience: string;
   role: string;
+  participant: ParticipantName;
   warning_dev_secret: string;
   expires_in_seconds?: number;
 }
@@ -530,7 +531,37 @@ export interface MetricsSummary {
   };
 }
 
-export type Role = "app-user" | "app-provider" | "sv";
+export type ParticipantName = string;
+
+export type Role = ParticipantName;
+
+export const DEFAULT_PARTICIPANT: ParticipantName = "app-provider";
+
+export const BUILTIN_PARTICIPANTS: readonly ParticipantName[] = ["app-provider", "app-user", "sv"];
+
+export interface ParticipantInfo {
+  name: ParticipantName;
+  kind: string;
+  builtin: boolean;
+  default: boolean;
+  participant_id?: string;
+  ports: Record<string, number>;
+  ui_port_key?: string;
+  ui_port?: number;
+  has_wallet_ui: boolean;
+  has_ans: boolean;
+  synchronizers?: string[];
+}
+
+export interface ParticipantsResponse {
+  schema_version: number;
+  instance: string;
+  default_participant: ParticipantName;
+  participants: ParticipantInfo[];
+}
+
+export const fetchParticipants = (name: string) =>
+  apiFetch<ParticipantsResponse>(`/api/instances/${encodeURIComponent(name)}/participants`);
 
 export interface DARRow {
   main: string;
@@ -544,6 +575,7 @@ export interface DARListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: ParticipantName;
   dars: DARRow[];
 }
 
@@ -554,6 +586,7 @@ export const fetchDARList = (name: string, role: Role = "app-provider") =>
 
 export interface DARUploadRoleResult {
   role: Role;
+  participant: ParticipantName;
   ok: boolean;
   dar_ids?: string[];
   count: number;
@@ -722,6 +755,7 @@ export const fetchDARDiff = (
 
 export interface DARVettingRow {
   role: Role;
+  participant: ParticipantName;
   vetted: boolean;
   error?: string;
 }
@@ -742,6 +776,7 @@ export interface DARVettingToggleResponse {
   instance: string;
   main: string;
   role: Role;
+  participant: ParticipantName;
   vetted: boolean;
 }
 
@@ -805,6 +840,7 @@ export interface ContractsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: ParticipantName;
   ledger_end: number;
   contracts: ContractRow[];
 }
@@ -838,6 +874,7 @@ export interface ContractDetailResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: ParticipantName;
   contract: ContractDetail;
 }
 
@@ -899,6 +936,7 @@ export interface TransactionsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
+  participant: ParticipantName;
   ledger_end: number;
   transactions: TransactionRow[];
   count: number;
@@ -1319,6 +1357,7 @@ export interface TokensListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: ParticipantName;
   tokens: TokenRef[];
 }
 
@@ -1326,6 +1365,7 @@ export interface TokenHoldingsResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: ParticipantName;
   source: HoldingSource;
   holdings: TokenHolding[];
   truncated?: boolean;
@@ -1819,6 +1859,7 @@ interface AllocationsListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: ParticipantName;
   allocations: AllocationSummary[];
   aliases: AliasMap;
 }
@@ -1841,6 +1882,7 @@ interface PendingTransfersListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
+  participant: ParticipantName;
   pending_transfers: TransferSummary[];
   truncated?: boolean;
   aliases: AliasMap;

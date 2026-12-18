@@ -12,8 +12,8 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
@@ -30,17 +30,6 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
-		return
-	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
 		return
 	}
 	limit := transactionsDefaultLimit
@@ -74,31 +63,12 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
-				httpjson.ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
+	_, p, ok := participants.ReadQuery(w, r, name)
+	if !ok {
 		return
 	}
-	portKey := "participant_ledger_" + role
-	ledgerPort, hasPort := state.Ports[portKey]
-	if !hasPort || ledgerPort == 0 {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
-			"PARTICIPANT_PORT_NOT_RECORDED",
-			"instance "+name+" was started before participant ports were recorded",
-			"restart the instance to capture all Canton API ports")
-		return
-	}
-	cred, hasCred := state.Credentials[role]
-	if !hasCred {
-		httpjson.WriteError(w, http.StatusInternalServerError,
-			"no JWT recorded for role "+role,
-			fmt.Errorf("missing credential for role %q", role))
+	endpoint, tok, ok := participants.LedgerAccess(w, name, p)
+	if !ok {
 		return
 	}
 
@@ -106,8 +76,8 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	client, err := ledger.Dial(ctx, ledger.DialOptions{
-		Endpoint:  "localhost:" + strconv.Itoa(ledgerPort),
-		Token:     ledger.StaticToken(cred.JWT),
+		Endpoint:  endpoint,
+		Token:     tok,
 		PlainText: true,
 	})
 	if err != nil {
@@ -246,7 +216,8 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, apitypes.TransactionsListResponse{
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
-		Role:            role,
+		Role:            p.Name,
+		Participant:     p.Name,
 		LedgerEnd:       endInc,
 		Transactions:    rows,
 		Count:           len(rows),

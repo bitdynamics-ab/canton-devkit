@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "instance": "demo",
+  "default_participant": "app-provider",
+  "participants": [
+    {
+      "name": "app-provider",
+      "kind": "validator",
+      "builtin": true,
+      "default": true,
+      "ports": {
+        "ledger": 61478,
+        "admin": 61479,
+        "json": 61480
+      },
+      "ui_port_key": "app_provider_ui",
+      "ui_port": 61246,
+      "has_wallet_ui": true,
+      "has_ans": true
+    },
+    {
+      "name": "app-user",
+      "kind": "validator",
+      "builtin": true,
+      "default": false,
+      "ports": {
+        "ledger": 61475,
+        "admin": 61476,
+        "json": 61477
+      },
+      "ui_port_key": "app_user_ui",
+      "ui_port": 61245,
+      "has_wallet_ui": true,
+      "has_ans": true
+    },
+    {
+      "name": "sv",
+      "kind": "sv",
+      "builtin": true,
+      "default": false,
+      "ports": {
+        "ledger": 61481,
+        "admin": 61482,
+        "json": 61483
+      },
+      "ui_port_key": "sv_ui",
+      "ui_port": 61247,
+      "has_wallet_ui": true,
+      "has_ans": false
+    }
+  ]
+}

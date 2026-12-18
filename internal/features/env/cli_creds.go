@@ -5,6 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/spf13/cobra"
 )
 
@@ -19,9 +20,9 @@ and are valid for the lifetime of the instance. They are captured at
 
 Formats:
   table (default) — human-readable summary including JWTs
-  env             — export AUTH_<ROLE>_TOKEN=... lines for eval $(...)
+  env             — export AUTH_<PARTICIPANT>_TOKEN=... lines for eval $(...)
   json            — array of credential objects (JWTs included)
-  raw             — single JWT (requires --role)`,
+  raw             — single JWT (requires --participant)`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -45,7 +46,7 @@ Formats:
 		},
 	}
 	cmd.Flags().StringVar(&opts.Name, "name", "", "Instance name. Can also be passed as a positional argument.")
-	cmd.Flags().StringVar(&opts.Role, "role", "", "Restrict to one role (sv, app-provider, app-user); omit for all.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "", "Restrict to one participant; omit for all.")
 	cmd.Flags().StringVar(&opts.Format, "format", "table", "Output format: table, env, json, or raw.")
 	return cmd
 }
