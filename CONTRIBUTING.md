@@ -247,7 +247,7 @@ git push --force-with-lease
 Before submitting:
 
 1. Tests pass (`make test`)
-2. Lint passes (`make lint`), and `make lint-boundaries` reports no new violations
+2. Lint passes (`make lint` and `make lint-boundaries`)
 3. Relevant documentation added/updated
 4. PR title is clear and understandable
 5. **CLI ↔ Web UI parity:** if the change touches a user-facing feature, both surfaces are updated (or a follow-up issue is filed and linked from the PR). See "CLI ↔ Web UI parity" rule above.
