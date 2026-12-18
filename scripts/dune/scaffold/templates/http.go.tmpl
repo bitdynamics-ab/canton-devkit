@@ -1,0 +1,15 @@
+package {{.Name}}
+
+import (
+	"net/http"
+
+	"{{.Module}}/internal/platform/httpjson"
+)
+
+func Mount(mux *http.ServeMux{{if .HasDeps}}, deps Deps{{end}}) {
+	mux.HandleFunc("GET /api/{{.Name}}", handleStatus)
+}
+
+func handleStatus(w http.ResponseWriter, _ *http.Request) {
+	httpjson.WriteJSON(w, http.StatusOK, readStatus())
+}

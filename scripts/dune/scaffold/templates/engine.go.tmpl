@@ -1,0 +1,12 @@
+package {{.Name}}
+
+import "{{.Module}}/internal/platform/api/types"
+
+type status struct {
+	SchemaVersion int    `json:"schema_version"`
+	Feature       string `json:"feature"`
+}
+
+func readStatus() status {
+	return status{SchemaVersion: types.SchemaVersion, Feature: {{printf "%q" .Name}}}
+}

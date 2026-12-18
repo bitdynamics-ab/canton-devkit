@@ -1,0 +1,29 @@
+package {{.Name}}
+
+import (
+	"net/http"
+
+	"{{.Module}}/internal/platform/feature"
+{{- if .HasDeps}}
+	"github.com/spf13/cobra"
+{{- end}}
+)
+{{if .HasDeps}}
+func Feature(deps Deps) feature.Feature {
+	return feature.Feature{
+		Commands: []feature.Command{
+			{Section: feature.{{.Section}}, Rank: {{.Rank}}, Summary: {{printf "%q" .Summary}}, New: func(feature.CLI) *cobra.Command { return Command(deps) }},
+		},
+		Mount: func(mux *http.ServeMux, _ feature.HTTP) { Mount(mux, deps) },
+	}
+}
+{{- else}}
+func Feature() feature.Feature {
+	return feature.Feature{
+		Commands: []feature.Command{
+			{Section: feature.{{.Section}}, Rank: {{.Rank}}, Summary: {{printf "%q" .Summary}}, New: feature.Static(Command)},
+		},
+		Mount: func(mux *http.ServeMux, _ feature.HTTP) { Mount(mux) },
+	}
+}
+{{- end}}

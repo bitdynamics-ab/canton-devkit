@@ -1,0 +1,14 @@
+package {{.Name}}
+
+import (
+	"testing"
+
+	"{{.Module}}/internal/platform/api/types"
+)
+
+func TestReadStatus(t *testing.T) {
+	want := status{SchemaVersion: types.SchemaVersion, Feature: {{printf "%q" .Name}}}
+	if got := readStatus(); got != want {
+		t.Errorf("readStatus() = %+v, want %+v", got, want)
+	}
+}

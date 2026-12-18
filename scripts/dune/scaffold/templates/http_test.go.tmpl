@@ -1,0 +1,25 @@
+package {{.Name}}
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestMountServesStatus(t *testing.T) {
+	mux := http.NewServeMux()
+	Mount(mux{{if .HasDeps}}, Deps{}{{end}})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/{{.Name}}", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/{{.Name}} = %d, want 200\n%s", rec.Code, rec.Body)
+	}
+	var got status
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, rec.Body)
+	}
+	if got != readStatus() {
+		t.Errorf("GET /api/{{.Name}} = %+v, want %+v", got, readStatus())
+	}
+}

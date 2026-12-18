@@ -1,0 +1,37 @@
+package {{.Name}}
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"{{.Module}}/internal/platform/exitcode"
+	"{{.Module}}/internal/platform/outputformat"
+	"github.com/spf13/cobra"
+)
+
+func Command({{if .HasDeps}}deps Deps{{end}}) *cobra.Command {
+	var format string
+	cmd := &cobra.Command{
+		Use:           {{printf "%q" .Name}},
+		Short:         {{printf "%q" .Summary}},
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
+			s := readStatus()
+			if format == "json" {
+				enc := json.NewEncoder(cmd.OutOrStdout())
+				enc.SetIndent("", "  ")
+				return enc.Encode(s)
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s ok\n", s.Feature)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
+	return cmd
+}
