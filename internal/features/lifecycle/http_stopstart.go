@@ -49,7 +49,7 @@ func handleStopInstance() http.HandlerFunc {
 	}
 }
 
-func handleStartInstance(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
+func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := instancename.ValidateName(name); err != nil {
@@ -108,11 +108,11 @@ func handleStartInstance(hub *stream.Hub, knownProfiles []string) http.HandlerFu
 			return
 		}
 
-		startBringUp(w, name, state.SpliceVersion, state.Profiles, knownProfiles, hub)
+		startBringUp(w, name, state.SpliceVersion, hub)
 	}
 }
 
-func startBringUp(w http.ResponseWriter, name, version string, profiles, knownProfiles []string, hub *stream.Hub) {
+func startBringUp(w http.ResponseWriter, name, version string, hub *stream.Hub) {
 	jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 	if !jobs.Register(name, cancelJob) {
 		cancelJob()
@@ -126,7 +126,7 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles, knownPr
 	topic := TopicFor(name)
 	hub.EnableBuffering(topic, progressBufferCap)
 
-	opts := &UpOptions{Name: name, Version: version, Profiles: profiles, KnownProfiles: knownProfiles}
+	opts := &UpOptions{Name: name, Version: version}
 	go func() {
 		defer cancelJob()
 		defer hub.ClearBuffer(topic)

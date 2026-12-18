@@ -53,3 +53,56 @@ func TestComposeProfiles_UnknownVersionDoesNotPanic(t *testing.T) {
 		t.Errorf("composeProfiles(unknown version) = %v, want nil", got)
 	}
 }
+
+func TestProfilesFromComposeFiles(t *testing.T) {
+	cases := []struct {
+		name  string
+		files []string
+		want  []string
+	}{
+		{
+			name:  "no overlays",
+			files: []string{"/abs/path/docker-compose.yaml"},
+			want:  nil,
+		},
+		{
+			name: "observability overlay",
+			files: []string{
+				"/abs/path/docker-compose.yaml",
+				"/abs/path/compose/observability.yaml",
+			},
+			want: []string{"observability"},
+		},
+		{
+			name: "tokens-v2 overlay",
+			files: []string{
+				"/abs/path/docker-compose.yaml",
+				"/abs/path/compose/tokens-v2.yaml",
+			},
+			want: []string{"tokens-v2"},
+		},
+		{
+			name: "both overlays",
+			files: []string{
+				"/abs/path/docker-compose.yaml",
+				"/abs/path/compose/observability.yaml",
+				"/abs/path/compose/tokens-v2.yaml",
+			},
+			want: []string{"observability", "tokens-v2"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := profilesFromComposeFiles(tc.files)
+			if len(got) != len(tc.want) {
+				t.Fatalf("len = %d, want %d (got=%v want=%v)",
+					len(got), len(tc.want), got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Errorf("[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

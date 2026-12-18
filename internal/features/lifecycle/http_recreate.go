@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -16,31 +15,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-func profilesFromComposeFiles(files []string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, f := range files {
-		base := f
-		if i := strings.LastIndexByte(f, '/'); i >= 0 {
-			base = f[i+1:]
-		}
-		switch base {
-		case "observability.yaml":
-			if !seen[ObservabilityProfileName] {
-				out = append(out, ObservabilityProfileName)
-				seen[ObservabilityProfileName] = true
-			}
-		case "tokens-v2.yaml":
-			if !seen[TokensV2ProfileName] {
-				out = append(out, TokensV2ProfileName)
-				seen[TokensV2ProfileName] = true
-			}
-		}
-	}
-	return out
-}
-
-func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
+func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := instancename.ValidateName(name); err != nil {
@@ -80,16 +55,12 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 		hub.EnableBuffering(topic, progressBufferCap)
 
 		recordedVersion := prior.SpliceVersion
-		recordedProfiles := prior.Profiles
-		if len(recordedProfiles) == 0 {
-			recordedProfiles = profilesFromComposeFiles(prior.ComposeFiles)
-		}
 
 		go func() {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles, knownProfiles)
+			recreateWork(jobCtx, hub, name, recordedVersion)
 		}()
 
 		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
@@ -102,7 +73,7 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 
 var recreateWork = realRecreateWork
 
-func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string, profiles, knownProfiles []string) {
+func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string) {
 	prog := NewSSEProgress(hub, name)
 
 	var downOut, downErr bytes.Buffer
@@ -115,13 +86,7 @@ func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string
 			firstNonWarningLine(downErr.String()))
 	}
 
-	upOpts := &UpOptions{
-		Name:          name,
-		Version:       version,
-		Profiles:      profiles,
-		KnownProfiles: knownProfiles,
-	}
-	exitCode := runUp(ctx, prog, upOpts)
+	exitCode := runUp(ctx, prog, &UpOptions{Name: name, Version: version})
 	log.Printf("restart instance %q: down_exit=%d up_exit=%d",
 		name, downExit, exitCode)
 }
