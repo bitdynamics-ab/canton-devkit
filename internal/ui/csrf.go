@@ -99,7 +99,7 @@ func isStateChanging(method string) bool {
 // checkOriginAgainstHost validates that the request's Origin (or
 // Referer, fallback) header host matches r.Host. Thin wrapper over
 // httpsec.CheckOriginAgainstHost so this middleware and the
-// package-handlers SSE endpoint share one implementation.
+// lifecycle instance-events endpoint share one implementation.
 func checkOriginAgainstHost(r *http.Request) error {
 	return httpsec.CheckOriginAgainstHost(
 		r.Header.Get("Origin"), r.Header.Get("Referer"), r.Host)
