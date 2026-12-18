@@ -20,20 +20,11 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
-type upRequest struct {
-	Name              string   `json:"name"`
-	Version           string   `json:"version,omitempty"`
-	AllowUncurated    bool     `json:"allow_uncurated,omitempty"`
-	Profiles          []string `json:"profiles,omitempty"`
-	PortBase          int      `json:"port_base,omitempty"`
-	ObservabilityMode string   `json:"observability_mode,omitempty"`
-}
-
 func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, upBodyMax)
 
-		var req upRequest
+		var req types.CreateInstanceRequest
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil {
@@ -143,27 +134,19 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			}
 		}
 
-		opts := &UpOptions{
-			Name:              req.Name,
-			Version:           req.Version,
-			AllowUncurated:    req.AllowUncurated,
-			Profiles:          req.Profiles,
-			KnownProfiles:     knownProfiles,
-			PortBase:          req.PortBase,
-			ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
-		}
+		opts := upOptionsFromRequest(req, knownProfiles)
 
 		go func() {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(req.Name)
 
-			prog := progress.NewSSEProgress(hub, req.Name)
+			prog := progress.NewSSEProgress(hub, req.Name, types.OperationUp)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()
 
-		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
+		httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      req.Name,
 			EventsURL:     "/api/instances/" + req.Name + "/events",

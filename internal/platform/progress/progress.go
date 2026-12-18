@@ -20,15 +20,18 @@ const (
 	StepCaptureJWTs    Step = "capture_jwts"
 )
 
-type Status string
-
-const (
-	StatusStepPending Status = "pending"
-	StatusStepActive  Status = "active"
-	StatusStepDone    Status = "done"
-	StatusStepWarn    Status = "warn"
-	StatusStepFail    Status = "fail"
-)
+func UpSteps() []Step {
+	return []Step{
+		StepResolveVersion,
+		StepAcquireLock,
+		StepPreflight,
+		StepFetchSplice,
+		StepPersistState,
+		StepStartServices,
+		StepWaitHealthy,
+		StepCaptureJWTs,
+	}
+}
 
 type Progress interface {
 	StartStep(step Step, detail string)

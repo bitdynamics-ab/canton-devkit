@@ -37,7 +37,7 @@ function stubFetch(opts?: {
       if (url === "/api/skills") {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ schema_version: 1, skills: SKILLS }),
+            JSON.stringify({ schema_version: 2, skills: SKILLS }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         );
@@ -55,7 +55,7 @@ function stubFetch(opts?: {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               target: body.target,
               dir: `/home/u/.${body.target}/skills`,
               installed,

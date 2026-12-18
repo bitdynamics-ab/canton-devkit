@@ -1,3 +1,3 @@
 package types
 
-const SchemaVersion = 1
+const SchemaVersion = 2

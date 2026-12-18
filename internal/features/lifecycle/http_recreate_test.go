@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -53,7 +54,7 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 	if got := <-known; !slices.Equal(got, Feature().Profiles) {
 		t.Errorf("recreate known profiles = %v, want the mounted %v", got, Feature().Profiles)
 	}
-	var body upAcceptedResponse
+	var body types.CreateInstanceAccepted
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 func runSkills(t *testing.T, args ...string) (string, string, error) {
@@ -46,8 +48,8 @@ func TestCommandList_JSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &body); err != nil {
 		t.Fatalf("parse json: %v\n%s", err, out)
 	}
-	if body.SchemaVersion != 1 || len(body.Skills) != 6 {
-		t.Errorf("schema=%d skills=%d, want 1 and 6", body.SchemaVersion, len(body.Skills))
+	if body.SchemaVersion != types.SchemaVersion || len(body.Skills) != 6 {
+		t.Errorf("schema=%d skills=%d, want %d and 6", body.SchemaVersion, len(body.Skills), types.SchemaVersion)
 	}
 }
 
