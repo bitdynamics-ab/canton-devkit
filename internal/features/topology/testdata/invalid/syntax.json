@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 1,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "",
+      "line": 2,
+      "column": 0,
+      "severity": "error",
+      "code": "syntax",
+      "message": "did not find expected ',' or ']'"
+    }
+  ]
+}

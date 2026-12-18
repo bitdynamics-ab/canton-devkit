@@ -1,0 +1,8 @@
+limits.yaml:4:1: error: validators: at most 10 validators are supported (got 11)
+limits.yaml:5:1: error: dedicatedSynchronizers: at most 4 dedicated synchronizers are supported (got 5)
+limits.yaml:6:3: warning: dedicatedSynchronizers.s1: no validator connects to it
+limits.yaml:7:3: warning: dedicatedSynchronizers.s2: no validator connects to it
+limits.yaml:8:3: warning: dedicatedSynchronizers.s3: no validator connects to it
+limits.yaml:9:3: warning: dedicatedSynchronizers.s4: no validator connects to it
+limits.yaml:10:3: warning: dedicatedSynchronizers.s5: no validator connects to it
+2 errors, 5 warnings

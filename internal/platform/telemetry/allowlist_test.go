@@ -104,6 +104,7 @@ func TestAllowlist_M1Additions(t *testing.T) {
 		{"dpm/command", "diagnose"},
 		{"dpm/command", "participants"},
 		{"dpm/command", "network"},
+		{"dpm/command", "topology"},
 		{"dpm/command_exit", "check/fail"},
 		{"dpm/command_exit", "participants/ok"},
 		{"dpm/ui_feature", "participants"},
@@ -143,7 +144,7 @@ func TestAllowlist_M1Additions(t *testing.T) {
 		{"dpm/network_kind", "localnet"},
 		{"dpm/network_kind", "https://scan.example.com"},
 		{"dpm/check_fail", ""},
-		{"dpm/command", "topology"},
+		{"dpm/command", "remote"},
 		{"dpm/command_exit", "diagnose/maybe"},
 		{"dpm/ui_feature", "settings"},
 	}

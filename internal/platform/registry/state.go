@@ -101,10 +101,10 @@ var ErrNotFound = errors.New("instance not registered")
 
 var ErrInvalidName = errors.New("invalid instance name")
 
-var validInstanceName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func ValidateName(name string) error {
-	if !validInstanceName.MatchString(name) {
+	if !InstanceNamePattern.MatchString(name) {
 		return fmt.Errorf("%w: %q must be a DNS label: 1-63 chars of [a-z0-9-], starting and ending with [a-z0-9]",
 			ErrInvalidName, name)
 	}

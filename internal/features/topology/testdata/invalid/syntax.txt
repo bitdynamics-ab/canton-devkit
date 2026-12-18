@@ -1,0 +1,2 @@
+syntax.yaml:2:0: error: did not find expected ',' or ']'
+1 error, 0 warnings

@@ -1,0 +1,2 @@
+unknown-key.yaml:6:5: error: validators[0].partys: unknown key (did you mean "parties"?)
+1 error, 0 warnings

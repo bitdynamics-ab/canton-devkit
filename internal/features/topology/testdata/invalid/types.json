@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 2,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "basePort",
+      "line": 4,
+      "column": 1,
+      "severity": "error",
+      "code": "type",
+      "message": "expected a whole number, got \"high\""
+    },
+    {
+      "path": "validators[0].parties[0].amulets",
+      "line": 9,
+      "column": 9,
+      "severity": "error",
+      "code": "invalid",
+      "message": "must be a positive Amulet amount with at most 10 decimals"
+    }
+  ]
+}

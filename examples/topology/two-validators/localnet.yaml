@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json
+version: 1
+name: two-validators
+spliceVersion: 0.10.2
+validators:
+  - name: alpha
+    parties:
+      - hint: alice
+        amulets: "500"
+    users:
+      - id: alice-wallet
+        primaryParty: alice
+  - name: beta
+    parties:
+      - hint: bob
+        amulets: "250"
