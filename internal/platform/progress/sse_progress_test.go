@@ -1,4 +1,4 @@
-package lifecycle
+package progress
 
 import (
 	"encoding/json"
@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -19,10 +18,10 @@ func TestSSEProgress_PublishesTypedStepEvents(t *testing.T) {
 	hub.EnableBuffering(TopicFor("demo"), 32)
 
 	p := NewSSEProgress(hub, "demo")
-	p.StartStep(progress.StepPreflight, "")
-	p.UpdateStep(progress.StepStartServices, "11/15 containers up", 71)
-	p.FinishStep(progress.StepStartServices, "")
-	p.FailStep(progress.StepWaitHealthy, "Timed out", errors.New("ctx done"))
+	p.StartStep(StepPreflight, "")
+	p.UpdateStep(StepStartServices, "11/15 containers up", 71)
+	p.FinishStep(StepStartServices, "")
+	p.FailStep(StepWaitHealthy, "Timed out", errors.New("ctx done"))
 	p.Warn("dev secret in use")
 	p.Done("LocalNet ready")
 
@@ -185,7 +184,7 @@ func TestSSEProgress_TopicNamespaced(t *testing.T) {
 }
 
 func TestSSEProgress_SatisfiesProgressInterface(t *testing.T) {
-	var _ progress.Progress = (*SSEProgress)(nil)
+	var _ Progress = (*SSEProgress)(nil)
 }
 
 func drain(t *testing.T, ch <-chan stream.Event, n int, timeout time.Duration) []stream.Event {

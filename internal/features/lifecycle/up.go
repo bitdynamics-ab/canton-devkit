@@ -140,7 +140,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		if !report.OK() {
 			prog.FailStep(progress.StepPreflight,
 				"\nPreflight failed. Address the items above and re-run.",
-				WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
+				progress.WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
 			return exitcode.ExitPreflightFail
 		}
 		prog.FinishStep(progress.StepPreflight, "")
@@ -302,7 +302,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			prog.FailStep(progress.StepPersistState,
 				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
 					"other instance and re-run `localnet up %s`.", err, opts.Name),
-				WithCode(err, ErrCodePortsInUse))
+				progress.WithCode(err, progress.ErrCodePortsInUse))
 			return exitcode.ExitPreflightFail
 		}
 		prog.FailStep(progress.StepPersistState, "Failed to allocate UI ports", err)
@@ -379,10 +379,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		code := diagnoseUnhealthy(diagCtx, state.ComposeProject)
 		cancelDiag()
 		if code == "" {
-			code = ErrCodeContainerUnhealthy
+			code = progress.ErrCodeContainerUnhealthy
 		}
 		prog.FailStep(progress.StepWaitHealthy, "Services failed health check",
-			WithCode(err, code))
+			progress.WithCode(err, code))
 		return exitcode.ExitRuntimeFailure
 	}
 	prog.FinishStep(progress.StepWaitHealthy, "")

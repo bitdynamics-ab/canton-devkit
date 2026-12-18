@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
@@ -97,7 +98,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			return
 		}
 
-		topic := TopicFor(req.Name)
+		topic := progress.TopicFor(req.Name)
 		hub.EnableBuffering(topic, progressBufferCap)
 
 		jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
@@ -157,7 +158,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(req.Name)
 
-			prog := NewSSEProgress(hub, req.Name)
+			prog := progress.NewSSEProgress(hub, req.Name)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()

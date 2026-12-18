@@ -9,6 +9,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -56,7 +57,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		topic := TopicFor(name)
+		topic := progress.TopicFor(name)
 		hub.EnableBuffering(topic, progressBufferCap)
 
 		opts := &UpOptions{
@@ -68,7 +69,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			prog := NewSSEProgress(hub, name)
+			prog := progress.NewSSEProgress(hub, name)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()

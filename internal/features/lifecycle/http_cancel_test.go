@@ -87,8 +87,8 @@ func TestCancelUp_HappyPath_204AndCancelledEventEmitted(t *testing.T) {
 		return exitcode.ExitUserError
 	}
 
-	hub.EnableBuffering(TopicFor("cancelme"), 32)
-	ch, cancelSub := hub.SubscribeWithReplay(TopicFor("cancelme"))
+	hub.EnableBuffering(progress.TopicFor("cancelme"), 32)
+	ch, cancelSub := hub.SubscribeWithReplay(progress.TopicFor("cancelme"))
 	defer cancelSub()
 
 	postReq := httptest.NewRequest(http.MethodPost,

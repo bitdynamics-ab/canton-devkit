@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -27,7 +28,7 @@ func handleCancelUp(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		PublishCancelled(hub, name, "user requested via DELETE")
+		progress.PublishCancelled(hub, name, "user requested via DELETE")
 
 		jobs.Cancel(name)
 

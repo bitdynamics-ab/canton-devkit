@@ -11,6 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -51,7 +52,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		topic := TopicFor(name)
+		topic := progress.TopicFor(name)
 		hub.EnableBuffering(topic, progressBufferCap)
 
 		recordedVersion := prior.SpliceVersion
@@ -74,7 +75,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 var recreateWork = realRecreateWork
 
 func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string) {
-	prog := NewSSEProgress(hub, name)
+	prog := progress.NewSSEProgress(hub, name)
 
 	var downOut, downErr bytes.Buffer
 	downExit := RunDown(ctx, &downOut, &downErr,

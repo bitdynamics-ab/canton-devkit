@@ -1,6 +1,10 @@
 package lifecycle
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+)
 
 type containerObs struct {
 	Service string
@@ -16,10 +20,10 @@ func diagnoseFromObs(c containerObs) string {
 	}
 	if isRestartingOOM(c.Status) {
 		if strings.Contains(c.LogTail, "exceeds half of the container's total memory") {
-			return ErrCodeCantonOOM
+			return progress.ErrCodeCantonOOM
 		}
 		if c.Service == "canton" {
-			return ErrCodeCantonOOM
+			return progress.ErrCodeCantonOOM
 		}
 	}
 	return ""
