@@ -107,7 +107,12 @@ export interface ContainerHealth {
   health?: string;
   status: string;
   image?: string;
+  exit_code?: number;
+  one_shot?: boolean;
+  verdict?: ContainerVerdict;
 }
+
+export type ContainerVerdict = "ready" | "waiting" | "completed" | "failed";
 
 export interface ContainersResponse {
   schema_version: number;
@@ -118,6 +123,7 @@ export interface ContainersResponse {
   unhealthy_count: number;
   restarting_count: number;
   exited_count: number;
+  completed_count?: number;
   cpu_percent?: number;
   mem_used_bytes?: number;
   mem_limit_bytes?: number;

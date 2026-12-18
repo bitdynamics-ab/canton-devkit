@@ -12,6 +12,7 @@ function setupFetch(
     summary?: "off" | { tps: number };
     tx?: { status: number; body: unknown };
     instanceStatus?: string;
+    containers?: unknown;
   } = {},
 ) {
   const calls: { url: string; method: string }[] = [];
@@ -26,7 +27,7 @@ function setupFetch(
     calls.push({ url, method: init?.method ?? "GET" });
 
     if (url.endsWith("/containers"))
-      return json({
+      return json(cfg.containers ?? {
         schema_version: 1,
         instance: "demo",
         containers: [
@@ -319,6 +320,51 @@ describe("InstanceOverview — endpoints + containers", () => {
     expect(await screen.findByText("2 attempts")).toBeInTheDocument();
     expect(screen.getByText("9 minutes")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 healthy")).toBeInTheDocument();
+  });
+
+  it("shows a completed one-shot as settled, not failed", async () => {
+    setupFetch({
+      containers: {
+        schema_version: 1,
+        instance: "demo",
+        containers: [
+          {
+            name: "cdk-demo-multi-sync-startup-1",
+            service: "multi-sync-startup",
+            state: "exited",
+            status: "Exited (0) 2 minutes ago",
+            exit_code: 0,
+            one_shot: true,
+            verdict: "completed",
+          },
+          {
+            name: "cdk-demo-canton-1",
+            service: "canton",
+            state: "running",
+            health: "healthy",
+            status: "Up 9 minutes (healthy)",
+            exit_code: 0,
+            verdict: "ready",
+          },
+        ],
+        healthy_count: 1,
+        starting_count: 0,
+        unhealthy_count: 0,
+        restarting_count: 0,
+        exited_count: 0,
+        completed_count: 1,
+      },
+    });
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    expect(await screen.findByText("completed")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 healthy")).toBeInTheDocument();
+    const services = screen
+      .getAllByRole("button", { name: /^View logs for / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(services).toEqual([
+      "View logs for cdk-demo-canton-1",
+      "View logs for cdk-demo-multi-sync-startup-1",
+    ]);
   });
 });
 

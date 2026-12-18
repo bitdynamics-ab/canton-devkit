@@ -422,3 +422,16 @@ func TestEvalStatus_CoreServices(t *testing.T) {
 		}
 	})
 }
+
+func TestEvalStatus_CompletedOneShotsDoNotDegradeStatus(t *testing.T) {
+	healthy := ContainerHealth{Service: "canton", State: "running", Health: "healthy"}
+	completed := ContainerHealth{Service: "multi-sync-startup", State: "exited", ExitCode: 0, OneShot: true}
+	failedOneShot := ContainerHealth{Service: "multi-sync-startup", State: "exited", ExitCode: 1, OneShot: true}
+
+	if got := evalStatus(registry.StatusPartial, []ContainerHealth{healthy, completed}, nil); got != registry.StatusRunning {
+		t.Errorf("healthy + completed one-shot = %q, want %q", got, registry.StatusRunning)
+	}
+	if got := evalStatus(registry.StatusRunning, []ContainerHealth{healthy, failedOneShot}, nil); got == registry.StatusRunning {
+		t.Errorf("healthy + failed one-shot = %q, want a degraded status", got)
+	}
+}
