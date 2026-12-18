@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
@@ -45,16 +46,6 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app_user, app_provider, sv")
-		return
-	}
 
 	state, err := registry.Read(name)
 	if err != nil {
@@ -67,6 +58,11 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
+	p, ok := participants.Require(w, state, role)
+	if !ok {
+		return
+	}
+	role = p.Name
 
 	cfg, ok := requireParticipantAccess(w, state, name, role)
 	if !ok {
@@ -128,12 +124,9 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 
 	rawRoles := r.MultipartForm.Value["roles"]
 	if len(rawRoles) == 0 {
-		if single := strings.TrimSpace(r.FormValue("role")); single != "" {
-			rawRoles = []string{single}
-		} else {
-			rawRoles = []string{"app-provider"}
-		}
+		rawRoles = []string{strings.TrimSpace(r.FormValue("role"))}
 	}
+	useDefault := len(rawRoles) == 1 && rawRoles[0] == ""
 	seen := map[string]bool{}
 	roles := make([]string, 0, len(rawRoles))
 	for _, raw := range rawRoles {
@@ -142,25 +135,17 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 			if v == "" || seen[v] {
 				continue
 			}
-			if !darops.IsRole(v) {
-				httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-					httpjson.ErrCodeInvalidRequest,
-					"invalid role: "+v,
-					"roles must be a subset of app-user, app-provider, sv")
-				return
-			}
 			seen[v] = true
 			roles = append(roles, v)
 		}
 	}
-	if len(roles) == 0 {
+	if len(roles) == 0 && !useDefault {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
 			"no target participants selected",
-			"pass `roles` (repeated) or `role` with one of app-user, app-provider, sv")
+			"pass `roles` (repeated) or `role` with a participant name")
 		return
 	}
-	sort.Strings(roles)
 
 	files := r.MultipartForm.File["file"]
 	if len(files) == 0 {
@@ -179,6 +164,19 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 		return
 	}
+	if useDefault {
+		roles = []string{participants.Default(state)}
+	}
+	for _, v := range roles {
+		if err := participants.Validate(state, v); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
+				"invalid role: "+v,
+				err.Error())
+			return
+		}
+	}
+	sort.Strings(roles)
 
 	uploads := make([]*adminproto.UploadDarRequest_UploadDarData, 0, len(files))
 	for _, fh := range files {

@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
 )
 
 // Four independent locations in the upstream Splice tree
@@ -39,45 +41,27 @@ const DevSecretWarning = "warning: signing JWTs with Splice LocalNet's hardcoded
 	`"unsafe" dev secret. Tokens are valid ONLY against a LocalNet ` +
 	"instance — never reuse this signer for production."
 
-type Role string
-
-const (
-	RoleSV          Role = "sv"
-	RoleAppProvider Role = "app-provider"
-	RoleAppUser     Role = "app-user"
-)
-
-func AllRoles() []Role { return []Role{RoleSV, RoleAppProvider, RoleAppUser} }
-
-func AllRoleNames() []string {
-	roles := AllRoles()
-	out := make([]string, len(roles))
-	for i, r := range roles {
-		out[i] = string(r)
-	}
-	return out
-}
-
 type CredentialInputs struct {
-	Role     Role
-	User     string
-	Audience string
+	Participant string
+	User        string
+	Audience    string
 }
 
-func LoadCredentialInputs(projectDir string) ([]CredentialInputs, error) {
-	var out []CredentialInputs
-	for _, r := range AllRoles() {
-		envFile := filepath.Join(projectDir, "env", string(r)+"-auth-on.env")
+func LoadCredentialInputs(projectDir string, participants []string) ([]CredentialInputs, error) {
+	out := make([]CredentialInputs, 0, len(participants))
+	for _, name := range participants {
+		envFile := filepath.Join(projectDir, "env", name+"-auth-on.env")
 		raw, err := readEnvMap(envFile)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", envFile, err)
 		}
-		user := authVar(raw, r, "VALIDATOR_USER_NAME")
-		aud := authVar(raw, r, "AUDIENCE")
+		user := authVar(raw, name, "VALIDATOR_USER_NAME")
+		aud := authVar(raw, name, "AUDIENCE")
 		if user == "" || aud == "" {
-			return nil, fmt.Errorf("%s: missing AUTH_<role>_VALIDATOR_USER_NAME or AUTH_<role>_AUDIENCE", envFile)
+			return nil, fmt.Errorf("%s: missing %s or %s", envFile,
+				authKey(name, "VALIDATOR_USER_NAME"), authKey(name, "AUDIENCE"))
 		}
-		out = append(out, CredentialInputs{Role: r, User: user, Audience: aud})
+		out = append(out, CredentialInputs{Participant: name, User: user, Audience: aud})
 	}
 	return out, nil
 }
@@ -100,9 +84,12 @@ func SignToken(in CredentialInputs) (string, error) {
 	return signingInput + "." + sig, nil
 }
 
-func authVar(m map[string]string, role Role, suffix string) string {
-	key := "AUTH_" + strings.ReplaceAll(strings.ToUpper(string(role)), "-", "_") + "_" + suffix
-	return m[key]
+func authVar(m map[string]string, participant, suffix string) string {
+	return m[authKey(participant, suffix)]
+}
+
+func authKey(participant, suffix string) string {
+	return "AUTH_" + envkey.Segment(participant) + "_" + suffix
 }
 
 func readEnvMap(path string) (map[string]string, error) {

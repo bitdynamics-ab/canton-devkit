@@ -21,7 +21,6 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 func TestTokenBundleCommit_FromCuratedCatalogue(t *testing.T) {
@@ -44,19 +43,6 @@ func TestTokenBundleCommit_UnknownVersionErrors(t *testing.T) {
 	}
 }
 
-func TestTokenDARRoles_MatchesAllRoles(t *testing.T) {
-	got := tokenDARRoles()
-	want := splice.AllRoles()
-	if len(got) != len(want) {
-		t.Fatalf("roles len=%d, want %d", len(got), len(want))
-	}
-	for i := range want {
-		if got[i] != string(want[i]) {
-			t.Errorf("roles[%d]=%q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
 func TestEnsureTokenDARs_FansOutToAllRoles(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", allAdminPorts())
@@ -70,7 +56,7 @@ func TestEnsureTokenDARs_FansOutToAllRoles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensureTokenDARs: %v", err)
 	}
-	if want := "sv,app-provider,app-user"; strings.Join(roles, ",") != want {
+	if want := "app-provider,app-user,sv"; strings.Join(roles, ",") != want {
 		t.Errorf("vetted roles=%v, want %v", roles, want)
 	}
 	wantUploads := len(tokenBundleDARs)
@@ -107,7 +93,7 @@ func TestEnsureTokenDARs_SkipsAlreadyVetted(t *testing.T) {
 	if _, err := ensureTokenDARs(context.Background(), bundleCreateOpts("demo"), io.Discard); err != nil {
 		t.Fatalf("ensureTokenDARs: %v", err)
 	}
-	for _, role := range tokenDARRoles() {
+	for _, role := range registry.BuiltinParticipantNames() {
 		if f := fakes.byRole(t, role); f.uploads != 0 {
 			t.Errorf("uploads on %s=%d, want 0 (already vetted)", role, f.uploads)
 		}
@@ -134,7 +120,7 @@ func TestEnsureTokenDARs_WrongVersionIsNotVetted(t *testing.T) {
 	if _, err := ensureTokenDARs(context.Background(), bundleCreateOpts("demo"), io.Discard); err != nil {
 		t.Fatalf("ensureTokenDARs: %v", err)
 	}
-	for _, role := range tokenDARRoles() {
+	for _, role := range registry.BuiltinParticipantNames() {
 		if f := fakes.byRole(t, role); f.uploads != 1 {
 			t.Errorf("uploads on %s=%d, want 1 (pinned wallet version missing)", role, f.uploads)
 		}
@@ -144,15 +130,15 @@ func TestEnsureTokenDARs_WrongVersionIsNotVetted(t *testing.T) {
 func TestEnsureTokenDARs_MissingPortFails(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedBundleInstance(t, "demo", map[string]int{
-		"participant_admin_app-provider": 3902,
+		"participant_admin_app-user": 2902,
 	})
 	withDARDial(t, nil)
 	_, err := ensureTokenDARs(context.Background(), bundleCreateOpts("demo"), io.Discard)
 	if err == nil {
 		t.Fatal("want error when a role has no admin port")
 	}
-	if !strings.Contains(err.Error(), "sv") || !strings.Contains(err.Error(), "participant_admin") {
-		t.Errorf("want missing-port error naming sv, got: %v", err)
+	if !strings.Contains(err.Error(), "app-provider") || !strings.Contains(err.Error(), "participant_admin") {
+		t.Errorf("want missing-port error naming app-provider, got: %v", err)
 	}
 }
 
@@ -311,7 +297,7 @@ func seedBundleInstance(t *testing.T, name string, ports map[string]int) {
 	s.DataDir = t.TempDir()
 	s.Status = registry.StatusRunning
 	s.Ports = ports
-	for _, role := range tokenDARRoles() {
+	for _, role := range registry.BuiltinParticipantNames() {
 		s.Credentials[role] = registry.Credential{Role: role, JWT: "jwt-" + role}
 	}
 	if err := registry.Write(s); err != nil {

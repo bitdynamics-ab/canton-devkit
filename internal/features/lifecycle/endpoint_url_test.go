@@ -19,7 +19,7 @@ func endpointTestPorts() map[string]int {
 		PortCantonMetrics: 6001,
 		PortSpliceMetrics: 6002,
 	}
-	for key, port := range CantonPortInternal {
+	for key, port := range cantonParticipantPorts(builtinParticipants()) {
 		ports[key] = port
 	}
 	return ports
@@ -45,7 +45,7 @@ func TestEndpointsFromPorts_InstanceScopedHosts(t *testing.T) {
 		PortCantonMetrics:                 "tcp://localhost:6001",
 		PortSpliceMetrics:                 "tcp://localhost:6002",
 	}
-	got := endpointsFromPorts("demo", ports)
+	got := endpointsFromPorts("demo", ports, builtinParticipants())
 	if len(got) != len(want) {
 		t.Errorf("got %d endpoints, want %d", len(got), len(want))
 	}
@@ -63,7 +63,7 @@ func TestEndpointsFromPorts_InstanceScopedHosts(t *testing.T) {
 }
 
 func TestEndpointsFromPorts_LedgerWithoutGatewayPortUsesPublishedPort(t *testing.T) {
-	got := endpointsFromPorts("demo", map[string]int{"participant_ledger_sv": 4901})
+	got := endpointsFromPorts("demo", map[string]int{"participant_ledger_sv": 4901}, builtinParticipants())
 	if len(got) != 1 || got[0].URL != "tcp://localhost:4901" {
 		t.Errorf("endpoints = %+v, want tcp://localhost:4901", got)
 	}

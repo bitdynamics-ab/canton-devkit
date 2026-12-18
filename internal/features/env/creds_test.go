@@ -27,11 +27,6 @@ func TestValidateCredsOptions(t *testing.T) {
 			wantErr: "--format must be one of",
 		},
 		{
-			name:    "invalid role",
-			opts:    credsOptions{Format: "raw", Role: "appuser"},
-			wantErr: "--role must be one of",
-		},
-		{
 			name: "valid raw role",
 			opts: credsOptions{Format: "raw", Role: "app-user"},
 		},
@@ -139,6 +134,22 @@ func TestRunCreds_MissingDataIsUserError(t *testing.T) {
 	code = runCreds(&out, &errBuf, &credsOptions{Name: "empty-creds", Format: "table"})
 	if code != exitcode.ExitUserError {
 		t.Fatalf("runCreds empty creds = %d, want ExitUserError; stdout=%q stderr=%q", code, out.String(), errBuf.String())
+	}
+}
+
+func TestRunCreds_UnknownParticipantListsTheInstanceParticipants(t *testing.T) {
+	seedCredsInstance(t, "creds-unknown")
+	var out, errw bytes.Buffer
+	code := runCreds(&out, &errw, &credsOptions{Name: "creds-unknown", Role: "appuser", Format: "raw"})
+	if code != exitcode.ExitUserError {
+		t.Fatalf("exit = %d, want %d", code, exitcode.ExitUserError)
+	}
+	want := `unknown participant "appuser" on instance "creds-unknown" (participants: app-provider, app-user, sv)`
+	if !strings.Contains(errw.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", errw.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", out.String())
 	}
 }
 

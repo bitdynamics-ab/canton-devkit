@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,6 +96,9 @@ func TestMountContracts_InvalidRole(t *testing.T) {
 	body := readErrBody(t, resp)
 	if !strings.Contains(toStr(body["code"]), "INVALID_REQUEST") {
 		t.Errorf("error code = %v, want INVALID_REQUEST", body["code"])
+	}
+	if !strings.Contains(fmt.Sprint(body["remediation"]), "app-provider, app-user, sv") {
+		t.Errorf("remediation = %v, want the instance's participants", body["remediation"])
 	}
 }
 

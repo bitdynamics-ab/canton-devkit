@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -59,44 +60,41 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
-	role := splice.Role(req.Role)
-	if role == "" {
-		role = splice.RoleAppProvider
-	}
-	if !roleAllowed(role) {
-		httpjson.WriteError(w, http.StatusBadRequest,
-			fmt.Sprintf("unknown role %q", req.Role), nil)
+	p, err := participants.Resolve(s, req.Role)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
+	role := p.Name
 
 	audience := req.Audience
 	if audience == "" {
 		audience = "https://canton.network.global"
 	}
 
-	user := string(role)
-	if cred, ok := s.Credentials[string(role)]; ok && cred.User != "" {
-		user = cred.User
+	user := role
+	if p.Auth.User != "" {
+		user = p.Auth.User
 	}
 
 	token, err := splice.SignToken(splice.CredentialInputs{
-		Role:     role,
-		User:     user,
-		Audience: audience,
+		Participant: role,
+		User:        user,
+		Audience:    audience,
 	})
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "sign token", err)
 		return
 	}
 
-	auditJWTIssued(name, string(role), user, audience)
+	auditJWTIssued(name, role, user, audience)
 
 	httpjson.WriteJSON(w, http.StatusOK, jwtResponse{
 		SchemaVersion: apitypes.SchemaVersion,
 		Token:         token,
 		Party:         user,
 		Audience:      audience,
-		Role:          string(role),
+		Role:          role,
 		WarningDev:    splice.DevSecretWarning,
 		ExpiresInSec:  req.TTLSeconds,
 	})
@@ -105,15 +103,6 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 func auditJWTIssued(instance, role, party, audience string) {
 	log.Printf("audit: jwt_issued instance=%q role=%q party=%q audience=%q",
 		instance, role, party, audience)
-}
-
-func roleAllowed(r splice.Role) bool {
-	for _, ok := range splice.AllRoles() {
-		if r == ok {
-			return true
-		}
-	}
-	return false
 }
 
 type appConfigFormat string

@@ -515,3 +515,43 @@ func TestRunUp_LockReleasedAfterDownIsReusable(t *testing.T) {
 	}
 	release2()
 }
+
+func TestCaptureCredentials_SignsEveryParticipant(t *testing.T) {
+	s := registry.NewState("cap", "0.10.4")
+	s.ProjectDir = fakeSpliceProject(t)
+	s.Topology = registry.BuiltinTopology("0.10.4", nil, nil, nil)
+	s.Topology.Participants = append(s.Topology.Participants, registry.Participant{
+		Name: "alpha",
+		Auth: registry.ParticipantAuth{User: "alpha-ledger-api-user", Audience: "https://canton.network.global"},
+	})
+
+	var errw bytes.Buffer
+	got := captureCredentials(s, &errw)
+
+	if len(got) != 4 {
+		t.Fatalf("captured %d credentials, want 4: %v", len(got), got)
+	}
+	if c := got["app-user"]; c.User != "au-user" || c.Audience != "au-aud" || c.JWT == "" {
+		t.Errorf("app-user = %+v", c)
+	}
+	if c := got["alpha"]; c.Role != "alpha" || c.User != "alpha-ledger-api-user" || c.JWT == "" {
+		t.Errorf("alpha = %+v", c)
+	}
+	if strings.Count(errw.String(), "unsafe") != 1 {
+		t.Errorf("stderr = %q, want the dev-secret warning once", errw.String())
+	}
+}
+
+func TestCaptureCredentials_MissingEnvFileCapturesNothing(t *testing.T) {
+	s := registry.NewState("cap", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	s.Topology = registry.BuiltinTopology("0.10.4", nil, nil, nil)
+
+	var errw bytes.Buffer
+	if got := captureCredentials(s, &errw); got != nil {
+		t.Errorf("captureCredentials = %v, want nil", got)
+	}
+	if !strings.Contains(errw.String(), "could not read auth env files") {
+		t.Errorf("stderr = %q", errw.String())
+	}
+}
