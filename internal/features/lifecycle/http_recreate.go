@@ -78,7 +78,7 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 		}
 
 		topic := progress.TopicFor(name)
-		hub.EnableBuffering(topic, progressBufferCap)
+		hub.EnableBuffering(topic, progress.BufferCap)
 
 		recordedVersion := prior.SpliceVersion
 		recordedProfiles := prior.Profiles

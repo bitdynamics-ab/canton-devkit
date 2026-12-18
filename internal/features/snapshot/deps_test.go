@@ -26,6 +26,7 @@ func registryDeps() Deps {
 			}
 			return registry.Write(state)
 		},
+		JobActive: func(string) bool { return false },
 	}
 }
 

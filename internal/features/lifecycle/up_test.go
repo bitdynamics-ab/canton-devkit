@@ -193,11 +193,17 @@ func runUpWithStub(t *testing.T, name string, stub *composeRunnerStub) (int, str
 
 func runUpVersionWithStub(t *testing.T, name, version string, stub *composeRunnerStub) (int, string) {
 	t.Helper()
-	projectDir := fakeSpliceProject(t)
 	var out, errBuf bytes.Buffer
+	code := runUpWithProgress(t, name, version, &progress.TextProgress{OutW: &out, ErrW: &errBuf}, stub)
+	return code, out.String() + errBuf.String()
+}
+
+func runUpWithProgress(t *testing.T, name, version string, prog progress.Progress, stub *composeRunnerStub) int {
+	t.Helper()
+	projectDir := fakeSpliceProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
+	return RunUp(ctx, prog, &UpOptions{
 		Name:          name,
 		Version:       version,
 		SkipPreflight: true,
@@ -208,7 +214,6 @@ func runUpVersionWithStub(t *testing.T, name, version string, stub *composeRunne
 			return stub
 		},
 	})
-	return code, out.String() + errBuf.String()
 }
 
 func TestRunUp_StaleRunningEntryIsReconciledAgainstDocker(t *testing.T) {

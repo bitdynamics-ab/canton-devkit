@@ -90,7 +90,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 		}
 
 		topic := progress.TopicFor(req.Name)
-		hub.EnableBuffering(topic, progressBufferCap)
+		hub.EnableBuffering(topic, progress.BufferCap)
 
 		jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 		if !jobs.Register(req.Name, cancelJob) {

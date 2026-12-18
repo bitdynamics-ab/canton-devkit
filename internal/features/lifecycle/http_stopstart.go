@@ -125,7 +125,7 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles, knownPr
 	}
 
 	topic := progress.TopicFor(name)
-	hub.EnableBuffering(topic, progressBufferCap)
+	hub.EnableBuffering(topic, progress.BufferCap)
 
 	opts := &UpOptions{Name: name, Version: version, Profiles: profiles, KnownProfiles: knownProfiles}
 	go func() {

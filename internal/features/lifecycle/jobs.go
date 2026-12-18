@@ -50,6 +50,8 @@ func (r *jobRegistry) Active(name string) bool {
 
 var jobs = newJobRegistry()
 
+func JobActive(name string) bool { return jobs.Active(name) }
+
 func jobsReset() {
 	jobs = newJobRegistry()
 }

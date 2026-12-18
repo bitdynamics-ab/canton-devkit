@@ -13,8 +13,6 @@ const upBodyMax = 4 << 10
 
 const upJobTimeout = 30 * time.Minute
 
-const progressBufferCap = 128
-
 func Mount(mux *http.ServeMux, hub *stream.Hub, knownProfiles []string) {
 	mux.HandleFunc("GET /api/instances", handleList)
 	mux.HandleFunc("GET /api/instances/{name}", handleDetail)
@@ -23,7 +21,7 @@ func Mount(mux *http.ServeMux, hub *stream.Hub, knownProfiles []string) {
 		mux.HandleFunc("GET /api/instances/{name}/events", handleInstanceEvents(hub))
 		mux.HandleFunc("DELETE /api/instances/{name}/up", handleCancelUp(hub))
 		mux.HandleFunc("DELETE /api/instances/{name}", handleRemoveInstance(hub))
-		mux.HandleFunc("POST /api/instances/{name}/down", handleDownInstance())
+		mux.HandleFunc("POST /api/instances/{name}/down", handleDownInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/up", handleResumeInstance(hub))
 		mux.HandleFunc("POST /api/instances/{name}/recreate", handleRecreateInstance(hub, knownProfiles))
 		mux.HandleFunc("POST /api/instances/{name}/observability", handleObservabilityToggle())
