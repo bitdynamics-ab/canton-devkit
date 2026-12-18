@@ -92,6 +92,8 @@
           "ledger": 61126
         },
         "ui_port_key": "app_provider_ui",
+        "has_wallet_ui": true,
+        "has_ans": true,
         "auth": {
           "mode": "localnet-hs256",
           "user": "ledger-api-user",
@@ -118,6 +120,8 @@
           "ledger": 61123
         },
         "ui_port_key": "app_user_ui",
+        "has_wallet_ui": true,
+        "has_ans": true,
         "auth": {
           "mode": "localnet-hs256",
           "user": "ledger-api-user",
@@ -144,6 +148,7 @@
           "ledger": 61129
         },
         "ui_port_key": "sv_ui",
+        "has_wallet_ui": true,
         "auth": {
           "mode": "localnet-hs256",
           "user": "ledger-api-user",

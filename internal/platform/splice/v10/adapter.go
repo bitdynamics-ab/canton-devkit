@@ -16,6 +16,9 @@ func (a *Adapter) OverlayEnv(p splice.InstanceParams) map[string]string {
 	if p.Ephemeral {
 		env["TEST_PORT"] = "0:"
 	}
+	if p.HostBindIP != "" {
+		env["HOST_BIND_IP"] = p.HostBindIP
+	}
 	return env
 }
 
