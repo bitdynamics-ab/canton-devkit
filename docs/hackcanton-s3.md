@@ -72,7 +72,8 @@ What that does:
   If it stays on "waiting for healthy" until timeout, Docker memory is usually too low.
   See the table below.
 
-- `up` defaults to `--version latest` (the catalogue alias).
+- A new instance defaults to `--version latest` (the catalogue alias).
+  `up` on an existing instance keeps that instance's version.
   A new Token Standard V2 instrument needs Splice **0.6.11 or newer**.
   Do not pin an older tag for this example.
   List catalogue tags with `canton-devkit localnet versions`.
