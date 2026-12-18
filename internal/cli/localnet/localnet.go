@@ -7,12 +7,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
-	engine "github.com/bitdynamics-ab/canton-devkit/internal/localnet"
 	"github.com/spf13/cobra"
 )
 
@@ -36,25 +36,25 @@ func Build(viaDPM bool) *cobra.Command {
 	// Lifecycle. The trio start/stop/down mirrors Docker Compose:
 	// stop = graceful halt (containers kept), start = resume them,
 	// down = remove containers. pause/resume freeze without stopping.
-	localnet.AddCommand(UpCommand())
-	localnet.AddCommand(StartCommand())
-	localnet.AddCommand(StopCommand())
-	localnet.AddCommand(DownCommand())
-	localnet.AddCommand(RestartCommand())
-	localnet.AddCommand(PauseCommand())
-	localnet.AddCommand(ResumeCommand())
-	localnet.AddCommand(RemoveCommand())
+	localnet.AddCommand(lifecycle.UpCommand())
+	localnet.AddCommand(lifecycle.StartCommand())
+	localnet.AddCommand(lifecycle.StopCommand())
+	localnet.AddCommand(lifecycle.DownCommand())
+	localnet.AddCommand(lifecycle.RestartCommand())
+	localnet.AddCommand(lifecycle.PauseCommand())
+	localnet.AddCommand(lifecycle.ResumeCommand())
+	localnet.AddCommand(lifecycle.RemoveCommand())
 
 	// Inspection.
-	localnet.AddCommand(StatusCommand())
-	localnet.AddCommand(ListCommand())
+	localnet.AddCommand(lifecycle.StatusCommand())
+	localnet.AddCommand(lifecycle.ListCommand())
 	localnet.AddCommand(env.Command())
-	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: engine.UIReachabilityCheck}))
-	localnet.AddCommand(LogsCommand())
+	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: lifecycle.UIReachabilityCheck}))
+	localnet.AddCommand(lifecycle.LogsCommand())
 	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
-	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: engine.RestoreState}))
+	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: lifecycle.RestoreState}))
 
 	localnet.AddCommand(versions.Command())
 	localnet.AddCommand(buildUI())
@@ -64,14 +64,14 @@ func Build(viaDPM bool) *cobra.Command {
 	// CLI ↔ Web UI parity (see CONTRIBUTING.md): every per-container
 	// HTTP endpoint has a CLI mirror under `container <verb>`,
 	// and the on-demand reconciler runs via `refresh`.
-	localnet.AddCommand(ContainerCommand())
-	localnet.AddCommand(RefreshCommand())
+	localnet.AddCommand(lifecycle.ContainerCommand())
+	localnet.AddCommand(lifecycle.RefreshCommand())
 	obs := observability.Deps{
-		ReadObservabilityState:       engine.ReadObservabilityState,
-		SetObservability:             engine.SetObservability,
-		InstanceObservabilityEnabled: engine.InstanceObservabilityEnabled,
-		SharedPrometheusEndpoint:     engine.SharedPrometheusEndpoint,
-		SharedGrafanaURL:             engine.SharedGrafanaURL,
+		ReadObservabilityState:       lifecycle.ReadObservabilityState,
+		SetObservability:             lifecycle.SetObservability,
+		InstanceObservabilityEnabled: lifecycle.InstanceObservabilityEnabled,
+		SharedPrometheusEndpoint:     lifecycle.SharedPrometheusEndpoint,
+		SharedGrafanaURL:             lifecycle.SharedGrafanaURL,
 	}
 	localnet.AddCommand(observability.MetricsCommand(obs))
 	localnet.AddCommand(observability.Command(obs))
@@ -83,10 +83,10 @@ func Build(viaDPM bool) *cobra.Command {
 	// subpackages, each owning its command tree.
 	localnet.AddCommand(dar.Command(viaDPM))
 	localnet.AddCommand(token.Command(token.Deps{
-		PutParty:      engine.PutParty,
-		DeleteParty:   engine.DeleteParty,
-		SeedRoleParty: engine.SeedRoleParty,
-		PutToken:      engine.PutToken,
+		PutParty:      lifecycle.PutParty,
+		DeleteParty:   lifecycle.DeleteParty,
+		SeedRoleParty: lifecycle.SeedRoleParty,
+		PutToken:      lifecycle.PutToken,
 	}))
 
 	return localnet
