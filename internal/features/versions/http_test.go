@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -22,7 +23,7 @@ func TestMount_ListsCuratedCatalogue(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 
-	var resp spliceVersionsResponse
+	var resp types.SpliceVersionsResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -38,7 +39,7 @@ func TestMount_ListsCuratedCatalogue(t *testing.T) {
 			len(resp.Versions), wantVersions)
 	}
 
-	gotTags := make(map[string]spliceVersionEntry, len(resp.Versions))
+	gotTags := make(map[string]types.SpliceVersion, len(resp.Versions))
 	for _, v := range resp.Versions {
 		gotTags[v.Tag] = v
 	}
@@ -70,7 +71,7 @@ func TestMount_LatestAliasFlaggedSeparately(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
-	var resp spliceVersionsResponse
+	var resp types.SpliceVersionsResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -92,24 +93,23 @@ func TestMount_LatestAliasFlaggedSeparately(t *testing.T) {
 	}
 }
 
-func TestCompareVersionTagsDesc_SortsNewestFirst(t *testing.T) {
-	cases := []struct {
-		a, b string
-		want bool
-	}{
-		{"0.6.4", "0.6.3", true},
-		{"0.6.4", "0.5.18", true},
-		{"0.4.12", "0.4.2", true},
-		{"0.6.10", "0.6.9", true},
-		{"0.6.0", "0.5.99", true},
-		{"0.6.4", "0.6.4", false},
-		{"0.5.3", "0.6.0", false},
+func TestVersionEntries_SortsNewestFirst(t *testing.T) {
+	rows := []splice.VersionStatus{
+		{Tag: "0.5.18", Status: splice.StatusSupported},
+		{Tag: "0.6.9", Status: splice.StatusSupported},
+		{Tag: "0.4.2", Status: splice.StatusSupported},
+		{Tag: "0.6.10", Status: splice.StatusSupported},
+		{Tag: "0.4.12", Status: splice.StatusSupported},
+		{Tag: "0.10.2", Status: splice.StatusAvailable},
 	}
-	for _, tc := range cases {
-		got := compareVersionTagsDesc(tc.a, tc.b)
-		if got != tc.want {
-			t.Errorf("compareVersionTagsDesc(%q, %q) = %v, want %v",
-				tc.a, tc.b, got, tc.want)
+	got := splice.VersionEntries(rows, false)
+	want := []string{"0.10.2", "0.6.10", "0.6.9", "0.5.18", "0.4.12", "0.4.2"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(got), len(want))
+	}
+	for i, tag := range want {
+		if got[i].Tag != tag {
+			t.Errorf("entry %d = %q, want %q", i, got[i].Tag, tag)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func TestMount_OfflineFlag_ProducesCatalogueOnly(t *testing.T) {
 		"/api/splice/versions?offline=true", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	var resp spliceVersionsResponse
+	var resp types.SpliceVersionsResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}

@@ -99,13 +99,14 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		runner = opts.NewRunner(state.ComposeProject, state.ComposeFiles, envFiles, env, state.ProjectDir, out)
 	} else {
 		runner = &docker.ComposeRunner{
-			ProjectName:  state.ComposeProject,
-			ComposeFiles: state.ComposeFiles,
-			EnvFiles:     envFiles,
-			Env:          env,
-			WorkDir:      state.ProjectDir,
-			LogWriter:    out,
-			Profiles:     composeProfiles(state),
+			ProjectName:     state.ComposeProject,
+			ComposeFiles:    state.ComposeFiles,
+			EnvFiles:        envFiles,
+			Env:             env,
+			WorkDir:         state.ProjectDir,
+			LogWriter:       out,
+			Profiles:        composeProfiles(state),
+			OneShotServices: oneShotServicesFor(state),
 		}
 	}
 

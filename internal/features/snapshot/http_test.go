@@ -10,15 +10,24 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 func snapshotMux(t *testing.T) *httptest.Server {
 	t.Helper()
+	srv, _ := snapshotMuxWithHub(t, registryDeps())
+	return srv
+}
+
+func snapshotMuxWithHub(t *testing.T, deps Deps) (*httptest.Server, *stream.Hub) {
+	t.Helper()
+	hub := stream.New()
+	t.Cleanup(hub.Close)
 	mux := http.NewServeMux()
-	Mount(mux, registryDeps())
+	Mount(mux, hub, deps)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, hub
 }
 
 func TestMountSnapshot_RejectsInvalidName(t *testing.T) {

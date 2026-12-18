@@ -48,6 +48,16 @@ func remediationComposeMissing() string {
 	return "Install Docker Compose v2: https://docs.docker.com/compose/install/"
 }
 
+func remediationComposeOutdated(minVersion string) string {
+	switch runtime.GOOS {
+	case "darwin", "windows":
+		return "Update Docker Desktop; DevKit needs Docker Compose " + minVersion + " or later."
+	case "linux":
+		return "Upgrade the Docker Compose plugin to " + minVersion + " or later:\n  Debian/Ubuntu: sudo apt install --only-upgrade docker-compose-plugin\n  RHEL/Fedora:   sudo dnf upgrade docker-compose-plugin"
+	}
+	return "Install Docker Compose " + minVersion + " or later: https://docs.docker.com/compose/install/"
+}
+
 func remediationDiskUnknown() string {
 	return "Could not determine free disk space; ensure at least 10 GB is available before running."
 }

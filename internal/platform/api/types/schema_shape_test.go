@@ -31,6 +31,8 @@ func schemaShapeRoots() []any {
 	return []any{
 		ContractsListResponse{},
 		ContractDetailResponse{},
+		CreateInstanceAccepted{},
+		CreateInstanceRequest{},
 		DARListResponse{},
 		DARUploadResponse{},
 		DARVettingResponse{},
@@ -41,9 +43,11 @@ func schemaShapeRoots() []any {
 		ListResponse{},
 		LogLine{},
 		PreflightReport{},
+		ProgressEvent{},
 		SkillsInstallResponse{},
 		SkillsListResponse{},
 		Snapshot{},
+		SpliceVersionsResponse{},
 		Allocation{},
 		AllocationSummary{},
 		AllocationsResponse{},
@@ -250,6 +254,21 @@ types.ContractsListResponse {
   limit int
 }
 
+types.CreateInstanceAccepted {
+  schema_version int
+  instance string
+  events_url string
+}
+
+types.CreateInstanceRequest {
+  name string
+  version string
+  allow_uncurated bool
+  profiles []string
+  port_base int
+  observability_mode string
+}
+
 types.Credential {
   role string
   user string
@@ -324,6 +343,11 @@ types.EnvExport {
   vars map[string]string
 }
 
+types.HostBinding {
+  mode string
+  ip string
+}
+
 types.Instance {
   schema_version int
   name string
@@ -341,6 +365,9 @@ types.Instance {
   endpoints []types.Endpoint
   parties []types.Party
   credentials map[string]types.Credential
+  topology *types.Topology
+  host_binding *types.HostBinding
+  devkit_version string
 }
 
 types.InstanceSummary {
@@ -411,6 +438,27 @@ types.PreflightSection {
   checks []types.PreflightCheck
 }
 
+types.ProgressEvent {
+  schema_version int
+  seq uint64
+  time string
+  operation string
+  instance string
+  kind string
+  step string
+  detail string
+  percent int
+  elapsed_ms int64
+  summary string
+  cause string
+  error_code string
+  message string
+  stream string
+  text string
+  reason string
+  result interface
+}
+
 types.ResolvedEndpoint {
   endpoint string
   role string
@@ -452,11 +500,38 @@ types.Snapshot {
 types.SnapshotDatabase {
   engine string
   postgres_image string
+  pg_data_mount string
   user string
   volume_suffix string
   database_count int
   size_bytes int64
   content_sha string
+}
+
+types.SpliceVersion {
+  tag string
+  status string
+  channel string
+  major string
+  commit string
+  upstream_commit string
+  image_repo string
+  v2_capable bool
+  note string
+}
+
+types.SpliceVersionsResponse {
+  schema_version int
+  latest_alias string
+  versions []types.SpliceVersion
+  upstream_fetched bool
+  upstream_warning string
+}
+
+types.SynchronizerRef {
+  alias string
+  id string
+  kind string
 }
 
 types.TokenActivityEvent {
@@ -512,6 +587,14 @@ types.TokenTransferLeg {
   otherside string
   amount string
   instrument_id string
+}
+
+types.Topology {
+  profile string
+  participants []string
+  default_participant string
+  synchronizers []types.SynchronizerRef
+  fingerprint string
 }
 
 types.TransactionEvent {

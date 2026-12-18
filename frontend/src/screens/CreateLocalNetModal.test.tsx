@@ -24,7 +24,7 @@ function stubFetch(captured: { lastPostBody?: unknown }) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               versions: [
                 {
                   tag: "0.6.12",
@@ -41,7 +41,7 @@ function stubFetch(captured: { lastPostBody?: unknown }) {
       }
       if (url.startsWith("/api/preflight")) {
         return Promise.resolve(
-          new Response(JSON.stringify({ schema_version: 1, ok: true, sections: [] }), {
+          new Response(JSON.stringify({ schema_version: 2, ok: true, sections: [] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           }),
@@ -52,7 +52,7 @@ function stubFetch(captured: { lastPostBody?: unknown }) {
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
               instance: "demo",
               events_url: "/api/instances/demo/events",
             }),

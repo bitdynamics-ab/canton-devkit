@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
@@ -42,16 +43,16 @@ Format flags: --format=text (default) or --format=json.`,
 			ctx := cmd.Context()
 
 			if offline {
-				return renderCatalogueOnly(out, format)
+				return renderVersions(out, catalogueOnlyResponse(""), format)
 			}
 			rows, err := splice.CrossReferenceUpstream(ctx)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 					"warning: upstream lookup failed (%v); showing catalogue only. Use --offline to silence.\n",
 					err)
-				return renderCatalogueOnly(out, format)
+				return renderVersions(out, catalogueOnlyResponse("upstream lookup failed: "+err.Error()), format)
 			}
-			return renderVersions(out, rows, format)
+			return renderVersions(out, versionsResponse(rows, true, ""), format)
 		},
 	}
 	cmd.Flags().BoolVar(&offline, "offline", false, "skip upstream GitHub lookup; show catalogue only")
@@ -59,51 +60,42 @@ Format flags: --format=text (default) or --format=json.`,
 	return cmd
 }
 
-func renderCatalogueOnly(out io.Writer, format string) error {
-	rows := make([]splice.VersionStatus, 0, len(splice.SupportedVersions))
-	for tag, v := range splice.SupportedVersions {
-		rows = append(rows, splice.VersionStatus{
-			Tag:              tag,
-			Status:           splice.StatusSupported,
-			CataloguedCommit: v.Commit,
-			Major:            v.Major,
-			Channel:          v.Channel,
-			ImageRepo:        v.ImageRepo,
-		})
-	}
-	return renderVersions(out, rows, format)
+func catalogueOnlyResponse(warning string) types.SpliceVersionsResponse {
+	return versionsResponse(splice.CatalogueRows(), false, warning)
 }
 
-func renderVersions(out io.Writer, rows []splice.VersionStatus, format string) error {
+func versionsResponse(rows []splice.VersionStatus, fetched bool, warning string) types.SpliceVersionsResponse {
+	return types.SpliceVersionsResponse{
+		SchemaVersion:   types.SchemaVersion,
+		LatestAlias:     splice.LatestAlias,
+		Versions:        splice.VersionEntries(rows, true),
+		UpstreamFetched: fetched,
+		UpstreamWarning: warning,
+	}
+}
+
+func renderVersions(out io.Writer, resp types.SpliceVersionsResponse, format string) error {
 	if format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(rows)
+		return enc.Encode(resp)
 	}
 	_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
 		"TAG", "STATUS", "CHANNEL", "MAJOR", "COMMIT", "NOTE")
-	for _, r := range rows {
-		commit := r.CataloguedCommit
-		note := ""
-		switch r.Status {
-		case splice.StatusDrifted:
-			note = fmt.Sprintf("upstream now %s", shortCommit(r.UpstreamCommit))
-		case splice.StatusAvailable:
-			commit = r.UpstreamCommit
-			note = "run scripts/add-splice-version.sh " + r.Tag
-		}
-		if r.ImageRepo != "" {
+	for _, v := range resp.Versions {
+		note := v.Note
+		if v.ImageRepo != "" {
 			if note != "" {
 				note += "; "
 			}
-			note += "image_repo=" + r.ImageRepo
+			note += "image_repo=" + v.ImageRepo
 		}
-		channel := r.Channel
+		channel := v.Channel
 		if channel == "" {
 			channel = "stable"
 		}
 		_, _ = fmt.Fprintf(out, "%-20s  %-15s  %-7s  %-10s  %-40s  %s\n",
-			r.Tag, r.Status.String(), channel, r.Major, shortCommit(commit), note)
+			v.Tag, v.Status, channel, v.Major, shortCommit(v.Commit), note)
 	}
 	return nil
 }

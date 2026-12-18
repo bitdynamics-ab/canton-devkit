@@ -8,6 +8,7 @@ import {
 import { W, wMono, tint, R, FAST, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { IcCheck, IcDownload } from "../components/icons";
+import { isInFlight, useOperationProgress } from "./useOperationProgress";
 
 interface Props {
   instanceName: string;
@@ -27,6 +28,14 @@ export function BackupRestore({ instanceName }: Props) {
   const [force, setForce] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [snapshotTracked, setSnapshotTracked] = useState(false);
+  const snapshotProgress = useOperationProgress(instanceName, "snapshot", downloading || snapshotTracked);
+  const restoreProgress = useOperationProgress(targetName, "restore", restore.kind === "uploading");
+  const snapshotBusy = downloading || (snapshotTracked && isInFlight(snapshotProgress));
+
+  useEffect(() => {
+    if (!downloading && !isInFlight(snapshotProgress)) setSnapshotTracked(false);
+  }, [downloading, snapshotProgress]);
 
   // Resync on instance switch: useState keeps its first-mount value.
   useEffect(() => {
@@ -38,6 +47,7 @@ export function BackupRestore({ instanceName }: Props) {
 
   async function onDownload() {
     setDownloading(true);
+    setSnapshotTracked(true);
     setDownloadError(null);
     try {
       await downloadSnapshot(instanceName);
@@ -104,8 +114,8 @@ export function BackupRestore({ instanceName }: Props) {
         </div>
         <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
-            <Button variant="secondary" icon={<IcDownload />} onClick={onDownload} disabled={downloading}>
-              {downloading ? "Preparing…" : "Download snapshot"}
+            <Button variant="secondary" icon={<IcDownload />} onClick={onDownload} disabled={snapshotBusy}>
+              {snapshotBusy ? `${snapshotProgress.label ?? "Preparing"}…` : "Download snapshot"}
             </Button>
           </div>
           <div style={{ fontSize: fs.label, color: W.dim }}>
@@ -116,7 +126,7 @@ export function BackupRestore({ instanceName }: Props) {
           </div>
           {downloadError && (
             <div role="alert" style={{ background: W.errBg, border: `1px solid ${W.errBorder}`, borderRadius: R.control, padding: "8px 12px", fontSize: fs.meta, color: W.err }}>
-              Download failed: {downloadError}
+              Download failed: {snapshotProgress.failure ?? downloadError}
             </div>
           )}
         </div>
@@ -164,7 +174,7 @@ export function BackupRestore({ instanceName }: Props) {
             }}
           >
             {restore.kind === "uploading" ? (
-              <UploadProgress filename={restore.filename} progress={restore.progress} />
+              <UploadProgress filename={restore.filename} progress={restore.progress} serverStep={restoreProgress.label} />
             ) : (
               <>
                 <div style={{ color: W.text2, marginBottom: 4, fontSize: fs.meta }}>Drop a .tgz here or click to choose</div>
@@ -213,7 +223,7 @@ export function BackupRestore({ instanceName }: Props) {
           )}
           {restore.kind === "error" && (
             <div role="alert" style={{ background: W.errBg, border: `1px solid ${W.errBorder}`, borderRadius: R.control, padding: "8px 12px", fontSize: fs.meta, color: W.err }}>
-              Restore failed: {restore.message}
+              Restore failed: {restoreProgress.failure ?? restore.message}
             </div>
           )}
         </div>
@@ -225,15 +235,17 @@ export function BackupRestore({ instanceName }: Props) {
 function UploadProgress({
   filename,
   progress,
+  serverStep,
 }: {
   filename: string;
   progress: number;
+  serverStep: string | null;
 }) {
   const pct = Math.round(progress * 100);
   return (
     <div>
-      <div style={{ color: W.text2, marginBottom: 6, fontFamily: wMono }}>
-        Uploading {filename} ({pct}%)
+      <div role="status" style={{ color: W.text2, marginBottom: 6, fontFamily: wMono }}>
+        {serverStep ? `${serverStep}…` : `Uploading ${filename} (${pct}%)`}
       </div>
       <div
         style={{

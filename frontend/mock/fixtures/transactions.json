@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "instance": "demo",
   "role": "app-user",
   "ledger_end": 4939,

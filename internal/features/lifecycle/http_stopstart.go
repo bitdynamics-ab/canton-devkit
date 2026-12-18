@@ -124,20 +124,20 @@ func startBringUp(w http.ResponseWriter, name, version string, profiles, knownPr
 		return
 	}
 
-	topic := TopicFor(name)
-	hub.EnableBuffering(topic, progressBufferCap)
+	topic := progress.TopicFor(name)
+	hub.EnableBuffering(topic, progress.BufferCap)
 
 	opts := &UpOptions{Name: name, Version: version, Profiles: profiles, KnownProfiles: knownProfiles}
 	go func() {
 		defer cancelJob()
 		defer hub.ClearBuffer(topic)
 		defer jobs.Unregister(name)
-		prog := NewSSEProgress(hub, name)
+		prog := progress.NewSSEProgress(hub, name, types.OperationUp)
 		exitCode := runUp(jobCtx, prog, opts)
 		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)
 	}()
 
-	httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
+	httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		EventsURL:     "/api/instances/" + name + "/events",

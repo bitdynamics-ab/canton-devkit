@@ -28,7 +28,7 @@ function mockDetail(detail: Record<string, unknown>) {
     vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           role: "app-user",
           contract: detail,

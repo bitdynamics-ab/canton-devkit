@@ -9,14 +9,17 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 type downRequest struct{}
 
-func handleDownInstance() http.HandlerFunc {
+func handleDownInstance(hub *stream.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if err := registry.ValidateName(name); err != nil {
@@ -49,10 +52,12 @@ func handleDownInstance() http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
 		defer cancel()
 
-		var outBuf, errBuf bytes.Buffer
-		exit := RunDown(ctx, &outBuf, &errBuf, &DownOptions{
+		var errBuf bytes.Buffer
+		prog, finish := progress.StartOperation(hub, name, types.OperationDown, &errBuf, jobs.Active(name))
+		exit := runDownWithProgress(ctx, prog, &DownOptions{
 			Name: name,
 		})
+		finish()
 
 		if exit == exitcode.ExitSuccess {
 			log.Printf("down instance %q: ok", name)

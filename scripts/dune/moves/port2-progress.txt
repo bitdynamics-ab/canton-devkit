@@ -1,0 +1,2 @@
+internal/features/lifecycle/coded_error.go -> internal/platform/progress
+internal/features/lifecycle/sse_progress.go -> internal/platform/progress

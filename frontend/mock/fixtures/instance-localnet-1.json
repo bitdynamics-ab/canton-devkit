@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "localnet-1",
   "splice_version": "0.6.12",
   "status": "running",

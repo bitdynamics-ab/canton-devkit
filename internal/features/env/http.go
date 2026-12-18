@@ -14,8 +14,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-const schemaVersion = 1
-
 func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/instances/{name}/jwt", handleIssueJWT)
 	mux.HandleFunc("GET /api/instances/{name}/app-config", handleAppConfig)
@@ -94,7 +92,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 	auditJWTIssued(name, string(role), user, audience)
 
 	httpjson.WriteJSON(w, http.StatusOK, jwtResponse{
-		SchemaVersion: schemaVersion,
+		SchemaVersion: apitypes.SchemaVersion,
 		Token:         token,
 		Party:         user,
 		Audience:      audience,

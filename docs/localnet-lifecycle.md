@@ -119,6 +119,50 @@ Notes:
 - Freeing the machine or resetting the containers → `down` / `up`.
 - Throwing the instance away entirely → `remove`.
 
+## Progress output for scripts and CI (`--progress`)
+
+`up`, `down`, `snapshot`, and `restore` accept `--progress`:
+
+| Mode | Output |
+| --- | --- |
+| `text` (default) | The usual human-readable output. |
+| `json` | One JSON event per line on stdout. Text the command would have printed arrives as `output` events, with `"stream": "stderr"` for error text. |
+| `github` | GitHub Actions workflow commands: one `::group::` per step, `::error` when a step fails, `::warning` for warnings, and `::add-mask::` for the JWTs `up` captures, so they are masked in the job log. |
+
+```bash
+canton-devkit localnet up --name ci --progress json
+canton-devkit localnet snapshot ci --to ./ci.tgz --progress json
+```
+
+Every `json` event carries `schema_version`, `seq` (1, 2, 3, … per run),
+`time`, `operation`, `instance`, and `kind`. The kinds are:
+
+| `kind` | Extra fields |
+| --- | --- |
+| `step.started`, `step.progress`, `step.finished` | `step`, `detail`, `percent` (progress only), `elapsed_ms` (finished only) |
+| `step.failed` | `step`, `summary`, `cause`, `error_code`, `elapsed_ms` |
+| `warn` | `message` |
+| `output` | `stream`, `text` (colour codes removed) |
+| `result` | `result`: for `up`, the instance as `status --no-live --format json` prints it; for `snapshot`, the archive's `snapshot.json` header |
+| `done` | `detail` |
+
+The steps for each operation:
+
+| Operation | Steps |
+| --- | --- |
+| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts` |
+| `down` | `preflight`, `stop_services` |
+| `snapshot` | `preflight`, `quiesce`, `dump_database`, `write_archive` |
+| `restore` | `preflight`, `validate_archive`, `restore_database` |
+
+A successful run ends with `done`. The exit code is the same in every
+mode. Flag and name errors found before the operation starts are still
+printed as plain text on stderr.
+
+The Web UI receives the same events for these operations on
+`/api/instances/{name}/events`. The Backup and restore card shows the
+current snapshot or restore step and, when a step fails, its cause.
+
 ## Uninstall / clean up
 
 ```bash

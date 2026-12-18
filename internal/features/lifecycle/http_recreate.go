@@ -12,6 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -76,8 +77,8 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 			return
 		}
 
-		topic := TopicFor(name)
-		hub.EnableBuffering(topic, progressBufferCap)
+		topic := progress.TopicFor(name)
+		hub.EnableBuffering(topic, progress.BufferCap)
 
 		recordedVersion := prior.SpliceVersion
 		recordedProfiles := prior.Profiles
@@ -92,7 +93,7 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 			recreateWork(jobCtx, hub, name, recordedVersion, recordedProfiles, knownProfiles)
 		}()
 
-		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
+		httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",
@@ -103,7 +104,7 @@ func handleRecreateInstance(hub *stream.Hub, knownProfiles []string) http.Handle
 var recreateWork = realRecreateWork
 
 func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string, profiles, knownProfiles []string) {
-	prog := NewSSEProgress(hub, name)
+	prog := progress.NewSSEProgress(hub, name, types.OperationUp)
 
 	var downOut, downErr bytes.Buffer
 	downExit := RunDown(ctx, &downOut, &downErr,

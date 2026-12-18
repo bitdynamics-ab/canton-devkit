@@ -56,14 +56,14 @@ function stubFetch(contracts: unknown[] = []) {
         );
       if (url === "/api/instances" || url.startsWith("/api/instances?")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instances: [{ name: "demo", status: "running", splice_version: "0.6.4", ports: "", started_ago: "1m" }],
         });
       }
       // Replay endpoint — matched before the generic transactions list.
       if (url.includes("/transactions/") && url.includes("/replay")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           update_id: "tx-30",
           offset: 30,
@@ -76,7 +76,7 @@ function stubFetch(contracts: unknown[] = []) {
       if (url.includes("/transactions")) {
         urlsSeen.push(url);
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           role: "app-provider",
           ledger_end: 30,
@@ -88,7 +88,7 @@ function stubFetch(contracts: unknown[] = []) {
       }
       if (url.includes("/contracts")) {
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           role: "app-provider",
           ledger_end: 30,

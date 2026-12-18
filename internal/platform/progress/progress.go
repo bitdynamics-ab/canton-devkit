@@ -20,15 +20,35 @@ const (
 	StepCaptureJWTs    Step = "capture_jwts"
 )
 
-type Status string
-
 const (
-	StatusStepPending Status = "pending"
-	StatusStepActive  Status = "active"
-	StatusStepDone    Status = "done"
-	StatusStepWarn    Status = "warn"
-	StatusStepFail    Status = "fail"
+	StepStopServices    Step = "stop_services"
+	StepQuiesce         Step = "quiesce"
+	StepDumpDatabase    Step = "dump_database"
+	StepWriteArchive    Step = "write_archive"
+	StepValidateArchive Step = "validate_archive"
+	StepRestoreDatabase Step = "restore_database"
 )
+
+func DownSteps() []Step { return []Step{StepPreflight, StepStopServices} }
+
+func SnapshotSteps() []Step {
+	return []Step{StepPreflight, StepQuiesce, StepDumpDatabase, StepWriteArchive}
+}
+
+func RestoreSteps() []Step { return []Step{StepPreflight, StepValidateArchive, StepRestoreDatabase} }
+
+func UpSteps() []Step {
+	return []Step{
+		StepResolveVersion,
+		StepAcquireLock,
+		StepPreflight,
+		StepFetchSplice,
+		StepPersistState,
+		StepStartServices,
+		StepWaitHealthy,
+		StepCaptureJWTs,
+	}
+}
 
 type Progress interface {
 	StartStep(step Step, detail string)
@@ -64,6 +84,13 @@ var stepLabel = map[Step]string{
 	StepStartServices:  "Starting services",
 	StepWaitHealthy:    "Waiting for services to become healthy",
 	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
+
+	StepStopServices:    "Stopping services",
+	StepQuiesce:         "Pausing writers",
+	StepDumpDatabase:    "Dumping Postgres",
+	StepWriteArchive:    "Writing archive",
+	StepValidateArchive: "Validating archive",
+	StepRestoreDatabase: "Restoring database",
 }
 
 var textVisibleSteps = map[Step]bool{
@@ -126,6 +153,8 @@ func (t *TextProgress) Done(detail string) {
 func (t *TextProgress) Out() io.Writer { return t.OutW }
 
 func (t *TextProgress) Err() io.Writer { return t.ErrW }
+
+func StepLabel(step Step) string { return labelFor(step) }
 
 func labelFor(step Step) string {
 	if l, ok := stepLabel[step]; ok {

@@ -9,6 +9,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -46,7 +47,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
-		if prior.Status == registry.StatusRunning {
+		if prior.Status == registry.StatusRunning && runningEntryIsLive(r.Context(), prior) {
 			jobs.Unregister(name)
 			cancelJob()
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
@@ -56,8 +57,8 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		topic := TopicFor(name)
-		hub.EnableBuffering(topic, progressBufferCap)
+		topic := progress.TopicFor(name)
+		hub.EnableBuffering(topic, progress.BufferCap)
 
 		opts := &UpOptions{
 			Name:    name,
@@ -68,15 +69,20 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			defer cancelJob()
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
-			prog := NewSSEProgress(hub, name)
+			prog := progress.NewSSEProgress(hub, name, types.OperationUp)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("resume instance %q: exit_code=%d", name, exitCode)
 		}()
 
-		httpjson.WriteJSON(w, http.StatusAccepted, upAcceptedResponse{
+		httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			EventsURL:     "/api/instances/" + name + "/events",
 		})
 	}
+}
+
+func runningEntryIsLive(ctx context.Context, s *registry.State) bool {
+	live, err := liveContainersExist(ctx, s.ComposeProject, listContainers)
+	return err != nil || live
 }
