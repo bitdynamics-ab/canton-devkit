@@ -29,7 +29,7 @@ func TestCoreServicesFor_Unknown(t *testing.T) {
 	}
 }
 
-// TestCoreServicesFor_VersionsAgree pins the hoist: 0.5.x through 0.10.x
+// TestCoreServicesFor_VersionsAgree pins the hoist: 0.5.x through 0.12.x
 // adapters all delegate to splice.CoreServices, so any drift between
 // majors is impossible by construction. If a future major needs a
 // different list, this test should be updated together with that
@@ -40,12 +40,14 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	if !reflect.DeepEqual(v05, v06) {
 		t.Fatalf("core services drifted between majors: 0.5.18=%v 0.6.4=%v", v05, v06)
 	}
-	// 0.7.x–0.10.x reuse the 0.6.x adapter (identical compose interface),
+	// 0.7.x–0.12.x reuse the 0.6.x adapter (identical compose interface),
 	// so their core-services list must match too.
 	v07 := CoreServicesFor("0.7.5")
 	v08 := CoreServicesFor("0.8.1")
 	v09 := CoreServicesFor("0.9.0")
 	v10 := CoreServicesFor("0.10.0")
+	v11 := CoreServicesFor("0.11.0")
+	v12 := CoreServicesFor("0.12.0")
 	if !reflect.DeepEqual(v06, v07) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.7.5=%v", v06, v07)
 	}
@@ -57,5 +59,11 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	}
 	if !reflect.DeepEqual(v06, v10) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.10.0=%v", v06, v10)
+	}
+	if !reflect.DeepEqual(v06, v11) {
+		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.11.0=%v", v06, v11)
+	}
+	if !reflect.DeepEqual(v06, v12) {
+		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.12.0=%v", v06, v12)
 	}
 }
