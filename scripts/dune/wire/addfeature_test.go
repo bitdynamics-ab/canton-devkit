@@ -27,7 +27,7 @@ func Feature(deps Deps) feature.Feature {
 	return feature.Feature{
 		Commands: []feature.Command{{
 			Section: feature.Developing,
-			Rank:    110,
+			Rank:    1000,
 			Summary: "throwaway feature wired by convention",
 			New: func(feature.CLI) *cobra.Command {
 				return &cobra.Command{
@@ -100,8 +100,8 @@ func TestAddingAFeatureEditsNoSharedFile(t *testing.T) {
 		return string(out)
 	}
 
-	if help := run("localnet", "--help"); !regexp.MustCompile(`skills .*\n\s+widget\s+throwaway feature wired by convention\n`).MatchString(help) {
-		t.Errorf("localnet --help does not list widget after skills:\n%s", help)
+	if help := run("localnet", "--help"); !regexp.MustCompile(`\n\s+widget\s+throwaway feature wired by convention\n\n`).MatchString(help) {
+		t.Errorf("localnet --help does not list widget last in its section:\n%s", help)
 	}
 	if out := run("localnet", "widget"); out != "restore wired: true\n" {
 		t.Errorf("localnet widget = %q; want the lifecycle Deps filled", out)
