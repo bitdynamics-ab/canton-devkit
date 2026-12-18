@@ -62,7 +62,7 @@ This directory is a checked-in export of that catalogue for repository-based ski
 
 ```sh
 make skills
-go test ./internal/platform/skills ./internal/cli/localnet ./internal/ui/handlers
+go test ./internal/platform/skills ./internal/cli/localnet ./internal/features/skills
 ```
 
 `make skills` copies the source documents into `skills/canton-devkit-<filename-without-extension>/SKILL.md`, overwriting exported copies. Folder prefixes do not change the frontmatter skill names used by `--skill` or the built-in installer's folder names. Commit source changes and their regenerated exports together. When removing or renaming a source document, also remove its obsolete export: regeneration does not prune directories. The parity test catches missing, extra, and changed exports; the existing CLI lint checks skill command examples against the actual Cobra commands and flags.

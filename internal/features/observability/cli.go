@@ -3,6 +3,7 @@ package observability
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -170,26 +171,22 @@ func runObservabilityToggleResolved(cmd *cobra.Command, deps Deps, state *regist
 		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 
-	release, lerr := registry.Lock(state.Name)
-	if lerr != nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-			"instance %q is busy — another operation holds the lock; retry once it finishes\n", state.Name)
-		return exitcode.AsExitError(exitcode.ExitUserError)
-	}
-	defer release()
-
-	fresh, err := registry.Read(state.Name)
-	if err != nil {
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "re-read state: "+err.Error())
-		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
-	}
-	state = fresh
-
 	ctx, cancel := context.WithTimeout(cmd.Context(), observabilityToggleTimeout)
 	defer cancel()
 
-	res, err := deps.SetObservability(ctx, state, wantProm, wantGraf, cmd.ErrOrStderr())
-	if err != nil {
+	res, err := deps.SetObservability(ctx, state.Name, wantProm, wantGraf, cmd.ErrOrStderr(), func(fresh *registry.State) error {
+		state = fresh
+		return nil
+	})
+	switch {
+	case errors.Is(err, sidecars.ErrInstanceBusy):
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+			"instance %q is busy — another operation holds the lock; retry once it finishes\n", state.Name)
+		return exitcode.AsExitError(exitcode.ExitUserError)
+	case errors.Is(err, sidecars.ErrStateRead):
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "re-read state: "+err.Error())
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
+	case err != nil:
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "observability toggle failed: "+err.Error())
 		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 	}

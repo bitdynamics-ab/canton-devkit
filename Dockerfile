@@ -32,7 +32,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 # The top-level assets package (github.com/bitdynamics-ab/canton-devkit/assets)
 # embeds the Splice compose + Grafana files and is imported by
-# internal/localnet; it must be present or the build fails with
+# internal/features/lifecycle; it must be present or the build fails with
 # "no required module provides package .../assets".
 COPY assets ./assets
 # Overlay the real Vite bundle produced in stage 1 on top of the

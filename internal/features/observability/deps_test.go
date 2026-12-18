@@ -14,7 +14,7 @@ func stubDeps(t *testing.T) Deps {
 	t.Helper()
 	return Deps{
 		ReadObservabilityState: func(*registry.State) sidecars.State { return sidecars.State{} },
-		SetObservability: func(context.Context, *registry.State, bool, bool, io.Writer) (sidecars.Result, error) {
+		SetObservability: func(context.Context, string, bool, bool, io.Writer, func(*registry.State) error) (sidecars.Result, error) {
 			t.Fatal("unexpected SetObservability call")
 			return sidecars.Result{}, nil
 		},

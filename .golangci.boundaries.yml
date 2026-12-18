@@ -17,30 +17,17 @@ linters:
           files:
             - "**/internal/platform/**"
           deny:
-            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/localnet
-              desc: internal/platform must not import internal/localnet
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
               desc: internal/platform must not import internal/cli
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
               desc: internal/platform must not import internal/ui
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
               desc: internal/platform must not import internal/features
-        localnet:
-          list-mode: lax
-          files:
-            - "**/internal/localnet/**"
-          deny:
-            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
-              desc: internal/localnet must not import internal/cli
-            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
-              desc: internal/localnet must not import internal/ui
         features:
           list-mode: lax
           files:
             - "**/internal/features/**"
           deny:
-            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/localnet
-              desc: a feature must not import internal/localnet; move the shared piece to internal/platform
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/cli
               desc: a feature must not import internal/cli
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/ui
@@ -52,12 +39,12 @@ linters:
       forbid:
         - pattern: ^registry\.Write$
           pkg: ^github\.com/bitdynamics-ab/canton-devkit/internal/platform/registry$
-          msg: registry state is written only by internal/localnet
+          msg: registry state is written only by internal/features/lifecycle
   exclusions:
     rules:
       - path: _test\.go$
         linters:
           - forbidigo
-      - path: ^internal/localnet/[^/]+\.go$
+      - path: ^internal/features/lifecycle/[^/]+\.go$
         linters:
           - forbidigo

@@ -1,0 +1,4 @@
+internal/localnet/*.go -> internal/features/lifecycle
+internal/ui/progress/sse_progress.go -> internal/features/lifecycle
+internal/ui/handlers/*.go -> internal/features/lifecycle
+internal/cli/localnet/cli_*.go -> internal/features/lifecycle

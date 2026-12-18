@@ -1,5 +1,7 @@
 package sidecars
 
+import "errors"
+
 type State struct {
 	Prometheus     bool
 	Grafana        bool
@@ -15,3 +17,17 @@ type Result struct {
 	GrafanaPort    int
 	Warning        string
 }
+
+var (
+	ErrInstanceBusy = errors.New("instance busy")
+	ErrStateRead    = errors.New("read instance state")
+)
+
+type StageError struct {
+	Stage error
+	Err   error
+}
+
+func (e *StageError) Error() string { return e.Err.Error() }
+
+func (e *StageError) Unwrap() []error { return []error{e.Stage, e.Err} }
