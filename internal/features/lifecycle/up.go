@@ -227,11 +227,18 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorImageDigests map[string]string
 	if prior, err := registry.Read(opts.Name); err == nil {
 		if prior.Status == registry.StatusRunning {
-			prog.FailStep(progress.StepPersistState, fmt.Sprintf(
-				"instance %q is already running — stop it first with "+
-					"`localnet down %s`, or bounce it with `localnet restart %s`",
-				opts.Name, opts.Name, opts.Name), nil)
-			return exitcode.ExitUserError
+			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+			if probeErr != nil || live {
+				prog.FailStep(progress.StepPersistState, fmt.Sprintf(
+					"instance %q is already running — stop it first with "+
+						"`localnet down %s`, or bounce it with `localnet restart %s`",
+					opts.Name, opts.Name, opts.Name), probeErr)
+				return exitcode.ExitUserError
+			}
+			prog.Warn(fmt.Sprintf(
+				"registry says %q is running, but Docker has no running containers "+
+					"for project %s; treating it as stopped",
+				opts.Name, prior.ComposeProject))
 		}
 		priorPorts = prior.Ports
 		if prior.SpliceVersion == version.Tag {
@@ -533,4 +540,21 @@ func shortSHA(s string) string {
 		return s
 	}
 	return s[:7]
+}
+
+func liveContainersExist(ctx context.Context, project string, list func(context.Context, string) ([]containers.Info, error)) (bool, error) {
+	if project == "" {
+		return false, fmt.Errorf("registry entry has no compose project")
+	}
+	infos, err := list(ctx, project)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range infos {
+		switch c.State {
+		case "running", "restarting", "paused":
+			return true, nil
+		}
+	}
+	return false, nil
 }

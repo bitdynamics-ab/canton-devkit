@@ -46,7 +46,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
-		if prior.Status == registry.StatusRunning {
+		if prior.Status == registry.StatusRunning && runningEntryIsLive(r.Context(), prior) {
 			jobs.Unregister(name)
 			cancelJob()
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
@@ -79,4 +79,9 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			EventsURL:     "/api/instances/" + name + "/events",
 		})
 	}
+}
+
+func runningEntryIsLive(ctx context.Context, s *registry.State) bool {
+	live, err := liveContainersExist(ctx, s.ComposeProject, listContainers)
+	return err != nil || live
 }
