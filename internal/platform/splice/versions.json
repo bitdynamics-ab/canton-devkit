@@ -48,6 +48,20 @@
       "major": "0.10"
     },
     {
+      "tag": "0.10.6",
+      "commit": "ee9fc67451d55fef0eb2672d2b95ae1e0cd9f001",
+      "content_sha": "6f23e3fcba839adf723ff0f28bdbd74ad7dc75e5d29c014afdb7257bb1f88ede",
+      "size": 227826873,
+      "major": "0.10"
+    },
+    {
+      "tag": "0.11.0",
+      "commit": "c73201833f52b48d72a4e5daa8250818755f6dea",
+      "content_sha": "6e8bc9fbfb83909399e523764f0e19fa163b2be3a4a95c4af64e39ce2202b190",
+      "size": 247674775,
+      "major": "0.11"
+    },
+    {
       "tag": "0.5.18",
       "commit": "b162650cd18df5b96dddeffd9bd48be5b2ff37d7",
       "content_sha": "1a9d0b329cd7c9f76c04085674b9e8dc98169064b0404d007d7e2b22cb582150",
