@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -226,5 +227,45 @@ func TestMarkStatus(t *testing.T) {
 	}
 	if got := readState(t, "demo").Status; got != registry.StatusStopping {
 		t.Fatalf("on-disk status = %q, want stopping", got)
+	}
+}
+
+func TestStateWriters_KeepSchemaV2Fields(t *testing.T) {
+	seedStoppedInstance(t, "demo")
+	seeded := readState(t, "demo")
+	seeded.Topology = registry.BuiltinTopology(seeded.SpliceVersion, []string{"multi-sync"}, nil, nil)
+	seeded.HostBinding = &registry.HostBinding{Mode: "lan", IP: "192.0.2.10"}
+	seeded.GeneratedFiles = []registry.GeneratedFile{{Path: "containers.yaml", SHA256: "sha256:abc", Generator: "container-rename"}}
+	seeded.DevKitVersion = "1.4.0"
+	seeded.LastUpTimings = []registry.StepTiming{{Step: "preflight", Ms: 300}}
+	seeded.OneShotServices = []string{"multi-sync-startup"}
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed v2 fields: %v", err)
+	}
+	want := readState(t, "demo")
+
+	if _, err := PutParty("demo", func(*registry.State) (registry.PartyRef, error) {
+		return registry.PartyRef{Alias: "bob", PartyID: "bob::1"}, nil
+	}); err != nil {
+		t.Fatalf("PutParty: %v", err)
+	}
+	if _, err := PutToken("demo", func(*registry.State) (registry.TokenRef, error) {
+		return registry.TokenRef{Symbol: "USD"}, nil
+	}); err != nil {
+		t.Fatalf("PutToken: %v", err)
+	}
+	if err := MarkStatus(readState(t, "demo"), registry.StatusRunning); err != nil {
+		t.Fatalf("MarkStatus: %v", err)
+	}
+
+	got := readState(t, "demo")
+	if !reflect.DeepEqual(got.Topology, want.Topology) {
+		t.Errorf("topology = %+v, want %+v", got.Topology, want.Topology)
+	}
+	if !reflect.DeepEqual(got.HostBinding, want.HostBinding) || got.DevKitVersion != "1.4.0" ||
+		!reflect.DeepEqual(got.GeneratedFiles, want.GeneratedFiles) ||
+		!reflect.DeepEqual(got.LastUpTimings, want.LastUpTimings) ||
+		!reflect.DeepEqual(got.OneShotServices, want.OneShotServices) {
+		t.Errorf("schema v2 fields lost through the engine writers: %+v", got)
 	}
 }
