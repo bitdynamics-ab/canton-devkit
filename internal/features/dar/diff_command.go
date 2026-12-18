@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/spf13/cobra"
@@ -39,12 +40,12 @@ Exit codes:
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			left, err := Open(args[0])
+			left, err := darfile.Open(args[0])
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar diff: open left: %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
-			right, err := Open(args[1])
+			right, err := darfile.Open(args[1])
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar diff: open right: %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)

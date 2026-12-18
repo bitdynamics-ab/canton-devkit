@@ -17,6 +17,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
@@ -196,7 +197,7 @@ func buildAndUploadWithPublish(
 	}
 	pub.emit(ctx, "rebuild_finished", "", filepath.Base(darPath), errw)
 
-	data, err := ReadDARFile(darPath)
+	data, err := darfile.ReadDARFile(darPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "read DAR %s: %s\n", darPath, err)
 		return "", err

@@ -1,4 +1,4 @@
-package dar
+package darfile
 
 import (
 	"strings"

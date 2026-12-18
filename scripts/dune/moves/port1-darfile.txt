@@ -1,0 +1,2 @@
+internal/features/dar/reader*.go -> internal/platform/darfile
+internal/features/dar/smoke_test.go -> internal/platform/darfile

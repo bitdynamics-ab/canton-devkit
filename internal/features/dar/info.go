@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/spf13/cobra"
@@ -94,7 +95,7 @@ func looksLikePackageID(s string) bool {
 }
 
 func runInfoFile(out, errw io.Writer, path, format string, verbose, deep bool) error {
-	info, err := Open(path)
+	info, err := darfile.Open(path)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "dar info: %s\n", err)
 		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
@@ -110,13 +111,13 @@ func runInfoFile(out, errw io.Writer, path, format string, verbose, deep bool) e
 	return nil
 }
 
-func printInfoJSON(out io.Writer, info *Info) {
+func printInfoJSON(out io.Writer, info *darfile.Info) {
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(info)
 }
 
-func printInfoText(out io.Writer, info *Info, verbose bool) {
+func printInfoText(out io.Writer, info *darfile.Info, verbose bool) {
 	main := info.MainPackage()
 
 	_, _ = fmt.Fprintf(out, "DAR: %s\n", info.Path)
@@ -138,7 +139,7 @@ func printInfoText(out io.Writer, info *Info, verbose bool) {
 		_, _ = fmt.Fprintln(out)
 	}
 
-	deps := make([]*PackageMeta, 0, len(info.Packages))
+	deps := make([]*darfile.PackageMeta, 0, len(info.Packages))
 	for _, p := range info.Packages {
 		if !p.IsMain {
 			deps = append(deps, p)
@@ -285,7 +286,7 @@ func printParticipantInfoText(out io.Writer, pkgID string, contents *adminproto.
 	}
 }
 
-func printDeep(out io.Writer, p *PackageMeta) {
+func printDeep(out io.Writer, p *darfile.PackageMeta) {
 	if p == nil || p.Contents == nil {
 		_, _ = fmt.Fprintln(out, "\nDeep inspection: unavailable (LF1 or unparseable package)")
 		return
