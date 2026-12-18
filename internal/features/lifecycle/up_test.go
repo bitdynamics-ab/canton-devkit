@@ -333,11 +333,11 @@ func TestRunUp_CLIByteEquivalence(t *testing.T) {
 	}
 
 	mustNotContain := []string{
-		stepLabel[StepResolveVersion],
-		stepLabel[StepAcquireLock],
-		stepLabel[StepFetchSplice],
-		stepLabel[StepPersistState],
-		stepLabel[StepCaptureJWTs],
+		"Resolving version + adapter",
+		"Acquiring instance lock",
+		"Fetching Splice LocalNet",
+		"Persisting state + writing overlay",
+		"Capturing JWTs · registering endpoints",
 	}
 	for _, banned := range mustNotContain {
 		if strings.Contains(stdout, banned) {
