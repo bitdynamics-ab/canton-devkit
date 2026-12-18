@@ -1,0 +1,3 @@
+types.yaml:4:1: error: basePort: expected a whole number, got "high"
+types.yaml:9:9: error: validators[0].parties[0].amulets: must be a positive Amulet amount with at most 10 decimals
+2 errors, 0 warnings

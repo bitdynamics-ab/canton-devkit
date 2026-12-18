@@ -12,6 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/topology"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
 )
@@ -43,6 +44,7 @@ func features() []feature.Feature {
 			SeedRoleParty: lifecycle.SeedRoleParty,
 			PutToken:      lifecycle.PutToken,
 		}),
+		topology.Feature(),
 		versions.Feature(),
 	}
 }

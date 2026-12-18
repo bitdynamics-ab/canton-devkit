@@ -1,0 +1,7 @@
+version: 1
+name: lab
+spliceVersion: 0.10.2
+validators:
+  - name: alpha
+    partys:
+      - hint: alice
