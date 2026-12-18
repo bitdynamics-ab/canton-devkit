@@ -99,7 +99,7 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature, darfile, progress, buildinfo)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature, darfile, progress, buildinfo, topology)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
 internal/app/           wiring generated from every feature.go; the only package that imports features
 internal/cli/           CLI surface; internal/cli/localnet/localnet.go adds the commands internal/app returns

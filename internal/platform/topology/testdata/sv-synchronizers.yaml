@@ -1,0 +1,12 @@
+version: 1
+spliceVersion: 0.10.4
+dedicatedSynchronizers:
+  settlement: {}
+sv:
+  synchronizers: [{name: settlement}]
+validators:
+  - name: bank
+    synchronizers: [{name: settlement, priority: 5}]
+packages:
+  - dar: settlement.dar
+    uploadTo: [sv, bank]
