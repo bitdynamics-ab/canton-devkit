@@ -27,6 +27,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test (skipped under -short)")
 	}
+	t.Setenv("CANTON_DEVKIT_REGISTRY", "")
 
 	name := instanceName()
 
