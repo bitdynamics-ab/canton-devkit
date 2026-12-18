@@ -48,6 +48,7 @@ type Participant struct {
 	ParticipantID string          `json:"participant_id,omitempty"`
 	InternalPorts map[string]int  `json:"internal_ports"`
 	Ports         map[string]int  `json:"ports"`
+	HostPorts     map[string]int  `json:"host_ports,omitempty"`
 	UIPortKey     string          `json:"ui_port_key,omitempty"`
 	Auth          ParticipantAuth `json:"auth"`
 	Synchronizers []string        `json:"synchronizers,omitempty"`

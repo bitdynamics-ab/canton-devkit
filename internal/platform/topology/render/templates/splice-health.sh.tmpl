@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eou pipefail
+
+bash /app/health-check.sh
+{{- range .Validators}}
+wget --no-verbose --tries=1 --spider "http://localhost:{{.Ports.ValidatorAdmin}}/api/validator/readyz"
+{{- end}}

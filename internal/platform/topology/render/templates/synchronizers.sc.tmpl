@@ -1,0 +1,69 @@
+val devkitProtocolVersion =
+  sys.env.get("CANTON_PROTOCOL_VERSION").filter(_.nonEmpty).fold(ProtocolVersion.latest)(ProtocolVersion.tryCreate)
+{{- if .FlagParticipants}}
+
+val devkitParticipants = Seq({{range $i, $p := .FlagParticipants}}{{if $i}}, {{end}}{{ref $p}}{{end}})
+
+utils.retry_until_true {
+  devkitParticipants.forall { participant =>
+    participant.health.initialized() &&
+      participant.synchronizers.list_connected().exists(_.synchronizerAlias.unwrap == {{q "global"}})
+  }
+}
+{{- end}}
+{{range .Dedicated}}
+bootstrap.synchronizer(
+  synchronizerName = {{q .Alias}},
+  sequencers = Seq({{ref .Sequencer}}),
+  mediators = Seq({{ref .Mediator}}),
+  synchronizerOwners = Seq({{ref .Sequencer}}),
+  synchronizerThreshold = 1,
+  staticSynchronizerParameters = StaticSynchronizerParameters.defaultsWithoutKMS(devkitProtocolVersion),
+)
+{{end}}
+{{- if .FlagParticipants}}
+{{- range .Links}}
+{{ref .Participant}}.synchronizers.connect_local({{ref .Sequencer}}, {{q .Alias}})
+if ({{ref .Participant}}.synchronizers.config({{q .Alias}}).exists(_.priority != {{.Priority}})) {
+  {{ref .Participant}}.synchronizers.modify({{q .Alias}}, _.copy(priority = {{.Priority}}))
+}
+{{end}}
+utils.retry_until_true {
+{{- range $i, $l := .Links}}{{if $i}} &&{{end}}
+  {{ref $l.Participant}}.synchronizers.active({{q $l.Alias}})
+{{- end}}
+}
+
+utils.retry_until_true {
+{{- range $i, $e := .Expected}}{{if $i}} &&{{end}}
+  Set({{range $j, $a := $e.Aliases}}{{if $j}}, {{end}}{{q $a}}{{end}}).subsetOf({{ref $e.Participant}}.synchronizers.list_connected().map(_.synchronizerAlias.unwrap).toSet)
+{{- end}}
+}
+
+val devkitMultiSyncFlag = SynchronizerTrustCertificate.ParticipantTopologyFeatureFlag.EnableMultiSynchronizer
+
+devkitParticipants.foreach { participant =>
+  participant.synchronizers.list_connected().map(_.synchronizerId).distinct.foreach { synchronizerId =>
+    val current = participant.topology.synchronizer_trust_certificates
+      .list(store = Some(TopologyStoreId.Synchronizer(synchronizerId)), filterUid = participant.id.filterString)
+      .flatMap(_.item.featureFlags)
+      .distinct
+    if (!current.contains(devkitMultiSyncFlag)) {
+      participant.topology.synchronizer_trust_certificates
+        .propose(participant.id, synchronizerId, featureFlags = current :+ devkitMultiSyncFlag)
+    }
+  }
+}
+
+utils.retry_until_true {
+  devkitParticipants.forall { participant =>
+    participant.synchronizers.list_connected().map(_.synchronizerId).distinct.forall { synchronizerId =>
+      participant.topology.synchronizer_trust_certificates
+        .list(store = Some(TopologyStoreId.Synchronizer(synchronizerId)), filterUid = participant.id.filterString)
+        .exists(_.item.featureFlags.contains(devkitMultiSyncFlag))
+    }
+  }
+}
+{{- end}}
+
+println("devkit: dedicated synchronizers ready")
