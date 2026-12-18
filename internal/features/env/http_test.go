@@ -86,8 +86,8 @@ func TestJWT_DefaultRoleIssued(t *testing.T) {
 	if got.Party != "app-provider::1220a8d2" {
 		t.Errorf("Party = %q, want recorded party", got.Party)
 	}
-	if got.SchemaVersion != schemaVersion {
-		t.Errorf("SchemaVersion = %d, want %d", got.SchemaVersion, schemaVersion)
+	if got.SchemaVersion != apitypes.SchemaVersion {
+		t.Errorf("SchemaVersion = %d, want %d", got.SchemaVersion, apitypes.SchemaVersion)
 	}
 	if n := strings.Count(got.Token, "."); n != 2 {
 		t.Errorf("Token shape unexpected; %d dots: %q", n, got.Token)
