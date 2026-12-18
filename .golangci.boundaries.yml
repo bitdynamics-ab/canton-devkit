@@ -23,6 +23,8 @@ linters:
               desc: internal/platform must not import internal/ui
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
               desc: internal/platform must not import internal/features
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/app
+              desc: internal/platform must not import internal/app
         features:
           list-mode: lax
           files:
@@ -34,6 +36,17 @@ linters:
               desc: a feature must not import internal/ui
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
               desc: a feature must not import another feature; move the shared piece to internal/platform
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/app
+              desc: a feature must not import internal/app; declare what it needs in feature.go and deps.go
+        wiring:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/internal/app/**"
+            - "!**/internal/features/**"
+          deny:
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
+              desc: only internal/app imports features; call internal/app, and declare new wiring in the feature's feature.go
     forbidigo:
       analyze-types: true
       forbid:
