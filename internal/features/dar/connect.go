@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
