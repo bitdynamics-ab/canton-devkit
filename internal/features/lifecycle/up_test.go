@@ -1,0 +1,366 @@
+package lifecycle
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+)
+
+func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	name := "dup-test"
+
+	release, err := registry.Lock(name)
+	if err != nil {
+		t.Fatalf("setup Lock: %v", err)
+	}
+	defer release()
+
+	var out, errBuf bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{Name: name})
+
+	if code != exitcode.ExitUserError {
+		t.Errorf("expected ExitUserError (%d), got %d\nstdout=%q\nstderr=%q",
+			exitcode.ExitUserError, code, out.String(), errBuf.String())
+	}
+	stderrText := errBuf.String()
+	if !strings.Contains(stderrText, "busy") && !strings.Contains(stderrText, "lock") {
+		t.Errorf("expected 'busy' or 'lock' in stderr, got %q", stderrText)
+	}
+}
+
+func TestRunUp_HappyPath_FakeDriven(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	projectDir := t.TempDir()
+	envDir := filepath.Join(projectDir, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env: %v", err)
+	}
+	envFiles := map[string]string{
+		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=sv-user\nAUTH_SV_AUDIENCE=sv-aud\n",
+		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=ap-user\nAUTH_APP_PROVIDER_AUDIENCE=ap-aud\n",
+		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=au-user\nAUTH_APP_USER_AUDIENCE=au-aud\n",
+	}
+	for name, body := range envFiles {
+		if err := os.WriteFile(filepath.Join(envDir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	stub := &composeRunnerStub{}
+	opts := &UpOptions{
+		Name:          "happy",
+		Version:       splice.LatestAlias,
+		SkipPreflight: true,
+		FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+			return projectDir, nil
+		},
+		NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+			return stub
+		},
+	}
+
+	var out, errBuf bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf}, opts)
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q",
+			code, out.String(), errBuf.String())
+	}
+
+	if stub.upCalls != 1 {
+		t.Errorf("compose Up called %d times, want 1", stub.upCalls)
+	}
+	if stub.waitCalls != 1 {
+		t.Errorf("compose WaitForHealthy called %d times, want 1", stub.waitCalls)
+	}
+	if stub.firstCall != "Up" {
+		t.Errorf("first runner call = %q, want %q (Wait before Up would deadlock under real docker)",
+			stub.firstCall, "Up")
+	}
+
+	state, err := registry.Read("happy")
+	if err != nil {
+		t.Fatalf("registry.Read: %v", err)
+	}
+	if state.Status != registry.StatusRunning {
+		t.Errorf("state.Status = %q, want %q", state.Status, registry.StatusRunning)
+	}
+	for _, k := range []string{"app_user_ui", "app_provider_ui", "sv_ui", "swagger_ui", "postgres"} {
+		if p, ok := state.Ports[k]; !ok || p <= 0 {
+			t.Errorf("state.Ports[%q] = %d (ok=%v); expected non-zero", k, p, ok)
+		}
+	}
+	if len(state.Credentials) != 3 {
+		t.Errorf("state.Credentials length = %d, want 3", len(state.Credentials))
+	}
+}
+
+func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	const name = "already-up"
+	seeded := registry.NewState(name, "0.6.4")
+	seeded.Status = registry.StatusRunning
+	seeded.Ports = map[string]int{"app_user_ui": 12345}
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed running instance: %v", err)
+	}
+
+	stub := &composeRunnerStub{}
+	var out, errBuf bytes.Buffer
+	code := RunUp(context.Background(),
+		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&UpOptions{
+			Name:          name,
+			Version:       splice.LatestAlias,
+			SkipPreflight: true,
+			FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+				return t.TempDir(), nil
+			},
+			NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+				return stub
+			},
+		})
+
+	if code != exitcode.ExitUserError {
+		t.Fatalf("RunUp on a running instance = %d, want ExitUserError; stderr=%q", code, errBuf.String())
+	}
+	if stub.upCalls != 0 {
+		t.Errorf("compose Up called %d times, want 0 (must refuse before touching docker)", stub.upCalls)
+	}
+	s, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("registry.Read: %v", err)
+	}
+	if s.Status != registry.StatusRunning {
+		t.Errorf("Status = %q, want %q (guard must not overwrite live state)", s.Status, registry.StatusRunning)
+	}
+	if s.Ports["app_user_ui"] != 12345 {
+		t.Errorf("Ports[app_user_ui] = %d, want 12345 (live state was clobbered)", s.Ports["app_user_ui"])
+	}
+}
+
+type doneRecorder struct {
+	NopProgress
+	doneCalls int
+}
+
+func (d *doneRecorder) Done(string) { d.doneCalls++ }
+
+func TestRunUp_EmitsDoneOnSuccess(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	projectDir := t.TempDir()
+	envDir := filepath.Join(projectDir, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env: %v", err)
+	}
+	for fname, body := range map[string]string{
+		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=sv-user\nAUTH_SV_AUDIENCE=sv-aud\n",
+		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=ap-user\nAUTH_APP_PROVIDER_AUDIENCE=ap-aud\n",
+		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=au-user\nAUTH_APP_USER_AUDIENCE=au-aud\n",
+	} {
+		if err := os.WriteFile(filepath.Join(envDir, fname), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", fname, err)
+		}
+	}
+
+	rec := &doneRecorder{}
+	code := RunUp(context.Background(), rec, &UpOptions{
+		Name:          "done-evt",
+		Version:       splice.LatestAlias,
+		SkipPreflight: true,
+		FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+			return projectDir, nil
+		},
+		NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+			return &composeRunnerStub{}
+		},
+	})
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d, want ExitSuccess", code)
+	}
+	if rec.doneCalls != 1 {
+		t.Errorf("Progress.Done called %d times on success, want 1 (Web UI modal hangs without it)", rec.doneCalls)
+	}
+}
+
+func TestRunUp_AlphaVersionWarns(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	projectDir := t.TempDir()
+	envDir := filepath.Join(projectDir, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env: %v", err)
+	}
+	for name, body := range map[string]string{
+		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=sv-user\nAUTH_SV_AUDIENCE=sv-aud\n",
+		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=ap-user\nAUTH_APP_PROVIDER_AUDIENCE=ap-aud\n",
+		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=au-user\nAUTH_APP_USER_AUDIENCE=au-aud\n",
+	} {
+		if err := os.WriteFile(filepath.Join(envDir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	var out, errBuf bytes.Buffer
+	code := RunUp(context.Background(),
+		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&UpOptions{
+			Name:          "alpha-warn",
+			Version:       "token-standard-v2",
+			SkipPreflight: true,
+			FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+				return projectDir, nil
+			},
+			NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+				return &composeRunnerStub{}
+			},
+		})
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), `selecting alpha-channel Splice "token-standard-v2"`) {
+		t.Errorf("stderr missing alpha warning\nfull:\n%s", errBuf.String())
+	}
+}
+
+func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+
+	var out, errBuf bytes.Buffer
+	code := RunUp(context.Background(), &TextProgress{OutW: &out, ErrW: &errBuf}, &UpOptions{
+		Name:           "uncurated-default",
+		Version:        "0.99.0-this-tag-does-not-exist",
+		SkipPreflight:  true,
+		AllowUncurated: false,
+	})
+	if code != exitcode.ExitUserError {
+		t.Fatalf("RunUp code = %d, want ExitUserError; stderr=%q", code, errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), "--allow-uncurated") {
+		t.Errorf("stderr should hint at --allow-uncurated, got %q", errBuf.String())
+	}
+}
+
+type composeRunnerStub struct {
+	upCalls, waitCalls int
+	firstCall          string
+}
+
+func (s *composeRunnerStub) Up(context.Context) error {
+	s.upCalls++
+	if s.firstCall == "" {
+		s.firstCall = "Up"
+	}
+	return nil
+}
+
+func (s *composeRunnerStub) WaitForHealthy(context.Context) error {
+	s.waitCalls++
+	if s.firstCall == "" {
+		s.firstCall = "WaitForHealthy"
+	}
+	return nil
+}
+
+func TestRunUp_CLIByteEquivalence(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	projectDir := t.TempDir()
+	envDir := filepath.Join(projectDir, "env")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env: %v", err)
+	}
+	for name, body := range map[string]string{
+		"sv-auth-on.env":           "AUTH_SV_VALIDATOR_USER_NAME=u\nAUTH_SV_AUDIENCE=a\n",
+		"app-provider-auth-on.env": "AUTH_APP_PROVIDER_VALIDATOR_USER_NAME=u\nAUTH_APP_PROVIDER_AUDIENCE=a\n",
+		"app-user-auth-on.env":     "AUTH_APP_USER_VALIDATOR_USER_NAME=u\nAUTH_APP_USER_AUDIENCE=a\n",
+	} {
+		if err := os.WriteFile(filepath.Join(envDir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	var out, errBuf bytes.Buffer
+	code := RunUp(context.Background(),
+		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&UpOptions{
+			Name:          "cli-bytes",
+			Version:       splice.LatestAlias,
+			SkipPreflight: true,
+			FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
+				return projectDir, nil
+			},
+			NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps {
+				return &composeRunnerStub{}
+			},
+		})
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d; stdout=%q stderr=%q", code, out.String(), errBuf.String())
+	}
+
+	stdout := out.String()
+
+	mustContain := []string{
+		"Starting Canton LocalNet",
+		"Starting services...",
+		"Waiting for services to become healthy...",
+		"is ready",
+	}
+	for _, want := range mustContain {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("CLI stdout missing %q\nfull:\n%s", want, stdout)
+		}
+	}
+
+	mustNotContain := []string{
+		stepLabel[StepResolveVersion],
+		stepLabel[StepAcquireLock],
+		stepLabel[StepFetchSplice],
+		stepLabel[StepPersistState],
+		stepLabel[StepCaptureJWTs],
+	}
+	for _, banned := range mustNotContain {
+		if strings.Contains(stdout, banned) {
+			t.Errorf("silent step leaked into CLI stdout: %q\nfull:\n%s",
+				banned, stdout)
+		}
+	}
+}
+
+func TestRunUp_LockReleasedAfterDownIsReusable(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	name := "reuse-test"
+
+	release, err := registry.Lock(name)
+	if err != nil {
+		t.Fatalf("first Lock: %v", err)
+	}
+	release()
+
+	release2, err := registry.Lock(name)
+	if err != nil {
+		t.Fatalf("second Lock after release: %v", err)
+	}
+	release2()
+}

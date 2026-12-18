@@ -7,11 +7,12 @@ with a Figma-like pan/zoom viewer.
 These files are **acceptance specs**, not shipping code:
 
 - CLI mockups (`screens-*.jsx`, `terminal.jsx`) define the visual contract that
-  the Go commands in [`internal/cli/localnet/`](../../../internal/cli/localnet/)
+  the Go commands in [`internal/features/`](../../../internal/features/)
   reproduce via [`internal/platform/term/`](../../../internal/platform/term/) primitives.
 - Web UI mockups (`webui-*.jsx`, `webui-shell.jsx`) are lifted into the real
   Vite + React frontend under `frontend/` (M2 / Phase 2 of the integration
-  plan), then refactored to consume live data from `internal/ui/handlers`.
+  plan), then refactored to consume live data from the feature HTTP handlers
+  (`internal/features/*/http*.go`).
 
 Editing notes:
 
@@ -30,19 +31,19 @@ implementation update show up as a visible row gap.
 | Mockup | Implementation |
 |---|---|
 | `terminal.jsx` | `internal/platform/term/{color,style,box,section,step,table,spinner}.go` |
-| `screens-lifecycle.jsx` (ScreenUp) | `internal/localnet/up.go` |
-| `screens-lifecycle.jsx` (ScreenStatus) | `internal/cli/localnet/status.go` |
-| `screens-lifecycle.jsx` (ScreenDoctor) | `internal/cli/localnet/doctor.go` |
-| `screens-lifecycle.jsx` (ScreenLogs) | `internal/cli/localnet/logs.go` |
-| `screens-lifecycle.jsx` (ScreenDown) | `internal/cli/localnet/down.go` |
-| `screens-tokens-help.jsx` (ScreenList) | `internal/cli/localnet/list.go` |
-| `screens-tokens-help.jsx` (ScreenEnv) | `internal/cli/localnet/env.go` |
+| `screens-lifecycle.jsx` (ScreenUp) | `internal/features/lifecycle/up.go` |
+| `screens-lifecycle.jsx` (ScreenStatus) | `internal/features/lifecycle/cli_status.go` |
+| `screens-lifecycle.jsx` (ScreenDoctor) | `internal/features/doctor/cli.go` |
+| `screens-lifecycle.jsx` (ScreenLogs) | `internal/features/lifecycle/cli_logs.go` |
+| `screens-lifecycle.jsx` (ScreenDown) | `internal/features/lifecycle/cli_down.go` |
+| `screens-tokens-help.jsx` (ScreenList) | `internal/features/lifecycle/cli_list.go` |
+| `screens-tokens-help.jsx` (ScreenEnv) | `internal/features/env/cli.go` |
 | `screens-tokens-help.jsx` (ScreenHelp) | `internal/cli/help.go` |
-| `screens-tokens-help.jsx` (ScreenError) | `internal/localnet/friendly_errors.go` |
+| `screens-tokens-help.jsx` (ScreenError) | `internal/features/lifecycle/friendly_errors.go` |
 | `screens-tokens-help.jsx` (snapshot — derived) | `internal/features/snapshot/cli.go` |
-| `screens-dar.jsx` | `internal/cli/localnet/dar/` |
-| `screens-contracts.jsx` | `internal/cli/localnet/contracts/` *(not landed)* |
-| `screens-tokens-help.jsx` (token wizard/actions) | `internal/cli/localnet/token/` *(not landed)* |
+| `screens-dar.jsx` | `internal/features/dar/` |
+| `screens-contracts.jsx` | `internal/features/ledger/cli.go` |
+| `screens-tokens-help.jsx` (token wizard/actions) | `internal/features/token/` *(not landed)* |
 | `webui-shell.jsx` | `frontend/src/shell/` *(not landed)* |
 | `webui-dashboard.jsx` | `frontend/src/dashboard/` *(not landed)* |
 | `webui-explorer.jsx` | `frontend/src/explorer/` *(not landed)* |

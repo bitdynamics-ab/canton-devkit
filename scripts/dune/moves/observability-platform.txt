@@ -1,0 +1,3 @@
+internal/localnet/containers -> internal/platform/containers
+internal/localnet/sidecars.go -> internal/platform/sidecars
+internal/cli/localnet/resolveinstance.go -> internal/platform/instancename

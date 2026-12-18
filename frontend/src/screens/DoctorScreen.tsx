@@ -13,7 +13,7 @@ import { SkeletonTable, useLoadingDelay } from "../components/Skeleton";
 import { Dot, IcAlert, IcCheck, IcRefresh, IcX } from "../components/icons";
 
 // Web UI surface for `dpm localnet doctor`: GET /api/doctor runs the
-// same shared CollectDoctor collector as the CLI. Host-scoped, not per-instance.
+// same internal/features/doctor collector as the CLI. Host-scoped, not per-instance.
 export function DoctorScreen() {
   const [report, setReport] = useState<PreflightReport | null>(null);
   const [versions, setVersions] = useState<SpliceVersionEntry[]>([]);

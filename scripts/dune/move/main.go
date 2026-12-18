@@ -33,8 +33,15 @@ A source directory moves with its files and subdirectories into the
 destination directory. A source .go file moves into the destination package,
 together with its <name>_test.go when one exists: package clauses, references
 to the package left behind, and every reference to the moved declarations are
-rewritten. Importers are rewritten in both cases. Applied lines are detected
-from the tree, so reruns converge.
+rewritten. A source file name may be a pattern, as in
+internal/ui/handlers/dar*.go: the matching files move together, so they may
+use each other's unexported names. A moved file that build constraints
+exclude from the current build gets only its package clause rewritten and
+is listed to check by hand. Importers are rewritten in every case.
+Applied lines are detected from the tree, so reruns converge. A file line
+whose destination already holds files matching it is applied, so it refuses
+to move new matches there, such as another feature's staged files, unless an
+earlier line of the same run moved files into that destination.
 
 `
 
@@ -99,11 +106,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("run from the module root: %w", err)
 	}
 	modPath := modfile.ModulePath(gomod)
+	filled := map[string]bool{}
 	for _, m := range moves {
 		_, _ = fmt.Fprintf(stdout, "%s -> %s\n", m.src, m.dst)
 		var actions []string
 		if strings.HasSuffix(m.src, ".go") {
-			actions, err = moveFile(root, modPath, m)
+			actions, err = moveFile(root, modPath, m, filled[m.dst])
 		} else {
 			actions, err = movePackage(root, modPath, m)
 		}
@@ -116,6 +124,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if len(actions) == 0 {
 			_, _ = fmt.Fprintln(stdout, "  already applied")
 		}
+		filled[m.dst] = filled[m.dst] || len(actions) > 0
 	}
 	return nil
 }
@@ -133,6 +142,8 @@ func parseSpec(spec []byte) ([]move, error) {
 			return nil, fmt.Errorf("spec line %d: want \"source -> destination\"", i+1)
 		case !local(m.src) || !local(m.dst):
 			return nil, fmt.Errorf("spec line %d: paths must be relative to the module root", i+1)
+		case strings.ContainsAny(path.Dir(m.src), `*?[\`):
+			return nil, fmt.Errorf("spec line %d: only the source file name may be a pattern", i+1)
 		case strings.HasSuffix(m.dst, ".go"):
 			return nil, fmt.Errorf("spec line %d: destination must be a package directory", i+1)
 		case strings.HasPrefix(m.dst+"/", m.src+"/"), path.Dir(m.src) == m.dst:

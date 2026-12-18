@@ -99,12 +99,13 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, instancename)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
-internal/app/           wiring of features into the CLI and HTTP server
+internal/cli/           CLI surface; internal/cli/localnet/localnet.go wires each feature's commands
+internal/ui/            Web UI server; internal/ui/router.go mounts each feature's routes
 ```
 
-The repo is migrating to this layout one feature at a time. Shared packages already live in `internal/platform/`. Until a feature has moved, its current path holds the same role: `internal/localnet` is the lifecycle engine; `internal/cli` and `internal/ui` are surfaces.
+`internal/features/lifecycle/` owns instance state: the engine, the lifecycle verbs (`up`, `down`, `status`, ...) and the `/api/instances` routes.
 
 ### Feature folder
 
@@ -112,19 +113,20 @@ The repo is migrating to this layout one feature at a time. Shared packages alre
 
 - `internal/features/<f>/`, package `<f>`, one package.
 - `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command. Wire it with one `AddCommand(<f>.Command())` line in `internal/cli/localnet/localnet.go`.
-- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own `AddCommand` line, as `snapshot.RestoreCommand()` does.
+- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own `AddCommand` line, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
 - `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs. Wire it with one `<f>.Mount(mux)` line in `internal/ui/router.go`.
 - Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
 - Export only what the wiring calls.
 - Exit codes, `--format` validation, instance-name arguments, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, `internal/platform/instancename`, and `internal/platform/httpjson`.
-- A feature never imports `internal/localnet`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. `make lint-boundaries` fails on each.
+- A feature never imports `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. `make lint-boundaries` fails on each.
+- Lifecycle behavior the feature needs arrives as `type Deps struct` of function fields in `deps.go`, named after the `lifecycle` functions they hold. `localnet.go` and `router.go` fill it from `lifecycle.<Name>` at the wiring line and pass it to `Command(deps)` and `Mount(mux, deps)`, as `observability.Deps` does.
 - Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.
 
 ### Rules
 
-1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest migrated feature folder. Until a feature exists under `internal/features/`, put new code in the existing package that holds the same role. Do not invent a new layout.
+1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest feature folder. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
-3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
+3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
 4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
 5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
 
@@ -152,7 +154,7 @@ If unsure, default to "both."
 When the work spans both:
 
 - **Share the data shape** via `internal/platform/api/types/` so the CLI's `--json` flag and the Web UI's REST/SSE payload emit the same Go struct. Drift between the two shapes is what `internal/platform/api/types/schema_pin_test.go` exists to catch.
-- **Share the business logic** by putting it in the feature's engine and calling it from both the CLI command and the HTTP handler. Code that more than one feature needs goes to platform (see "Architecture"). Do not duplicate the logic in `internal/cli/localnet/*.go` and `internal/ui/handlers/*.go`.
+- **Share the business logic** by putting it in the feature's engine and calling it from both the CLI command and the HTTP handler. Code that more than one feature needs goes to platform (see "Architecture"). Do not duplicate the logic in a feature's `cli*.go` and `http*.go` files.
 - **Mirror the verbs.** If the UI gets `POST /api/instances/{name}/containers/{c}/restart`, the CLI should get `dpm localnet container restart <inst> <c>`. The CLI name is a wrapper around the same handler logic; both pass through the same shared function.
 - **Mirror the guards.** If the Web UI refuses to start an instance because Docker is unreachable, `dpm localnet up` must refuse it with the same preflight code. If one surface warns about low memory, the other warns too. Don't let one surface be lenient where the other is strict.
 
@@ -246,7 +248,7 @@ git push --force-with-lease
 Before submitting:
 
 1. Tests pass (`make test`)
-2. Lint passes (`make lint`), and `make lint-boundaries` reports no new violations
+2. Lint passes (`make lint` and `make lint-boundaries`)
 3. Relevant documentation added/updated
 4. PR title is clear and understandable
 5. **CLI ↔ Web UI parity:** if the change touches a user-facing feature, both surfaces are updated (or a follow-up issue is filed and linked from the PR). See "CLI ↔ Web UI parity" rule above.

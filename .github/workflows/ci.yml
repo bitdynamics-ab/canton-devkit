@@ -124,9 +124,8 @@ jobs:
           version: v2.12.2
 
   lint-boundaries:
-    name: Lint boundaries (report-only)
+    name: Lint boundaries
     runs-on: [self-hosted, Linux]
-    continue-on-error: true
 
     steps:
       - name: Check out repository

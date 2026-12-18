@@ -8,11 +8,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/handlers"
-	"github.com/bitdynamics-ab/canton-devkit/internal/ui/stream"
 	"github.com/spf13/cobra"
 )
 
@@ -129,7 +129,7 @@ identifiers and is not designed for LAN-wide exposure.`,
 			// catches up after changes the orchestrator didn't
 			// witness (memory bump, manual container restart,
 			// terminal-side `docker compose down`).
-			handlers.StartReconciler(ctx)
+			lifecycle.StartReconciler(ctx)
 
 			errCh := make(chan error, 1)
 			go func() { errCh <- srv.Serve() }()

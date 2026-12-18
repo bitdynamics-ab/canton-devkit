@@ -3,10 +3,15 @@ package localnet
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/dar"
-	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet/token"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/lifecycle"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/observability"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/spf13/cobra"
 )
@@ -31,25 +36,25 @@ func Build(viaDPM bool) *cobra.Command {
 	// Lifecycle. The trio start/stop/down mirrors Docker Compose:
 	// stop = graceful halt (containers kept), start = resume them,
 	// down = remove containers. pause/resume freeze without stopping.
-	localnet.AddCommand(buildUp())
-	localnet.AddCommand(buildStart())
-	localnet.AddCommand(buildStop())
-	localnet.AddCommand(buildDown())
-	localnet.AddCommand(buildRestart())
-	localnet.AddCommand(buildPause())
-	localnet.AddCommand(buildResume())
-	localnet.AddCommand(buildRemove())
+	localnet.AddCommand(lifecycle.UpCommand())
+	localnet.AddCommand(lifecycle.StartCommand())
+	localnet.AddCommand(lifecycle.StopCommand())
+	localnet.AddCommand(lifecycle.DownCommand())
+	localnet.AddCommand(lifecycle.RestartCommand())
+	localnet.AddCommand(lifecycle.PauseCommand())
+	localnet.AddCommand(lifecycle.ResumeCommand())
+	localnet.AddCommand(lifecycle.RemoveCommand())
 
 	// Inspection.
-	localnet.AddCommand(buildStatus())
-	localnet.AddCommand(buildList())
-	localnet.AddCommand(buildEnv())
-	localnet.AddCommand(buildDoctor())
-	localnet.AddCommand(buildLogs())
-	localnet.AddCommand(buildCreds())
+	localnet.AddCommand(lifecycle.StatusCommand())
+	localnet.AddCommand(lifecycle.ListCommand())
+	localnet.AddCommand(env.Command())
+	localnet.AddCommand(doctor.Command(doctor.Deps{UIReachabilityCheck: lifecycle.UIReachabilityCheck}))
+	localnet.AddCommand(lifecycle.LogsCommand())
+	localnet.AddCommand(env.CredsCommand())
 
 	localnet.AddCommand(snapshot.Command())
-	localnet.AddCommand(snapshot.RestoreCommand())
+	localnet.AddCommand(snapshot.RestoreCommand(snapshot.Deps{RestoreState: lifecycle.RestoreState}))
 
 	localnet.AddCommand(versions.Command())
 	localnet.AddCommand(buildUI())
@@ -59,18 +64,30 @@ func Build(viaDPM bool) *cobra.Command {
 	// CLI ↔ Web UI parity (see CONTRIBUTING.md): every per-container
 	// HTTP endpoint has a CLI mirror under `container <verb>`,
 	// and the on-demand reconciler runs via `refresh`.
-	localnet.AddCommand(buildContainer())
-	localnet.AddCommand(buildRefresh())
-	localnet.AddCommand(buildMetrics())
-	localnet.AddCommand(buildObservability())
+	localnet.AddCommand(lifecycle.ContainerCommand())
+	localnet.AddCommand(lifecycle.RefreshCommand())
+	obs := observability.Deps{
+		ReadObservabilityState:       lifecycle.ReadObservabilityState,
+		SetObservability:             lifecycle.SetObservability,
+		InstanceObservabilityEnabled: lifecycle.InstanceObservabilityEnabled,
+		SharedPrometheusEndpoint:     lifecycle.SharedPrometheusEndpoint,
+		SharedGrafanaURL:             lifecycle.SharedGrafanaURL,
+	}
+	localnet.AddCommand(observability.MetricsCommand(obs))
+	localnet.AddCommand(observability.Command(obs))
 
-	localnet.AddCommand(buildContracts())
-	localnet.AddCommand(buildTx())
+	localnet.AddCommand(ledger.ContractsCommand())
+	localnet.AddCommand(ledger.TxCommand())
 
 	// DAR admin and Token Standard commands live in their own
 	// subpackages, each owning its command tree.
-	localnet.AddCommand(dar.Build(viaDPM))
-	localnet.AddCommand(token.Build())
+	localnet.AddCommand(dar.Command(viaDPM))
+	localnet.AddCommand(token.Command(token.Deps{
+		PutParty:      lifecycle.PutParty,
+		DeleteParty:   lifecycle.DeleteParty,
+		SeedRoleParty: lifecycle.SeedRoleParty,
+		PutToken:      lifecycle.PutToken,
+	}))
 
 	return localnet
 }

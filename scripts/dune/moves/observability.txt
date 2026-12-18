@@ -1,0 +1,3 @@
+internal/cli/localnet/cli*.go -> internal/features/observability
+internal/ui/handlers/http*.go -> internal/features/observability
+internal/metricsq/*.go -> internal/features/observability

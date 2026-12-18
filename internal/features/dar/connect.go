@@ -1,0 +1,108 @@
+package dar
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+type connectFlags struct {
+	AdminHost  string
+	Token      string
+	Insecure   bool
+	CACertFile string
+	Instance   string
+	Role       string
+}
+
+func (f *connectFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&f.AdminHost, "admin-host", "",
+		"Participant Admin API target, host:port. Required unless --instance is set.")
+	cmd.Flags().StringVar(&f.Token, "token", "",
+		"Bearer JWT for the Admin API. For Splice LocalNet, use the per-role token from `localnet creds`.")
+	cmd.Flags().BoolVar(&f.Insecure, "insecure", true,
+		"Use plaintext gRPC (Splice LocalNet default). Disable for production.")
+	cmd.Flags().StringVar(&f.CACertFile, "ca-cert", "",
+		"PEM-encoded CA bundle for TLS verification (when --insecure=false).")
+	cmd.Flags().StringVar(&f.Instance, "instance", "",
+		"DevKit LocalNet instance name")
+	cmd.Flags().StringVar(&f.Role, "role", "app-provider",
+		"Participant role within --instance: sv, app-provider, or app-user (default: app-provider).")
+	cmd.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
+		if name == "name" {
+			name = "instance"
+		}
+		return pflag.NormalizedName(name)
+	})
+}
+
+func (f *connectFlags) resolve() (admin.Config, error) {
+	if f.AdminHost != "" {
+		return admin.Config{
+			Host:       f.AdminHost,
+			Token:      f.Token,
+			Insecure:   f.Insecure,
+			CACertFile: f.CACertFile,
+		}, nil
+	}
+	if f.Instance == "" {
+		return admin.Config{}, fmt.Errorf("either --admin-host or --instance is required")
+	}
+
+	state, err := registry.Read(f.Instance)
+	if err == registry.ErrNotFound {
+		return admin.Config{}, fmt.Errorf("instance %q not registered (run `localnet up <name>` first)", f.Instance)
+	}
+	if err != nil {
+		return admin.Config{}, fmt.Errorf("read instance state: %w", err)
+	}
+
+	portKey := "participant_admin_" + f.Role
+	port, ok := state.Ports[portKey]
+	if !ok {
+		return admin.Config{}, fmt.Errorf("instance %q has no recorded port for %q. "+
+			"Pass --admin-host=localhost:<port> directly. "+
+			"For Splice LocalNet on default ports, app-user is :2902, app-provider :3902, sv :4902",
+			f.Instance, portKey)
+	}
+
+	token := f.Token
+	if token == "" {
+		if cred, ok := state.Credentials[f.Role]; ok {
+			token = cred.JWT
+		}
+	}
+
+	return admin.Config{
+		Host:       fmt.Sprintf("localhost:%d", port),
+		Token:      token,
+		Insecure:   f.Insecure,
+		CACertFile: f.CACertFile,
+	}, nil
+}
+
+func (f *connectFlags) connect(ctx context.Context) (*admin.Client, error) {
+	cfg, err := f.resolve()
+	if err != nil {
+		return nil, err
+	}
+	return admin.Connect(ctx, cfg)
+}
+
+func (f *connectFlags) resolveState() (*registry.State, error) {
+	if f.Instance == "" {
+		return nil, fmt.Errorf("--vetting requires --instance (cross-participant vetting reads the registry)")
+	}
+	state, err := registry.Read(f.Instance)
+	if err == registry.ErrNotFound {
+		return nil, fmt.Errorf("instance %q not registered (run `localnet up <name>` first)", f.Instance)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read instance state: %w", err)
+	}
+	return state, nil
+}

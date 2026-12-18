@@ -12,7 +12,7 @@
 //
 // Consumers read from [FS] using `fs.WalkDir` to materialize files to
 // a per-instance destination on disk. See
-// internal/localnet/observability_overlay.go for the writer.
+// internal/features/lifecycle/observability_overlay.go for the writer.
 package assets
 
 import "embed"

@@ -1,0 +1,4 @@
+internal/localnet/preflight_report.go -> internal/platform/preflight
+internal/localnet/preflight_code.go -> internal/platform/preflight
+internal/ui/handlers/preflight_gate.go -> internal/platform/preflight
+internal/localnet/uiports.go -> internal/platform/uiports

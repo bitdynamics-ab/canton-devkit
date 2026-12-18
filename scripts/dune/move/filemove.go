@@ -43,17 +43,30 @@ type fileRewrite struct {
 	drop  map[string]string
 }
 
-func moveFile(root, modPath string, m move) ([]string, error) {
-	srcDir, base := path.Dir(m.src), path.Base(m.src)
-	if !exists(filepath.Join(root, m.src)) {
-		if exists(filepath.Join(root, m.dst, base)) {
-			return nil, nil
+func moveFile(root, modPath string, m move, dstFilledThisRun bool) ([]string, error) {
+	srcDir, pattern := path.Dir(m.src), path.Base(m.src)
+	bases, err := sourceBases(filepath.Join(root, srcDir), pattern)
+	if err != nil {
+		return nil, err
+	}
+	if len(bases) == 0 {
+		if applied, err := sourceBases(filepath.Join(root, m.dst), pattern); err != nil || len(applied) > 0 {
+			return nil, err
 		}
 		return nil, fmt.Errorf("%s does not exist", m.src)
 	}
-	bases := []string{base}
-	if companion := strings.TrimSuffix(base, ".go") + "_test.go"; !strings.HasSuffix(base, "_test.go") && exists(filepath.Join(root, srcDir, companion)) {
-		bases = append(bases, companion)
+	if !dstFilledThisRun {
+		applied, err := sourceBases(filepath.Join(root, m.dst), pattern)
+		if err != nil {
+			return nil, err
+		}
+		if len(applied) > 0 {
+			var staged []string
+			for _, b := range bases {
+				staged = append(staged, path.Join(srcDir, b))
+			}
+			return nil, fmt.Errorf("%s already holds files matching %s, so this line ran before; refusing to move %s into it", m.dst, pattern, strings.Join(staged, ", "))
+		}
 	}
 	var srcFiles []string
 	for _, b := range bases {
@@ -121,6 +134,13 @@ func moveFile(root, modPath string, m move) ([]string, error) {
 			changed = append(changed, name)
 		}
 	}
+	for _, srcFile := range srcFiles {
+		if _, typed := fm.moved[srcFile]; !typed {
+			if outputs[srcFile], err = renamePackage(srcFile, dstName); err != nil {
+				return nil, fmt.Errorf("%s: %w", relPath(root, srcFile), err)
+			}
+		}
+	}
 	for _, name := range changed {
 		if err := writeFile(name, outputs[name]); err != nil {
 			return actions, err
@@ -142,6 +162,22 @@ func moveFile(root, modPath string, m move) ([]string, error) {
 	}
 	removeEmptyDirs(root, srcDir)
 	return actions, nil
+}
+
+func sourceBases(dir, pattern string) ([]string, error) {
+	matches, err := filepath.Glob(filepath.Join(dir, pattern))
+	if err != nil {
+		return nil, err
+	}
+	var bases []string
+	for _, match := range matches {
+		base := filepath.Base(match)
+		bases = append(bases, base)
+		if companion := strings.TrimSuffix(base, ".go") + "_test.go"; !strings.HasSuffix(base, "_test.go") && !slices.Contains(matches, filepath.Join(dir, companion)) && exists(filepath.Join(dir, companion)) {
+			bases = append(bases, companion)
+		}
+	}
+	return bases, nil
 }
 
 func newFileMove(fset *token.FileSet, pkgs []*packages.Package, srcFiles []string, dstPath, dstName string) (*fileMove, error) {
@@ -169,9 +205,6 @@ func newFileMove(fset *token.FileSet, pkgs []*packages.Package, srcFiles []strin
 				fm.declared[mf.srcPath][declared] = true
 			}
 		}
-	}
-	if len(fm.moved) != len(srcFiles) {
-		return nil, errors.New("source file is not part of any loaded package")
 	}
 	return fm, nil
 }
@@ -338,6 +371,19 @@ func (rw *fileRewrite) apply(fset *token.FileSet) ([]byte, error) {
 		astutil.AddNamedImport(out, file, local, importPath)
 	}
 	return formatGo(name, out, file)
+}
+
+func renamePackage(name, dstName string) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasSuffix(file.Name.Name, "_test") {
+		dstName += "_test"
+	}
+	file.Name.Name = dstName
+	return formatGo(name, fset, file)
 }
 
 func usesName(file *ast.File, name string) bool {

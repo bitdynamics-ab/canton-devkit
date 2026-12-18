@@ -1,11 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { scopeQ } from "./MetricsScreen";
 
-// scopeQ mirrors the backend metricsq.SummaryQueriesFor(instance) selector
-// injection: when the summary reports a shared-stack scope, every metric
-// selector gets an instance="<scope>" matcher so a chart shows one instance
-// rather than the sum across all instances the shared Prometheus scrapes.
-
 describe("scopeQ", () => {
   it("returns the query unchanged when scope is empty (per-instance path)", () => {
     const q = "sum(rate(daml_participant_api_indexer_updates[1m])) or vector(0)";
