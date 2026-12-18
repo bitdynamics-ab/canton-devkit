@@ -110,7 +110,7 @@ internal/ui/            Web UI server; internal/ui/router.go mounts the routes i
 
 ### Feature folder
 
-`internal/features/skills/` is the reference. Each feature copies it:
+Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps.go`). It creates and wires the folder below, ready to build, test, and lint:
 
 - `internal/features/<f>/`, package `<f>`, one package.
 - `feature.go` is reserved: `func Feature() feature.Feature` returns the `internal/platform/feature` contract. It lists each top-level command with its `localnet --help` section, rank, and summary, the `Mount` for its routes, the compose profiles it owns (`localnet up --profile` accepts every feature's), and any work that runs while `localnet ui` serves. Rank orders the help within a section, so pick one no other command in that section uses.
@@ -127,7 +127,7 @@ internal/ui/            Web UI server; internal/ui/router.go mounts the routes i
 
 ### Rules
 
-1. **The conventional path takes fewer decisions than a shortcut.** Copy the nearest feature folder. Do not invent a new layout.
+1. **The conventional path takes fewer decisions than a shortcut.** Run `make feature NAME=<f>`. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
 3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
 4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
