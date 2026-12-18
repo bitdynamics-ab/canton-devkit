@@ -13,6 +13,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -36,7 +37,7 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	t.Logf("Bringing up instance %q (this can take 3-5 min)...", name)
-	if code := RunUp(ctx, NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name}); code != exitcode.ExitSuccess {
+	if code := RunUp(ctx, progress.NewTextProgress(os.Stdout, os.Stderr), &UpOptions{Name: name}); code != exitcode.ExitSuccess {
 		t.Fatalf("up: exit %d", code)
 	}
 	defer func() {

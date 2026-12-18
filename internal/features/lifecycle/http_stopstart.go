@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -86,7 +87,7 @@ func handleStartInstance(hub *stream.Hub, knownProfiles []string) http.HandlerFu
 			defer cancel()
 			var outBuf, errBuf bytes.Buffer
 			exit := runStart(ctx,
-				NewTextProgress(io.Discard, io.Discard),
+				progress.NewTextProgress(io.Discard, io.Discard),
 				&outBuf, &errBuf,
 				&StartOptions{Name: name, SkipWait: true})
 			if exit == exitcode.ExitSuccess {

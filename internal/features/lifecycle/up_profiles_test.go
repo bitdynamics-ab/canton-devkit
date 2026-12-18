@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -89,7 +90,7 @@ func TestRunUp_RejectsUnknownProfile(t *testing.T) {
 	fetchCalled := false
 	var out, errBuf bytes.Buffer
 	code := RunUp(context.Background(),
-		&TextProgress{OutW: &out, ErrW: &errBuf},
+		&progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          "typo",
 			Version:       splice.LatestAlias,
@@ -133,7 +134,7 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out, errBuf bytes.Buffer
-	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf},
+	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          name,
 			Version:       splice.LatestAlias,
@@ -187,7 +188,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out, errBuf bytes.Buffer
-	code := RunUp(ctx, &TextProgress{OutW: &out, ErrW: &errBuf},
+	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          name,
 			Version:       splice.LatestAlias,

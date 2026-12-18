@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -32,7 +33,7 @@ func TestResume_StoppedInstance202(t *testing.T) {
 	upOpts := make(chan *UpOptions, 1)
 	origUp := runUp
 	t.Cleanup(func() { runUp = origUp })
-	runUp = func(_ context.Context, _ Progress, opts *UpOptions) int {
+	runUp = func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
 		upOpts <- opts
 		return exitcode.ExitSuccess
 	}

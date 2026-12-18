@@ -1,0 +1,1 @@
+internal/features/lifecycle/progress*.go -> internal/platform/progress

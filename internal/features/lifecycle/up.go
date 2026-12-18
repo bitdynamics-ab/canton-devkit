@@ -15,6 +15,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
@@ -47,21 +48,21 @@ type UpOptions struct {
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeOps
 }
 
-func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
+func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	if err := ValidateProfiles(opts.Profiles, opts.KnownProfiles); err != nil {
-		prog.FailStep(StepResolveVersion, err.Error(), nil)
+		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitUserError
 	}
 
 	startedAt := time.Now()
 
-	prog.StartStep(StepResolveVersion, "")
+	prog.StartStep(progress.StepResolveVersion, "")
 	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, opts.Version, opts.AllowUncurated)
 	if err != nil {
-		prog.FailStep(StepResolveVersion, err.Error(), nil)
+		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitUserError
 	}
 	if fromUpstream {
@@ -76,23 +77,23 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	}
 	adapter, err := adapterFor(version)
 	if err != nil {
-		prog.FailStep(StepResolveVersion, err.Error(), nil)
+		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitRuntimeFailure
 	}
-	prog.FinishStep(StepResolveVersion,
+	prog.FinishStep(progress.StepResolveVersion,
 		fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion()))
 
 	_, _ = fmt.Fprintf(prog.Out(), "Starting Canton LocalNet %q (Splice %s, adapter %s)...\n",
 		opts.Name, version.Tag, adapter.MajorVersion())
 
-	prog.StartStep(StepAcquireLock, "")
+	prog.StartStep(progress.StepAcquireLock, "")
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
-		prog.FailStep(StepAcquireLock, err.Error(), nil)
+		prog.FailStep(progress.StepAcquireLock, err.Error(), nil)
 		return exitcode.ExitUserError
 	}
 	defer release()
-	prog.FinishStep(StepAcquireLock, "")
+	prog.FinishStep(progress.StepAcquireLock, "")
 
 	if prior, rerr := registry.Read(opts.Name); rerr == nil {
 		if len(opts.Profiles) == 0 {
@@ -110,7 +111,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	}
 
 	if !opts.SkipPreflight {
-		prog.StartStep(StepPreflight, "")
+		prog.StartStep(progress.StepPreflight, "")
 		report := docker.RunPreflight(ctx, docker.Options{
 			DataDir:                registry.Root(),
 			MinDiskBytes:           docker.DefaultMinDiskBytes,
@@ -121,15 +122,15 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		telemetry.Inc("dpm/compose_version_bucket", telemetry.ComposeBucket(report.ComposeVersion))
 		report.Write(prog.Out())
 		if !report.OK() {
-			prog.FailStep(StepPreflight,
+			prog.FailStep(progress.StepPreflight,
 				"\nPreflight failed. Address the items above and re-run.",
 				WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
 			return exitcode.ExitPreflightFail
 		}
-		prog.FinishStep(StepPreflight, "")
+		prog.FinishStep(progress.StepPreflight, "")
 	}
 
-	prog.StartStep(StepFetchSplice, "")
+	prog.StartStep(progress.StepFetchSplice, "")
 	cacheRoot := splice.CacheRoot()
 	fetch := opts.FetchFn
 	if fetch == nil {
@@ -138,21 +139,21 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	projectDir, err := fetch(ctx, version, cacheRoot, prog.Out())
 	if err != nil {
 		if ctx.Err() != nil {
-			prog.FailStep(StepFetchSplice, "Interrupted while fetching Splice LocalNet", nil)
+			prog.FailStep(progress.StepFetchSplice, "Interrupted while fetching Splice LocalNet", nil)
 			return exitcode.ExitTimeout
 		}
-		prog.FailStep(StepFetchSplice,
+		prog.FailStep(progress.StepFetchSplice,
 			fmt.Sprintf("Failed to fetch Splice LocalNet %s", version.Tag), err)
 		return exitcode.ExitRuntimeFailure
 	}
-	prog.FinishStep(StepFetchSplice, "")
+	prog.FinishStep(progress.StepFetchSplice, "")
 
-	prog.StartStep(StepPersistState, "")
+	prog.StartStep(progress.StepPersistState, "")
 	dataDir := registry.DataDirFor(opts.Name)
 	containerPrefix := opts.Name + "-"
 	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix)
 	if err != nil {
-		prog.FailStep(StepPersistState, "Failed to write container-rename overlay", err)
+		prog.FailStep(progress.StepPersistState, "Failed to write container-rename overlay", err)
 		return exitcode.ExitRuntimeFailure
 	}
 
@@ -161,14 +162,14 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 
 	loopbackPath, err := WriteLoopbackPortsOverlay(dataDir)
 	if err != nil {
-		prog.FailStep(StepPersistState, "Failed to write loopback-ports overlay", err)
+		prog.FailStep(progress.StepPersistState, "Failed to write loopback-ports overlay", err)
 		return exitcode.ExitRuntimeFailure
 	}
 	composeFiles = append(composeFiles, loopbackPath)
 
 	nginxPath, err := WriteNginxVhostOverlay(dataDir, opts.Name, prog.Err())
 	if err != nil {
-		prog.FailStep(StepPersistState, "Failed to write nginx-vhost overlay", err)
+		prog.FailStep(progress.StepPersistState, "Failed to write nginx-vhost overlay", err)
 		return exitcode.ExitRuntimeFailure
 	}
 	composeFiles = append(composeFiles, nginxPath)
@@ -197,7 +198,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		if perInstanceOverlay {
 			overlay, err := MaterializeObservabilityOverlay(dataDir, projectDir, prog.Err())
 			if err != nil {
-				prog.FailStep(StepPersistState,
+				prog.FailStep(progress.StepPersistState,
 					"Failed to extract observability overlay", err)
 				return exitcode.ExitRuntimeFailure
 			}
@@ -209,7 +210,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	if hasTokensV2Profile {
 		overlay, err := MaterializeTokensV2Overlay(dataDir, prog.Err())
 		if err != nil {
-			prog.FailStep(StepPersistState,
+			prog.FailStep(progress.StepPersistState,
 				"Failed to extract tokens-v2 overlay", err)
 			return exitcode.ExitRuntimeFailure
 		}
@@ -226,7 +227,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	var priorImageDigests map[string]string
 	if prior, err := registry.Read(opts.Name); err == nil {
 		if prior.Status == registry.StatusRunning {
-			prog.FailStep(StepPersistState, fmt.Sprintf(
+			prog.FailStep(progress.StepPersistState, fmt.Sprintf(
 				"instance %q is already running — stop it first with "+
 					"`localnet down %s`, or bounce it with `localnet restart %s`",
 				opts.Name, opts.Name, opts.Name), nil)
@@ -255,7 +256,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
-		prog.FailStep(StepPersistState, "Failed to write registry state", err)
+		prog.FailStep(progress.StepPersistState, "Failed to write registry state", err)
 		return exitcode.ExitRuntimeFailure
 	}
 
@@ -275,13 +276,13 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	if err != nil {
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
-			prog.FailStep(StepPersistState,
+			prog.FailStep(progress.StepPersistState,
 				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
 					"other instance and re-run `localnet up %s`.", err, opts.Name),
 				WithCode(err, ErrCodePortsInUse))
 			return exitcode.ExitPreflightFail
 		}
-		prog.FailStep(StepPersistState, "Failed to allocate UI ports", err)
+		prog.FailStep(progress.StepPersistState, "Failed to allocate UI ports", err)
 		return exitcode.ExitRuntimeFailure
 	}
 	state.Ports["app_user_ui"] = uiOverrides["APP_USER_UI_PORT"]
@@ -295,7 +296,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	if wantGrafana && perInstanceOverlay {
 		state.Ports["grafana_ui"] = uiOverrides["GRAFANA_HOST_PORT"]
 	}
-	prog.FinishStep(StepPersistState, "")
+	prog.FinishStep(progress.StepPersistState, "")
 
 	params := splice.InstanceParams{
 		Name:            opts.Name,
@@ -308,7 +309,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 
 	overlayEnvPath, err := WriteOverlayEnv(dataDir, overlayVars)
 	if err != nil {
-		prog.FailStep(StepPersistState, "Failed to write overlay env", err)
+		prog.FailStep(progress.StepPersistState, "Failed to write overlay env", err)
 		return exitcode.ExitRuntimeFailure
 	}
 
@@ -328,23 +329,23 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		}
 	}
 
-	prog.StartStep(StepStartServices, "")
+	prog.StartStep(progress.StepStartServices, "")
 	if err := runner.Up(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
-			prog.FailStep(StepStartServices, "Interrupted while starting services", nil)
+			prog.FailStep(progress.StepStartServices, "Interrupted while starting services", nil)
 			return exitcode.ExitTimeout
 		}
-		prog.FailStep(StepStartServices, "Failed to start services", err)
+		prog.FailStep(progress.StepStartServices, "Failed to start services", err)
 		return exitcode.ExitRuntimeFailure
 	}
-	prog.FinishStep(StepStartServices, "")
+	prog.FinishStep(progress.StepStartServices, "")
 
-	prog.StartStep(StepWaitHealthy, "")
+	prog.StartStep(progress.StepWaitHealthy, "")
 	if err := runner.WaitForHealthy(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
-			prog.FailStep(StepWaitHealthy, "Timed out waiting for services", nil)
+			prog.FailStep(progress.StepWaitHealthy, "Timed out waiting for services", nil)
 			return exitcode.ExitTimeout
 		}
 		diagCtx, cancelDiag := context.WithTimeout(ctx, 15*time.Second)
@@ -353,11 +354,11 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		if code == "" {
 			code = ErrCodeContainerUnhealthy
 		}
-		prog.FailStep(StepWaitHealthy, "Services failed health check",
+		prog.FailStep(progress.StepWaitHealthy, "Services failed health check",
 			WithCode(err, code))
 		return exitcode.ExitRuntimeFailure
 	}
-	prog.FinishStep(StepWaitHealthy, "")
+	prog.FinishStep(progress.StepWaitHealthy, "")
 
 	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
 		state.Ports[key] = port
@@ -376,7 +377,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 		state.ImageDigests = digests
 	}
 
-	prog.StartStep(StepCaptureJWTs, "")
+	prog.StartStep(progress.StepCaptureJWTs, "")
 	if creds := captureCredentials(projectDir, prog.Err()); creds != nil {
 		state.Credentials = creds
 	}
@@ -384,7 +385,7 @@ func RunUp(ctx context.Context, prog Progress, opts *UpOptions) int {
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
 	}
-	prog.FinishStep(StepCaptureJWTs, "")
+	prog.FinishStep(progress.StepCaptureJWTs, "")
 
 	if hasObservabilityProfile {
 		if _, err := RegisterInstanceAndEnsureStack(ctx, state, prog.Err()); err != nil {

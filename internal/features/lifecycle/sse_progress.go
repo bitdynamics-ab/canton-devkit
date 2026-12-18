@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -73,21 +74,21 @@ type outputPayload struct {
 	Text   string `json:"text"`
 }
 
-func (p *SSEProgress) StartStep(step Step, detail string) {
+func (p *SSEProgress) StartStep(step progress.Step, detail string) {
 	p.publish(stepPayload{Kind: "step.started", Step: string(step), Detail: detail})
 }
 
-func (p *SSEProgress) UpdateStep(step Step, detail string, percent int) {
+func (p *SSEProgress) UpdateStep(step progress.Step, detail string, percent int) {
 	p.publish(stepPayload{
 		Kind: "step.progress", Step: string(step), Detail: detail, Percent: percent,
 	})
 }
 
-func (p *SSEProgress) FinishStep(step Step, detail string) {
+func (p *SSEProgress) FinishStep(step progress.Step, detail string) {
 	p.publish(stepPayload{Kind: "step.finished", Step: string(step), Detail: detail})
 }
 
-func (p *SSEProgress) FailStep(step Step, summary string, cause error) {
+func (p *SSEProgress) FailStep(step progress.Step, summary string, cause error) {
 	pl := stepPayload{Kind: "step.failed", Step: string(step), Summary: summary}
 	if cause != nil {
 		pl.Cause = cause.Error()

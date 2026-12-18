@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -37,11 +38,11 @@ func stubStartPath(t *testing.T, existing []containers.Info) chan *UpOptions {
 	listContainers = func(context.Context, string) ([]containers.Info, error) {
 		return existing, nil
 	}
-	runUp = func(_ context.Context, _ Progress, opts *UpOptions) int {
+	runUp = func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
 		upOpts <- opts
 		return exitcode.ExitSuccess
 	}
-	runStart = func(context.Context, Progress, io.Writer, io.Writer, *StartOptions) int {
+	runStart = func(context.Context, progress.Progress, io.Writer, io.Writer, *StartOptions) int {
 		t.Error("fast-start ran; with no containers the handler must bring up instead")
 		return exitcode.ExitSuccess
 	}

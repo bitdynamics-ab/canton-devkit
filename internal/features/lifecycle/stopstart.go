@@ -11,6 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -37,7 +38,7 @@ type StartOptions struct {
 
 	listContainers func(ctx context.Context, project string) ([]containers.Info, error)
 
-	runUp func(ctx context.Context, prog Progress, opts *UpOptions) int
+	runUp func(ctx context.Context, prog progress.Progress, opts *UpOptions) int
 }
 
 func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
@@ -118,7 +119,7 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 	return exitcode.ExitSuccess
 }
 
-func RunStart(ctx context.Context, prog Progress, out, errw io.Writer, opts *StartOptions) int {
+func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, opts *StartOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

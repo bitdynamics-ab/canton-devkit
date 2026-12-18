@@ -1,4 +1,4 @@
-package lifecycle
+package progress
 
 import (
 	"bytes"
