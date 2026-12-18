@@ -1,0 +1,174 @@
+{
+  "schema_version": 2,
+  "name": "fixture",
+  "splice_version": "0.8.1",
+  "created_at": "2026-11-20T09:15:00Z",
+  "compose_project": "canton-fixture",
+  "compose_files": [
+    "compose.yaml",
+    "resource-constraints.yaml",
+    "/home/dev/.canton-devkit/localnet/fixture/containers.yaml",
+    "/home/dev/.canton-devkit/localnet/fixture/loopback-ports.yaml",
+    "/home/dev/.canton-devkit/localnet/fixture/nginx-vhosts.yaml"
+  ],
+  "docker_network": "fixture",
+  "container_prefix": "fixture-",
+  "profiles": [
+    "sv",
+    "app-provider",
+    "app-user",
+    "swagger-ui"
+  ],
+  "project_dir": "/home/dev/.canton-devkit/cache/splice-0.8.1-5ad4e2f0",
+  "data_dir": "/home/dev/.canton-devkit/localnet/fixture",
+  "port_block_start": 0,
+  "ports": {
+    "app_provider_ui": 51190,
+    "app_user_ui": 51189,
+    "participant_admin_app-provider": 61127,
+    "participant_admin_app-user": 61124,
+    "participant_admin_sv": 61130,
+    "participant_json_app-provider": 61128,
+    "participant_json_app-user": 61125,
+    "participant_json_sv": 61131,
+    "participant_ledger_app-provider": 61126,
+    "participant_ledger_app-user": 61123,
+    "participant_ledger_sv": 61129,
+    "postgres": 51193,
+    "sv_ui": 51191,
+    "swagger_ui": 51192
+  },
+  "alpha_protocol_enabled": true,
+  "credentials": {
+    "app-provider": {
+      "role": "app-provider",
+      "user": "ledger-api-user",
+      "audience": "https://canton.network.global",
+      "jwt": "eyJ.fixture-app-provider.sig"
+    },
+    "app-user": {
+      "role": "app-user",
+      "user": "ledger-api-user",
+      "audience": "https://canton.network.global",
+      "jwt": "eyJ.fixture-app-user.sig"
+    },
+    "sv": {
+      "role": "sv",
+      "user": "ledger-api-user",
+      "audience": "https://canton.network.global",
+      "jwt": "eyJ.fixture-sv.sig"
+    }
+  },
+  "parties": {
+    "alice": {
+      "alias": "alice",
+      "party_id": "alice::1220fixture",
+      "role": "app-user",
+      "is_local": true,
+      "created_at": "2026-11-20T09:20:00Z"
+    }
+  },
+  "one_shot_services": [
+    "console",
+    "multi-sync-ready",
+    "multi-sync-startup"
+  ],
+  "topology": {
+    "profile": "default",
+    "participants": [
+      {
+        "name": "app-provider",
+        "kind": "validator",
+        "builtin": true,
+        "internal_ports": {
+          "admin": 3902,
+          "json": 3975,
+          "ledger": 3901,
+          "validator_admin": 3903
+        },
+        "ports": {
+          "admin": 61127,
+          "json": 61128,
+          "ledger": 61126
+        },
+        "ui_port_key": "app_provider_ui",
+        "auth": {
+          "mode": "localnet-hs256",
+          "user": "ledger-api-user",
+          "audience": "https://canton.network.global",
+          "jwt": "eyJ.fixture-app-provider.sig"
+        },
+        "synchronizers": [
+          "global"
+        ]
+      },
+      {
+        "name": "app-user",
+        "kind": "validator",
+        "builtin": true,
+        "internal_ports": {
+          "admin": 2902,
+          "json": 2975,
+          "ledger": 2901,
+          "validator_admin": 2903
+        },
+        "ports": {
+          "admin": 61124,
+          "json": 61125,
+          "ledger": 61123
+        },
+        "ui_port_key": "app_user_ui",
+        "auth": {
+          "mode": "localnet-hs256",
+          "user": "ledger-api-user",
+          "audience": "https://canton.network.global",
+          "jwt": "eyJ.fixture-app-user.sig"
+        },
+        "synchronizers": [
+          "global"
+        ]
+      },
+      {
+        "name": "sv",
+        "kind": "sv",
+        "builtin": true,
+        "internal_ports": {
+          "admin": 4902,
+          "json": 4975,
+          "ledger": 4901,
+          "validator_admin": 4903
+        },
+        "ports": {
+          "admin": 61130,
+          "json": 61131,
+          "ledger": 61129
+        },
+        "ui_port_key": "sv_ui",
+        "auth": {
+          "mode": "localnet-hs256",
+          "user": "ledger-api-user",
+          "audience": "https://canton.network.global",
+          "jwt": "eyJ.fixture-sv.sig"
+        },
+        "synchronizers": [
+          "global"
+        ]
+      }
+    ],
+    "synchronizers": [
+      {
+        "alias": "global",
+        "kind": "global"
+      }
+    ],
+    "default_participant": "app-provider",
+    "fingerprint": "sha256:9253d1d0d5d754a381755d4d92bf69733bdea131b39d04d7cd328d1305102975"
+  },
+  "host_binding": {
+    "mode": "loopback"
+  },
+  "host": {
+    "kind": "local"
+  },
+  "status": "stopped"
+}

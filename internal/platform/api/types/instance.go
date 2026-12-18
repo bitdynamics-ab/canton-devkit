@@ -20,6 +20,10 @@ type Instance struct {
 	Endpoints       []Endpoint            `json:"endpoints,omitempty"`
 	Parties         []Party               `json:"parties,omitempty"`
 	Credentials     map[string]Credential `json:"credentials,omitempty"`
+
+	Topology      *Topology    `json:"topology,omitempty"`
+	HostBinding   *HostBinding `json:"host_binding,omitempty"`
+	DevKitVersion string       `json:"devkit_version,omitempty"`
 }
 
 type InstanceSummary struct {

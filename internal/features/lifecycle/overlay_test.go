@@ -10,7 +10,7 @@ import (
 
 func TestWriteContainerRenameOverlay(t *testing.T) {
 	tmp := t.TempDir()
-	path, err := WriteContainerRenameOverlay(tmp, "alice-")
+	path, err := WriteContainerRenameOverlay(tmp, "alice-", nil)
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}
@@ -38,15 +38,15 @@ func TestWriteContainerRenameOverlay(t *testing.T) {
 
 func TestWriteContainerRenameOverlay_RejectsEmptyPrefix(t *testing.T) {
 	tmp := t.TempDir()
-	_, err := WriteContainerRenameOverlay(tmp, "")
+	_, err := WriteContainerRenameOverlay(tmp, "", nil)
 	if err == nil {
 		t.Error("expected error for empty prefix")
 	}
 }
 
 func TestWriteContainerRenameOverlay_DeterministicOrder(t *testing.T) {
-	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-")
-	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-")
+	a, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
+	b, _ := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
 
 	ba, _ := os.ReadFile(a)
 	bb, _ := os.ReadFile(b)
@@ -173,7 +173,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllSplicePorts(t *testing.T) {
 }
 
 func TestWriteContainerRenameOverlay_RelaxesNginxSpliceDep(t *testing.T) {
-	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-")
+	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", nil)
 	if err != nil {
 		t.Fatalf("WriteContainerRenameOverlay: %v", err)
 	}
@@ -327,5 +327,23 @@ func TestWriteNginxVhostOverlay_PreservesOperatorEdits(t *testing.T) {
 	}
 	if string(got) != string(custom) {
 		t.Errorf("operator edit clobbered: got %q", got)
+	}
+}
+
+func TestWriteContainerRenameOverlay_LabelsEveryService(t *testing.T) {
+	path, err := WriteContainerRenameOverlay(t.TempDir(), "alice-", composeLabels("alice", "sha256:abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "    labels:\n" +
+		"      io.canton-devkit.fingerprint: \"sha256:abc\"\n" +
+		"      io.canton-devkit.instance: \"alice\"\n" +
+		"      io.canton-devkit.schema: \"2\"\n"
+	if got := strings.Count(string(body), want); got != len(splice610Containers) {
+		t.Errorf("label block appears %d times, want once per service (%d)\n%s", got, len(splice610Containers), body)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -71,9 +72,16 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	startedAt := time.Now()
+	timer := newStepTimer(prog)
+	prog = timer
 
 	prog.StartStep(progress.StepResolveVersion, "")
-	existing, _ := registry.Read(opts.Name)
+	existing, readErr := registry.Read(opts.Name)
+	if readErr != nil && !errors.Is(readErr, registry.ErrNotFound) {
+		prog.FailStep(progress.StepResolveVersion, fmt.Sprintf(
+			"cannot read the registry entry for %q, so up will not overwrite it", opts.Name), readErr)
+		return exitcode.ExitUserError
+	}
 	req := versionRequestFor(opts, existing)
 	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
@@ -180,7 +188,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	prog.StartStep(progress.StepPersistState, "")
 	dataDir := registry.DataDirFor(opts.Name)
 	containerPrefix := opts.Name + "-"
-	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix)
+	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
+	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, composeLabels(opts.Name, topology.Fingerprint))
 	if err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write container-rename overlay", err)
 		return exitcode.ExitRuntimeFailure
@@ -275,8 +285,6 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 
-	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
-
 	state := registry.NewState(opts.Name, version.Tag)
 	state.ComposeProject = "canton-" + opts.Name
 	state.ComposeFiles = composeFiles
@@ -290,6 +298,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.DataDir = dataDir
 	state.Ports = adapter.EndpointMap()
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
+	state.Topology = topology
+	state.DevKitVersion = buildinfo.Version()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write registry state", err)
@@ -422,6 +432,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		state.Credentials = creds
 	}
 	state.Status = registry.StatusRunning
+	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
+	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
 	}
