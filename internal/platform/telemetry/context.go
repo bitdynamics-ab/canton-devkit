@@ -86,6 +86,8 @@ func ComposeBucket(version string) string {
 		return ""
 	}
 	switch {
+	case maj > 2:
+		return "v2.28+"
 	case min < 20:
 		return "v2.20-"
 	case min < 28:
