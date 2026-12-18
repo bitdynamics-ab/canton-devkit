@@ -34,11 +34,24 @@ const GrafanaWithoutPrometheusWarning = "Grafana enabled without Prometheus — 
 	"will have no bundled data source. Enable Prometheus or " +
 	"configure an external scrape source manually."
 
-func SetObservability(ctx context.Context, state *registry.State, wantProm, wantGraf bool, logw io.Writer) (sidecars.Result, error) {
-	if state == nil {
-		return sidecars.Result{}, fmt.Errorf("SetObservability: nil state")
+func SetObservability(ctx context.Context, instance string, wantProm, wantGraf bool, logw io.Writer, ready func(*registry.State) error) (sidecars.Result, error) {
+	release, err := registry.Lock(instance)
+	if err != nil {
+		return sidecars.Result{}, &sidecars.StageError{Stage: sidecars.ErrInstanceBusy, Err: err}
 	}
+	defer release()
 
+	state, err := registry.Read(instance)
+	if err != nil {
+		return sidecars.Result{}, &sidecars.StageError{Stage: sidecars.ErrStateRead, Err: err}
+	}
+	if err := ready(state); err != nil {
+		return sidecars.Result{}, err
+	}
+	return applyObservability(ctx, state, wantProm, wantGraf, logw)
+}
+
+func applyObservability(ctx context.Context, state *registry.State, wantProm, wantGraf bool, logw io.Writer) (sidecars.Result, error) {
 	cur := ReadObservabilityState(state)
 
 	res := sidecars.Result{Prometheus: wantProm, Grafana: wantGraf}

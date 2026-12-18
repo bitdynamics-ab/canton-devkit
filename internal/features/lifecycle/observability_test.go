@@ -3,13 +3,16 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 func TestReadObservabilityState(t *testing.T) {
@@ -94,11 +97,7 @@ func TestSetObservability_NoOpDisablePersists(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	state, err := registry.Read(name)
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-	res, err := SetObservability(context.Background(), state, false, false, nil)
+	res, err := SetObservability(context.Background(), name, false, false, nil, acceptState)
 	if err != nil {
 		t.Fatalf("SetObservability no-op: %v", err)
 	}
@@ -127,8 +126,7 @@ func TestSetObservability_GrafanaWithoutPrometheusWarns(t *testing.T) {
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	state, _ := registry.Read(name)
-	res, err := SetObservability(context.Background(), state, false, true, nil)
+	res, err := SetObservability(context.Background(), name, false, true, nil, acceptState)
 	if err != nil {
 		t.Fatalf("SetObservability: %v", err)
 	}
@@ -140,9 +138,74 @@ func TestSetObservability_GrafanaWithoutPrometheusWarns(t *testing.T) {
 	}
 }
 
-func TestSetObservability_NilState(t *testing.T) {
-	if _, err := SetObservability(context.Background(), nil, true, true, nil); err == nil {
-		t.Fatal("expected error on nil state")
+func acceptState(*registry.State) error { return nil }
+
+func TestSetObservability_HeldLockReportsInstanceBusy(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "held"
+	seeded := registry.NewState(name, "0.6.4")
+	seeded.Status = registry.StatusRunning
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	release, err := registry.Lock(name)
+	if err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	defer release()
+
+	_, err = SetObservability(context.Background(), name, true, true, nil, func(*registry.State) error {
+		t.Fatal("ready called without the instance lock")
+		return nil
+	})
+
+	if !errors.Is(err, sidecars.ErrInstanceBusy) {
+		t.Fatalf("err = %v, want ErrInstanceBusy", err)
+	}
+}
+
+func TestSetObservability_UnknownInstanceReportsStateRead(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+
+	_, err := SetObservability(context.Background(), "ghost", true, true, nil, acceptState)
+
+	if !errors.Is(err, sidecars.ErrStateRead) || !errors.Is(err, registry.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrStateRead wrapping registry.ErrNotFound", err)
+	}
+	if !strings.Contains(err.Error(), registry.ErrNotFound.Error()) {
+		t.Fatalf("err text = %q, want the registry read error", err.Error())
+	}
+}
+
+func TestSetObservability_ReadyErrorLeavesStateUntouched(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "stopped"
+	seeded := registry.NewState(name, "0.6.4")
+	seeded.Status = registry.StatusStopped
+	seeded.Profiles = []string{ObservabilityProfileName}
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	refused := errors.New("not running")
+	var seen registry.Status
+
+	_, err := SetObservability(context.Background(), name, false, false, nil, func(locked *registry.State) error {
+		seen = locked.Status
+		return refused
+	})
+
+	if !errors.Is(err, refused) {
+		t.Fatalf("err = %v, want the ready error", err)
+	}
+	if seen != registry.StatusStopped {
+		t.Fatalf("ready saw status %q, want stopped", seen)
+	}
+	fresh, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("re-read: %v", err)
+	}
+	if len(fresh.Profiles) != 1 || fresh.Profiles[0] != ObservabilityProfileName {
+		t.Fatalf("profiles = %v, want untouched", fresh.Profiles)
 	}
 }
 

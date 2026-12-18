@@ -1,9 +1,14 @@
 package lifecycle
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 func TestObservabilityRequestResolveTargets(t *testing.T) {
@@ -72,5 +77,33 @@ func TestAllowedProfilesIncludesPerComponent(t *testing.T) {
 		if !allowedProfiles[p] {
 			t.Errorf("profile %q must be accepted by the HTTP surface", p)
 		}
+	}
+}
+
+func TestObservabilityToggle_HeldLockReturns409Busy(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seeded := registry.NewState("held", "0.6.4")
+	seeded.Status = registry.StatusRunning
+	if err := registry.Write(seeded); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	release, err := registry.Lock("held")
+	if err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	defer release()
+	srv := stopStartMux(t)
+
+	resp, err := http.Post(srv.URL+"/api/instances/held/observability", "application/json", strings.NewReader(`{"enabled":true}`))
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var body httpjson.ErrorBody
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.StatusCode != http.StatusConflict || body.Code != "INSTANCE_BUSY" {
+		t.Fatalf("status=%d code=%q, want 409 INSTANCE_BUSY", resp.StatusCode, body.Code)
 	}
 }

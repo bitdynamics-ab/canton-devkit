@@ -2,8 +2,10 @@ package observability
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -142,5 +144,76 @@ func TestObservabilityEnable_UnknownInstance(t *testing.T) {
 	var ec exitcode.ExitCodeError
 	if !errors.As(err, &ec) || int(ec) != exitcode.ExitUserError {
 		t.Fatalf("expected ExitUserError for unknown instance, got %v (stderr=%q)", err, errBuf.String())
+	}
+}
+
+func TestObservabilityEnable_LeavesInstanceLockToEngine(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedObsInstance(t, "demo", registry.StatusRunning, map[string]int{})
+	deps := stubDeps(t)
+	deps.SetObservability = func(_ context.Context, instance string, prom, graf bool, _ io.Writer, ready func(*registry.State) error) (sidecars.Result, error) {
+		release, err := registry.Lock(instance)
+		if err != nil {
+			t.Fatalf("instance lock held by the caller: %v", err)
+		}
+		defer release()
+		state, err := registry.Read(instance)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if err := ready(state); err != nil {
+			return sidecars.Result{}, err
+		}
+		return sidecars.Result{Prometheus: prom, Grafana: graf}, nil
+	}
+
+	cmd := Command(deps)
+	var out, errBuf bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs([]string{"enable", "--name", "demo", "--format", "json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("enable: %v (stderr=%q)", err, errBuf.String())
+	}
+	if !strings.Contains(out.String(), `"instance": "demo"`) {
+		t.Errorf("enable output missing instance:\n%s", out.String())
+	}
+}
+
+func TestObservabilityEnable_MapsEngineErrors(t *testing.T) {
+	cases := []struct {
+		name     string
+		err      error
+		wantExit int
+		wantErr  string
+	}{
+		{"busy", &sidecars.StageError{Stage: sidecars.ErrInstanceBusy, Err: errors.New("flock held")}, exitcode.ExitUserError, `instance "demo" is busy — another operation holds the lock; retry once it finishes`},
+		{"read", &sidecars.StageError{Stage: sidecars.ErrStateRead, Err: errors.New("corrupt state")}, exitcode.ExitRuntimeFailure, "re-read state: corrupt state"},
+		{"toggle", errors.New("enable prometheus: exit status 1"), exitcode.ExitRuntimeFailure, "observability toggle failed: enable prometheus: exit status 1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			seedObsInstance(t, "demo", registry.StatusRunning, map[string]int{})
+			deps := stubDeps(t)
+			deps.SetObservability = func(context.Context, string, bool, bool, io.Writer, func(*registry.State) error) (sidecars.Result, error) {
+				return sidecars.Result{}, tc.err
+			}
+
+			cmd := Command(deps)
+			var out, errBuf bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&errBuf)
+			cmd.SetArgs([]string{"enable", "--name", "demo"})
+			err := cmd.Execute()
+
+			var ec exitcode.ExitCodeError
+			if !errors.As(err, &ec) || int(ec) != tc.wantExit {
+				t.Fatalf("err = %v, want exit %d", err, tc.wantExit)
+			}
+			if strings.TrimSpace(errBuf.String()) != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", errBuf.String(), tc.wantErr)
+			}
+		})
 	}
 }

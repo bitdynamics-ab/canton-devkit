@@ -14,9 +14,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 const observabilityToggleTimeout = 90 * time.Second
+
+var errInstanceNotRunning = errors.New("instance not running")
 
 type observabilityToggleRequest struct {
 	Prometheus *bool `json:"prometheus,omitempty"`
@@ -70,44 +73,43 @@ func handleObservabilityToggle() http.HandlerFunc {
 			return
 		}
 
-		release, lerr := registry.Lock(name)
-		if lerr != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), observabilityToggleTimeout)
+		defer cancel()
+
+		var state *registry.State
+		var logBuf bytes.Buffer
+		res, err := SetObservability(ctx, name, wantProm, wantGraf, &logBuf, func(locked *registry.State) error {
+			state = locked
+			if locked.Status != registry.StatusRunning {
+				return errInstanceNotRunning
+			}
+			return nil
+		})
+		if logBuf.Len() > 0 {
+			log.Printf("observability toggle %q: %s", name, strings.TrimSpace(logBuf.String()))
+		}
+		switch {
+		case errors.Is(err, sidecars.ErrInstanceBusy):
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_BUSY",
 				"instance "+name+" is busy — another op holds the lock",
 				"retry once the in-flight operation finishes")
 			return
-		}
-		defer release()
-
-		state, err := registry.Read(name)
-		if err != nil {
-			if errors.Is(err, registry.ErrNotFound) {
-				httpjson.WriteErrorWithCode(w, http.StatusNotFound,
-					httpjson.ErrCodeNotFound,
-					"instance "+name+" not registered")
-				return
-			}
+		case errors.Is(err, sidecars.ErrStateRead) && errors.Is(err, registry.ErrNotFound):
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
+				httpjson.ErrCodeNotFound,
+				"instance "+name+" not registered")
+			return
+		case errors.Is(err, sidecars.ErrStateRead):
 			httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
-		}
-		if state.Status != registry.StatusRunning {
+		case errors.Is(err, errInstanceNotRunning):
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_NOT_RUNNING",
 				"instance "+name+" is not running (status="+string(state.Status)+")",
 				"bring it up first via POST /api/instances/"+name+"/up")
 			return
-		}
-
-		ctx, cancel := context.WithTimeout(r.Context(), observabilityToggleTimeout)
-		defer cancel()
-
-		var logBuf bytes.Buffer
-		res, err := SetObservability(ctx, state, wantProm, wantGraf, &logBuf)
-		if logBuf.Len() > 0 {
-			log.Printf("observability toggle %q: %s", name, strings.TrimSpace(logBuf.String()))
-		}
-		if err != nil {
+		case err != nil:
 			log.Printf("observability toggle %q failed: %v", name, err)
 			svc := failedObservabilityService(err)
 			httpjson.WriteErrorWithCode(w, http.StatusBadGateway,
