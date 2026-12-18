@@ -27,7 +27,10 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	id, err := runTokenAllocate(r.Context(), nil, AllocationOptions{
 		Instance:           instance,
 		Instrument:         r.PathValue("symbol"),
@@ -57,7 +60,10 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	ep := liveLedgerEndpoint(instance, role)
 	if ep == "" {
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
@@ -80,7 +86,7 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.AllocationsResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Participant: role},
 		Allocations:      rows,
 		Aliases:          aliasMap(instance),
 	})
@@ -104,7 +110,10 @@ func runAllocationActionHandler(
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role := roleFromQuery(r)
+	role, ok := roleFromQuery(w, r)
+	if !ok {
+		return
+	}
 	err = run(r.Context(), nil, AllocationActionOptions{
 		Instance:     instance,
 		AllocationID: r.PathValue("id"),

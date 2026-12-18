@@ -439,3 +439,37 @@ func TestAuth_CacheControlNoStore(t *testing.T) {
 		}
 	}
 }
+
+func TestJWT_ParticipantField(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedWithCredentials(t, "demo", "app-provider::1220a8d2")
+	srv := authMux(t)
+
+	post := func(body string) (*http.Response, []byte) {
+		t.Helper()
+		resp, err := http.Post(srv.URL+"/api/instances/demo/jwt", "application/json", bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp, raw
+	}
+
+	resp, raw := post(`{"participant":"sv"}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d: %s", resp.StatusCode, raw)
+	}
+	var got jwtResponse
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Role != "sv" || got.Participant != "sv" {
+		t.Errorf("role/participant = %q/%q, want sv/sv", got.Role, got.Participant)
+	}
+
+	resp, raw = post(`{"participant":"sv","role":"app-user"}`)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "participant and role disagree") {
+		t.Errorf("conflict: status = %d body = %s", resp.StatusCode, raw)
+	}
+}

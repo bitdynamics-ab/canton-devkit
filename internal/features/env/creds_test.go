@@ -19,7 +19,7 @@ func TestValidateCredsOptions(t *testing.T) {
 		{
 			name:    "raw requires role",
 			opts:    credsOptions{Format: "raw"},
-			wantErr: "--format raw requires --role",
+			wantErr: "--format raw requires --participant",
 		},
 		{
 			name:    "invalid format",

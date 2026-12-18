@@ -423,3 +423,31 @@ func toStr(v any) string {
 	}
 	return ""
 }
+
+func TestContractsList_ParticipantQuery(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstanceWithPorts(t, "demo", "0.6.4", map[string]int{"participant_ledger_app-provider": 3901}, registry.StatusRunning)
+	srv := contractsTxMux(t)
+
+	cases := []struct {
+		query string
+		code  int
+		body  string
+	}{
+		{"?participant=bogus", http.StatusBadRequest, "app-provider, app-user, sv"},
+		{"?participant=sv&role=app-user", http.StatusBadRequest, "participant and role disagree"},
+		{"?participant=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
+		{"?participant=app-user&role=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
+	}
+	for _, c := range cases {
+		resp, err := http.Get(srv.URL + "/api/instances/demo/contracts" + c.query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != c.code || !strings.Contains(string(raw), c.body) {
+			t.Errorf("%s: status = %d body = %s; want %d containing %q", c.query, resp.StatusCode, raw, c.code, c.body)
+		}
+	}
+}

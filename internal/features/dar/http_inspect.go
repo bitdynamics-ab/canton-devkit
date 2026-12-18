@@ -40,7 +40,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 			"package id must be 64 hex chars")
 		return
 	}
-	state, p, ok := participants.ReadInstance(w, name, r.URL.Query().Get("role"))
+	state, p, ok := participants.ReadQuery(w, r, name)
 	if !ok {
 		return
 	}
@@ -88,6 +88,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	tree["schema_version"] = 1
 	tree["instance"] = name
 	tree["role"] = role
+	tree["participant"] = role
 
 	body, err := json.MarshalIndent(tree, "", "  ")
 	if err != nil {
@@ -199,7 +200,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 			"a and b refer to the same package id; diff is trivially empty")
 		return
 	}
-	state, p, ok := participants.ReadInstance(w, name, r.URL.Query().Get("role"))
+	state, p, ok := participants.ReadQuery(w, r, name)
 	if !ok {
 		return
 	}
@@ -241,6 +242,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	diff["schema_version"] = 1
 	diff["instance"] = name
 	diff["role"] = role
+	diff["participant"] = role
 	httpjson.WriteJSON(w, http.StatusOK, diff)
 }
 
@@ -588,6 +590,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		Instance:      name,
 		Main:          mainID,
 		Role:          role,
+		Participant:   role,
 		Vetted:        body.Vetted,
 	})
 }
