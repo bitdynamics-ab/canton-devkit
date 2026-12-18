@@ -145,7 +145,7 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, types.TokenIdentityResponse{
 		SchemaVersion:  types.SchemaVersion,
 		Instance:       instance,
-		AvailableRoles: Roles(),
+		AvailableRoles: Identities(instance),
 		CurrentRole:    roleFromQuery(r),
 	})
 }

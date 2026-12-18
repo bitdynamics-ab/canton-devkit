@@ -8,20 +8,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-var CantonPortInternal = map[string]int{
-	"participant_ledger_app-user":     2901,
-	"participant_ledger_app-provider": 3901,
-	"participant_ledger_sv":           4901,
-
-	"participant_admin_app-user":     2902,
-	"participant_admin_app-provider": 3902,
-	"participant_admin_sv":           4902,
-
-	"participant_json_app-user":     2975,
-	"participant_json_app-provider": 3975,
-	"participant_json_sv":           4975,
+func cantonParticipantPorts(ps []registry.Participant) map[string]int {
+	out := make(map[string]int, len(ps)*len(registry.PublishedParticipantAPIs()))
+	for _, p := range ps {
+		for _, api := range registry.PublishedParticipantAPIs() {
+			if internal := p.InternalPorts[api]; internal > 0 {
+				out[registry.ParticipantPortKey(api, p.Name)] = internal
+			}
+		}
+	}
+	return out
 }
 
 const captureCantonPortsTimeout = 2 * time.Second
@@ -32,9 +32,10 @@ var composePortCmd = func(ctx context.Context, project, service string, internal
 	return cmd.Output()
 }
 
-func CaptureCantonPorts(ctx context.Context, project string) map[string]int {
-	out := make(map[string]int, len(CantonPortInternal))
-	for key, internal := range CantonPortInternal {
+func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Participant) map[string]int {
+	internalPorts := cantonParticipantPorts(ps)
+	out := make(map[string]int, len(internalPorts))
+	for key, internal := range internalPorts {
 		subCtx, cancel := context.WithTimeout(ctx, captureCantonPortsTimeout)
 		raw, err := composePortCmd(subCtx, project, "canton", internal)
 		cancel()

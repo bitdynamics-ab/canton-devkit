@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -223,7 +224,7 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 		}
 	}
 
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
+	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
 	}
 	state.Status = registry.StatusRunning

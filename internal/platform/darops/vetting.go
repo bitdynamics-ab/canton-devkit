@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -60,7 +61,7 @@ type VetRequest struct {
 func EnsureVetted(ctx context.Context, dial AdminDialer, req VetRequest) ([]string, error) {
 	roles := req.Roles
 	if len(roles) == 0 {
-		roles = Roles
+		roles = participants.Names(req.State)
 	}
 	done := make([]string, 0, len(roles))
 	for _, role := range roles {

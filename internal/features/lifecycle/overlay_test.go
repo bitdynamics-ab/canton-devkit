@@ -146,7 +146,7 @@ func TestWriteLoopbackPortsOverlay_CoversAllCantonPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	for key, port := range CantonPortInternal {
+	for key, port := range cantonParticipantPorts(builtinParticipants()) {
 		want := fmt.Sprintf("127.0.0.1:0:%d", port)
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing canton port %d (key %q)", port, key)

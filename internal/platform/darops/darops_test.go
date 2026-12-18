@@ -3,8 +3,10 @@ package darops
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -37,32 +39,6 @@ func stateWith(roles ...string) *registry.State {
 		st.Credentials[r] = registry.Credential{Role: r, JWT: "jwt-" + r}
 	}
 	return st
-}
-
-func TestIsRole(t *testing.T) {
-	for _, r := range Roles {
-		if !IsRole(r) {
-			t.Errorf("IsRole(%q) = false, want true", r)
-		}
-	}
-	for _, r := range []string{"", "observabilty", "App-User", "admin"} {
-		if IsRole(r) {
-			t.Errorf("IsRole(%q) = true, want false", r)
-		}
-	}
-}
-
-func TestValidateRole(t *testing.T) {
-	for _, r := range []string{"app-user", "app-provider", "sv"} {
-		if err := ValidateRole(r); err != nil {
-			t.Errorf("ValidateRole(%q) = %v, want nil", r, err)
-		}
-	}
-	for _, r := range []string{"", "observabilty", "App-User", "admin"} {
-		if err := ValidateRole(r); err == nil {
-			t.Errorf("ValidateRole(%q) = nil, want error", r)
-		}
-	}
 }
 
 func TestResolveParticipant_HappyPath(t *testing.T) {
@@ -103,8 +79,8 @@ func TestResolveParticipant_PortNotRecorded(t *testing.T) {
 	if !errors.As(err, &portErr) {
 		t.Fatalf("want *ErrPortNotRecorded, got %v", err)
 	}
-	if portErr.Role != "app-provider" {
-		t.Errorf("ErrPortNotRecorded.Role = %q, want app-provider", portErr.Role)
+	if portErr.Participant != "app-provider" {
+		t.Errorf("ErrPortNotRecorded.Participant = %q, want app-provider", portErr.Participant)
 	}
 }
 
@@ -120,8 +96,24 @@ func TestResolveParticipant_NoCredential(t *testing.T) {
 
 func TestResolveParticipant_InvalidRole(t *testing.T) {
 	st := stateWith("app-user")
-	if _, err := ResolveParticipant(st, "bogus", "", true); err == nil {
-		t.Fatal("ResolveParticipant with bogus role: want error, got nil")
+	_, err := ResolveParticipant(st, "bogus", "", true)
+	var unknown *participants.UnknownError
+	if !errors.As(err, &unknown) {
+		t.Fatalf("ResolveParticipant with bogus role: want *participants.UnknownError, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "app-provider, app-user, sv") {
+		t.Errorf("error %q does not list the instance's participants", err)
+	}
+}
+
+func TestResolveParticipant_DefaultsToTheInstanceDefault(t *testing.T) {
+	st := stateWith("app-provider")
+	cfg, err := ResolveParticipant(st, "", "", true)
+	if err != nil {
+		t.Fatalf("ResolveParticipant: %v", err)
+	}
+	if cfg.Token != "jwt-app-provider" {
+		t.Errorf("Token = %q, want jwt-app-provider", cfg.Token)
 	}
 }
 
@@ -145,14 +137,14 @@ func TestListVetting_PerParticipant(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("want 3 rows (one per role), got %d", len(rows))
 	}
-	if rows[0].Role != "app-user" || rows[1].Role != "app-provider" || rows[2].Role != "sv" {
-		t.Fatalf("rows not in canonical order: %v %v %v", rows[0].Role, rows[1].Role, rows[2].Role)
+	if rows[0].Role != "app-provider" || rows[1].Role != "app-user" || rows[2].Role != "sv" {
+		t.Fatalf("rows not in topology order: %v %v %v", rows[0].Role, rows[1].Role, rows[2].Role)
 	}
-	if !rows[0].Vetted {
-		t.Errorf("app-user: want vetted=true")
-	}
-	if rows[1].Vetted {
+	if rows[0].Vetted {
 		t.Errorf("app-provider: want vetted=false (DAR absent)")
+	}
+	if !rows[1].Vetted {
+		t.Errorf("app-user: want vetted=true")
 	}
 	if rows[2].Vetted || rows[2].Error != "port not recorded" {
 		t.Errorf("sv: want vetted=false error=%q, got vetted=%v error=%q",
@@ -173,10 +165,10 @@ func TestListVetting_DialError(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("want 3 rows, got %d", len(rows))
 	}
-	if rows[1].Error == "" {
+	if rows[0].Error == "" {
 		t.Errorf("app-provider: want a dial error recorded, got none")
 	}
-	if !rows[0].Vetted || !rows[2].Vetted {
+	if !rows[1].Vetted || !rows[2].Vetted {
 		t.Errorf("app-user/sv should still be probed: %+v", rows)
 	}
 }

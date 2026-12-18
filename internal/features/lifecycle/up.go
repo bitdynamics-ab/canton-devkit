@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
@@ -412,7 +413,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 	prog.FinishStep(progress.StepWaitHealthy, "")
 
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject) {
+	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
 	}
 	for key, port := range CaptureMetricsPorts(ctx, state.ComposeProject) {
@@ -430,7 +431,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	prog.StartStep(progress.StepCaptureJWTs, "")
-	if creds := captureCredentials(projectDir, prog.Err()); creds != nil {
+	if creds := captureCredentials(state, prog.Err()); creds != nil {
 		state.Credentials = creds
 	}
 	if masker != nil {
@@ -463,11 +464,16 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	return exitcode.ExitSuccess
 }
 
-func captureCredentials(projectDir string, errw io.Writer) map[string]registry.Credential {
-	inputs, err := splice.LoadCredentialInputs(projectDir)
-	if err != nil {
-		_, _ = fmt.Fprintf(errw, "Warning: could not read auth env files: %s\n", err)
-		return nil
+func captureCredentials(state *registry.State, errw io.Writer) map[string]registry.Credential {
+	ps := participants.List(state)
+	inputs := make([]splice.CredentialInputs, 0, len(ps))
+	for _, p := range ps {
+		in, err := participants.CredentialInputs(state, p)
+		if err != nil {
+			_, _ = fmt.Fprintf(errw, "Warning: could not read auth env files: %s\n", err)
+			return nil
+		}
+		inputs = append(inputs, in)
 	}
 	if len(inputs) > 0 {
 		_, _ = fmt.Fprintln(errw, splice.DevSecretWarning)
@@ -476,11 +482,11 @@ func captureCredentials(projectDir string, errw io.Writer) map[string]registry.C
 	for _, in := range inputs {
 		jwt, err := splice.SignToken(in)
 		if err != nil {
-			_, _ = fmt.Fprintf(errw, "Warning: JWT sign failed for %s: %s\n", in.Role, err)
+			_, _ = fmt.Fprintf(errw, "Warning: JWT sign failed for %s: %s\n", in.Participant, err)
 			continue
 		}
-		out[string(in.Role)] = registry.Credential{
-			Role:     string(in.Role),
+		out[in.Participant] = registry.Credential{
+			Role:     in.Participant,
 			User:     in.User,
 			Audience: in.Audience,
 			JWT:      jwt,

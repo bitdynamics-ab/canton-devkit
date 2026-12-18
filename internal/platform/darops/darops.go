@@ -3,9 +3,9 @@ package darops
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
@@ -13,59 +13,37 @@ import (
 	"google.golang.org/grpc"
 )
 
-var Roles = []string{"app-user", "app-provider", "sv"}
-
-var validRole = func() map[string]bool {
-	m := make(map[string]bool, len(Roles))
-	for _, r := range Roles {
-		m[r] = true
-	}
-	return m
-}()
-
-func IsRole(role string) bool {
-	return validRole[role]
-}
-
-func ValidateRole(role string) error {
-	if !IsRole(role) {
-		return fmt.Errorf("invalid role %q: must be one of app-user, app-provider, sv", role)
-	}
-	return nil
-}
-
 type ErrPortNotRecorded struct {
-	Role string
+	Participant string
 }
 
 func (e *ErrPortNotRecorded) Error() string {
-	return "participant_admin port not recorded for role " + e.Role +
+	return "participant_admin port not recorded for participant " + e.Participant +
 		" — restart the instance to capture Canton API ports"
 }
 
 type ErrNoCredential struct {
-	Role string
+	Participant string
 }
 
 func (e *ErrNoCredential) Error() string {
-	return "no JWT recorded for role " + e.Role
+	return "no JWT recorded for participant " + e.Participant
 }
 
-func ResolveParticipant(state *registry.State, role, token string, insecure bool) (admin.Config, error) {
-	if err := ValidateRole(role); err != nil {
+func ResolveParticipant(state *registry.State, name, token string, insecure bool) (admin.Config, error) {
+	p, err := participants.Resolve(state, name)
+	if err != nil {
 		return admin.Config{}, err
 	}
-	portKey := "participant_admin_" + role
-	port, ok := state.Ports[portKey]
-	if !ok || port == 0 {
-		return admin.Config{}, &ErrPortNotRecorded{Role: role}
+	port := p.Ports[registry.PortAdmin]
+	if port == 0 {
+		return admin.Config{}, &ErrPortNotRecorded{Participant: p.Name}
 	}
 	if token == "" {
-		cred, ok := state.Credentials[role]
-		if !ok {
-			return admin.Config{}, &ErrNoCredential{Role: role}
+		if p.Auth.JWT == "" {
+			return admin.Config{}, &ErrNoCredential{Participant: p.Name}
 		}
-		token = cred.JWT
+		token = p.Auth.JWT
 	}
 	return admin.Config{
 		Host:     "localhost:" + strconv.Itoa(port),
@@ -100,8 +78,9 @@ func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
 }
 
 func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID string) []types.DARVettingRow {
-	rows := make([]types.DARVettingRow, 0, len(Roles))
-	for _, role := range Roles {
+	names := participants.Names(state)
+	rows := make([]types.DARVettingRow, 0, len(names))
+	for _, role := range names {
 		row := types.DARVettingRow{Role: role}
 		cfg, err := ResolveParticipant(state, role, "", true)
 		if err != nil {

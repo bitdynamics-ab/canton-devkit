@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
-	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -23,22 +23,10 @@ func validateCredsOptions(opts *credsOptions) error {
 	if err := outputformat.ValidateFormat(opts.Format, "table", "env", "json", "raw"); err != nil {
 		return err
 	}
-	if opts.Role != "" && !validCredsRole(opts.Role) {
-		return fmt.Errorf("--role must be one of [sv app-provider app-user] (got %q)", opts.Role)
-	}
 	if opts.Format == "raw" && opts.Role == "" {
 		return fmt.Errorf("--format raw requires --role")
 	}
 	return nil
-}
-
-func validCredsRole(role string) bool {
-	switch role {
-	case "sv", "app-provider", "app-user":
-		return true
-	default:
-		return false
-	}
 }
 
 func runCreds(out io.Writer, errw io.Writer, opts *credsOptions) int {
@@ -51,13 +39,20 @@ func runCreds(out io.Writer, errw io.Writer, opts *credsOptions) int {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
 		return exitcode.ExitRuntimeFailure
 	}
-	if len(state.Credentials) == 0 {
+	if opts.Role != "" {
+		if err := participants.Validate(state, opts.Role); err != nil {
+			_, _ = fmt.Fprintln(errw, err)
+			return exitcode.ExitUserError
+		}
+	}
+	captured := participants.Credentials(state)
+	if len(captured) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials captured for instance %q.\n", opts.Name)
 		_, _ = fmt.Fprintln(errw, "(JWT capture runs at `localnet up` time — re-run if the instance pre-dates this feature.)")
 		return exitcode.ExitUserError
 	}
 
-	selected := filterCredentials(state.Credentials, opts.Role)
+	selected := filterCredentials(captured, opts.Role)
 	if len(selected) == 0 {
 		_, _ = fmt.Fprintf(errw, "No credentials for role %q on instance %q.\n", opts.Role, opts.Name)
 		return exitcode.ExitUserError
@@ -78,15 +73,16 @@ func runCreds(out io.Writer, errw io.Writer, opts *credsOptions) int {
 	return exitcode.ExitSuccess
 }
 
-func filterCredentials(in map[string]registry.Credential, role string) []registry.Credential {
-	out := make([]registry.Credential, 0, len(in))
-	for k, c := range in {
-		if role == "" || role == k {
-			out = append(out, c)
+func filterCredentials(in []registry.Credential, name string) []registry.Credential {
+	if name == "" {
+		return in
+	}
+	for _, c := range in {
+		if c.Role == name {
+			return []registry.Credential{c}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Role < out[j].Role })
-	return out
+	return nil
 }
 
 func printCredsTable(out io.Writer, creds []registry.Credential) {
@@ -100,7 +96,7 @@ func printCredsTable(out io.Writer, creds []registry.Credential) {
 
 func printCredsEnv(out io.Writer, creds []registry.Credential) {
 	for _, c := range creds {
-		envName := "AUTH_" + strings.ReplaceAll(strings.ToUpper(c.Role), "-", "_") + "_TOKEN"
+		envName := "AUTH_" + envkey.Segment(c.Role) + "_TOKEN"
 		_, _ = fmt.Fprintf(out, "export %s=%q\n", envName, c.JWT)
 	}
 }
