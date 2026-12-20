@@ -45,5 +45,3 @@ func summaryQueriesFor(instance string) map[headline]string {
 		headlinePostgresConn: "sum(" + sel("db_client_connections_usage", `state="used"`) + ")",
 	}
 }
-
-const schemaVersion = 1

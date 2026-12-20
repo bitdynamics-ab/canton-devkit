@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -186,8 +187,8 @@ func TestTxReplay_HappyPath_JSONByOffset(t *testing.T) {
 	if got["update_id"] != "tx-abc-123" {
 		t.Errorf("update_id = %v, want tx-abc-123", got["update_id"])
 	}
-	if got["schema_version"].(float64) != float64(contractsTxSchemaVersion) {
-		t.Errorf("schema_version = %v, want %d", got["schema_version"], contractsTxSchemaVersion)
+	if got["schema_version"].(float64) != float64(apitypes.SchemaVersion) {
+		t.Errorf("schema_version = %v, want %d", got["schema_version"], apitypes.SchemaVersion)
 	}
 	events, ok := got["events"].([]any)
 	if !ok || len(events) != 3 {

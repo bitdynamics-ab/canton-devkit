@@ -9,6 +9,7 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 )
 
@@ -140,5 +141,42 @@ func TestRenderUpdateList_JSONShape(t *testing.T) {
 	txns, ok := got["transactions"].([]any)
 	if !ok || len(txns) != 1 {
 		t.Fatalf("transactions = %v, want 1", got["transactions"])
+	}
+}
+
+func TestRenderACSStream_JSONReportsSharedSchemaVersion(t *testing.T) {
+	stream := make(chan ledger.StreamItem[*lapiv2.GetActiveContractsResponse])
+	close(stream)
+	var out bytes.Buffer
+	if err := renderACSStream(&out, "dev", nil, nil, 9, "json", stream); err != nil {
+		t.Fatalf("renderACSStream: %v", err)
+	}
+	var got apitypes.ContractsListResponse
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out.String())
+	}
+	if got.SchemaVersion != apitypes.SchemaVersion {
+		t.Errorf("schema_version = %d, want %d", got.SchemaVersion, apitypes.SchemaVersion)
+	}
+}
+
+func TestRenderUpdates_JSONReportsSharedSchemaVersion(t *testing.T) {
+	var streamed, listed bytes.Buffer
+	if err := renderUpdateStream(&streamed, "dev", nil, "json", feedUpdates(txnUpdate("tx-1", 7, "c1")), 0); err != nil {
+		t.Fatalf("renderUpdateStream: %v", err)
+	}
+	if err := renderUpdateList(&listed, "dev", nil, "json", feedUpdates(txnUpdate("tx-1", 50, "c1")), 10, 5, 50); err != nil {
+		t.Fatalf("renderUpdateList: %v", err)
+	}
+	for name, out := range map[string]*bytes.Buffer{"tx stream": &streamed, "tx list": &listed} {
+		var got struct {
+			SchemaVersion int `json:"schema_version"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("%s: invalid JSON: %v\n%s", name, err, out.String())
+		}
+		if got.SchemaVersion != apitypes.SchemaVersion {
+			t.Errorf("%s: schema_version = %d, want %d", name, got.SchemaVersion, apitypes.SchemaVersion)
+		}
 	}
 }

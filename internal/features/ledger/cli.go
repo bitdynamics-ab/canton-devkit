@@ -18,8 +18,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-const contractsTxSchemaVersion = 1
-
 func ContractsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "contracts",
@@ -378,7 +376,7 @@ func renderTxReplay(out io.Writer, instance string, parties []string, format str
 	}
 	if format == "json" {
 		resp := apitypes.TxReplayResponse{
-			SchemaVersion: contractsTxSchemaVersion,
+			SchemaVersion: apitypes.SchemaVersion,
 			Instance:      instance,
 			Parties:       parties,
 			UpdateID:      txn.UpdateId,
@@ -570,7 +568,7 @@ func renderACSStream(
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(apitypes.ContractsListResponse{
-			SchemaVersion: contractsTxSchemaVersion,
+			SchemaVersion: apitypes.SchemaVersion,
 			Instance:      instance,
 			Parties:       parties,
 			LedgerEnd:     offset,
@@ -654,7 +652,7 @@ func renderUpdateStream(
 		events := eventRowsFrom(txn)
 		if format == "json" {
 			_ = jsonEnc.Encode(map[string]any{
-				"schema_version": contractsTxSchemaVersion,
+				"schema_version": apitypes.SchemaVersion,
 				"update_id":      txn.UpdateId,
 				"offset":         txn.Offset,
 				"effective_at":   txn.EffectiveAt.AsTime(),
@@ -759,7 +757,7 @@ func renderUpdateList(
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(map[string]any{
-			"schema_version":  contractsTxSchemaVersion,
+			"schema_version":  apitypes.SchemaVersion,
 			"instance":        instance,
 			"parties":         parties,
 			"scanned_from":    beginExclusive,
