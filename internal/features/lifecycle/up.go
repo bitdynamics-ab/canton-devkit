@@ -438,13 +438,13 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			masker.Mask(c.JWT)
 		}
 	}
+	prog.FinishStep(progress.StepCaptureJWTs, "")
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
 	}
-	prog.FinishStep(progress.StepCaptureJWTs, "")
 
 	if hasObservabilityProfile {
 		if _, err := RegisterInstanceAndEnsureStack(ctx, state, prog.Err()); err != nil {

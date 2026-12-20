@@ -63,7 +63,7 @@ func TestRunUp_RecordsSchemaV2Fields(t *testing.T) {
 	for _, st := range s.LastUpTimings {
 		steps = append(steps, st.Step)
 	}
-	for _, want := range []progress.Step{progress.StepResolveVersion, progress.StepAcquireLock, progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy} {
+	for _, want := range []progress.Step{progress.StepResolveVersion, progress.StepAcquireLock, progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy, progress.StepCaptureJWTs} {
 		if !slices.Contains(steps, string(want)) {
 			t.Errorf("last_up_timings missing %s: %v", want, steps)
 		}
