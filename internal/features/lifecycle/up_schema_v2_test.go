@@ -124,3 +124,27 @@ func TestRunUp_RefusesAnEntryWrittenByANewerDevKit(t *testing.T) {
 		t.Error("RunUp rewrote a state file it could not read")
 	}
 }
+
+func TestRunUp_CorruptEntryRefusalNamesTheFileToMoveAside(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	name := "corrupt"
+	path := registry.PathFor(name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	stub := &composeRunnerStub{}
+	code, output := runUpWithStub(t, name, stub)
+	if code != exitcode.ExitUserError {
+		t.Fatalf("RunUp = %d, want ExitUserError\n%s", code, output)
+	}
+	if !strings.Contains(output, "at "+path+",") || !strings.Contains(output, "move it aside") {
+		t.Errorf("refusal does not name %s with a move-aside hint:\n%s", path, output)
+	}
+	if stub.upCalls != 0 {
+		t.Errorf("compose up ran %d times, want 0", stub.upCalls)
+	}
+}

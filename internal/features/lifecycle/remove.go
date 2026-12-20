@@ -125,7 +125,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 		return exitcode.ExitSuccess
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s: read state: %s\n", name, err)
+		_, _ = fmt.Fprintf(errw, "%s: %s\n", unreadableStateRefusal(name), err)
 		return exitcode.ExitRuntimeFailure
 	}
 
@@ -229,7 +229,7 @@ func dryRunRemoveOne(out io.Writer, errw io.Writer, opts *RemoveOptions, name st
 		return exitcode.ExitSuccess
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s: read state: %s\n", name, err)
+		_, _ = fmt.Fprintf(errw, "%s: %s\n", unreadableStateRefusal(name), err)
 		return exitcode.ExitRuntimeFailure
 	}
 

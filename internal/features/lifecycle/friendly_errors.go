@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
@@ -39,6 +40,13 @@ func (f *FriendlyError) Error() string {
 }
 
 func (f *FriendlyError) Unwrap() error { return f.Cause }
+
+func unreadableStateRefusal(name string) string {
+	return fmt.Sprintf(
+		"cannot read the registry entry for %q at %s, so it was left untouched. "+
+			"If the file is damaged, move it aside (for example to state.json.broken) and run the command again",
+		name, registry.PathFor(name))
+}
 
 func NewFriendly(code ErrorCode, summary string, cause error, remediation ...string) *FriendlyError {
 	return &FriendlyError{

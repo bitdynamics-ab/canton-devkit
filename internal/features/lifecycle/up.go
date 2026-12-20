@@ -80,8 +80,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	prog.StartStep(progress.StepResolveVersion, "")
 	existing, readErr := registry.Read(opts.Name)
 	if readErr != nil && !errors.Is(readErr, registry.ErrNotFound) {
-		prog.FailStep(progress.StepResolveVersion, fmt.Sprintf(
-			"cannot read the registry entry for %q, so up will not overwrite it", opts.Name), readErr)
+		prog.FailStep(progress.StepResolveVersion, unreadableStateRefusal(opts.Name), readErr)
 		return exitcode.ExitUserError
 	}
 	req := versionRequestFor(opts, existing)

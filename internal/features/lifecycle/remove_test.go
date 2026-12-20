@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -53,6 +54,30 @@ func TestRunRemove_StoppedInstanceDeletesRegistry(t *testing.T) {
 	}
 	if _, err := registry.Read("stopped-one"); err != registry.ErrNotFound {
 		t.Errorf("registry entry should be gone, got err=%v", err)
+	}
+}
+
+func TestRunRemove_CorruptEntryRefusalNamesTheFileToMoveAside(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstanceStatus(t, "corrupt", registry.StatusStopped)
+	path := registry.PathFor("corrupt")
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	code := RunRemove(context.Background(), &out, &errBuf, &RemoveOptions{
+		Name:      "corrupt",
+		NewRunner: nilDowner(),
+	})
+	if code != exitcode.ExitRuntimeFailure {
+		t.Fatalf("RunRemove = %d, want ExitRuntimeFailure; stderr=%q", code, errBuf.String())
+	}
+	if msg := errBuf.String(); !strings.Contains(msg, "at "+path+",") || !strings.Contains(msg, "move it aside") {
+		t.Errorf("refusal does not name %s with a move-aside hint: %q", path, msg)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("refused remove must leave %s in place: %v", path, err)
 	}
 }
 
