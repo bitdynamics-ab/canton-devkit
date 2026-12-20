@@ -23,6 +23,7 @@ plus every tag the upstream canton-network/splice repository currently
 exposes.
 
 Per-row status:
+  latest          — supported, and the catalogue's latest_alias.
   supported       — catalogued; upstream pin matches.
   drifted         — catalogued; upstream tag was force-moved (security
                     signal — re-review the catalogue entry).
