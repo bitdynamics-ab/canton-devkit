@@ -13,10 +13,11 @@ func TestParseComposeImagesJSON(t *testing.T) {
 	  {"ID":"sha256:bbb","ContainerName":"x-wallet-app-provider","Repository":"ghcr.io/ds/wallet-web-ui","Tag":"0.6.4"},
 	  {"ID":"sha256:bbb","ContainerName":"x-wallet-app-user","Repository":"ghcr.io/ds/wallet-web-ui","Tag":"0.6.4"},
 	  {"ID":"sha256:ccc","ContainerName":"x-built","Repository":"","Tag":"latest"},
+	  {"ID":"sha256:ddd","ContainerName":"x-multi-sync-startup","Repository":"x-multi-sync-startup","Tag":"latest"},
 	  {"ID":"","ContainerName":"x-noid","Repository":"ghcr.io/ds/scan-web-ui","Tag":"0.6.4"}
 	]`)
 
-	got, err := parseComposeImagesJSON(raw)
+	got, err := parseComposeImagesJSON(raw, "x")
 	if err != nil {
 		t.Fatalf("parseComposeImagesJSON: %v", err)
 	}
@@ -30,13 +31,13 @@ func TestParseComposeImagesJSON(t *testing.T) {
 }
 
 func TestParseComposeImagesJSON_EmptyAndGarbage(t *testing.T) {
-	if got, err := parseComposeImagesJSON([]byte("  \n")); err != nil || got != nil {
+	if got, err := parseComposeImagesJSON([]byte("  \n"), "x"); err != nil || got != nil {
 		t.Errorf("empty: got (%v,%v), want (nil,nil)", got, err)
 	}
-	if got, err := parseComposeImagesJSON([]byte("not json")); err == nil || got != nil {
+	if got, err := parseComposeImagesJSON([]byte("not json"), "x"); err == nil || got != nil {
 		t.Errorf("garbage: got (%v,%v), want (nil, error)", got, err)
 	}
-	if got, err := parseComposeImagesJSON([]byte(`[{"ID":"","Repository":""}]`)); err != nil || got != nil {
+	if got, err := parseComposeImagesJSON([]byte(`[{"ID":"","Repository":""}]`), "x"); err != nil || got != nil {
 		t.Errorf("all-empty entries: got (%v,%v), want (nil,nil)", got, err)
 	}
 }

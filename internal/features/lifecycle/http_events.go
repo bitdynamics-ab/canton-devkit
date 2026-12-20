@@ -8,6 +8,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpsec"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -46,7 +47,7 @@ func handleInstanceEvents(hub *stream.Hub) http.HandlerFunc {
 		w.WriteHeader(http.StatusOK)
 		flusher.Flush()
 
-		topic := TopicFor(name)
+		topic := progress.TopicFor(name)
 		ch, cancel := hub.SubscribeWithReplay(topic)
 		defer cancel()
 

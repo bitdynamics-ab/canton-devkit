@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -68,6 +69,9 @@ func TestScrapeMetrics_PopulatesLatencyBlock(t *testing.T) {
 	report, err := scrapeMetrics(ctx, host, port, "")
 	if err != nil {
 		t.Fatalf("scrapeMetrics: %v", err)
+	}
+	if report.SchemaVersion != apitypes.SchemaVersion {
+		t.Errorf("schema_version = %d, want %d", report.SchemaVersion, apitypes.SchemaVersion)
 	}
 	if report.Latency.AvgMs == nil || *report.Latency.AvgMs < 99.9 || *report.Latency.AvgMs > 100.1 {
 		t.Errorf("avg = %v, want ~100 ms", report.Latency.AvgMs)
@@ -167,7 +171,7 @@ func TestRenderMetricsText_IncludesLatencyAndGrafana(t *testing.T) {
 	p99 := 120.0
 	tps := 12.5
 	report := &metricsReport{
-		SchemaVersion: schemaVersion,
+		SchemaVersion: apitypes.SchemaVersion,
 		LedgerTPS:     &tps,
 		Latency:       latencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
 		Dashboards:    dashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
@@ -186,7 +190,7 @@ func TestRenderMetricsText_IncludesLatencyAndGrafana(t *testing.T) {
 func TestRenderMetricsText_OmitsPercentilesWhenAbsent(t *testing.T) {
 	avg := 113.0
 	report := &metricsReport{
-		SchemaVersion: schemaVersion,
+		SchemaVersion: apitypes.SchemaVersion,
 		Latency:       latencyReport{AvgMs: &avg},
 	}
 	var buf bytes.Buffer
@@ -203,7 +207,7 @@ func TestRenderMetricsText_OmitsPercentilesWhenAbsent(t *testing.T) {
 }
 
 func TestRenderMetricsText_GrafanaHintWhenObsOff(t *testing.T) {
-	report := &metricsReport{SchemaVersion: schemaVersion}
+	report := &metricsReport{SchemaVersion: apitypes.SchemaVersion}
 	var buf bytes.Buffer
 	renderMetricsText(&buf, "demo", "127.0.0.1", 9090, report)
 	out := buf.String()
@@ -218,7 +222,7 @@ func TestRenderMetricsText_GrafanaHintWhenObsOff(t *testing.T) {
 func TestMetricsReport_JSONShape(t *testing.T) {
 	avg, p50, p95, p99 := 0.5, 1.0, 2.0, 3.0
 	report := &metricsReport{
-		SchemaVersion: schemaVersion,
+		SchemaVersion: apitypes.SchemaVersion,
 		Latency:       latencyReport{AvgMs: &avg, P50Ms: &p50, P95Ms: &p95, P99Ms: &p99},
 		Dashboards:    dashboardsBlock{GrafanaURL: "http://localhost:3001/d/canton-localnet-v1"},
 	}

@@ -12,6 +12,7 @@ function setupFetch(
     summary?: "off" | { tps: number };
     tx?: { status: number; body: unknown };
     instanceStatus?: string;
+    containers?: unknown;
   } = {},
 ) {
   const calls: { url: string; method: string }[] = [];
@@ -26,8 +27,8 @@ function setupFetch(
     calls.push({ url, method: init?.method ?? "GET" });
 
     if (url.endsWith("/containers"))
-      return json({
-        schema_version: 1,
+      return json(cfg.containers ?? {
+        schema_version: 2,
         instance: "demo",
         containers: [
           {
@@ -58,7 +59,7 @@ function setupFetch(
           409,
         );
       return json({
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         metrics: { ledger_tps_5m: cfg.summary.tps },
       });
@@ -74,7 +75,7 @@ function setupFetch(
 
     if (url.endsWith("/jwt"))
       return json({
-        schema_version: 1,
+        schema_version: 2,
         token: "header.payload.signature",
         party: "alice::abc",
         audience: "https://canton.network.global",
@@ -86,7 +87,7 @@ function setupFetch(
     if (url.includes("/app-config")) {
       if (url.includes("format=json"))
         return json({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           vars: { CANTON_APP_USER_PARTY: "alice::abc" },
         });
@@ -96,7 +97,7 @@ function setupFetch(
     if (url.includes("/transactions")) {
       if (cfg.tx) return json(cfg.tx.body, cfg.tx.status);
       return json({
-        schema_version: 1,
+        schema_version: 2,
         instance: "demo",
         role: "app-provider",
         ledger_end: 1200,
@@ -117,7 +118,7 @@ function setupFetch(
     }
 
     if (url.includes("/observability"))
-      return json({ schema_version: 1, instance: "demo", prometheus: true, grafana: true, enabled: true });
+      return json({ schema_version: 2, instance: "demo", prometheus: true, grafana: true, enabled: true });
 
     if (
       url.endsWith("/stop") ||
@@ -128,11 +129,11 @@ function setupFetch(
     )
       return Promise.resolve(new Response(null, { status: 204 }));
     if (url.endsWith("/recreate"))
-      return json({ schema_version: 1, instance: "demo", events_url: "/api/instances/demo/events" }, 202);
+      return json({ schema_version: 2, instance: "demo", events_url: "/api/instances/demo/events" }, 202);
 
     if (/\/api\/instances\/[^/?]+(?:\?|$)/.test(url))
       return json({
-        schema_version: 1,
+        schema_version: 2,
         name: "demo",
         splice_version: "0.6.4",
         status: cfg.instanceStatus ?? "running",
@@ -320,6 +321,51 @@ describe("InstanceOverview — endpoints + containers", () => {
     expect(screen.getByText("9 minutes")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 healthy")).toBeInTheDocument();
   });
+
+  it("shows a completed one-shot as settled, not failed", async () => {
+    setupFetch({
+      containers: {
+        schema_version: 2,
+        instance: "demo",
+        containers: [
+          {
+            name: "cdk-demo-multi-sync-startup-1",
+            service: "multi-sync-startup",
+            state: "exited",
+            status: "Exited (0) 2 minutes ago",
+            exit_code: 0,
+            one_shot: true,
+            verdict: "completed",
+          },
+          {
+            name: "cdk-demo-canton-1",
+            service: "canton",
+            state: "running",
+            health: "healthy",
+            status: "Up 9 minutes (healthy)",
+            exit_code: 0,
+            verdict: "ready",
+          },
+        ],
+        healthy_count: 1,
+        starting_count: 0,
+        unhealthy_count: 0,
+        restarting_count: 0,
+        exited_count: 0,
+        completed_count: 1,
+      },
+    });
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    expect(await screen.findByText("completed")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 healthy")).toBeInTheDocument();
+    const services = screen
+      .getAllByRole("button", { name: /^View logs for / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(services).toEqual([
+      "View logs for cdk-demo-canton-1",
+      "View logs for cdk-demo-multi-sync-startup-1",
+    ]);
+  });
 });
 
 describe("InstanceOverview — JWT + app config", () => {
@@ -405,7 +451,7 @@ describe("InstanceOverview — fetch lifecycle", () => {
           return Promise.resolve(
             new Response(
               JSON.stringify({
-                schema_version: 1,
+                schema_version: 2,
                 name: which,
                 splice_version: i === 1 ? "0.6.4" : "0.6.3",
                 status: "stopped",

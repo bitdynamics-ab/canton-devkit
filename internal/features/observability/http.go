@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -260,7 +261,7 @@ func handleMetricsSummary(deps Deps) http.HandlerFunc {
 			"grafana_url": grafanaURLForState(ctx, deps, state),
 		}
 		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-			"schema_version": 1,
+			"schema_version": apitypes.SchemaVersion,
 			"instance":       name,
 			"scope":          scope,
 			"metrics":        out,

@@ -201,3 +201,15 @@ func TestFriendlyExit_PreservesExitCodeError(t *testing.T) {
 		t.Errorf("plain-wrapped ExitCodeError: got %d, want ExitRuntimeFailure (%d)", code, exitcode.ExitRuntimeFailure)
 	}
 }
+
+func TestUpFailureCodes_MatchWebUIRemediationKeys(t *testing.T) {
+	for got, want := range map[ErrorCode]string{
+		ErrCodePortsInUse:         "PORTS_IN_USE",
+		ErrCodeCantonOOM:          "CANTON_OOM",
+		ErrCodeContainerUnhealthy: "CONTAINER_UNHEALTHY",
+	} {
+		if got != want {
+			t.Errorf("error code = %q, want %q", got, want)
+		}
+	}
+}

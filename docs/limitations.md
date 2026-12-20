@@ -18,6 +18,27 @@ resolved.
   must be torn down with that older binary and re-created under a
   DNS-label name.
 
+## API schema version 2
+
+DevKit's JSON output and Web UI API are at `schema_version` 2. The change from 1:
+
+- `localnet versions --format=json` prints an object (`schema_version`, `latest_alias`, `versions`, …) with snake_case fields, instead of a bare array with `Tag`, `Status` and `CataloguedCommit` keys. Scripts that read the old array need updating.
+- Progress events for `up`, `down`, `snapshot` and `restore`, in the Web UI's server-sent events and in `--progress json`, carry `schema_version`, `seq`, `time`, `operation` and `instance` on every event.
+
+The Web UI compares its own `schema_version` with the server's on load and shows a schema-version mismatch screen if they differ, for example a browser tab still running an older DevKit's UI. Reload the tab after upgrading.
+
+## Registry schema 2
+
+Each instance's record lives in `~/.canton-devkit/localnet/<name>/state.json`. This DevKit writes schema 2, which adds the instance's topology (participants, synchronizers and a fingerprint), its host binding, the DevKit version that started it, the files DevKit generated for it and the duration of each step of the last `up`.
+
+- A schema 1 record is upgraded in memory when DevKit reads it, and saved as schema 2 the next time DevKit saves the record. Before that first save, the original file is copied to `state.v1.json` in the same directory.
+- An older DevKit's `status`, `down` and other commands that read the record refuse a schema 2 record and ask you to upgrade. **An older DevKit's `localnet up` does not check:** it treats the instance as new, starts it with that DevKit's default Splice version and replaces `state.json`. Do not run an older DevKit's `up` on an instance this DevKit has used.
+- To go back to an older DevKit, copy `state.v1.json` over `state.json` first; anything that changed after the upgrade is not in the copy.
+- `state.v1.json` is written only once. If an older DevKit rewrites the record as schema 1 and you upgrade again, the backup still holds the first upgrade's copy, not the newer one.
+- This DevKit's `up` refuses a record it cannot read, such as one written by a newer DevKit, instead of replacing it.
+- A snapshot taken on this DevKit carries snapshot schema 3 and a schema 2 record, so an older DevKit refuses to restore it before touching the database. This DevKit still restores snapshots taken on older DevKits.
+- Containers now carry the labels `io.canton-devkit.instance`, `io.canton-devkit.schema` and `io.canton-devkit.fingerprint`. Because the labels are new, the first `up` after upgrading recreates any containers the instance still has. The ledger data in the Postgres volume is kept.
+
 ## Container image pinning
 
 - **Splice container images are pulled by mutable ghcr tags, not

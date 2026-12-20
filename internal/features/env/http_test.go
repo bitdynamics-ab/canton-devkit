@@ -86,8 +86,8 @@ func TestJWT_DefaultRoleIssued(t *testing.T) {
 	if got.Party != "app-provider::1220a8d2" {
 		t.Errorf("Party = %q, want recorded party", got.Party)
 	}
-	if got.SchemaVersion != schemaVersion {
-		t.Errorf("SchemaVersion = %d, want %d", got.SchemaVersion, schemaVersion)
+	if got.SchemaVersion != apitypes.SchemaVersion {
+		t.Errorf("SchemaVersion = %d, want %d", got.SchemaVersion, apitypes.SchemaVersion)
 	}
 	if n := strings.Count(got.Token, "."); n != 2 {
 		t.Errorf("Token shape unexpected; %d dots: %q", n, got.Token)
@@ -257,7 +257,7 @@ func TestAppConfig_YAMLFormat(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	for _, want := range []string{
 		"instance: demo",
-		"schema_version: 1",
+		"schema_version: 2",
 		"vars:",
 		"  CANTON_APP_PROVIDER_UI_PORT: 4445",
 		"  CANTON_PARTICIPANT_LEDGER_APP_PROVIDER_PORT: 3901",

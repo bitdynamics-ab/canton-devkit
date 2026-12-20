@@ -36,13 +36,13 @@ function mockRes(): ServerResponse & { status: number; headers: Record<string, s
 }
 
 describe("mock router", () => {
-  it("GET /api/version returns schema 1", () => {
+  it("GET /api/version returns schema 2", () => {
     const router = createMockRouter();
     const res = mockRes();
     router.handle(mockReq("GET"), res, "/api/version");
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.schema_version).toBe(1);
+    expect(body.schema_version).toBe(2);
   });
 
   it("GET /api/instances returns seeded demo instance", () => {
@@ -87,7 +87,7 @@ describe("mock router", () => {
     router.handle(mockReq("GET"), res, "/api/tokens/identity?instance=demo&role=app-provider");
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.schema_version).toBe(1);
+    expect(body.schema_version).toBe(2);
     expect(body.instance).toBe("demo");
     expect(body.available_roles).toContain("app-user");
     expect(body.current_role).toBe("app-provider");

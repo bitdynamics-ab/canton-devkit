@@ -13,6 +13,7 @@ type Snapshot struct {
 type SnapshotDatabase struct {
 	Engine        string `json:"engine"`
 	PostgresImage string `json:"postgres_image"`
+	PgDataMount   string `json:"pg_data_mount,omitempty"`
 	User          string `json:"user"`
 	VolumeSuffix  string `json:"volume_suffix"`
 	DatabaseCount int    `json:"database_count"`

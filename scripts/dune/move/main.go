@@ -42,6 +42,9 @@ Applied lines are detected from the tree, so reruns converge. A file line
 whose destination already holds files matching it is applied, so it refuses
 to move new matches there, such as another feature's staged files, unless an
 earlier line of the same run moved files into that destination.
+A spec records one move. When a later spec moves the same file again, the
+earlier spec stops rerunning cleanly; only the latest spec for a file reruns
+as already applied.
 
 `
 

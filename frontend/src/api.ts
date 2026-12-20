@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export class ApiError extends Error {
   status: number;
@@ -91,6 +91,28 @@ export interface Instance {
   data_dir: string;
   live_probe_failed?: boolean;
   endpoints?: Endpoint[];
+  topology?: Topology;
+  host_binding?: HostBinding;
+  devkit_version?: string;
+}
+
+export interface SynchronizerRef {
+  alias: string;
+  id?: string;
+  kind: "global" | "dedicated";
+}
+
+export interface Topology {
+  profile: string;
+  participants: string[];
+  default_participant: string;
+  synchronizers: SynchronizerRef[];
+  fingerprint: string;
+}
+
+export interface HostBinding {
+  mode: string;
+  ip?: string;
 }
 
 export const fetchVersion = () => apiFetch<VersionResponse>("/api/version");
@@ -107,7 +129,12 @@ export interface ContainerHealth {
   health?: string;
   status: string;
   image?: string;
+  exit_code?: number;
+  one_shot?: boolean;
+  verdict?: ContainerVerdict;
 }
+
+export type ContainerVerdict = "ready" | "waiting" | "completed" | "failed";
 
 export interface ContainersResponse {
   schema_version: number;
@@ -118,6 +145,7 @@ export interface ContainersResponse {
   unhealthy_count: number;
   restarting_count: number;
   exited_count: number;
+  completed_count?: number;
   cpu_percent?: number;
   mem_used_bytes?: number;
   mem_limit_bytes?: number;
@@ -228,16 +256,21 @@ export const fetchAppConfigJSON = (name: string) =>
 export interface SpliceVersionEntry {
   tag: string;
   status: "latest" | "supported" | "available" | "drifted" | "catalogued-only";
+  channel?: string;
   major: string;
   commit: string;
-  note?: string;
+  upstream_commit?: string;
+  image_repo?: string;
   v2_capable?: boolean;
+  note?: string;
 }
 
 export interface SpliceVersionsResponse {
   schema_version: number;
   latest_alias: string;
   versions: SpliceVersionEntry[];
+  upstream_fetched: boolean;
+  upstream_warning?: string;
 }
 
 export const fetchSpliceVersions = () =>
@@ -1097,7 +1130,17 @@ export async function cancelInstanceUp(name: string): Promise<void> {
   }
 }
 
-export type CreateProgressEvent =
+export type ProgressOperation = "up" | "down" | "snapshot" | "restore";
+
+interface ProgressEnvelope {
+  schema_version?: number;
+  seq?: number;
+  time?: string;
+  operation?: ProgressOperation;
+  instance?: string;
+}
+
+export type CreateProgressEvent = ProgressEnvelope & (
   | StepStartedEvent
   | StepProgressEvent
   | StepFinishedEvent
@@ -1105,7 +1148,9 @@ export type CreateProgressEvent =
   | WarnEvent
   | DoneEvent
   | OutputEvent
-  | CancelledEvent;
+  | CancelledEvent
+  | ResultEvent
+);
 
 export type StepName =
   | "resolve_version"
@@ -1139,6 +1184,32 @@ export const STEP_LABELS: Record<StepName, string> = {
   capture_jwts: "Capture JWTs · register endpoints",
 };
 
+export type OperationStepName =
+  | "preflight"
+  | "stop_services"
+  | "quiesce"
+  | "dump_database"
+  | "write_archive"
+  | "validate_archive"
+  | "restore_database";
+
+export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = {
+  preflight: "Running preflight checks",
+  stop_services: "Stopping services",
+  quiesce: "Pausing writers",
+  dump_database: "Dumping Postgres",
+  write_archive: "Writing archive",
+  validate_archive: "Validating archive",
+  restore_database: "Restoring database",
+};
+
+export type OperationProgressEvent = ProgressEnvelope & {
+  kind: CreateProgressEvent["kind"];
+  step?: OperationStepName;
+  summary?: string;
+  cause?: string;
+};
+
 interface StepStartedEvent {
   kind: "step.started";
   step: StepName;
@@ -1154,10 +1225,12 @@ interface StepFinishedEvent {
   kind: "step.finished";
   step: StepName;
   detail?: string;
+  elapsed_ms?: number;
 }
 interface StepFailedEvent {
   kind: "step.failed";
   step: StepName;
+  elapsed_ms?: number;
   summary?: string;
   cause?: string;
   error_code?: ErrorCode;
@@ -1178,6 +1251,10 @@ interface OutputEvent {
 interface CancelledEvent {
   kind: "cancelled";
   reason?: string;
+}
+interface ResultEvent {
+  kind: "result";
+  result?: unknown;
 }
 
 export interface Skill {

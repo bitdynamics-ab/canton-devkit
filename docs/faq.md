@@ -79,6 +79,10 @@ The curated catalogue's `latest_alias` (a production-ready stable
 release). `localnet versions` lists the full catalogue; `--allow-uncurated`
 plus an explicit tag lets you run an upstream version not yet curated.
 
+Without `--version`, `up` uses `latest` only for a new instance. An
+existing instance, for example one you stopped with `down` or restored
+from a snapshot, starts again on the Splice version it was created with.
+
 ### What's the difference between the curated catalogue and runtime resolution?
 
 Curated entries (in `versions.json`) are tested and pinned by commit +

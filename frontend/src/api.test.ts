@@ -61,7 +61,7 @@ describe("apiFetch", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ name: "canton-devkit", schema_version: 1 }), {
+        new Response(JSON.stringify({ name: "canton-devkit", schema_version: 2 }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -189,7 +189,7 @@ describe("issueJwt", () => {
         Promise.resolve(
           new Response(
             JSON.stringify({
-              schema_version: 1,
+              schema_version: 2,
                token: "header.payload.signature",
               party: "alice::abc",
               audience: "https://canton.network.global",
@@ -214,7 +214,7 @@ describe("issueJwt", () => {
 
   it("url-encodes the instance name (defence against path traversal)", async () => {
     const fetchSpy = vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ schema_version: 1, token: "header.payload.signature", party: "x", audience: "y", role: "z", warning_dev_secret: "" }), {
+        new Response(JSON.stringify({ schema_version: 2, token: "header.payload.signature", party: "x", audience: "y", role: "z", warning_dev_secret: "" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),
@@ -260,7 +260,7 @@ describe("setObservability", () => {
     const fetchSpy = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           prometheus: true,
           grafana: true,
@@ -301,7 +301,7 @@ describe("setObservability", () => {
   it("url-encodes the instance name", async () => {
     const fetchSpy = vi.fn().mockResolvedValue(
       new Response(
-        JSON.stringify({ schema_version: 1, instance: "x", prometheus: false, grafana: false, enabled: false }),
+        JSON.stringify({ schema_version: 2, instance: "x", prometheus: false, grafana: false, enabled: false }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
     );
@@ -322,7 +322,7 @@ describe("fetchContractDetail", () => {
     const fetchSpy = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          schema_version: 1,
+          schema_version: 2,
           instance: "demo",
           role: "app-user",
           contract: {

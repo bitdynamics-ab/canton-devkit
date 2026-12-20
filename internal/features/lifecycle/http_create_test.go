@@ -133,7 +133,7 @@ func TestCreate_AcceptedReturns202WithEventsURL(t *testing.T) {
 		t.Fatalf("status = %d, want 202; body: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp upAcceptedResponse
+	var resp types.CreateInstanceAccepted
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -235,9 +235,9 @@ func TestCreate_UncuratedRunsPreflightGate(t *testing.T) {
 func TestInstanceEvents_StreamsBufferedEvents(t *testing.T) {
 	hub := stream.New()
 	defer hub.Close()
-	hub.EnableBuffering(TopicFor("alpha"), 32)
+	hub.EnableBuffering(progress.TopicFor("alpha"), 32)
 
-	prog := NewSSEProgress(hub, "alpha")
+	prog := progress.NewSSEProgress(hub, "alpha", types.OperationUp)
 	prog.Warn("first")
 	prog.Warn("second")
 

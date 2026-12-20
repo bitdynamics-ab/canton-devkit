@@ -241,6 +241,89 @@ func TestRestore_RefusesNewerSchema(t *testing.T) {
 	}
 }
 
+func TestRestore_AcceptsHeaderSchemaUpToCurrent(t *testing.T) {
+	for _, v := range []int{2, 3} {
+		t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+		seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
+		fa := &fakeArchiver{}
+		installFake(t, fa)
+		dst := filepath.Join(t.TempDir(), "a.tgz")
+		dump := []byte("dump")
+		h := validHeader("demo", "0.6.4", dump)
+		h.SchemaVersion = v
+		writeArchive(t, dst, h, stateFor(t, "demo", "0.6.4"), dump)
+
+		var out, errBuf bytes.Buffer
+		if code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dst, false); code != exitcode.ExitSuccess {
+			t.Fatalf("header schema %d: code=%d stderr=%q", v, code, errBuf.String())
+		}
+		if !bytes.Equal(fa.Restored, dump) {
+			t.Errorf("header schema %d: restored dump = %q, want %q", v, fa.Restored, dump)
+		}
+	}
+}
+
+func TestRestore_RefusesEmbeddedStateFromNewerRegistrySchema(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
+	before, err := os.ReadFile(registry.PathFor("demo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fa := &fakeArchiver{}
+	installFake(t, fa)
+	dst := filepath.Join(t.TempDir(), "future-state.tgz")
+	dump := []byte("dump")
+	embedded := stateFor(t, "demo", "0.6.4")
+	embedded.SchemaVersion = registry.SchemaVersion + 1
+	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), embedded, dump)
+
+	var out, errBuf bytes.Buffer
+	if code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dst, false); code != exitcode.ExitUserError {
+		t.Fatalf("code=%d want ExitUserError", code)
+	}
+	if !strings.Contains(errBuf.String(), "newer than") {
+		t.Errorf("stderr=%q", errBuf.String())
+	}
+	if fa.RestoredVolume != "" || fa.Restored != nil {
+		t.Errorf("database restore ran before the schema check: volume=%q bytes=%q", fa.RestoredVolume, fa.Restored)
+	}
+	after, err := os.ReadFile(registry.PathFor("demo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("state.json changed on a refused restore:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+func TestRestore_MigratesEmbeddedV1State(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
+	fa := &fakeArchiver{}
+	installFake(t, fa)
+	dst := filepath.Join(t.TempDir(), "v1-state.tgz")
+	dump := []byte("dump")
+	embedded := stateFor(t, "demo", "0.6.4")
+	embedded.SchemaVersion = 1
+	writeArchive(t, dst, validHeader("demo", "0.6.4", dump), embedded, dump)
+
+	var out, errBuf bytes.Buffer
+	if code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dst, false); code != exitcode.ExitSuccess {
+		t.Fatalf("code=%d stderr=%q", code, errBuf.String())
+	}
+	if !bytes.Equal(fa.Restored, dump) {
+		t.Errorf("restored dump = %q, want %q", fa.Restored, dump)
+	}
+	got, err := registry.Read("demo")
+	if err != nil {
+		t.Fatalf("read restored state: %v", err)
+	}
+	if got.SchemaVersion != registry.SchemaVersion || got.Topology == nil {
+		t.Errorf("embedded v1 state not migrated: schema=%d topology=%v", got.SchemaVersion, got.Topology)
+	}
+}
+
 func TestRestore_RefusesRunningInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusRunning)

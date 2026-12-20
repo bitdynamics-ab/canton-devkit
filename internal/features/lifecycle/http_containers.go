@@ -10,17 +10,29 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 type ContainerHealth struct {
-	Name    string `json:"name"`
-	Service string `json:"service"`
-	State   string `json:"state"`
-	Health  string `json:"health,omitempty"`
-	Status  string `json:"status"`
-	Image   string `json:"image,omitempty"`
+	Name     string         `json:"name"`
+	Service  string         `json:"service"`
+	State    string         `json:"state"`
+	Health   string         `json:"health,omitempty"`
+	Status   string         `json:"status"`
+	Image    string         `json:"image,omitempty"`
+	ExitCode int            `json:"exit_code"`
+	OneShot  bool           `json:"one_shot,omitempty"`
+	Verdict  docker.Verdict `json:"verdict"`
+}
+
+func annotateOneShots(health []ContainerHealth, state *registry.State) {
+	oneShot := oneShotSet(state)
+	for i := range health {
+		health[i].OneShot = oneShot[health[i].Service]
+		health[i].Verdict = docker.ClassifyContainer(health[i].State, health[i].Health, health[i].ExitCode, health[i].OneShot)
+	}
 }
 
 type ContainersResponse struct {
@@ -32,6 +44,7 @@ type ContainersResponse struct {
 	UnhealthyCount  int               `json:"unhealthy_count"`
 	RestartingCount int               `json:"restarting_count"`
 	ExitedCount     int               `json:"exited_count"`
+	CompletedCount  int               `json:"completed_count"`
 
 	CPUPercent    *float64 `json:"cpu_percent,omitempty"`
 	MemUsedBytes  *int64   `json:"mem_used_bytes,omitempty"`
@@ -72,12 +85,17 @@ func handleInstanceContainers() http.HandlerFunc {
 			return
 		}
 
+		annotateOneShots(health, state)
 		resp := ContainersResponse{
 			SchemaVersion: types.SchemaVersion,
 			Instance:      name,
 			Containers:    health,
 		}
 		for _, c := range health {
+			if c.Verdict == docker.VerdictCompleted {
+				resp.CompletedCount++
+				continue
+			}
 			switch c.Health {
 			case "healthy":
 				resp.HealthyCount++
@@ -140,12 +158,13 @@ func containersList(ctx context.Context, project string) ([]ContainerHealth, err
 	out := make([]ContainerHealth, 0, len(infos))
 	for _, c := range infos {
 		out = append(out, ContainerHealth{
-			Name:    c.Name,
-			Service: c.Service,
-			State:   c.State,
-			Health:  c.Health,
-			Status:  c.Status,
-			Image:   c.Image,
+			Name:     c.Name,
+			Service:  c.Service,
+			State:    c.State,
+			Health:   c.Health,
+			Status:   c.Status,
+			Image:    c.Image,
+			ExitCode: c.ExitCode,
 		})
 	}
 	return out, nil

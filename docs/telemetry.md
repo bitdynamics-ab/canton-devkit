@@ -52,7 +52,7 @@ bucket and nothing else:
 | `dpm/ci` | `true` `false` |
 | `dpm/llm_agent` | `claude` `copilot` `cursor` `gemini` `none` |
 | `dpm/docker_engine` | `docker` `colima` `orbstack` `podman` `other` |
-| `dpm/compose_version_bucket` | `v2.20-` `v2.20-v2.27` `v2.28+` |
+| `dpm/compose_version_bucket` | `v2.20-` `v2.20-v2.27` `v2.28+` (`v2.28+` includes Compose v5.x) |
 | `dpm/doctor_fail` | failing `doctor` check ids (only on `doctor` failure) |
 
 A period file is literally:

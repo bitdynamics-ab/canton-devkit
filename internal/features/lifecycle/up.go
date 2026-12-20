@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -48,6 +50,18 @@ type UpOptions struct {
 	NewRunner func(projectName string, composeFiles, envFiles, env []string, workDir string, logw io.Writer) composeOps
 }
 
+func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []string) *UpOptions {
+	return &UpOptions{
+		Name:              req.Name,
+		Version:           req.Version,
+		AllowUncurated:    req.AllowUncurated,
+		Profiles:          req.Profiles,
+		KnownProfiles:     knownProfiles,
+		PortBase:          req.PortBase,
+		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
+	}
+}
+
 func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -58,9 +72,19 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	startedAt := time.Now()
+	masker, _ := prog.(progress.SecretMasker)
+	reporter, _ := prog.(progress.ResultReporter)
+	timer := newStepTimer(prog)
+	prog = timer
 
 	prog.StartStep(progress.StepResolveVersion, "")
-	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, opts.Version, opts.AllowUncurated)
+	existing, readErr := registry.Read(opts.Name)
+	if readErr != nil && !errors.Is(readErr, registry.ErrNotFound) {
+		prog.FailStep(progress.StepResolveVersion, unreadableStateRefusal(opts.Name), readErr)
+		return exitcode.ExitUserError
+	}
+	req := versionRequestFor(opts, existing)
+	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
 		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitUserError
@@ -80,11 +104,25 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
 		return exitcode.ExitRuntimeFailure
 	}
-	prog.FinishStep(progress.StepResolveVersion,
-		fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion()))
+	resolvedDetail := fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion())
+	if req.reused {
+		resolvedDetail += " · kept from the previous up"
+	}
+	prog.FinishStep(progress.StepResolveVersion, resolvedDetail)
+	if existing != nil && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
+		prog.Warn(fmt.Sprintf(
+			"%q was created with Splice %s; starting it with Splice %s reuses that instance's database, "+
+				"which may not start under a different Postgres or Canton version. "+
+				"Run `localnet remove %s` first for a fresh instance",
+			opts.Name, existing.SpliceVersion, version.Tag, opts.Name))
+	}
 
-	_, _ = fmt.Fprintf(prog.Out(), "Starting Canton LocalNet %q (Splice %s, adapter %s)...\n",
-		opts.Name, version.Tag, adapter.MajorVersion())
+	keptNote := ""
+	if req.reused {
+		keptNote = ", kept from the previous up"
+	}
+	_, _ = fmt.Fprintf(prog.Out(), "Starting Canton LocalNet %q (Splice %s%s, adapter %s)...\n",
+		opts.Name, version.Tag, keptNote, adapter.MajorVersion())
 
 	prog.StartStep(progress.StepAcquireLock, "")
 	release, err := registry.Lock(opts.Name)
@@ -124,7 +162,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		if !report.OK() {
 			prog.FailStep(progress.StepPreflight,
 				"\nPreflight failed. Address the items above and re-run.",
-				WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
+				progress.WithCode(fmt.Errorf("preflight failed"), preflight.Code(report)))
 			return exitcode.ExitPreflightFail
 		}
 		prog.FinishStep(progress.StepPreflight, "")
@@ -151,7 +189,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	prog.StartStep(progress.StepPersistState, "")
 	dataDir := registry.DataDirFor(opts.Name)
 	containerPrefix := opts.Name + "-"
-	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix)
+	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
+	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	overlayPath, err := WriteContainerRenameOverlay(dataDir, containerPrefix, composeLabels(opts.Name, topology.Fingerprint))
 	if err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write container-rename overlay", err)
 		return exitcode.ExitRuntimeFailure
@@ -227,19 +267,24 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorImageDigests map[string]string
 	if prior, err := registry.Read(opts.Name); err == nil {
 		if prior.Status == registry.StatusRunning {
-			prog.FailStep(progress.StepPersistState, fmt.Sprintf(
-				"instance %q is already running — stop it first with "+
-					"`localnet down %s`, or bounce it with `localnet restart %s`",
-				opts.Name, opts.Name, opts.Name), nil)
-			return exitcode.ExitUserError
+			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+			if probeErr != nil || live {
+				prog.FailStep(progress.StepPersistState, fmt.Sprintf(
+					"instance %q is already running — stop it first with "+
+						"`localnet down %s`, or bounce it with `localnet restart %s`",
+					opts.Name, opts.Name, opts.Name), probeErr)
+				return exitcode.ExitUserError
+			}
+			prog.Warn(fmt.Sprintf(
+				"registry says %q is running, but Docker has no running containers "+
+					"for project %s; treating it as stopped",
+				opts.Name, prior.ComposeProject))
 		}
 		priorPorts = prior.Ports
 		if prior.SpliceVersion == version.Tag {
 			priorImageDigests = prior.ImageDigests
 		}
 	}
-
-	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
 
 	state := registry.NewState(opts.Name, version.Tag)
 	state.ComposeProject = "canton-" + opts.Name
@@ -254,6 +299,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.DataDir = dataDir
 	state.Ports = adapter.EndpointMap()
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
+	state.Topology = topology
+	state.DevKitVersion = buildinfo.Version()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write registry state", err)
@@ -279,7 +326,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			prog.FailStep(progress.StepPersistState,
 				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
 					"other instance and re-run `localnet up %s`.", err, opts.Name),
-				WithCode(err, ErrCodePortsInUse))
+				progress.WithCode(err, ErrCodePortsInUse))
 			return exitcode.ExitPreflightFail
 		}
 		prog.FailStep(progress.StepPersistState, "Failed to allocate UI ports", err)
@@ -315,11 +362,12 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	envFiles := append(adapter.EnvFiles(), overlayEnvPath)
 
+	state.OneShotServices = oneShotServicesFor(state)
 	var runner composeOps
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, composeFiles, envFiles, nil, projectDir, prog.Out())
 	} else {
-		runner = &docker.ComposeRunner{
+		cr := &docker.ComposeRunner{
 			ProjectName:  state.ComposeProject,
 			ComposeFiles: composeFiles,
 			EnvFiles:     envFiles,
@@ -327,6 +375,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			LogWriter:    prog.Out(),
 			Profiles:     enabledProfiles,
 		}
+		state.OneShotServices = detectOneShotServices(ctx, cr, state, prog)
+		cr.OneShotServices = state.OneShotServices
+		runner = cr
 	}
 
 	prog.StartStep(progress.StepStartServices, "")
@@ -355,7 +406,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			code = ErrCodeContainerUnhealthy
 		}
 		prog.FailStep(progress.StepWaitHealthy, "Services failed health check",
-			WithCode(err, code))
+			progress.WithCode(err, code))
 		return exitcode.ExitRuntimeFailure
 	}
 	prog.FinishStep(progress.StepWaitHealthy, "")
@@ -381,11 +432,18 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	if creds := captureCredentials(projectDir, prog.Err()); creds != nil {
 		state.Credentials = creds
 	}
+	if masker != nil {
+		for _, c := range state.Credentials {
+			masker.Mask(c.JWT)
+		}
+	}
+	prog.FinishStep(progress.StepCaptureJWTs, "")
 	state.Status = registry.StatusRunning
+	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
+	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
 	}
-	prog.FinishStep(progress.StepCaptureJWTs, "")
 
 	if hasObservabilityProfile {
 		if _, err := RegisterInstanceAndEnsureStack(ctx, state, prog.Err()); err != nil {
@@ -395,6 +453,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	renderWelcome(prog.Out(), opts.Name, version.Tag, state, time.Since(startedAt))
 
+	if reporter != nil {
+		if inst, err := CollectStatus(ctx, opts.Name, false); err == nil {
+			reporter.Result(inst)
+		}
+	}
 	prog.Done("")
 	return exitcode.ExitSuccess
 }
@@ -533,4 +596,42 @@ func shortSHA(s string) string {
 		return s
 	}
 	return s[:7]
+}
+
+func liveContainersExist(ctx context.Context, project string, list func(context.Context, string) ([]containers.Info, error)) (bool, error) {
+	if project == "" {
+		return false, fmt.Errorf("registry entry has no compose project")
+	}
+	infos, err := list(ctx, project)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range infos {
+		switch c.State {
+		case "running", "restarting", "paused":
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+type versionRequest struct {
+	tag            string
+	reused         bool
+	allowUncurated bool
+}
+
+func versionRequestFor(opts *UpOptions, existing *registry.State) versionRequest {
+	req := versionRequest{tag: opts.Version, allowUncurated: opts.AllowUncurated}
+	if existing == nil || existing.SpliceVersion == "" {
+		return req
+	}
+	if req.tag == "" {
+		req.tag = existing.SpliceVersion
+		req.reused = true
+	}
+	if req.tag == existing.SpliceVersion {
+		req.allowUncurated = true
+	}
+	return req
 }

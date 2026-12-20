@@ -59,19 +59,19 @@ describe("useConnectionHealth", () => {
     // First poll returns v1, second poll errors. The tooltip
     // contract requires the version stays available so the user
     // sees "last seen v1" rather than "unknown".
-    mockFetchSequence({ status: 200, body: { name: "x", schema_version: 1 } }, "error");
+    mockFetchSequence({ status: 200, body: { name: "x", schema_version: 2 } }, "error");
     const { result } = renderHook(() => useConnectionHealth(1_000));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(result.current.health).toBe("ok");
-    expect(result.current.serverVersion).toBe(1);
+    expect(result.current.serverVersion).toBe(2);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(result.current.health).toBe("offline");
     // The critical assertion — version stayed.
-    expect(result.current.serverVersion).toBe(1);
+    expect(result.current.serverVersion).toBe(2);
   });
 
   it("surfaces schema mismatch when the server's version drifts", async () => {

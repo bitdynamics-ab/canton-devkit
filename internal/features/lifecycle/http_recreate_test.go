@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
@@ -52,7 +53,7 @@ func TestRestart_StoppedInstance202(t *testing.T) {
 	if got := <-versions; got != "0.6.4" {
 		t.Errorf("recreate version = %q, want the recorded 0.6.4", got)
 	}
-	var body upAcceptedResponse
+	var body types.CreateInstanceAccepted
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}

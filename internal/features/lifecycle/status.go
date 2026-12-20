@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,6 +81,11 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 		DataDir:         s.DataDir,
 		Endpoints:       endpointsFromPorts(s.Name, s.Ports),
 		Credentials:     credentialsFor(s.Credentials),
+		Topology:        topologyFor(s.Topology),
+		DevKitVersion:   s.DevKitVersion,
+	}
+	if s.HostBinding != nil {
+		inst.HostBinding = &types.HostBinding{Mode: s.HostBinding.Mode, IP: s.HostBinding.IP}
 	}
 
 	if live {
@@ -110,6 +117,7 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 	if err != nil {
 		return nil, err
 	}
+	oneShot := oneShotSet(s)
 	var svcs []types.ServiceStatus
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
@@ -121,15 +129,44 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 		if len(parts) < 4 {
 			continue
 		}
+		exitCode, _ := strconv.Atoi(stringAt(parts, 6))
 		svcs = append(svcs, types.ServiceStatus{
 			Name:  trimContainerPrefix(parts[0], s.ContainerPrefix),
-			State: collapseState(parts[1], parts[2]),
+			State: serviceState(parts[1], parts[2], exitCode, oneShot[stringAt(parts, 5)]),
 			Image: parts[3],
-			Ports: stringAt(parts, 4),
+			Ports: formatPublishedPorts(stringAt(parts, 4)),
 		})
 	}
 	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
 	return svcs, nil
+}
+
+func formatPublishedPorts(publishersJSON string) string {
+	var publishers []struct {
+		PublishedPort int `json:"PublishedPort"`
+	}
+	if err := json.Unmarshal([]byte(publishersJSON), &publishers); err != nil {
+		return ""
+	}
+	var ports []int
+	for _, p := range publishers {
+		if p.PublishedPort > 0 && !slices.Contains(ports, p.PublishedPort) {
+			ports = append(ports, p.PublishedPort)
+		}
+	}
+	slices.Sort(ports)
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = strconv.Itoa(p)
+	}
+	return strings.Join(out, ", ")
+}
+
+func serviceState(state, health string, exitCode int, oneShot bool) string {
+	if docker.ClassifyContainer(state, health, exitCode, oneShot) == docker.VerdictCompleted {
+		return stateCompleted
+	}
+	return collapseState(state, health)
 }
 
 func collapseState(state, health string) string {
@@ -378,6 +415,8 @@ func stateGlyph(state string) string {
 		return term.Dimc("○ stopped")
 	case string(registry.StatusPartial):
 		return term.Warnc("◐ partial")
+	case stateCompleted:
+		return term.Successc("✓ completed")
 	default:
 		return term.Dimc(state)
 	}
@@ -394,4 +433,20 @@ func pluralS(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+func topologyFor(t *registry.Topology) *types.Topology {
+	if t == nil {
+		return nil
+	}
+	out := &types.Topology{
+		Profile:            t.Profile,
+		Participants:       t.ParticipantNames(),
+		DefaultParticipant: t.DefaultParticipant,
+		Fingerprint:        t.Fingerprint,
+	}
+	for _, s := range t.Synchronizers {
+		out.Synchronizers = append(out.Synchronizers, types.SynchronizerRef{Alias: s.Alias, ID: s.ID, Kind: s.Kind})
+	}
+	return out
 }

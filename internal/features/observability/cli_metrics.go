@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -188,7 +189,7 @@ func scrapeMetrics(ctx context.Context, host string, port int, instance string) 
 		return nil, firstErr
 	}
 	return &metricsReport{
-		SchemaVersion: schemaVersion,
+		SchemaVersion: apitypes.SchemaVersion,
 		LedgerTPS:     results[headlineLedgerTPS],
 		MediatorP95:   results[headlineMediatorP95],
 		HeapBytes:     results[headlineHeapUsed],

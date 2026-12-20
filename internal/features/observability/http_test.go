@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -112,6 +113,43 @@ func TestMountMetricsSummary_ResponseShapeStable(t *testing.T) {
 	}
 	if _, ok := body["code"]; !ok {
 		t.Error("error response missing structured code")
+	}
+}
+
+func TestMountMetricsSummary_ReportsSharedSchemaVersion(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("demo", "0.6.4")
+	s.ComposeProject = "canton-demo"
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	storePromCache(s.ComposeProject, "127.0.0.1", 1, "", nil)
+	t.Cleanup(func() {
+		promCacheMu.Lock()
+		delete(promCache, s.ComposeProject)
+		promCacheMu.Unlock()
+	})
+	oldProxy := proxyPrometheusFn
+	proxyPrometheusFn = func(context.Context, Deps, string, string) ([]byte, error) {
+		return []byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1,"1"]}]}}`), nil
+	}
+	t.Cleanup(func() { proxyPrometheusFn = oldProxy })
+
+	mux := http.NewServeMux()
+	Mount(mux, stubDeps(t))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/instances/demo/metrics/summary", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		SchemaVersion int `json:"schema_version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body must be JSON; got %s", rec.Body.String())
+	}
+	if body.SchemaVersion != apitypes.SchemaVersion {
+		t.Errorf("schema_version = %d, want %d", body.SchemaVersion, apitypes.SchemaVersion)
 	}
 }
 

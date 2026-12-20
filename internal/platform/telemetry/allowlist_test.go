@@ -97,3 +97,60 @@ func filepathWalkGo(root string, fn func(path string)) error {
 		}
 	})
 }
+
+func TestAllowListedChartsHaveAnEmitter(t *testing.T) {
+	root := repoRoot(t)
+	fset := token.NewFileSet()
+	emitted := map[string]bool{}
+	_ = filepathWalkGo(root, func(path string) {
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 2 || (!isIncCall(call) && !isIncOnceCall(call)) {
+				return true
+			}
+			if chart, lit := stringLit(call.Args[0]); lit {
+				emitted[chart] = true
+			}
+			return true
+		})
+	})
+	for chart := range allowedCounters {
+		if !emitted[chart] {
+			t.Errorf("chart %q is allow-listed but no telemetry.Inc or IncOnce call records it", chart)
+		}
+	}
+}
+
+func isIncOnceCall(call *ast.CallExpr) bool {
+	switch fn := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == "IncOnce"
+	case *ast.Ident:
+		return fn.Name == "IncOnce"
+	}
+	return false
+}
+
+func TestAllowlist_RefusesBucketsNothingRecords(t *testing.T) {
+	for _, c := range [][2]string{
+		{"dpm/command", "check"},
+		{"dpm/command", "diagnose"},
+		{"dpm/command", "participants"},
+		{"dpm/command", "network"},
+		{"dpm/command_exit", "check/fail"},
+		{"dpm/ui_feature", "participants"},
+		{"dpm/ui_feature", "health"},
+		{"dpm/ui_feature", "diagnostics"},
+		{"dpm/ui_feature", "networks"},
+		{"dpm/ui_feature", "pqs"},
+		{"dpm/ui_feature", "topology"},
+	} {
+		if allowed(c[0], c[1]) {
+			t.Errorf("allowed(%q,%q) = true, want false", c[0], c[1])
+		}
+	}
+}

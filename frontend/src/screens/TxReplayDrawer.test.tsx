@@ -11,7 +11,7 @@ import { TxReplayDrawer } from "./TxReplayDrawer";
 
 function replayResponse(events: unknown[]) {
   return {
-    schema_version: 1,
+    schema_version: 2,
     instance: "demo",
     parties: ["alice::1"],
     update_id: "tx-42",

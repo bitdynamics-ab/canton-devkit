@@ -1,4 +1,4 @@
-package lifecycle
+package progress
 
 import "errors"
 
@@ -33,11 +33,3 @@ func CodeOf(err error) string {
 	}
 	return ""
 }
-
-const (
-	ErrCodePortsInUse = "PORTS_IN_USE"
-
-	ErrCodeCantonOOM = "CANTON_OOM"
-
-	ErrCodeContainerUnhealthy = "CONTAINER_UNHEALTHY"
-)
