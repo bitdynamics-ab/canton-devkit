@@ -1,10 +1,6 @@
 package lifecycle
 
-import (
-	"testing"
-
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
-)
+import "testing"
 
 func TestDiagnoseFromObs(t *testing.T) {
 	jvmWarn := "WARN: -Xmx (2.50 GB) exceeds half of the container's total memory 4.00 GB."
@@ -48,7 +44,7 @@ func TestDiagnoseFromObs(t *testing.T) {
 				Status:  restartingOOM,
 				LogTail: "some early init line\n" + jvmWarn + "\nmore lines",
 			},
-			want: progress.ErrCodeCantonOOM,
+			want: ErrCodeCantonOOM,
 		},
 		{
 			name: "canton restart-loop with SIGTERM (143) — also fires CANTON_OOM",
@@ -58,7 +54,7 @@ func TestDiagnoseFromObs(t *testing.T) {
 				Status:  restartingTerm,
 				LogTail: jvmWarn,
 			},
-			want: progress.ErrCodeCantonOOM,
+			want: ErrCodeCantonOOM,
 		},
 		{
 			name: "canton restart-loop with SIGKILL but no log evidence — still CANTON_OOM (kernel killed before JVM logged)",
@@ -68,7 +64,7 @@ func TestDiagnoseFromObs(t *testing.T) {
 				Status:  restartingOOM,
 				LogTail: "",
 			},
-			want: progress.ErrCodeCantonOOM,
+			want: ErrCodeCantonOOM,
 		},
 		{
 			name: "non-canton service restart-loop with SIGKILL — NOT CANTON_OOM (caller falls back to generic unhealthy)",

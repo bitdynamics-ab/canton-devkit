@@ -40,13 +40,13 @@ func TestCodeOf_NoCode(t *testing.T) {
 }
 
 func TestCodeOf_DeepWrap(t *testing.T) {
-	base := errors.New("port 5011 in use")
-	coded := WithCode(base, ErrCodePortsInUse)
+	base := errors.New("docker daemon refused connection")
+	coded := WithCode(base, preflight.ErrCodeDockerDown)
 	wrappedAgain := fmt.Errorf("during start: %w", coded)
 	wrappedTwice := fmt.Errorf("during bring-up: %w", wrappedAgain)
 
-	if got := CodeOf(wrappedTwice); got != ErrCodePortsInUse {
+	if got := CodeOf(wrappedTwice); got != preflight.ErrCodeDockerDown {
 		t.Errorf("CodeOf(2x-wrapped) = %q, want %q (errors.As traversal broken?)",
-			got, ErrCodePortsInUse)
+			got, preflight.ErrCodeDockerDown)
 	}
 }

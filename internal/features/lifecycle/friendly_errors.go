@@ -17,6 +17,10 @@ const (
 	ErrCodeInstanceBusy ErrorCode = "INSTANCE_BUSY"
 	ErrCodeNotFound     ErrorCode = "INSTANCE_NOT_FOUND"
 	ErrCodeFetchFail    ErrorCode = "SPLICE_FETCH_FAILED"
+
+	ErrCodePortsInUse         ErrorCode = "PORTS_IN_USE"
+	ErrCodeCantonOOM          ErrorCode = "CANTON_OOM"
+	ErrCodeContainerUnhealthy ErrorCode = "CONTAINER_UNHEALTHY"
 )
 
 type FriendlyError struct {

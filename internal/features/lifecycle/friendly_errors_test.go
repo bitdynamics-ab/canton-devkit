@@ -11,7 +11,6 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 )
 
 func osPipe() (*os.File, *os.File, error) { return os.Pipe() }
@@ -25,7 +24,7 @@ func readAll(t *testing.T, r io.Reader) string {
 }
 
 func TestFriendlyError_ErrorIsMachineReadable(t *testing.T) {
-	withCause := NewFriendly(progress.ErrCodePortsInUse, "two ports busy",
+	withCause := NewFriendly(ErrCodePortsInUse, "two ports busy",
 		errors.New("bind: address in use"),
 		"kill 88341", "use --ports …")
 	withCause.IncludeCause = true
@@ -47,7 +46,7 @@ func TestFriendlyError_ErrorIsMachineReadable(t *testing.T) {
 
 func TestFriendlyError_DoesNotLeakCauseByDefault(t *testing.T) {
 	cause := errors.New("bind /var/run/secret.sock: address in use on 127.0.0.1:8080")
-	f := NewFriendly(progress.ErrCodePortsInUse, "two ports busy", cause, "kill them")
+	f := NewFriendly(ErrCodePortsInUse, "two ports busy", cause, "kill them")
 	got := f.Error()
 	if !strings.Contains(got, "two ports busy") {
 		t.Errorf("Error() missing summary: %q", got)
@@ -126,7 +125,7 @@ func TestAsFriendly_NonFriendlyReturnsNil(t *testing.T) {
 }
 
 func TestRenderFriendly_ContainsCodeSummaryAndRemediation(t *testing.T) {
-	err := NewFriendly(progress.ErrCodePortsInUse,
+	err := NewFriendly(ErrCodePortsInUse,
 		"Two ports DevKit needs are already bound by other processes.",
 		nil,
 		"Stop the conflicting processes  ·  kill 88341 88450",
@@ -200,5 +199,17 @@ func TestFriendlyExit_PreservesExitCodeError(t *testing.T) {
 	buf.Reset()
 	if code := FriendlyExit(&buf, plain, 99); code != exitcode.ExitRuntimeFailure {
 		t.Errorf("plain-wrapped ExitCodeError: got %d, want ExitRuntimeFailure (%d)", code, exitcode.ExitRuntimeFailure)
+	}
+}
+
+func TestUpFailureCodes_MatchWebUIRemediationKeys(t *testing.T) {
+	for got, want := range map[ErrorCode]string{
+		ErrCodePortsInUse:         "PORTS_IN_USE",
+		ErrCodeCantonOOM:          "CANTON_OOM",
+		ErrCodeContainerUnhealthy: "CONTAINER_UNHEALTHY",
+	} {
+		if got != want {
+			t.Errorf("error code = %q, want %q", got, want)
+		}
 	}
 }

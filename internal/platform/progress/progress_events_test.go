@@ -51,7 +51,8 @@ func TestEventProgress_TimesStepsFromStartToFinish(t *testing.T) {
 	p.FinishStep(StepStartServices, "")
 	p.StartStep(StepWaitHealthy, "")
 	*clock = clock.Add(250 * time.Millisecond)
-	p.FailStep(StepWaitHealthy, "timed out", WithCode(errors.New("canton unhealthy"), ErrCodeContainerUnhealthy))
+	code := "CONTAINER_UNHEALTHY"
+	p.FailStep(StepWaitHealthy, "timed out", WithCode(errors.New("canton unhealthy"), code))
 
 	finished, failed := (*got)[1], (*got)[3]
 	if finished.ElapsedMs != 1500 {
@@ -60,7 +61,7 @@ func TestEventProgress_TimesStepsFromStartToFinish(t *testing.T) {
 	if failed.ElapsedMs != 250 {
 		t.Errorf("failed elapsed_ms = %d, want 250", failed.ElapsedMs)
 	}
-	if failed.Summary != "timed out" || failed.Cause != "canton unhealthy" || failed.ErrorCode != ErrCodeContainerUnhealthy {
+	if failed.Summary != "timed out" || failed.Cause != "canton unhealthy" || failed.ErrorCode != code {
 		t.Errorf("failed event = %+v", failed)
 	}
 }
