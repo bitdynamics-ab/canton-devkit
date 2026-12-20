@@ -59,13 +59,12 @@ type State struct {
 
 	OneShotServices []string `json:"one_shot_services,omitempty"`
 
-	Topology        *Topology       `json:"topology,omitempty"`
-	ProtocolVersion int             `json:"protocol_version,omitempty"`
-	HostBinding     *HostBinding    `json:"host_binding,omitempty"`
-	Host            *Host           `json:"host,omitempty"`
-	GeneratedFiles  []GeneratedFile `json:"generated_files,omitempty"`
-	DevKitVersion   string          `json:"devkit_version,omitempty"`
-	LastUpTimings   []StepTiming    `json:"last_up_timings,omitempty"`
+	Topology       *Topology       `json:"topology,omitempty"`
+	HostBinding    *HostBinding    `json:"host_binding,omitempty"`
+	Host           *Host           `json:"host,omitempty"`
+	GeneratedFiles []GeneratedFile `json:"generated_files,omitempty"`
+	DevKitVersion  string          `json:"devkit_version,omitempty"`
+	LastUpTimings  []StepTiming    `json:"last_up_timings,omitempty"`
 
 	Status            Status `json:"status"`
 	LastHealthCheckAt string `json:"last_health_check_at,omitempty"`

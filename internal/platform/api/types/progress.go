@@ -5,11 +5,8 @@ type Operation string
 const (
 	OperationUp       Operation = "up"
 	OperationDown     Operation = "down"
-	OperationRestart  Operation = "restart"
 	OperationSnapshot Operation = "snapshot"
 	OperationRestore  Operation = "restore"
-	OperationCheck    Operation = "check"
-	OperationApply    Operation = "apply"
 )
 
 type ProgressKind string

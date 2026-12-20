@@ -1130,14 +1130,7 @@ export async function cancelInstanceUp(name: string): Promise<void> {
   }
 }
 
-export type ProgressOperation =
-  | "up"
-  | "down"
-  | "restart"
-  | "snapshot"
-  | "restore"
-  | "check"
-  | "apply";
+export type ProgressOperation = "up" | "down" | "snapshot" | "restore";
 
 interface ProgressEnvelope {
   schema_version?: number;
