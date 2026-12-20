@@ -508,7 +508,7 @@ types.SnapshotDatabase {
   content_sha string
 }
 
-types.SpliceVersion {
+types.SpliceVersionEntry {
   tag string
   status string
   channel string
@@ -523,7 +523,7 @@ types.SpliceVersion {
 types.SpliceVersionsResponse {
   schema_version int
   latest_alias string
-  versions []types.SpliceVersion
+  versions []types.SpliceVersionEntry
   upstream_fetched bool
   upstream_warning string
 }

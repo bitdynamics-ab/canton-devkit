@@ -21,8 +21,8 @@ func CatalogueRows() []VersionStatus {
 	return rows
 }
 
-func VersionEntries(rows []VersionStatus, includeAlpha bool) []types.SpliceVersion {
-	out := make([]types.SpliceVersion, 0, len(rows))
+func VersionEntries(rows []VersionStatus, includeAlpha bool) []types.SpliceVersionEntry {
+	out := make([]types.SpliceVersionEntry, 0, len(rows))
 	for _, r := range rows {
 		if r.Channel == "alpha" && !includeAlpha {
 			continue
@@ -42,8 +42,8 @@ func newestFirst(a, b string) bool {
 	return compareTags(a, b) > 0
 }
 
-func versionEntry(r VersionStatus) types.SpliceVersion {
-	e := types.SpliceVersion{
+func versionEntry(r VersionStatus) types.SpliceVersionEntry {
+	e := types.SpliceVersionEntry{
 		Tag:            r.Tag,
 		Status:         r.Status.String(),
 		Channel:        r.Channel,

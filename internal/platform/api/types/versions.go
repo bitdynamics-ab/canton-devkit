@@ -1,6 +1,6 @@
 package types
 
-type SpliceVersion struct {
+type SpliceVersionEntry struct {
 	Tag            string `json:"tag"`
 	Status         string `json:"status"`
 	Channel        string `json:"channel,omitempty"`
@@ -13,9 +13,9 @@ type SpliceVersion struct {
 }
 
 type SpliceVersionsResponse struct {
-	SchemaVersion   int             `json:"schema_version"`
-	LatestAlias     string          `json:"latest_alias"`
-	Versions        []SpliceVersion `json:"versions"`
-	UpstreamFetched bool            `json:"upstream_fetched"`
-	UpstreamWarning string          `json:"upstream_warning,omitempty"`
+	SchemaVersion   int                  `json:"schema_version"`
+	LatestAlias     string               `json:"latest_alias"`
+	Versions        []SpliceVersionEntry `json:"versions"`
+	UpstreamFetched bool                 `json:"upstream_fetched"`
+	UpstreamWarning string               `json:"upstream_warning,omitempty"`
 }

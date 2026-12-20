@@ -39,7 +39,7 @@ func TestMount_ListsCuratedCatalogue(t *testing.T) {
 			len(resp.Versions), wantVersions)
 	}
 
-	gotTags := make(map[string]types.SpliceVersion, len(resp.Versions))
+	gotTags := make(map[string]types.SpliceVersionEntry, len(resp.Versions))
 	for _, v := range resp.Versions {
 		gotTags[v.Tag] = v
 	}
