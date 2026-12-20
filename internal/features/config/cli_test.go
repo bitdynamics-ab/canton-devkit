@@ -35,7 +35,7 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 	}
 }
 
-func writeTopology(t *testing.T, dir, src string) string {
+func writeConfigFile(t *testing.T, dir, src string) string {
 	t.Helper()
 	path := filepath.Join(dir, "localnet.yaml")
 	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
@@ -45,7 +45,7 @@ func writeTopology(t *testing.T, dir, src string) string {
 }
 
 func TestValidate_PrintsIssuesWithFileLineAndColumn(t *testing.T) {
-	path := writeTopology(t, t.TempDir(), `version: 1
+	path := writeConfigFile(t, t.TempDir(), `version: 1
 spliceVersion: 0.10.1
 validators:
   - name: a
@@ -61,7 +61,7 @@ validators:
 }
 
 func TestValidate_WarningsPassUnlessStrict(t *testing.T) {
-	path := writeTopology(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.1\n")
+	path := writeConfigFile(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.1\n")
 	if code, out, _ := runCLI(t, "validate", path); code != 0 || !strings.HasSuffix(out, "0 errors, 1 warning\n") {
 		t.Errorf("lenient: exit %d\n%s", code, out)
 	}
@@ -79,7 +79,7 @@ func TestValidate_WarningsPassUnlessStrict(t *testing.T) {
 func TestValidate_JSONMatchesTheAPIReport(t *testing.T) {
 	dir := t.TempDir()
 	src := "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n"
-	path := writeTopology(t, dir, src)
+	path := writeConfigFile(t, dir, src)
 	code, out, _ := runCLI(t, "validate", "--format", "json", path)
 	var got types.TopologyValidateResponse
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
@@ -102,7 +102,7 @@ func TestValidate_LooksInTheWorkingDirectoryToo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "app.dar"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path := writeTopology(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n")
+	path := writeConfigFile(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n")
 	t.Chdir(work)
 	if code, out, _ := runCLI(t, "validate", path); code != 0 {
 		t.Errorf("exit %d\n%s", code, out)
@@ -110,7 +110,7 @@ func TestValidate_LooksInTheWorkingDirectoryToo(t *testing.T) {
 }
 
 func TestValidate_UserErrors(t *testing.T) {
-	path := writeTopology(t, t.TempDir(), "version: 1\n")
+	path := writeConfigFile(t, t.TempDir(), "version: 1\n")
 	for _, args := range [][]string{
 		{"validate", filepath.Join(t.TempDir(), "missing.yaml")},
 		{"validate", "--format", "yaml", path},
@@ -120,7 +120,7 @@ func TestValidate_UserErrors(t *testing.T) {
 			t.Errorf("%v: exit %d, want 1", args, code)
 		}
 	}
-	empty := writeTopology(t, t.TempDir(), "")
+	empty := writeConfigFile(t, t.TempDir(), "")
 	if code, out, _ := runCLI(t, "validate", empty); code != 1 || out != empty+": error: the file is empty\n1 error, 0 warnings\n" {
 		t.Errorf("empty file: exit %d\n%s", code, out)
 	}
@@ -170,10 +170,10 @@ func TestInit_StdoutAndErrors(t *testing.T) {
 		t.Errorf("unwritable path: exit %d", code)
 	}
 	if code, _, _ := runCLI(t, "extra"); code == 0 {
-		t.Error("topology accepted an unknown subcommand")
+		t.Error("config accepted an unknown subcommand")
 	}
 	if code, out, _ := runCLI(t); code != 0 || !strings.Contains(out, "validate") || !strings.Contains(out, "init") {
-		t.Errorf("topology without a subcommand: exit %d\n%s", code, out)
+		t.Errorf("config without a subcommand: exit %d\n%s", code, out)
 	}
 }
 
@@ -240,7 +240,7 @@ func planDir(t *testing.T) string {
 
 func TestPlan_PrintsTheNodesPortsAndPackages(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	path := writeTopology(t, planDir(t), planFixture)
+	path := writeConfigFile(t, planDir(t), planFixture)
 	code, out, errw := runCLI(t, "plan", path)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out, errw)
@@ -273,7 +273,7 @@ func TestPlan_ComparesWithTheRegisteredInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	same := writeTopology(t, dir, "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n")
+	same := writeConfigFile(t, dir, "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n")
 	code, out, _ := runCLI(t, "plan", same)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
@@ -292,7 +292,7 @@ func TestPlan_ComparesWithTheRegisteredInstance(t *testing.T) {
 func TestPlan_JSONMatchesTheAPIReport(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	dir := planDir(t)
-	path := writeTopology(t, dir, planFixture)
+	path := writeConfigFile(t, dir, planFixture)
 	code, out, _ := runCLI(t, "plan", "--format", "json", "--name", "other", path)
 	var got types.TopologyPlanResponse
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
@@ -308,7 +308,7 @@ func TestPlan_JSONMatchesTheAPIReport(t *testing.T) {
 func TestPlan_ReportsIssuesAndFailsOnErrors(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	dir := t.TempDir()
-	warned := writeTopology(t, dir, "version: 1\nspliceVersion: 0.10.1\n")
+	warned := writeConfigFile(t, dir, "version: 1\nspliceVersion: 0.10.1\n")
 	code, out, _ := runCLI(t, "plan", warned)
 	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2, 0.10.3, 0.10.4)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
 		t.Errorf("warned: exit %d\n%s", code, out)
@@ -341,14 +341,14 @@ func TestPlan_ShowsPathsOutsideTheFileDirectoryInFull(t *testing.T) {
 	if err := os.WriteFile(dar, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path := writeTopology(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: "+dar+"}]\n")
+	path := writeConfigFile(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: "+dar+"}]\n")
 	if code, out, _ := runCLI(t, "plan", path); code != 0 || !strings.Contains(out, "dar     "+dar+"  lib.dar") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 }
 
 func TestPlan_UserErrors(t *testing.T) {
-	path := writeTopology(t, t.TempDir(), "version: 1\n")
+	path := writeConfigFile(t, t.TempDir(), "version: 1\n")
 	for _, args := range [][]string{
 		{"plan", filepath.Join(t.TempDir(), "missing.yaml")},
 		{"plan", "--format", "yaml", path},

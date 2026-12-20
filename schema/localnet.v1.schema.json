@@ -20,7 +20,7 @@
       }
     }
   ],
-  "description": "localnet topology validate also checks what this schema cannot express: references between synchronizers, validators, upload targets and vetting lists, duplicate names, DAR and project paths, and which Splice releases are supported.",
+  "description": "localnet config validate also checks what this schema cannot express: references between synchronizers, validators, upload targets and vetting lists, duplicate names, DAR and project paths, and which Splice releases are supported.",
   "properties": {
     "auth": {
       "additionalProperties": false,
@@ -222,7 +222,7 @@
       "type": "string"
     },
     "spliceVersion": {
-      "description": "Splice release, MAJOR.MINOR.PATCH. Topology files support Splice 0.9 and 0.10.",
+      "description": "Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice 0.9 and 0.10.",
       "examples": [
         "0.10.2",
         "0.10.3",
@@ -445,6 +445,6 @@
   "required": [
     "version"
   ],
-  "title": "Canton DevKit LocalNet topology, version 1",
+  "title": "Canton DevKit LocalNet config, version 1",
   "type": "object"
 }

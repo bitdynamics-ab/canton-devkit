@@ -32,7 +32,7 @@ func postValidate(t *testing.T, srv *httptest.Server, body string) (int, []byte)
 
 func postTo(t *testing.T, srv *httptest.Server, verb, body string) (int, []byte) {
 	t.Helper()
-	resp, err := http.Post(srv.URL+"/api/topology/"+verb, "application/json", strings.NewReader(body))
+	resp, err := http.Post(srv.URL+"/api/config/"+verb, "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestHTTPValidate_RejectsBadRequests(t *testing.T) {
 
 func TestHTTPBuiltinsAndSchema(t *testing.T) {
 	srv := newServer(t)
-	resp, err := http.Get(srv.URL + "/api/topology/builtins")
+	resp, err := http.Get(srv.URL + "/api/config/builtins")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestHTTPBuiltinsAndSchema(t *testing.T) {
 		t.Errorf("builtins = %+v", builtins)
 	}
 
-	resp, err = http.Get(srv.URL + "/api/topology/schema")
+	resp, err = http.Get(srv.URL + "/api/config/schema")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestHTTPBuiltinsAndSchema(t *testing.T) {
 	gotJSON, _ := json.Marshal(schema)
 	wantJSON, _ := json.Marshal(wantSchema)
 	if !bytes.Equal(gotJSON, wantJSON) {
-		t.Error("GET /api/topology/schema differs from topo.JSONSchema")
+		t.Error("GET /api/config/schema differs from topo.JSONSchema")
 	}
 }
 

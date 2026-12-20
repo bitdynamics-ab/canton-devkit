@@ -19,7 +19,7 @@ func TestValidate_InvalidFilesMatchGoldenOutput(t *testing.T) {
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil || len(files) == 0 {
-		t.Fatalf("no invalid topology files in %s: %v", dir, err)
+		t.Fatalf("no invalid LocalNet config files in %s: %v", dir, err)
 	}
 	t.Chdir(dir)
 	srv := newServer(t)
@@ -65,7 +65,7 @@ func TestValidate_InvalidFilesMatchGoldenOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			if status != http.StatusOK || got.String() != wantCompact.String() {
-				t.Errorf("POST /api/topology/validate = %d\n%s\nwant the JSON golden\n%s", status, resp, want)
+				t.Errorf("POST /api/config/validate = %d\n%s\nwant the JSON golden\n%s", status, resp, want)
 			}
 		})
 	}

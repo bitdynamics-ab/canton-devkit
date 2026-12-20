@@ -43,8 +43,8 @@ func TestValidateSpliceVersion(t *testing.T) {
 		{"target not yet qualified", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
 		{"other 0.10 patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
 		{"0.9 line", "spliceVersion: 0.9.4\n", []string{"warning spliceVersion: 0.9.4 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
-		{"0.8 line", "splice: 0.8.3\n", []string{"error spliceVersion: 0.8.3 cannot be used with topology files " + unsupported}},
-		{"0.6 line", "spliceVersion: 0.6.12\n", []string{"error spliceVersion: 0.6.12 cannot be used with topology files " + unsupported}},
+		{"0.8 line", "splice: 0.8.3\n", []string{"error spliceVersion: 0.8.3 cannot be used with LocalNet config files " + unsupported}},
+		{"0.6 line", "spliceVersion: 0.6.12\n", []string{"error spliceVersion: 0.6.12 cannot be used with LocalNet config files " + unsupported}},
 		{"alias", "spliceVersion: latest\n", []string{`error spliceVersion: "latest" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
 		{"no patch", "spliceVersion: 0.10\n", []string{`error spliceVersion: "0.10" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
 		{"snapshot", "spliceVersion: 0.10.3-snapshot.1\n", []string{`error spliceVersion: "0.10.3-snapshot.1" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
@@ -317,7 +317,7 @@ func TestFixtures(t *testing.T) {
 	}{
 		{"camel-case.yaml", nil},
 		{"hyphenated-keys.yaml", []string{"warning 4:1: spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
-		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with topology files (supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"}},
+		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with LocalNet config files (supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"}},
 		{"sv-synchronizers.yaml", []string{"warning 2:1: spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
 		{"version-string.yaml", []string{
 			`warning 1:1: version: "1.0" is read as version 1; write version: 1`,

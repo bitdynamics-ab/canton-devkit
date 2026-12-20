@@ -25,18 +25,18 @@ import (
 
 func Command() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "topology",
-		Short: "Validate, scaffold and describe LocalNet topology files",
-		Long: `A topology file declares a LocalNet in YAML: validators, dedicated
-synchronizers, parties, users and packages. These commands check a file,
-show what it plans, write a starter file and print the JSON Schema that
-editors use.`,
+		Use:   "config",
+		Short: "Validate, scaffold and describe LocalNet config files",
+		Long: `A LocalNet config file (localnet.yaml) declares a LocalNet in YAML: its
+topology of validators and dedicated synchronizers, and its parties, balances,
+users, packages, vetting and remote host. These commands check a file, show
+what it plans, write a starter file and print the JSON Schema that editors use.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				_ = cmd.Help()
-				return fmt.Errorf("unknown topology command %q", args[0])
+				return fmt.Errorf("unknown config command %q", args[0])
 			}
 			return cmd.Help()
 		},
@@ -55,16 +55,16 @@ func validateCommand() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "validate <file>",
-		Short: "Check a topology file and report each problem with its line and column",
-		Long: `Check a topology file: YAML syntax, unknown keys, value types, names and
-limits, references between validators, synchronizers, upload targets and
-vetting lists, the Splice version, and that each DAR file and Daml project
-exists. Relative paths are looked up next to the file, then in the current
-directory.
+		Short: "Check a LocalNet config file and report each problem with its line and column",
+		Long: `Check a LocalNet config file: YAML syntax, unknown keys, value types,
+names and limits, references between validators, synchronizers, upload
+targets and vetting lists, the Splice version, and that each DAR file and
+Daml project exists. Relative paths are looked up next to the file, then in
+the current directory.
 
 Exits 0 when the file has no errors, even with warnings, and 1 otherwise.
 With --strict, warnings also fail. The Web UI runs the same check through
-POST /api/topology/validate.`,
+POST /api/config/validate.`,
 		Args:          cobra.ExactArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -110,10 +110,11 @@ func planCommand() *cobra.Command {
 	var format, name string
 	cmd := &cobra.Command{
 		Use:   "plan <file>",
-		Short: "Show the nodes, ports, databases and memory a topology file plans",
-		Long: `Check a topology file and show what it plans: each validator and synchronizer
-with its origin, slot, published ports and connections, the parties, users,
-packages and vetting, the databases, and the memory Docker needs.
+		Short: "Show the nodes, ports, databases and memory a LocalNet config file plans",
+		Long: `Check a LocalNet config file and show what it plans: each validator and
+synchronizer with its origin, slot, published ports and connections, the
+parties, users, packages and vetting, the databases, and the memory Docker
+needs.
 
 Generated validators take slots in file order and keep them across plans;
 published ports follow basePort, or are chosen when the LocalNet starts.
@@ -122,7 +123,7 @@ compared with it and each change is classed as provision, restart or
 recreate.
 
 Exits 0 when the plan has no errors and 1 otherwise. The Web UI runs the
-same plan through POST /api/topology/plan.`,
+same plan through POST /api/config/plan.`,
 		Args:          cobra.ExactArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -371,11 +372,11 @@ func countOf(n int, noun string) string {
 func schemaCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "schema",
-		Short: "Print the JSON Schema for topology files",
-		Long: `Print the JSON Schema (draft-07) for version 1 topology files. Editors with
-JSON Schema support use it to complete and check topology files; files from
-topology init point at the copy published with the DevKit source. The Web UI
-reads the same schema from GET /api/topology/schema.`,
+		Short: "Print the JSON Schema for LocalNet config files",
+		Long: `Print the JSON Schema (draft-07) for version 1 LocalNet config files. Editors
+with JSON Schema support use it to complete and check these files; files from
+config init point at the copy published with the DevKit source. The Web UI
+reads the same schema from GET /api/config/schema.`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -394,15 +395,15 @@ func initCommand() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Write a starter topology file",
-		Long: `Write a starter topology file from a built-in profile:
+		Short: "Write a starter LocalNet config file",
+		Long: `Write a starter LocalNet config file from a built-in profile:
 
   default      app-provider and app-user on the Global synchronizer
   multi-sync   the same validators, also connected to app-synchronizer
 
 The file's first line points editors at the JSON Schema. An existing file is
 kept unless --force is set; --out - writes to standard output. The Web UI
-lists the same files from GET /api/topology/builtins.`,
+lists the same files from GET /api/config/builtins.`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

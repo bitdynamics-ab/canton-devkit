@@ -10,7 +10,7 @@
       "column": 1,
       "severity": "error",
       "code": "version",
-      "message": "unsupported topology version 2; this DevKit reads version 1"
+      "message": "unsupported LocalNet config version 2; this DevKit reads version 1"
     },
     {
       "path": "name",

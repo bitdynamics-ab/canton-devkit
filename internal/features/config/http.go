@@ -15,10 +15,10 @@ import (
 const bodyMax = 256 << 10
 
 func Mount(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/topology/builtins", handleBuiltins)
-	mux.HandleFunc("GET /api/topology/schema", handleSchema)
-	mux.HandleFunc("POST /api/topology/validate", handleValidate)
-	mux.HandleFunc("POST /api/topology/plan", handlePlan)
+	mux.HandleFunc("GET /api/config/builtins", handleBuiltins)
+	mux.HandleFunc("GET /api/config/schema", handleSchema)
+	mux.HandleFunc("POST /api/config/validate", handleValidate)
+	mux.HandleFunc("POST /api/config/plan", handlePlan)
 }
 
 func handleBuiltins(w http.ResponseWriter, _ *http.Request) {
@@ -35,7 +35,7 @@ func decodeRequest(w http.ResponseWriter, r *http.Request, req any) bool {
 	if err := dec.Decode(req); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "topology files are limited to 256 KiB", nil)
+			httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "LocalNet config files are limited to 256 KiB", nil)
 			return false
 		}
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body: "+err.Error(), nil)

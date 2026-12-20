@@ -303,7 +303,7 @@ func (v *FileVersion) decodeNode(d *decoder, n *yaml.Node, path string) {
 	case n.ShortTag() == "!!str" && strings.TrimLeft(n.Value, "0") == "1":
 		d.errorf(path, CodeVersion, "%q is quoted; write version: 1", n.Value)
 	default:
-		d.errorf(path, CodeVersion, "unsupported topology version %s; this DevKit reads version 1", n.Value)
+		d.errorf(path, CodeVersion, "unsupported LocalNet config version %s; this DevKit reads version 1", n.Value)
 	}
 }
 

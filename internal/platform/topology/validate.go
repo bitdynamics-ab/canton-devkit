@@ -94,7 +94,7 @@ func (v *validation) spliceVersion() {
 	major, _ := strconv.Atoi(m[1])
 	minor, _ := strconv.Atoi(m[2])
 	if !slices.Contains(supportedLines, strconv.Itoa(major)+"."+strconv.Itoa(minor)) {
-		v.errorf("spliceVersion", CodeUnsupported, "%s cannot be used with topology files (supported: Splice %s; qualification targets: %s)",
+		v.errorf("spliceVersion", CodeUnsupported, "%s cannot be used with LocalNet config files (supported: Splice %s; qualification targets: %s)",
 			tag, strings.Join(supportedLines, " and "), strings.Join(qualificationTargets, ", "))
 		return
 	}

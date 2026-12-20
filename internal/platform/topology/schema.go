@@ -23,8 +23,8 @@ func JSONSchema() []byte {
 	root := typeSchema(reflect.TypeFor[File]())
 	root["$schema"] = "http://json-schema.org/draft-07/schema#"
 	root["$id"] = SchemaURL
-	root["title"] = "Canton DevKit LocalNet topology, version 1"
-	root["description"] = "localnet topology validate also checks what this schema cannot express: " +
+	root["title"] = "Canton DevKit LocalNet config, version 1"
+	root["description"] = "localnet config validate also checks what this schema cannot express: " +
 		"references between synchronizers, validators, upload targets and vetting lists, duplicate names, " +
 		"DAR and project paths, and which Splice releases are supported."
 	var b bytes.Buffer
@@ -99,7 +99,7 @@ var fieldRules = map[string]schema{
 	"File.name": {"pattern": registry.InstanceNamePattern.String()},
 	"File.spliceVersion": {
 		"pattern":     releaseTag.String(),
-		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. Topology files support Splice %s.", strings.Join(supportedLines, " and ")),
+		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", strings.Join(supportedLines, " and ")),
 		"examples":    qualificationTargets,
 	},
 	"File.basePort":               {"minimum": minBasePort, "maximum": maxBasePort},

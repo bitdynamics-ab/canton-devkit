@@ -27,7 +27,7 @@ func TestExamplesHaveNoErrors(t *testing.T) {
 	for _, pattern := range []string{"*", filepath.Join("topology", "*")} {
 		found, err := filepath.Glob(filepath.Join(repoRoot(t), "examples", pattern, "localnet.yaml"))
 		if err != nil || len(found) == 0 {
-			t.Fatalf("no example topology files in examples/%s: %v", pattern, err)
+			t.Fatalf("no example LocalNet config files in examples/%s: %v", pattern, err)
 		}
 		files = append(files, found...)
 	}
