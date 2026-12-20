@@ -35,6 +35,7 @@ Each instance's record lives in `~/.canton-devkit/localnet/<name>/state.json`. T
 - An older DevKit's `status`, `down` and other commands that read the record refuse a schema 2 record and ask you to upgrade. **An older DevKit's `localnet up` does not check:** it treats the instance as new, starts it with that DevKit's default Splice version and replaces `state.json`. Do not run an older DevKit's `up` on an instance this DevKit has used.
 - To go back to an older DevKit, copy `state.v1.json` over `state.json` first; anything that changed after the upgrade is not in the copy.
 - This DevKit's `up` refuses a record it cannot read, such as one written by a newer DevKit, instead of replacing it.
+- A snapshot taken on this DevKit carries snapshot schema 3 and a schema 2 record, so an older DevKit refuses to restore it before touching the database. This DevKit still restores snapshots taken on older DevKits.
 - Containers now carry the labels `io.canton-devkit.instance`, `io.canton-devkit.schema` and `io.canton-devkit.fingerprint`. Because the labels are new, the first `up` after upgrading recreates any containers the instance still has. The ledger data in the Postgres volume is kept.
 
 ## Container image pinning

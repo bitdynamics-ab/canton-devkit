@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	snapshotSchemaVersion = 2
+	snapshotSchemaVersion = 3
 
 	archiveHeaderName = "snapshot.json"
 	archiveStateName  = "state.json"
@@ -391,6 +391,11 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 	embedded, err := readEmbeddedState(tr)
 	if err != nil {
 		return fail(exitcode.ExitUserError, err)
+	}
+	if embedded.SchemaVersion > registry.SchemaVersion {
+		return fail(exitcode.ExitUserError, fmt.Errorf(
+			"embedded state.json schema_version %d is newer than this DevKit's registry schema %d — upgrade",
+			embedded.SchemaVersion, registry.SchemaVersion))
 	}
 	if meta.SpliceVersion != embedded.SpliceVersion {
 		return fail(exitcode.ExitUserError, fmt.Errorf(
