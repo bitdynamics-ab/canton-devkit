@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/config"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
@@ -12,13 +13,13 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/skills"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/snapshot"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/token"
-	"github.com/bitdynamics-ab/canton-devkit/internal/features/topology"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/versions"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
 )
 
 func features() []feature.Feature {
 	return []feature.Feature{
+		config.Feature(),
 		dar.Feature(),
 		doctor.Feature(doctor.Deps{
 			UIReachabilityCheck: lifecycle.UIReachabilityCheck,
@@ -44,7 +45,6 @@ func features() []feature.Feature {
 			SeedRoleParty: lifecycle.SeedRoleParty,
 			PutToken:      lifecycle.PutToken,
 		}),
-		topology.Feature(),
 		versions.Feature(),
 	}
 }

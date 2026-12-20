@@ -1,4 +1,4 @@
-package topology
+package config
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func TestValidate_InvalidFilesMatchGoldenOutput(t *testing.T) {
 					t.Fatal(err)
 				}
 				if out != string(want) {
-					t.Errorf("output differs from testdata/invalid/%s; regenerate with DEVKIT_UPDATE_GOLDEN=1 go test ./internal/features/topology -run TestValidate_InvalidFilesMatchGoldenOutput\ngot:\n%s\nwant:\n%s", golden, out, want)
+					t.Errorf("output differs from testdata/invalid/%s; regenerate with DEVKIT_UPDATE_GOLDEN=1 go test ./internal/features/config -run TestValidate_InvalidFilesMatchGoldenOutput\ngot:\n%s\nwant:\n%s", golden, out, want)
 				}
 			})
 		}
