@@ -12,8 +12,8 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	topo "github.com/bitdynamics-ab/canton-devkit/internal/platform/topology"
 )
 
 func runCLI(t *testing.T, args ...string) (int, string, string) {
@@ -86,7 +86,7 @@ func TestValidate_JSONMatchesTheAPIReport(t *testing.T) {
 		t.Fatalf("decode %q: %v", out, err)
 	}
 	last := got.Issues[len(got.Issues)-1]
-	if code != 1 || got.Valid || got.Errors != 1 || last.Code != topo.CodeNotFound || !strings.Contains(last.Message, dir) {
+	if code != 1 || got.Valid || got.Errors != 1 || last.Code != localnetconfig.CodeNotFound || !strings.Contains(last.Message, dir) {
 		t.Errorf("exit %d, report %+v", code, got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "app.dar"), nil, 0o600); err != nil {
@@ -128,15 +128,15 @@ func TestValidate_UserErrors(t *testing.T) {
 
 func TestSchema_PrintsTheSchema(t *testing.T) {
 	code, out, _ := runCLI(t, "schema")
-	if code != 0 || out != string(topo.JSONSchema()) {
-		t.Errorf("exit %d, output differs from topo.JSONSchema", code)
+	if code != 0 || out != string(localnetconfig.JSONSchema()) {
+		t.Errorf("exit %d, output differs from localnetconfig.JSONSchema", code)
 	}
 }
 
 func TestInit_WritesAndRefusesToOverwrite(t *testing.T) {
 	t.Chdir(t.TempDir())
 	code, out, _ := runCLI(t, "init")
-	want, _ := topo.InitYAML("default")
+	want, _ := localnetconfig.InitYAML("default")
 	got, err := os.ReadFile("localnet.yaml")
 	if code != 0 || err != nil || !bytes.Equal(got, want) || out != "Wrote localnet.yaml from the default profile.\n" {
 		t.Fatalf("exit %d, %v, stdout %q", code, err, out)
@@ -148,7 +148,7 @@ func TestInit_WritesAndRefusesToOverwrite(t *testing.T) {
 	if code, _, _ := runCLI(t, "init", "--profile", "multi-sync", "--force"); code != 0 {
 		t.Errorf("--force: exit %d", code)
 	}
-	want, _ = topo.InitYAML("multi-sync")
+	want, _ = localnetconfig.InitYAML("multi-sync")
 	if got, _ := os.ReadFile("localnet.yaml"); !bytes.Equal(got, want) {
 		t.Errorf("--force did not overwrite:\n%s", got)
 	}
@@ -159,7 +159,7 @@ func TestInit_WritesAndRefusesToOverwrite(t *testing.T) {
 
 func TestInit_StdoutAndErrors(t *testing.T) {
 	code, out, _ := runCLI(t, "init", "--out", "-", "--profile", "multi-sync")
-	want, _ := topo.InitYAML("multi-sync")
+	want, _ := localnetconfig.InitYAML("multi-sync")
 	if code != 0 || out != string(want) {
 		t.Errorf("stdout: exit %d\n%s", code, out)
 	}
@@ -363,8 +363,8 @@ func TestPlan_UserErrors(t *testing.T) {
 
 func TestPrintPlanSeparatesChangesThatNeedNoAction(t *testing.T) {
 	plan := &types.TopologyPlan{Instance: "lab", SpliceVersion: "0.10.2"}
-	changes := &types.TopologyChanges{Instance: "lab", Basis: topo.BasisSaved, Class: topo.ChangeNone, Items: []types.TopologyChange{
-		{Class: topo.ChangeNone, Path: "validators.a.users.u.rights", Before: "CanReadAs", Reason: "no longer declares CanReadAs; the existing grant stays"},
+	changes := &types.TopologyChanges{Instance: "lab", Basis: localnetconfig.BasisSaved, Class: localnetconfig.ChangeNone, Items: []types.TopologyChange{
+		{Class: localnetconfig.ChangeNone, Path: "validators.a.users.u.rights", Before: "CanReadAs", Reason: "no longer declares CanReadAs; the existing grant stays"},
 	}}
 	var out bytes.Buffer
 	printPlan(&out, "", plan, changes)

@@ -12,8 +12,8 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	topo "github.com/bitdynamics-ab/canton-devkit/internal/platform/topology"
 )
 
 func newServer(t *testing.T) *httptest.Server {
@@ -63,7 +63,7 @@ func TestHTTPValidate_ReturnsTheSharedReport(t *testing.T) {
 		if err := json.Unmarshal(body, &got); err != nil {
 			t.Fatal(err)
 		}
-		want := topo.Check([]byte(src), topo.CheckOptions{Strict: strict})
+		want := localnetconfig.Check([]byte(src), localnetconfig.CheckOptions{Strict: strict})
 		gotJSON, _ := json.Marshal(got)
 		wantJSON, _ := json.Marshal(want)
 		if !bytes.Equal(gotJSON, wantJSON) {
@@ -132,7 +132,7 @@ func TestHTTPBuiltinsAndSchema(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("builtins: %d %v", resp.StatusCode, err)
 	}
-	want := topo.BuiltinsReport()
+	want := localnetconfig.BuiltinsReport()
 	if len(builtins.Builtins) != len(want.Builtins) || builtins.Builtins[1] != want.Builtins[1] || builtins.SchemaVersion != types.SchemaVersion {
 		t.Errorf("builtins = %+v", builtins)
 	}
@@ -147,11 +147,11 @@ func TestHTTPBuiltinsAndSchema(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("schema: %d %v %s", resp.StatusCode, err, resp.Header.Get("Content-Type"))
 	}
-	_ = json.Unmarshal(topo.JSONSchema(), &wantSchema)
+	_ = json.Unmarshal(localnetconfig.JSONSchema(), &wantSchema)
 	gotJSON, _ := json.Marshal(schema)
 	wantJSON, _ := json.Marshal(wantSchema)
 	if !bytes.Equal(gotJSON, wantJSON) {
-		t.Error("GET /api/config/schema differs from topo.JSONSchema")
+		t.Error("GET /api/config/schema differs from localnetconfig.JSONSchema")
 	}
 }
 
@@ -180,7 +180,7 @@ func TestHTTPPlan_ReturnsTheSharedPlan(t *testing.T) {
 	if err := json.Unmarshal(resp, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.Valid || got.Changes == nil || got.Changes.Class != topo.ChangeRestart || !got.Plan.Packages[0].DARs[0].Exists {
+	if !got.Valid || got.Changes == nil || got.Changes.Class != localnetconfig.ChangeRestart || !got.Plan.Packages[0].DARs[0].Exists {
 		t.Errorf("plan = %+v changes = %+v", got.Plan, got.Changes)
 	}
 }

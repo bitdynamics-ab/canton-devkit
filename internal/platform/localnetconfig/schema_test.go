@@ -1,4 +1,4 @@
-package topology
+package localnetconfig
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ func TestSchemaUpToDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Errorf("schema/localnet.v1.schema.json is out of date; regenerate it with DEVKIT_UPDATE_GOLDEN=1 go test ./internal/platform/topology -run TestSchemaUpToDate")
+		t.Errorf("schema/localnet.v1.schema.json is out of date; regenerate it with DEVKIT_UPDATE_GOLDEN=1 go test ./internal/platform/localnetconfig -run TestSchemaUpToDate")
 	}
 }
 

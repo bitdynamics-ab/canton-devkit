@@ -1,4 +1,4 @@
-package topology
+package localnetconfig
 
 import (
 	"math/big"

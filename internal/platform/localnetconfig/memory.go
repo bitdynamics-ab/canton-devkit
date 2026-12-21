@@ -1,4 +1,4 @@
-package topology
+package localnetconfig
 
 import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"

@@ -1,0 +1,3 @@
+internal/platform/topology/*.go -> internal/platform/localnetconfig
+internal/platform/topology/builtin -> internal/platform/localnetconfig/builtin
+internal/platform/topology/testdata -> internal/platform/localnetconfig/testdata

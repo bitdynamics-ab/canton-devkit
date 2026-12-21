@@ -17,9 +17,9 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
-	topo "github.com/bitdynamics-ab/canton-devkit/internal/platform/topology"
 	"github.com/spf13/cobra"
 )
 
@@ -51,7 +51,7 @@ what it plans, write a starter file and print the JSON Schema that editors use.`
 func validateCommand() *cobra.Command {
 	var (
 		format string
-		opts   topo.CheckOptions
+		opts   localnetconfig.CheckOptions
 	)
 	cmd := &cobra.Command{
 		Use:   "validate <file>",
@@ -82,14 +82,14 @@ POST /api/config/validate.`,
 	return cmd
 }
 
-func runValidate(out, errw io.Writer, file, format string, opts topo.CheckOptions) int {
+func runValidate(out, errw io.Writer, file, format string, opts localnetconfig.CheckOptions) int {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, err)
 		return exitcode.ExitUserError
 	}
-	opts.Dirs, opts.Project = fileDirs(file), topo.CurrentProject()
-	report := topo.Check(data, opts)
+	opts.Dirs, opts.Project = fileDirs(file), localnetconfig.CurrentProject()
+	report := localnetconfig.Check(data, opts)
 	if format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -199,13 +199,13 @@ func printPlan(out io.Writer, base string, plan *types.TopologyPlan, changes *ty
 		_, _ = fmt.Fprintln(out, "The plan matches the built-in LocalNet.")
 	}
 	_, _ = fmt.Fprintln(out)
-	if changes != nil && changes.Basis == topo.BasisInferred {
+	if changes != nil && changes.Basis == localnetconfig.BasisInferred {
 		_, _ = fmt.Fprintln(out, "Compared with built-in profile; no saved instance plan.")
 	}
 	switch {
 	case changes != nil && len(changes.Items) == 0:
 		_, _ = fmt.Fprintf(out, "No changes against instance %s.\n", changes.Instance)
-	case changes != nil && changes.Class == topo.ChangeNone:
+	case changes != nil && changes.Class == localnetconfig.ChangeNone:
 		_, _ = fmt.Fprintf(out, "Differences from instance %s that need no action:\n", changes.Instance)
 		printChanges(out, changes.Items)
 	case changes != nil:
@@ -249,7 +249,7 @@ func portOrAuto(p int) string {
 }
 
 func slotOf(origin string, slot int) string {
-	if origin != topo.OriginGenerated {
+	if origin != localnetconfig.OriginGenerated {
 		return "-"
 	}
 	return strconv.Itoa(slot)
@@ -381,7 +381,7 @@ reads the same schema from GET /api/config/schema.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := cmd.OutOrStdout().Write(topo.JSONSchema())
+			_, err := cmd.OutOrStdout().Write(localnetconfig.JSONSchema())
 			return err
 		},
 	}
@@ -418,7 +418,7 @@ lists the same files from GET /api/config/builtins.`,
 }
 
 func runInit(stdout, errw io.Writer, profile, out string, force bool) int {
-	data, err := topo.InitYAML(profile)
+	data, err := localnetconfig.InitYAML(profile)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, err)
 		return exitcode.ExitUserError

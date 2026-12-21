@@ -1,4 +1,4 @@
-package topology
+package localnetconfig
 
 type File struct {
 	Version                FileVersion            `yaml:"version" required:"true"`

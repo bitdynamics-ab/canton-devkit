@@ -8,8 +8,8 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	topo "github.com/bitdynamics-ab/canton-devkit/internal/platform/topology"
 )
 
 const bodyMax = 256 << 10
@@ -22,11 +22,11 @@ func Mount(mux *http.ServeMux) {
 }
 
 func handleBuiltins(w http.ResponseWriter, _ *http.Request) {
-	httpjson.WriteJSON(w, http.StatusOK, topo.BuiltinsReport())
+	httpjson.WriteJSON(w, http.StatusOK, localnetconfig.BuiltinsReport())
 }
 
 func handleSchema(w http.ResponseWriter, _ *http.Request) {
-	httpjson.WriteJSON(w, http.StatusOK, json.RawMessage(topo.JSONSchema()))
+	httpjson.WriteJSON(w, http.StatusOK, json.RawMessage(localnetconfig.JSONSchema()))
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request, req any) bool {
@@ -64,7 +64,7 @@ func handleValidate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, topo.Check([]byte(req.YAML), topo.CheckOptions{SpliceVersion: req.SpliceVersion, Strict: req.Strict, Dirs: dirs, Project: topo.CurrentProject()}))
+	httpjson.WriteJSON(w, http.StatusOK, localnetconfig.Check([]byte(req.YAML), localnetconfig.CheckOptions{SpliceVersion: req.SpliceVersion, Strict: req.Strict, Dirs: dirs, Project: localnetconfig.CurrentProject()}))
 }
 
 func handlePlan(w http.ResponseWriter, r *http.Request) {
