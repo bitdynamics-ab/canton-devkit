@@ -24,7 +24,7 @@ func builtDARs(t *testing.T, dir string, data []byte) string {
 
 func TestExamplesHaveNoErrors(t *testing.T) {
 	var files []string
-	for _, pattern := range []string{"*", filepath.Join("topology", "*")} {
+	for _, pattern := range []string{"*", filepath.Join("localnet", "*")} {
 		found, err := filepath.Glob(filepath.Join(repoRoot(t), "examples", pattern, "localnet.yaml"))
 		if err != nil || len(found) == 0 {
 			t.Fatalf("no example LocalNet config files in examples/%s: %v", pattern, err)
@@ -45,7 +45,7 @@ func TestExamplesHaveNoErrors(t *testing.T) {
 }
 
 func TestProjectAndDARExampleDiffersFromTheHyphenatedFixtureOnlyInItsVersion(t *testing.T) {
-	example, err := os.ReadFile(filepath.Join(repoRoot(t), "examples", "topology", "project-and-dar", "localnet.yaml"))
+	example, err := os.ReadFile(filepath.Join(repoRoot(t), "examples", "localnet", "project-and-dar", "localnet.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +55,6 @@ func TestProjectAndDARExampleDiffersFromTheHyphenatedFixtureOnlyInItsVersion(t *
 	}
 	want := strings.Replace(string(fixture), "splice: 0.8.3\n", "splice: 0.10.2\n", 1)
 	if want == string(fixture) || string(example) != want {
-		t.Errorf("examples/topology/project-and-dar/localnet.yaml is not testdata/hyphenated-keys-splice-0.8.yaml with splice: 0.10.2:\n%s", example)
+		t.Errorf("examples/localnet/project-and-dar/localnet.yaml is not testdata/hyphenated-keys-splice-0.8.yaml with splice: 0.10.2:\n%s", example)
 	}
 }
