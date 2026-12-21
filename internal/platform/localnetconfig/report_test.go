@@ -143,25 +143,25 @@ func TestBuiltinsReportCarriesTheInitFiles(t *testing.T) {
 	}
 }
 
-const labTopology = "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n"
+const labConfig = "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}]\n"
 
 func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {
 		t.Fatal(err)
 	}
-	if r := PlanReport([]byte(labTopology), PlanOptions{}); r.Changes != nil {
+	if r := PlanReport([]byte(labConfig), PlanOptions{}); r.Changes != nil {
 		t.Errorf("compared without a baseline reader: %+v", r.Changes)
 	}
-	same := PlanReport([]byte(labTopology), PlanOptions{Baseline: InstanceBaseline})
+	same := PlanReport([]byte(labConfig), PlanOptions{Baseline: InstanceBaseline})
 	if !same.Valid || same.SchemaVersion != types.SchemaVersion || same.Plan == nil || same.Plan.Instance != "lab" || same.Changes == nil || same.Changes.Class != ChangeNone || same.Changes.Basis != BasisInferred {
 		t.Errorf("same = %+v", same)
 	}
-	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labTopology)), PlanOptions{Instance: "lab", Baseline: InstanceBaseline})
+	grown := PlanReport([]byte(strings.NewReplacer("name: lab\n", "", "{name: app-user}]", "{name: app-user}, {name: trader}]").Replace(labConfig)), PlanOptions{Instance: "lab", Baseline: InstanceBaseline})
 	if grown.Changes == nil || grown.Changes.Class != ChangeRestart || grown.Changes.Instance != "lab" || grown.Changes.Items[0].Path != "validators.trader" {
 		t.Errorf("grown = %+v", grown.Changes)
 	}
-	fresh := PlanReport([]byte(labTopology), PlanOptions{Instance: "fresh", Baseline: InstanceBaseline})
+	fresh := PlanReport([]byte(labConfig), PlanOptions{Instance: "fresh", Baseline: InstanceBaseline})
 	if !fresh.Valid || fresh.Plan == nil || fresh.Plan.Instance != "fresh" || fresh.Changes != nil {
 		t.Errorf("fresh = %+v", fresh)
 	}
@@ -171,7 +171,7 @@ func TestPlanReportWarnsWhenTheInstanceStateIsUnreadable(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", root)
 	writeFile(t, filepath.Join(root, "lab", "state.json"), "{")
-	r := PlanReport([]byte(labTopology), PlanOptions{Baseline: InstanceBaseline})
+	r := PlanReport([]byte(labConfig), PlanOptions{Baseline: InstanceBaseline})
 	if !r.Valid || r.Plan == nil || r.Changes != nil || len(r.Issues) != 1 || r.Issues[0].Code != CodeInstance || r.Issues[0].Severity != string(SeverityWarning) || !strings.Contains(r.Issues[0].Message, "not compared with instance lab") {
 		t.Errorf("report = %+v", r)
 	}

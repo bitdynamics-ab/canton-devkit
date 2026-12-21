@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-const projectlessTopology = "version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: alpha}, {name: beta}]\n"
+const projectlessConfig = "version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: alpha}, {name: beta}]\n"
 
 func TestParsePackagesKeyword(t *testing.T) {
-	f := parseOK(t, projectlessTopology+"packages: project\n")
+	f := parseOK(t, projectlessConfig+"packages: project\n")
 	if !f.Packages.Project || f.Packages.List != nil {
 		t.Fatalf("packages = %+v", f.Packages)
 	}
@@ -19,7 +19,7 @@ func TestParsePackagesKeyword(t *testing.T) {
 		"packages: {dar: a}\n":    `packages: expected a list of packages, or "project" for the Daml project DevKit runs from, got a map`,
 		"packages: \"project\"\n": "",
 	} {
-		_, issues := Parse([]byte(projectlessTopology + src))
+		_, issues := Parse([]byte(projectlessConfig + src))
 		got := ""
 		if len(issues) > 0 {
 			got = issues[0].Path + ": " + issues[0].Message
@@ -89,7 +89,7 @@ func TestUseProject(t *testing.T) {
 		"null under dpm":          {"packages:\n", dpm, []string{dir}},
 		"omitted and no project":  {"", DamlProject{Default: true}, nil},
 	} {
-		f := parseOK(t, projectlessTopology+tc.packages)
+		f := parseOK(t, projectlessConfig+tc.packages)
 		f.UseProject(tc.project)
 		var got []string
 		for _, p := range f.Packages.List {
@@ -122,7 +122,7 @@ func TestProjectFor(t *testing.T) {
 }
 
 func TestValidateRefusesTheKeywordWithoutAProject(t *testing.T) {
-	r := Check([]byte(projectlessTopology+"packages: project\n"), CheckOptions{})
+	r := Check([]byte(projectlessConfig+"packages: project\n"), CheckOptions{})
 	if r.Valid || r.Errors != 1 || r.Issues[0].Path != "packages" || r.Issues[0].Line != 4 || !strings.Contains(r.Issues[0].Message, "there is none") {
 		t.Fatalf("report = %+v", r)
 	}
@@ -131,7 +131,7 @@ func TestValidateRefusesTheKeywordWithoutAProject(t *testing.T) {
 func TestPlanUsesTheProjectDARs(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "daml.yaml"), "name: settlement\nversion: 1.0.0\n")
-	r := PlanReport([]byte(projectlessTopology), PlanOptions{Dirs: []string{root}, Project: DamlProject{Dir: root, Default: true}})
+	r := PlanReport([]byte(projectlessConfig), PlanOptions{Dirs: []string{root}, Project: DamlProject{Dir: root, Default: true}})
 	if !r.Valid || len(r.Plan.Packages) != 1 {
 		t.Fatalf("plan = %+v", r)
 	}
@@ -142,7 +142,7 @@ func TestPlanUsesTheProjectDARs(t *testing.T) {
 	if n := len(r.Plan.Vetting); n != 2 {
 		t.Errorf("vetting cells = %d, want alpha and beta on global", n)
 	}
-	r = PlanReport([]byte(projectlessTopology), PlanOptions{Dirs: []string{root}, Project: DamlProject{Dir: root}})
+	r = PlanReport([]byte(projectlessConfig), PlanOptions{Dirs: []string{root}, Project: DamlProject{Dir: root}})
 	if !r.Valid || len(r.Plan.Packages) != 0 {
 		t.Errorf("a direct launch without packages planned %+v", r.Plan.Packages)
 	}
