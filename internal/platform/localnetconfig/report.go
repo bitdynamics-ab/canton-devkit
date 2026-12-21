@@ -78,7 +78,7 @@ func InstanceBaseline(name string) (Baseline, error) {
 }
 
 func RemoteUnsupported(r *Remote) string {
-	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this topology there, follow docs/remote-vps-walkthrough.md", r.Host)
+	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this LocalNet there, follow docs/remote-vps-walkthrough.md", r.Host)
 }
 
 func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse {

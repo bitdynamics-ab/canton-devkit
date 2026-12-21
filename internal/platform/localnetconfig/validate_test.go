@@ -40,7 +40,7 @@ func TestValidateSpliceVersion(t *testing.T) {
 	runValidateCases(t, []validateCase{
 		{"omitted, with a qualified default", "", nil},
 		{"qualified", "spliceVersion: 0.10.2\n", nil},
-		{"target not yet qualified", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
+		{"target not yet qualified", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"other 0.10 patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
 		{"0.9 line", "spliceVersion: 0.9.4\n", []string{"warning spliceVersion: 0.9.4 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
 		{"0.8 line", "splice: 0.8.3\n", []string{"error spliceVersion: 0.8.3 cannot be used with LocalNet config files " + unsupported}},
@@ -304,8 +304,8 @@ func TestValidateIssuesCarryPositions(t *testing.T) {
 func TestValidateRequiresASpliceVersionBeforeAReleaseQualifies(t *testing.T) {
 	withQualified(t)
 	runValidateCases(t, []validateCase{
-		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the topology acceptance run yet, so there is no default (targets: 0.10.2, 0.10.3, 0.10.4)"}},
-		{"candidate", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: none yet)"}},
+		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (targets: 0.10.2, 0.10.3, 0.10.4)"}},
+		{"candidate", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: none yet)"}},
 		{"other patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)"}},
 	})
 }
@@ -316,9 +316,9 @@ func TestFixtures(t *testing.T) {
 		want []string
 	}{
 		{"camel-case.yaml", nil},
-		{"hyphenated-keys.yaml", []string{"warning 4:1: spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
+		{"hyphenated-keys.yaml", []string{"warning 4:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with LocalNet config files (supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"}},
-		{"sv-synchronizers.yaml", []string{"warning 2:1: spliceVersion: 0.10.4 has not passed the topology acceptance run yet (qualified: 0.10.2)"}},
+		{"sv-synchronizers.yaml", []string{"warning 2:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"version-string.yaml", []string{
 			`warning 1:1: version: "1.0" is read as version 1; write version: 1`,
 			"warning 4:3: auth.keycloak: ignored, because DevKit runs Splice LocalNet's HS256 auth",

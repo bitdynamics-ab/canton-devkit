@@ -18,7 +18,7 @@ func Builtins() []string {
 
 func BuiltinYAML(name string) ([]byte, error) {
 	if !slices.Contains(builtinNames, name) {
-		return nil, fmt.Errorf("unknown built-in topology %q (built-ins: %s)", name, strings.Join(builtinNames, ", "))
+		return nil, fmt.Errorf("unknown built-in profile %q (built-ins: %s)", name, strings.Join(builtinNames, ", "))
 	}
 	return builtinFiles.ReadFile("builtin/" + name + ".yaml")
 }

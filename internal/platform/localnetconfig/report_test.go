@@ -124,7 +124,7 @@ func TestInitYAMLPinsTheNewestTargetBeforeAReleaseQualifies(t *testing.T) {
 			t.Errorf("%s:\n%s", name, data)
 		}
 		r := Check(data, CheckOptions{})
-		if !r.Valid || r.Warnings != 1 || !strings.Contains(r.Issues[0].Message, "has not passed the topology acceptance run") {
+		if !r.Valid || r.Warnings != 1 || !strings.Contains(r.Issues[0].Message, "has not passed the acceptance run") {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}

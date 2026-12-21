@@ -82,7 +82,7 @@ func (v *validation) spliceVersion() {
 	tag := v.f.SpliceVersion
 	if tag == "" {
 		if _, ok := DefaultSpliceVersion(); !ok {
-			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the topology acceptance run yet, so there is no default (targets: %s)", strings.Join(qualificationTargets, ", "))
+			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (targets: %s)", strings.Join(qualificationTargets, ", "))
 		}
 		return
 	}
@@ -101,7 +101,7 @@ func (v *validation) spliceVersion() {
 	switch {
 	case slices.Contains(qualifiedVersions, tag):
 	case slices.Contains(qualificationTargets, tag):
-		v.warnf("spliceVersion", CodeUnqualified, "%s has not passed the topology acceptance run yet (qualified: %s)", tag, qualifiedList())
+		v.warnf("spliceVersion", CodeUnqualified, "%s has not passed the acceptance run yet (qualified: %s)", tag, qualifiedList())
 	default:
 		v.warnf("spliceVersion", CodeUnqualified, "%s is selectable but not a qualification target (targets: %s; qualified: %s)", tag, strings.Join(qualificationTargets, ", "), qualifiedList())
 	}

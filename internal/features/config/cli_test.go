@@ -163,7 +163,7 @@ func TestInit_StdoutAndErrors(t *testing.T) {
 	if code != 0 || out != string(want) {
 		t.Errorf("stdout: exit %d\n%s", code, out)
 	}
-	if code, _, errw := runCLI(t, "init", "--profile", "tiny", "--out", "-"); code != 1 || !strings.Contains(errw, `unknown built-in topology "tiny"`) {
+	if code, _, errw := runCLI(t, "init", "--profile", "tiny", "--out", "-"); code != 1 || !strings.Contains(errw, `unknown built-in profile "tiny"`) {
 		t.Errorf("unknown profile: exit %d, %q", code, errw)
 	}
 	if code, _, _ := runCLI(t, "init", "--out", filepath.Join(t.TempDir(), "no", "such", "dir.yaml")); code != 1 {
