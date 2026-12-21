@@ -40,7 +40,6 @@ on:
       - "internal/platform/skills/docs/**"
       - "packaging/**"
       - "examples/**"
-      - "internal/platform/splice/versions.json"
       - "assets/**"
       - "internal/ui/dist/**"
 
@@ -48,8 +47,43 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: [self-hosted, Linux]
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+
+    steps:
+      - name: Check out repository
+        # actions/checkout@v5
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+
+      - name: Skip code checks for catalogue-only PRs
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          other=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -vxF internal/platform/splice/versions.json || true)
+          if [[ -n "$other" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only versions.json changed; skipping code checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Build and test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -80,6 +114,8 @@ jobs:
     # browser. esbuild's `--loader=jsx` is the cheapest JSX-aware parser
     # available; no node_modules install needed.
     name: Mockup JSX syntax
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
     steps:
       - name: Check out repository
@@ -103,6 +139,8 @@ jobs:
 
   lint:
     name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -125,6 +163,8 @@ jobs:
 
   lint-boundaries:
     name: Lint boundaries
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -157,6 +197,8 @@ jobs:
     # //go:embed picks it up. This job is the per-PR fast loop:
     # tsc + vitest, ~30s on a warm runner.
     name: Frontend test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
 
     steps:
