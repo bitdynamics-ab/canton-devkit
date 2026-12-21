@@ -8,7 +8,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
-func darNames(dars []types.TopologyDAR) []string {
+func darNames(dars []types.LocalNetConfigDAR) []string {
 	var names []string
 	for _, d := range dars {
 		names = append(names, d.Name)

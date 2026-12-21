@@ -42,7 +42,7 @@ func postTo(t *testing.T, srv *httptest.Server, verb, body string) (int, []byte)
 	return resp.StatusCode, buf.Bytes()
 }
 
-func validateBody(t *testing.T, req types.TopologyValidateRequest) string {
+func validateBody(t *testing.T, req types.LocalNetConfigValidateRequest) string {
 	t.Helper()
 	b, err := json.Marshal(req)
 	if err != nil {
@@ -55,11 +55,11 @@ func TestHTTPValidate_ReturnsTheSharedReport(t *testing.T) {
 	srv := newServer(t)
 	src := "version: 1\nspliceVersion: 0.10.1\nvalidators: [{name: a, partys: []}]\n"
 	for _, strict := range []bool{false, true} {
-		status, body := postValidate(t, srv, validateBody(t, types.TopologyValidateRequest{YAML: src, Strict: strict}))
+		status, body := postValidate(t, srv, validateBody(t, types.LocalNetConfigValidateRequest{YAML: src, Strict: strict}))
 		if status != http.StatusOK {
 			t.Fatalf("status = %d: %s", status, body)
 		}
-		var got types.TopologyValidateResponse
+		var got types.LocalNetConfigValidateResponse
 		if err := json.Unmarshal(body, &got); err != nil {
 			t.Fatal(err)
 		}
@@ -79,8 +79,8 @@ func TestHTTPValidate_AppliesSpliceAndBaseDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := "version: 1\npackages: [{dar: app.dar}, {dar: missing.dar}]\n"
-	_, body := postValidate(t, srv, validateBody(t, types.TopologyValidateRequest{YAML: src, BaseDir: dir, SpliceVersion: "0.8.3"}))
-	var got types.TopologyValidateResponse
+	_, body := postValidate(t, srv, validateBody(t, types.LocalNetConfigValidateRequest{YAML: src, BaseDir: dir, SpliceVersion: "0.8.3"}))
+	var got types.LocalNetConfigValidateResponse
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestHTTPValidate_AppliesSpliceAndBaseDir(t *testing.T) {
 
 func TestHTTPValidate_RejectsBadRequests(t *testing.T) {
 	srv := newServer(t)
-	big := validateBody(t, types.TopologyValidateRequest{YAML: strings.Repeat("#", bodyMax)})
+	big := validateBody(t, types.LocalNetConfigValidateRequest{YAML: strings.Repeat("#", bodyMax)})
 	for name, tc := range map[string]struct {
 		body   string
 		status int
@@ -126,7 +126,7 @@ func TestHTTPBuiltinsAndSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var builtins types.TopologyBuiltinsResponse
+	var builtins types.LocalNetConfigBuiltinsResponse
 	err = json.NewDecoder(resp.Body).Decode(&builtins)
 	_ = resp.Body.Close()
 	if err != nil || resp.StatusCode != http.StatusOK {
@@ -166,7 +166,7 @@ func TestHTTPPlan_ReturnsTheSharedPlan(t *testing.T) {
 	}
 	srv := newServer(t)
 	src := "version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: app-user}, {name: trader}]\npackages: [{dar: app.dar}]\n"
-	body, _ := json.Marshal(types.TopologyPlanRequest{YAML: src, BaseDir: dir, Instance: "lab"})
+	body, _ := json.Marshal(types.LocalNetConfigPlanRequest{YAML: src, BaseDir: dir, Instance: "lab"})
 	status, resp := postTo(t, srv, "plan", string(body))
 	if status != http.StatusOK {
 		t.Fatalf("status = %d: %s", status, resp)
@@ -176,7 +176,7 @@ func TestHTTPPlan_ReturnsTheSharedPlan(t *testing.T) {
 	if err := json.Compact(&compact, resp); err != nil || !bytes.Equal(compact.Bytes(), want) {
 		t.Errorf("response\n%s\nwant\n%s", resp, want)
 	}
-	var got types.TopologyPlanResponse
+	var got types.LocalNetConfigPlanResponse
 	if err := json.Unmarshal(resp, &got); err != nil {
 		t.Fatal(err)
 	}

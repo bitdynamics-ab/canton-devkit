@@ -28,18 +28,18 @@ var upstreamValidators = []string{AppProvider, AppUser}
 type PlanInput struct {
 	Instance string
 	Dirs     []string
-	Prior    *types.TopologyPlan
+	Prior    *types.LocalNetConfigPlan
 }
 
 type planner struct {
 	collector
 	f     *File
 	in    PlanInput
-	plan  *types.TopologyPlan
+	plan  *types.LocalNetConfigPlan
 	nodes map[string]*types.TopologyNode
 }
 
-func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
+func NewPlan(f *File, in PlanInput) (*types.LocalNetConfigPlan, []Issue) {
 	n := Normalize(f)
 	defaultVersion, _ := DefaultSpliceVersion()
 	p := &planner{
@@ -47,14 +47,14 @@ func NewPlan(f *File, in PlanInput) (*types.TopologyPlan, []Issue) {
 		f:         n,
 		in:        in,
 		nodes:     map[string]*types.TopologyNode{},
-		plan: &types.TopologyPlan{
+		plan: &types.LocalNetConfigPlan{
 			Instance:      cmp.Or(in.Instance, n.Name),
 			SpliceVersion: cmp.Or(n.SpliceVersion, defaultVersion),
 			BasePort:      n.BasePort,
-			Parties:       []types.TopologyPartyPlan{},
-			Users:         []types.TopologyUserPlan{},
-			Packages:      []types.TopologyPackagePlan{},
-			Vetting:       []types.TopologyVetCell{},
+			Parties:       []types.LocalNetConfigPartyPlan{},
+			Users:         []types.LocalNetConfigUserPlan{},
+			Packages:      []types.LocalNetConfigPackagePlan{},
+			Vetting:       []types.LocalNetConfigVetCell{},
 			Databases:     []string{},
 		},
 	}
@@ -225,14 +225,14 @@ func rightStrings[S ~string](rights []S) []string {
 func (p *planner) addPartiesAndUsers() {
 	for _, v := range p.f.Validators.List {
 		for _, party := range v.Parties {
-			p.plan.Parties = append(p.plan.Parties, types.TopologyPartyPlan{
+			p.plan.Parties = append(p.plan.Parties, types.LocalNetConfigPartyPlan{
 				Node: v.Name, Hint: party.Hint, Amulets: string(party.Amulets), Synchronizers: p.syncNames(v.Name),
 			})
 		}
 		for _, u := range v.Users {
-			user := types.TopologyUserPlan{Node: v.Name, ID: u.ID, PrimaryParty: u.PrimaryParty, Rights: rightStrings(u.Rights), Parties: []types.TopologyUserPartyPlan{}}
+			user := types.LocalNetConfigUserPlan{Node: v.Name, ID: u.ID, PrimaryParty: u.PrimaryParty, Rights: rightStrings(u.Rights), Parties: []types.LocalNetConfigUserPartyPlan{}}
 			for _, up := range u.Parties {
-				user.Parties = append(user.Parties, types.TopologyUserPartyPlan{Hint: up.Hint, Rights: rightStrings(up.Rights)})
+				user.Parties = append(user.Parties, types.LocalNetConfigUserPartyPlan{Hint: up.Hint, Rights: rightStrings(up.Rights)})
 			}
 			p.plan.Users = append(p.plan.Users, user)
 		}
@@ -262,11 +262,11 @@ func (p *planner) syncOrder() []string {
 
 func (p *planner) addPackages() {
 	for i, pkg := range p.f.Packages.List {
-		plan := types.TopologyPackagePlan{Name: pkg.Name, UploadTo: pkg.UploadTo, DARs: []types.TopologyDAR{}}
+		plan := types.LocalNetConfigPackagePlan{Name: pkg.Name, UploadTo: pkg.UploadTo, DARs: []types.LocalNetConfigDAR{}}
 		if pkg.DAR != "" {
 			plan.Source = PackageSourceDAR
 			plan.Path = p.resolve(pkg.DAR)
-			plan.DARs = append(plan.DARs, types.TopologyDAR{Name: darStem(pkg.DAR), Path: plan.Path, Exists: fileExists(plan.Path)})
+			plan.DARs = append(plan.DARs, types.LocalNetConfigDAR{Name: darStem(pkg.DAR), Path: plan.Path, Exists: fileExists(plan.Path)})
 		} else {
 			plan.Source = PackageSourceDaml
 			plan.Path = p.resolve(pkg.Project)
@@ -282,7 +282,7 @@ func (p *planner) addPackages() {
 		p.plan.Packages = append(p.plan.Packages, plan)
 		for _, sync := range p.syncOrder() {
 			for _, node := range pkg.Vet[sync] {
-				p.plan.Vetting = append(p.plan.Vetting, types.TopologyVetCell{Package: plan.Name, Node: node, Synchronizer: sync})
+				p.plan.Vetting = append(p.plan.Vetting, types.LocalNetConfigVetCell{Package: plan.Name, Node: node, Synchronizer: sync})
 			}
 		}
 	}
@@ -312,11 +312,11 @@ func (p *planner) upstreamEquivalent() bool {
 	return true
 }
 
-func PlanDigest(plan *types.TopologyPlan) string {
+func PlanDigest(plan *types.LocalNetConfigPlan) string {
 	c := *plan
 	c.Digest = ""
-	c.Memory = types.TopologyMemory{}
-	c.Packages = make([]types.TopologyPackagePlan, len(plan.Packages))
+	c.Memory = types.LocalNetConfigMemory{}
+	c.Packages = make([]types.LocalNetConfigPackagePlan, len(plan.Packages))
 	for i, pkg := range plan.Packages {
 		pkg.DARs = slices.Clone(pkg.DARs)
 		for j := range pkg.DARs {
@@ -336,7 +336,7 @@ func implicitProfile(state *registry.State) string {
 	return registry.TopologyProfileDefault
 }
 
-func ImplicitPlan(state *registry.State) *types.TopologyPlan {
+func ImplicitPlan(state *registry.State) *types.LocalNetConfigPlan {
 	f, _ := Builtin(implicitProfile(state))
 	f.SpliceVersion = state.SpliceVersion
 	plan, _ := NewPlan(f, PlanInput{Instance: state.Name})

@@ -12,7 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-func planOK(t *testing.T, src string, in PlanInput) *types.TopologyPlan {
+func planOK(t *testing.T, src string, in PlanInput) *types.LocalNetConfigPlan {
 	t.Helper()
 	f := parseOK(t, src)
 	if issues := Validate(f, ValidateEnv{Dirs: in.Dirs}); HasErrors(issues) {
@@ -81,7 +81,7 @@ func TestPlanForGeneratedValidators(t *testing.T) {
 	if got := plan.Users; len(got) != 1 || got[0].PrimaryParty != "alice" || !reflect.DeepEqual(got[0].Parties[0].Rights, []string{"CanActAs"}) {
 		t.Errorf("users = %+v", got)
 	}
-	wantVet := []types.TopologyVetCell{
+	wantVet := []types.LocalNetConfigVetCell{
 		{Package: "settle", Node: "provider", Synchronizer: "global"},
 		{Package: "settle", Node: "trader", Synchronizer: "global"},
 		{Package: "settle", Node: "provider", Synchronizer: "private-sync-1"},
@@ -159,17 +159,17 @@ func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		src   string
-		prior types.TopologyPlan
+		prior types.LocalNetConfigPlan
 		want  string
 	}{
 		{"container", "version: 1\nvalidators: [{name: trader}]\n",
-			types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 460}}},
+			types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 460}}},
 			"error 2:14: validators[0]: container port 66000 for trader is above 65535"},
 		{"host", "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n",
-			types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 60}}},
+			types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 60}}},
 			"error 3:14: validators[0]: host port 66001 for trader is above 65535"},
 		{"synchronizer", "version: 1\ndedicatedSynchronizers: {s1: {}}\n",
-			types.TopologyPlan{Synchronizers: []types.TopologySynchronizer{{Name: "s1", Slot: 506}}},
+			types.LocalNetConfigPlan{Synchronizers: []types.TopologySynchronizer{{Name: "s1", Slot: 506}}},
 			"error 2:26: dedicatedSynchronizers.s1: container port 65607 for s1 is above 65535"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
 			}
 		})
 	}
-	edge := planOK(t, "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n", PlanInput{Prior: &types.TopologyPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 54}}}})
+	edge := planOK(t, "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n", PlanInput{Prior: &types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 54}}}})
 	if edge.Nodes[1].HostPorts.JSON != 65475 {
 		t.Errorf("slot 54 host ports = %+v", edge.Nodes[1].HostPorts)
 	}
@@ -189,7 +189,7 @@ func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
 func TestCheckPortsRejectsPortsTwoNodesShare(t *testing.T) {
 	p := &planner{
 		f: &File{Validators: Validators{List: []Validator{{Name: "a"}, {Name: "b"}}}},
-		plan: &types.TopologyPlan{
+		plan: &types.LocalNetConfigPlan{
 			Nodes: []types.TopologyNode{
 				{Name: "a", Ports: ValidatorPorts(1), HostPorts: ValidatorHostPorts(6000, 1)},
 				{Name: "b", Ports: ValidatorPorts(2), HostPorts: ValidatorHostPorts(6000, 1)},

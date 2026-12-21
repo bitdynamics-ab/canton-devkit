@@ -12,7 +12,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
-func checkLines(r types.TopologyValidateResponse) []string {
+func checkLines(r types.LocalNetConfigValidateResponse) []string {
 	var out []string
 	for _, i := range r.Issues {
 		out = append(out, Issue{Path: i.Path, Line: i.Line, Column: i.Column, Message: i.Severity + " " + i.Message}.String())
@@ -185,7 +185,7 @@ func TestPlanReportPinsTheInstanceVersionAndFlagsARemoteHost(t *testing.T) {
 	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.10.3" || r.Changes != nil {
 		t.Fatalf("report = %+v", r)
 	}
-	var remote []types.TopologyIssue
+	var remote []types.LocalNetConfigIssue
 	for _, i := range r.Issues {
 		if i.Code == CodeRemote {
 			remote = append(remote, i)

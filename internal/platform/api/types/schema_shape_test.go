@@ -59,11 +59,11 @@ func schemaShapeRoots() []any {
 		TokenIdentityResponse{},
 		TokenListResponse{},
 		TokenRef{},
-		TopologyBuiltinsResponse{},
-		TopologyPlanRequest{},
-		TopologyPlanResponse{},
-		TopologyValidateRequest{},
-		TopologyValidateResponse{},
+		LocalNetConfigBuiltinsResponse{},
+		LocalNetConfigPlanRequest{},
+		LocalNetConfigPlanResponse{},
+		LocalNetConfigValidateRequest{},
+		LocalNetConfigValidateResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -401,6 +401,137 @@ types.ListResponse {
   warning string
 }
 
+types.LocalNetConfigBuiltin {
+  name string
+  yaml string
+}
+
+types.LocalNetConfigBuiltinsResponse {
+  schema_version int
+  builtins []types.LocalNetConfigBuiltin
+}
+
+types.LocalNetConfigChange {
+  class string
+  path string
+  before string
+  after string
+  reason string
+}
+
+types.LocalNetConfigChanges {
+  instance string
+  basis string
+  class string
+  items []types.LocalNetConfigChange
+}
+
+types.LocalNetConfigDAR {
+  name string
+  version string
+  path string
+  exists bool
+}
+
+types.LocalNetConfigIssue {
+  path string
+  line int
+  column int
+  severity string
+  code string
+  message string
+}
+
+types.LocalNetConfigMemory {
+  min_bytes uint64
+  recommended_bytes uint64
+  base_min_bytes uint64
+  base_recommended_bytes uint64
+  generated_validators int
+  dedicated_synchronizers int
+  upstream_roles_off int
+}
+
+types.LocalNetConfigPackagePlan {
+  name string
+  source string
+  path string
+  dars []types.LocalNetConfigDAR
+  upload_to []string
+}
+
+types.LocalNetConfigPartyPlan {
+  node string
+  hint string
+  amulets string
+  synchronizers []string
+}
+
+types.LocalNetConfigPlan {
+  instance string
+  splice_version string
+  base_port int
+  digest string
+  upstream_roles []types.TopologyUpstreamRole
+  upstream_equivalent bool
+  nodes []types.TopologyNode
+  synchronizers []types.TopologySynchronizer
+  parties []types.LocalNetConfigPartyPlan
+  users []types.LocalNetConfigUserPlan
+  packages []types.LocalNetConfigPackagePlan
+  vetting []types.LocalNetConfigVetCell
+  databases []string
+  memory types.LocalNetConfigMemory
+}
+
+types.LocalNetConfigPlanRequest {
+  yaml string
+  base_dir string
+  instance string
+}
+
+types.LocalNetConfigPlanResponse {
+  schema_version int
+  valid bool
+  issues []types.LocalNetConfigIssue
+  plan *types.LocalNetConfigPlan
+  changes *types.LocalNetConfigChanges
+}
+
+types.LocalNetConfigUserPartyPlan {
+  hint string
+  rights []string
+}
+
+types.LocalNetConfigUserPlan {
+  node string
+  id string
+  primary_party string
+  rights []string
+  parties []types.LocalNetConfigUserPartyPlan
+}
+
+types.LocalNetConfigValidateRequest {
+  yaml string
+  base_dir string
+  splice_version string
+  strict bool
+}
+
+types.LocalNetConfigValidateResponse {
+  schema_version int
+  valid bool
+  errors int
+  warnings int
+  issues []types.LocalNetConfigIssue
+}
+
+types.LocalNetConfigVetCell {
+  package string
+  node string
+  synchronizer string
+}
+
 types.LogLine {
   time string
   service string
@@ -602,60 +733,9 @@ types.Topology {
   fingerprint string
 }
 
-types.TopologyBuiltin {
-  name string
-  yaml string
-}
-
-types.TopologyBuiltinsResponse {
-  schema_version int
-  builtins []types.TopologyBuiltin
-}
-
-types.TopologyChange {
-  class string
-  path string
-  before string
-  after string
-  reason string
-}
-
-types.TopologyChanges {
-  instance string
-  basis string
-  class string
-  items []types.TopologyChange
-}
-
 types.TopologyConnection {
   synchronizer string
   priority int
-}
-
-types.TopologyDAR {
-  name string
-  version string
-  path string
-  exists bool
-}
-
-types.TopologyIssue {
-  path string
-  line int
-  column int
-  severity string
-  code string
-  message string
-}
-
-types.TopologyMemory {
-  min_bytes uint64
-  recommended_bytes uint64
-  base_min_bytes uint64
-  base_recommended_bytes uint64
-  generated_validators int
-  dedicated_synchronizers int
-  upstream_roles_off int
 }
 
 types.TopologyNode {
@@ -676,52 +756,6 @@ types.TopologyNodePorts {
   validator_admin int
   http_health int
   grpc_health int
-}
-
-types.TopologyPackagePlan {
-  name string
-  source string
-  path string
-  dars []types.TopologyDAR
-  upload_to []string
-}
-
-types.TopologyPartyPlan {
-  node string
-  hint string
-  amulets string
-  synchronizers []string
-}
-
-types.TopologyPlan {
-  instance string
-  splice_version string
-  base_port int
-  digest string
-  upstream_roles []types.TopologyUpstreamRole
-  upstream_equivalent bool
-  nodes []types.TopologyNode
-  synchronizers []types.TopologySynchronizer
-  parties []types.TopologyPartyPlan
-  users []types.TopologyUserPlan
-  packages []types.TopologyPackagePlan
-  vetting []types.TopologyVetCell
-  databases []string
-  memory types.TopologyMemory
-}
-
-types.TopologyPlanRequest {
-  yaml string
-  base_dir string
-  instance string
-}
-
-types.TopologyPlanResponse {
-  schema_version int
-  valid bool
-  issues []types.TopologyIssue
-  plan *types.TopologyPlan
-  changes *types.TopologyChanges
 }
 
 types.TopologySyncPorts {
@@ -748,40 +782,6 @@ types.TopologySynchronizer {
 types.TopologyUpstreamRole {
   name string
   on bool
-}
-
-types.TopologyUserPartyPlan {
-  hint string
-  rights []string
-}
-
-types.TopologyUserPlan {
-  node string
-  id string
-  primary_party string
-  rights []string
-  parties []types.TopologyUserPartyPlan
-}
-
-types.TopologyValidateRequest {
-  yaml string
-  base_dir string
-  splice_version string
-  strict bool
-}
-
-types.TopologyValidateResponse {
-  schema_version int
-  valid bool
-  errors int
-  warnings int
-  issues []types.TopologyIssue
-}
-
-types.TopologyVetCell {
-  package string
-  node string
-  synchronizer string
 }
 
 types.TransactionEvent {

@@ -23,14 +23,14 @@ const (
 var changeClasses = []string{ChangeNone, ChangeProvision, ChangeRestart, ChangeRecreate}
 
 type differ struct {
-	items []types.TopologyChange
+	items []types.LocalNetConfigChange
 }
 
 func (d *differ) add(class, path, before, after, reason string) {
-	d.items = append(d.items, types.TopologyChange{Class: class, Path: path, Before: before, After: after, Reason: reason})
+	d.items = append(d.items, types.LocalNetConfigChange{Class: class, Path: path, Before: before, After: after, Reason: reason})
 }
 
-func Diff(instance, basis string, prev, next *types.TopologyPlan) types.TopologyChanges {
+func Diff(instance, basis string, prev, next *types.LocalNetConfigPlan) types.LocalNetConfigChanges {
 	d := &differ{}
 	if prev.Digest != next.Digest {
 		if prev.SpliceVersion != next.SpliceVersion {
@@ -45,9 +45,9 @@ func Diff(instance, basis string, prev, next *types.TopologyPlan) types.Topology
 		d.users(prev.Users, next.Users)
 		d.packages(prev, next)
 	}
-	out := types.TopologyChanges{Instance: instance, Basis: basis, Class: ChangeNone, Items: d.items}
+	out := types.LocalNetConfigChanges{Instance: instance, Basis: basis, Class: ChangeNone, Items: d.items}
 	if out.Items == nil {
-		out.Items = []types.TopologyChange{}
+		out.Items = []types.LocalNetConfigChange{}
 	}
 	for _, it := range out.Items {
 		if slices.Index(changeClasses, it.Class) > slices.Index(changeClasses, out.Class) {
@@ -142,9 +142,9 @@ func amount(s string) *big.Rat {
 	return r
 }
 
-func partyKey(p types.TopologyPartyPlan) string { return p.Node + "/" + p.Hint }
+func partyKey(p types.LocalNetConfigPartyPlan) string { return p.Node + "/" + p.Hint }
 
-func (d *differ) parties(prev, next []types.TopologyPartyPlan) {
+func (d *differ) parties(prev, next []types.LocalNetConfigPartyPlan) {
 	before := index(prev, partyKey)
 	after := index(next, partyKey)
 	for _, p := range prev {
@@ -168,7 +168,7 @@ func (d *differ) parties(prev, next []types.TopologyPartyPlan) {
 	}
 }
 
-func userKey(u types.TopologyUserPlan) string { return u.Node + "/" + u.ID }
+func userKey(u types.LocalNetConfigUserPlan) string { return u.Node + "/" + u.ID }
 
 func (d *differ) rights(path string, before, after []string) {
 	for _, r := range missing(before, after) {
@@ -179,7 +179,7 @@ func (d *differ) rights(path string, before, after []string) {
 	}
 }
 
-func (d *differ) users(prev, next []types.TopologyUserPlan) {
+func (d *differ) users(prev, next []types.LocalNetConfigUserPlan) {
 	before := index(prev, userKey)
 	after := index(next, userKey)
 	for _, u := range prev {
@@ -198,8 +198,8 @@ func (d *differ) users(prev, next []types.TopologyUserPlan) {
 			d.add(ChangeNone, path+".primaryParty", old.PrimaryParty, u.PrimaryParty, "keeps the existing primary party; verify reports the difference as a warning")
 		}
 		d.rights(path+".rights", old.Rights, u.Rights)
-		oldParties := index(old.Parties, func(p types.TopologyUserPartyPlan) string { return p.Hint })
-		newParties := index(u.Parties, func(p types.TopologyUserPartyPlan) string { return p.Hint })
+		oldParties := index(old.Parties, func(p types.LocalNetConfigUserPartyPlan) string { return p.Hint })
+		newParties := index(u.Parties, func(p types.LocalNetConfigUserPartyPlan) string { return p.Hint })
 		for _, p := range old.Parties {
 			if _, ok := newParties[p.Hint]; !ok {
 				d.add(ChangeNone, path+".parties."+p.Hint, p.Hint, "", "no longer declares rights on "+p.Hint+"; the existing grants stay")
@@ -215,9 +215,9 @@ func (d *differ) users(prev, next []types.TopologyUserPlan) {
 	}
 }
 
-func (d *differ) packages(prev, next *types.TopologyPlan) {
-	before := index(prev.Packages, func(p types.TopologyPackagePlan) string { return p.Name })
-	after := index(next.Packages, func(p types.TopologyPackagePlan) string { return p.Name })
+func (d *differ) packages(prev, next *types.LocalNetConfigPlan) {
+	before := index(prev.Packages, func(p types.LocalNetConfigPackagePlan) string { return p.Name })
+	after := index(next.Packages, func(p types.LocalNetConfigPackagePlan) string { return p.Name })
 	for _, p := range prev.Packages {
 		if _, ok := after[p.Name]; !ok {
 			d.add(ChangeRecreate, childPath("packages", p.Name), p.Name, "", "removes package "+p.Name+", which unvets it")
@@ -240,8 +240,8 @@ func (d *differ) packages(prev, next *types.TopologyPlan) {
 			d.add(ChangeProvision, path+".uploadTo", "", t, "uploads to "+t)
 		}
 	}
-	common := func(plan *types.TopologyPlan) []types.TopologyVetCell {
-		var out []types.TopologyVetCell
+	common := func(plan *types.LocalNetConfigPlan) []types.LocalNetConfigVetCell {
+		var out []types.LocalNetConfigVetCell
 		for _, c := range plan.Vetting {
 			_, inPrev := before[c.Package]
 			_, inNext := after[c.Package]
@@ -264,6 +264,6 @@ func (d *differ) packages(prev, next *types.TopologyPlan) {
 	}
 }
 
-func vetPath(c types.TopologyVetCell) string {
+func vetPath(c types.LocalNetConfigVetCell) string {
 	return childPath(childPath(childPath("packages", c.Package), "vet"), c.Synchronizer)
 }

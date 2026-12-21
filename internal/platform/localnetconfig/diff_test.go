@@ -8,7 +8,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
-func changeLines(c types.TopologyChanges) []string {
+func changeLines(c types.LocalNetConfigChanges) []string {
 	var out []string
 	for _, it := range c.Items {
 		out = append(out, fmt.Sprintf("%s %s %q->%q %s", it.Class, it.Path, it.Before, it.After, it.Reason))

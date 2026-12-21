@@ -56,7 +56,7 @@ func baseDirs(w http.ResponseWriter, baseDir string) ([]string, bool) {
 }
 
 func handleValidate(w http.ResponseWriter, r *http.Request) {
-	var req types.TopologyValidateRequest
+	var req types.LocalNetConfigValidateRequest
 	if !decodeRequest(w, r, &req) {
 		return
 	}
@@ -68,7 +68,7 @@ func handleValidate(w http.ResponseWriter, r *http.Request) {
 }
 
 func handlePlan(w http.ResponseWriter, r *http.Request) {
-	var req types.TopologyPlanRequest
+	var req types.LocalNetConfigPlanRequest
 	if !decodeRequest(w, r, &req) {
 		return
 	}

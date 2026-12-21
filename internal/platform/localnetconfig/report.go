@@ -18,7 +18,7 @@ type CheckOptions struct {
 	Project       DamlProject
 }
 
-func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
+func Check(data []byte, opts CheckOptions) types.LocalNetConfigValidateResponse {
 	f, issues := Parse(data)
 	if f != nil {
 		if opts.SpliceVersion != "" {
@@ -27,7 +27,7 @@ func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
 		f.UseProject(opts.Project)
 		issues = SortIssues(append(issues, Validate(f, ValidateEnv{Dirs: opts.Dirs})...))
 	}
-	resp := types.TopologyValidateResponse{SchemaVersion: types.SchemaVersion, Issues: make([]types.TopologyIssue, 0, len(issues))}
+	resp := types.LocalNetConfigValidateResponse{SchemaVersion: types.SchemaVersion, Issues: make([]types.LocalNetConfigIssue, 0, len(issues))}
 	for _, i := range issues {
 		if i.Severity == SeverityError {
 			resp.Errors++
@@ -40,8 +40,8 @@ func Check(data []byte, opts CheckOptions) types.TopologyValidateResponse {
 	return resp
 }
 
-func apiIssue(i Issue) types.TopologyIssue {
-	return types.TopologyIssue{
+func apiIssue(i Issue) types.LocalNetConfigIssue {
+	return types.LocalNetConfigIssue{
 		Path:     i.Path,
 		Line:     i.Line,
 		Column:   i.Column,
@@ -59,7 +59,7 @@ type PlanOptions struct {
 }
 
 type Baseline struct {
-	Plan          *types.TopologyPlan
+	Plan          *types.LocalNetConfigPlan
 	Basis         string
 	SpliceVersion string
 	RunsHere      bool
@@ -81,7 +81,7 @@ func RemoteUnsupported(r *Remote) string {
 	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this topology there, follow docs/remote-vps-walkthrough.md", r.Host)
 }
 
-func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
+func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse {
 	f, _ := Parse(data)
 	instance := opts.Instance
 	if f != nil {
@@ -98,7 +98,7 @@ func PlanReport(data []byte, opts PlanOptions) types.TopologyPlanResponse {
 	}
 	project := ProjectFor(opts.Project, base.Project)
 	check := Check(data, CheckOptions{Dirs: opts.Dirs, SpliceVersion: pin, Project: project})
-	resp := types.TopologyPlanResponse{SchemaVersion: types.SchemaVersion, Valid: check.Valid, Issues: check.Issues}
+	resp := types.LocalNetConfigPlanResponse{SchemaVersion: types.SchemaVersion, Valid: check.Valid, Issues: check.Issues}
 	if !check.Valid {
 		return resp
 	}
@@ -150,11 +150,11 @@ func initSpliceVersion() string {
 	return candidate
 }
 
-func BuiltinsReport() types.TopologyBuiltinsResponse {
-	resp := types.TopologyBuiltinsResponse{SchemaVersion: types.SchemaVersion, Builtins: make([]types.TopologyBuiltin, 0, len(builtinNames))}
+func BuiltinsReport() types.LocalNetConfigBuiltinsResponse {
+	resp := types.LocalNetConfigBuiltinsResponse{SchemaVersion: types.SchemaVersion, Builtins: make([]types.LocalNetConfigBuiltin, 0, len(builtinNames))}
 	for _, name := range builtinNames {
 		data, _ := InitYAML(name)
-		resp.Builtins = append(resp.Builtins, types.TopologyBuiltin{Name: name, YAML: string(data)})
+		resp.Builtins = append(resp.Builtins, types.LocalNetConfigBuiltin{Name: name, YAML: string(data)})
 	}
 	return resp
 }

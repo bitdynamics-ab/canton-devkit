@@ -22,9 +22,9 @@ func catalogueVersion(tag string) splice.Version {
 	return splice.Version{Tag: tag, Major: m[1] + "." + m[2]}
 }
 
-func EstimateMemory(plan *types.TopologyPlan) types.TopologyMemory {
+func EstimateMemory(plan *types.LocalNetConfigPlan) types.LocalNetConfigMemory {
 	v := catalogueVersion(plan.SpliceVersion)
-	m := types.TopologyMemory{BaseMinBytes: splice.MinMemoryFor(v), BaseRecommendedBytes: splice.RecommendedMemoryFor(v)}
+	m := types.LocalNetConfigMemory{BaseMinBytes: splice.MinMemoryFor(v), BaseRecommendedBytes: splice.RecommendedMemoryFor(v)}
 	for _, n := range plan.Nodes {
 		if n.Origin == OriginGenerated {
 			m.GeneratedValidators++

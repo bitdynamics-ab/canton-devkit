@@ -175,7 +175,7 @@ func runPlan(out, errw io.Writer, file, format, name string) int {
 	return exitcode.ExitSuccess
 }
 
-func printPlan(out io.Writer, base string, plan *types.TopologyPlan, changes *types.TopologyChanges) {
+func printPlan(out io.Writer, base string, plan *types.LocalNetConfigPlan, changes *types.LocalNetConfigChanges) {
 	roles := make([]string, 0, len(plan.UpstreamRoles))
 	for _, r := range plan.UpstreamRoles {
 		state := "off"
@@ -218,7 +218,7 @@ func printPlan(out io.Writer, base string, plan *types.TopologyPlan, changes *ty
 	}
 }
 
-func printChanges(out io.Writer, items []types.TopologyChange) {
+func printChanges(out io.Writer, items []types.LocalNetConfigChange) {
 	rows := make([][]string, 0, len(items))
 	for _, c := range items {
 		rows = append(rows, []string{c.Class, c.Path, c.Reason})
@@ -286,7 +286,7 @@ func syncRows(syncs []types.TopologySynchronizer) [][]string {
 	return rows
 }
 
-func partyRows(parties []types.TopologyPartyPlan) [][]string {
+func partyRows(parties []types.LocalNetConfigPartyPlan) [][]string {
 	rows := make([][]string, 0, len(parties))
 	for _, p := range parties {
 		rows = append(rows, []string{p.Hint, p.Node, cmp.Or(p.Amulets, "-"), listOr(p.Synchronizers)})
@@ -294,7 +294,7 @@ func partyRows(parties []types.TopologyPartyPlan) [][]string {
 	return rows
 }
 
-func userRows(users []types.TopologyUserPlan) [][]string {
+func userRows(users []types.LocalNetConfigUserPlan) [][]string {
 	rows := make([][]string, 0, len(users))
 	for _, u := range users {
 		rights := slices.Clone(u.Rights)
@@ -313,7 +313,7 @@ func relativeTo(base, path string) string {
 	return path
 }
 
-func packageRows(base string, pkgs []types.TopologyPackagePlan) [][]string {
+func packageRows(base string, pkgs []types.LocalNetConfigPackagePlan) [][]string {
 	rows := make([][]string, 0, len(pkgs))
 	for _, p := range pkgs {
 		dars := make([]string, 0, len(p.DARs))
@@ -329,7 +329,7 @@ func packageRows(base string, pkgs []types.TopologyPackagePlan) [][]string {
 	return rows
 }
 
-func vetRows(cells []types.TopologyVetCell) [][]string {
+func vetRows(cells []types.LocalNetConfigVetCell) [][]string {
 	var rows [][]string
 	for _, c := range cells {
 		if n := len(rows); n > 0 && rows[n-1][0] == c.Package && rows[n-1][1] == c.Synchronizer {
@@ -350,7 +350,7 @@ func fileDirs(file string) []string {
 	return dirs
 }
 
-func formatIssue(file string, issue types.TopologyIssue) string {
+func formatIssue(file string, issue types.LocalNetConfigIssue) string {
 	loc := file
 	if issue.Line > 0 {
 		loc = fmt.Sprintf("%s:%d:%d", file, issue.Line, issue.Column)

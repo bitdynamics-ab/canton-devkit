@@ -81,7 +81,7 @@ func TestValidate_JSONMatchesTheAPIReport(t *testing.T) {
 	src := "version: 1\nspliceVersion: 0.10.2\npackages: [{dar: app.dar}]\n"
 	path := writeConfigFile(t, dir, src)
 	code, out, _ := runCLI(t, "validate", "--format", "json", path)
-	var got types.TopologyValidateResponse
+	var got types.LocalNetConfigValidateResponse
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("decode %q: %v", out, err)
 	}
@@ -294,7 +294,7 @@ func TestPlan_JSONMatchesTheAPIReport(t *testing.T) {
 	dir := planDir(t)
 	path := writeConfigFile(t, dir, planFixture)
 	code, out, _ := runCLI(t, "plan", "--format", "json", "--name", "other", path)
-	var got types.TopologyPlanResponse
+	var got types.LocalNetConfigPlanResponse
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("decode %q: %v", out, err)
 	}
@@ -362,8 +362,8 @@ func TestPlan_UserErrors(t *testing.T) {
 }
 
 func TestPrintPlanSeparatesChangesThatNeedNoAction(t *testing.T) {
-	plan := &types.TopologyPlan{Instance: "lab", SpliceVersion: "0.10.2"}
-	changes := &types.TopologyChanges{Instance: "lab", Basis: localnetconfig.BasisSaved, Class: localnetconfig.ChangeNone, Items: []types.TopologyChange{
+	plan := &types.LocalNetConfigPlan{Instance: "lab", SpliceVersion: "0.10.2"}
+	changes := &types.LocalNetConfigChanges{Instance: "lab", Basis: localnetconfig.BasisSaved, Class: localnetconfig.ChangeNone, Items: []types.LocalNetConfigChange{
 		{Class: localnetconfig.ChangeNone, Path: "validators.a.users.u.rights", Before: "CanReadAs", Reason: "no longer declares CanReadAs; the existing grant stays"},
 	}}
 	var out bytes.Buffer

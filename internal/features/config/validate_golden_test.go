@@ -51,7 +51,7 @@ func TestValidate_InvalidFilesMatchGoldenOutput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			body, _ := json.Marshal(types.TopologyValidateRequest{YAML: string(src), BaseDir: dir})
+			body, _ := json.Marshal(types.LocalNetConfigValidateRequest{YAML: string(src), BaseDir: dir})
 			status, resp := postValidate(t, srv, string(body))
 			want, err := os.ReadFile(strings.TrimSuffix(name, ".yaml") + ".json")
 			if err != nil {

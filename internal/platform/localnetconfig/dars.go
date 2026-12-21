@@ -35,31 +35,31 @@ func readYAMLFile(path string, into any) error {
 	return nil
 }
 
-func projectDAR(dir string) (types.TopologyDAR, error) {
+func projectDAR(dir string) (types.LocalNetConfigDAR, error) {
 	var p damlProject
 	if err := readYAMLFile(filepath.Join(dir, damlProjectFile), &p); err != nil {
-		return types.TopologyDAR{}, err
+		return types.LocalNetConfigDAR{}, err
 	}
 	if p.Name == "" || p.Name == "." {
 		p.Name = filepath.Base(dir)
 	}
 	path := filepath.Join(dir, ".daml", "dist", p.Name+"-"+p.Version+".dar")
-	return types.TopologyDAR{Name: p.Name, Version: p.Version, Path: path, Exists: fileExists(path)}, nil
+	return types.LocalNetConfigDAR{Name: p.Name, Version: p.Version, Path: path, Exists: fileExists(path)}, nil
 }
 
-func DiscoverDARs(dir string) ([]types.TopologyDAR, error) {
+func DiscoverDARs(dir string) ([]types.LocalNetConfigDAR, error) {
 	dir = filepath.Clean(dir)
 	if fileExists(filepath.Join(dir, damlProjectFile)) {
 		dar, err := projectDAR(dir)
 		if err != nil {
 			return nil, err
 		}
-		return []types.TopologyDAR{dar}, nil
+		return []types.LocalNetConfigDAR{dar}, nil
 	}
 	if !fileExists(filepath.Join(dir, multiPackageFile)) {
 		return nil, fmt.Errorf("%s has no %s or %s", dir, damlProjectFile, multiPackageFile)
 	}
-	w := darWalk{projects: map[string]bool{}, packages: map[string]bool{}, dars: []types.TopologyDAR{}}
+	w := darWalk{projects: map[string]bool{}, packages: map[string]bool{}, dars: []types.LocalNetConfigDAR{}}
 	if err := w.project(dir); err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func DiscoverDARs(dir string) ([]types.TopologyDAR, error) {
 type darWalk struct {
 	projects map[string]bool
 	packages map[string]bool
-	dars     []types.TopologyDAR
+	dars     []types.LocalNetConfigDAR
 }
 
 func (w *darWalk) project(dir string) error {
