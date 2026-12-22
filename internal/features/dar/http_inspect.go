@@ -95,7 +95,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "parse DAR", err)
 		return
 	}
-	tree["schema_version"] = 1
+	tree["schema_version"] = types.SchemaVersion
 	tree["instance"] = name
 	tree["role"] = role
 
@@ -272,7 +272,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	}
 
 	diff := structuralDiff(infoA, infoB)
-	diff["schema_version"] = 1
+	diff["schema_version"] = types.SchemaVersion
 	diff["instance"] = name
 	diff["role"] = role
 	httpjson.WriteJSON(w, http.StatusOK, diff)
