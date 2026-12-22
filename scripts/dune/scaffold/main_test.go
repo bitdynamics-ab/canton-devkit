@@ -174,7 +174,7 @@ func TestScaffoldedFeaturesBuildLintAndWire(t *testing.T) {
 			t.Skip("golangci-lint is not on PATH")
 		}
 		for _, config := range []string{".golangci.yml", ".golangci.boundaries.yml"} {
-			if out, err := command("golangci-lint", "run", "--config", config, "./internal/features/gizmo/...", "./internal/features/gadget/...", "./internal/app/..."); err != nil {
+			if out, err := command("golangci-lint", "run", "--allow-parallel-runners", "--config", config, "./internal/features/gizmo/...", "./internal/features/gadget/...", "./internal/app/..."); err != nil {
 				t.Errorf("golangci-lint --config %s: %v\n%s", config, err, out)
 			}
 		}
@@ -183,7 +183,7 @@ func TestScaffoldedFeaturesBuildLintAndWire(t *testing.T) {
 	bin := filepath.Join(root, "canton-devkit")
 	mustRun("go", "build", "-o", bin, "./cmd/canton-devkit")
 	help := mustRun(bin, "localnet", "--help")
-	if !regexp.MustCompile(`\n\s+skills .*\n\s+gizmo\s+show gizmo status\n\s+gadget\s+show gadget status\n\n`).MatchString(help) {
+	if !regexp.MustCompile(`\nDEVELOPING\n─+\n(  \S.*\n)+  gizmo +show gizmo status\n  gadget +show gadget status\n\n`).MatchString(help) {
 		t.Errorf("localnet --help does not append gizmo then gadget to the developing section:\n%s", help)
 	}
 	if out := mustRun(bin, "localnet", "gadget"); out != "gadget ok\n" {
