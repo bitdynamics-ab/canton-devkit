@@ -45,7 +45,7 @@ bucket and nothing else:
 | `dpm/command` | the `localnet` command name (`up` `start` `stop` `down` `restart` `pause` `resume` `remove` `snapshot` `restore` `status` `logs` `env` `creds` `list` `doctor` `refresh` `versions` `ui` `container` `contracts` `tx` `dar` `token` `metrics` `observability` `skills` `config` `validators`) |
 | `dpm/command_exit` | `<verb>/ok` or `<verb>/fail` |
 | `dpm/token_action` | the `localnet token` subcommand name (`activity` `allocate` `allocations` `balance` `balances` `burn` `create` `demo` `faucet` `identity` `ls` `mint` `party` `summary` `transfer` `transfers`) — CIP-0112 flow visibility |
-| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `instances`) |
+| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `doctor` `instances`) |
 | `dpm/channel` | `stable` `nightly` `dev` |
 | `dpm/os` | `linux` `darwin` `windows` |
 | `dpm/arch` | `amd64` `arm64` |

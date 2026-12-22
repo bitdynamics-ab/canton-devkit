@@ -19,7 +19,7 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/tokens":          "tokens",
 		"/api/tokens/RTK/mint": "tokens",
 		"/api/skills":          "skills",
-		"/api/snapshots":       "backup",
+		"/api/doctor":          "doctor",
 		"/api/instances":       "instances",
 		"/api/version":         "", // infra
 		"/api/auth/token":      "", // infra
@@ -40,20 +40,25 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/instances/demo/transactions":     "explorer",
 		"/api/instances/demo/metrics/summary":  "metrics",
 		"/api/instances/demo/tokens":           "tokens",
-		"/api/instances/demo/snapshots":        "backup",
-		"/api/instances/demo/validators":       "validators",
+		"/api/instances/demo/snapshot":         "backup",
 		// Genuine instance-lifecycle endpoints stay "instances".
 		"/api/instances/demo":              "instances",
+		"/api/instances/restore":           "instances",
 		"/api/instances/demo/down":         "instances",
 		"/api/instances/demo/recreate":     "instances",
 		"/api/instances/demo/env":          "instances",
 		"/api/instances/demo/logs":         "instances",
 		"/api/instances/demo/status":       "instances",
+		"/api/instances/demo/validators":   "instances",
 		"/api/instances/demo/containers/x": "instances",
 	}
+	counted := screenCounter(t)
 	for path, want := range cases {
-		if got := featureForPath(path); got != want {
+		if got := featureForPath(http.MethodGet, path); got != want {
 			t.Errorf("featureForPath(%q) = %q, want %q", path, got, want)
+		}
+		if want != "" && !counted(want) {
+			t.Errorf("%s: dpm/ui_feature drops %q: add it to uiFeatures in internal/platform/telemetry/allowlist.go", path, want)
 		}
 	}
 }

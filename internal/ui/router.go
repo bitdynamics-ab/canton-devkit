@@ -130,7 +130,7 @@ func WithSkipOriginCheck(skip bool) RouterOption {
 // coarse, allow-listed feature name; unknown paths record nothing.
 func withFeatureTelemetry(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if f := featureForPath(r.URL.Path); f != "" {
+		if f := featureForPath(r.Method, r.URL.Path); f != "" {
 			telemetry.IncOnce("dpm/ui_feature", f)
 		}
 		next.ServeHTTP(w, r)
@@ -146,7 +146,7 @@ func withFeatureTelemetry(next http.Handler) http.Handler {
 // instance sub-resource is checked BEFORE the /api/instances
 // catch-all — otherwise DAR/Explorer/etc. calls would be silently
 // counted as "instances" and underreport their feature adoption.
-func featureForPath(path string) string {
+func featureForPath(method, path string) string {
 	if sub := instanceSubResource(path); sub != "" {
 		switch sub {
 		case "dar":
@@ -159,9 +159,7 @@ func featureForPath(path string) string {
 			return "tokens"
 		case "skills":
 			return "skills"
-		case "validators":
-			return "validators"
-		case "snapshots", "backup":
+		case "snapshot":
 			return "backup"
 		}
 		// Anything else under an instance (status, env, logs,
@@ -181,7 +179,7 @@ func featureForPath(path string) string {
 		return "skills"
 	case strings.HasPrefix(path, "/api/doctor"):
 		return "doctor"
-	case strings.HasPrefix(path, "/api/snapshots"):
+	case method == http.MethodPost && path == "/api/instances/restore":
 		return "backup"
 	case strings.HasPrefix(path, "/api/instances"):
 		return "instances"
