@@ -111,11 +111,12 @@ internal/ui/            Web UI server; internal/ui/router.go mounts the routes i
 
 ### Feature folder
 
-Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps.go`). It creates and wires the folder below, ready to build, test, and lint:
+Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps.go`). It creates and wires the folder below, ready to build and lint, and to test once the new command is on the usage-counter list:
 
 - `internal/features/<f>/`, package `<f>`, one package.
 - `feature.go` is reserved: `func Feature() feature.Feature` returns the `internal/platform/feature` contract. It lists each top-level command with its `localnet --help` section, rank, and summary, the `Mount` for its routes, the compose profiles it owns (`localnet up --profile` accepts every feature's), the progress operations it reports, and any work that runs while `localnet ui` serves. Rank orders the help within a section, so pick one no other command in that section uses.
-- `go generate ./internal/app` runs `scripts/dune/wire`, which reads every `feature.go` and rewrites `internal/app/features_gen.go`. Commit that file; a test fails when it is stale. Adding a feature edits no other file.
+- `go generate ./internal/app` runs `scripts/dune/wire`, which reads every `feature.go` and rewrites `internal/app/features_gen.go`. Commit that file; a test fails when it is stale. Wiring a feature edits no other file.
+- Usage counters drop any name that is not on their closed list. Add each new `localnet` command to `commandVerbs`, each new `localnet token` subcommand to `tokenActions`, and each new Web UI screen to `uiFeatures`, all in `internal/platform/telemetry/allowlist.go`. A new screen also needs its API path in `featureForPath` in `internal/ui/router.go`, and a new navigation entry needs a row in `internal/ui/screen_telemetry_test.go`. Tests fail for a visible command or subcommand that is not on the list and for a navigation entry with no counted request. They do not check that a screen has a name of its own. List the name in `docs/telemetry.md` too.
 - `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command.
 - A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own entry in `feature.go`, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
 - `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs.
