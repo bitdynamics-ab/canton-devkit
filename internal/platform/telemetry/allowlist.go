@@ -20,15 +20,16 @@ var allowedCounters = map[string]map[string]struct{}{
 }
 
 var commandVerbs = []string{
-	"up", "down", "restart", "status", "list", "doctor", "logs", "env",
-	"creds", "remove", "snapshot", "restore", "versions", "ui", "container",
+	"up", "start", "stop", "down", "restart", "status", "list", "doctor", "logs", "env",
+	"creds", "remove", "snapshot", "restore", "versions", "ui", "container", "observability",
 	"refresh", "metrics", "contracts", "tx", "dar", "skills",
-	"pause", "resume", "token", "config",
+	"pause", "resume", "token", "config", "validators",
 }
 
 var tokenActions = []string{
 	"create", "mint", "transfer", "burn", "balance",
 	"balances", "summary", "activity", "party", "faucet",
+	"ls", "demo", "identity", "allocate", "allocations", "transfers",
 }
 
 var uiFeatures = []string{
