@@ -178,7 +178,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 				"EXPLORER_NEEDS_PARTY_JWT",
 				"participant denied the updates stream",
-				"the JWT's party rights don't grant read access — see ")
+				"the JWT's party rights don't grant read access")
 			return
 		}
 		httpjson.WriteError(w, http.StatusBadGateway, "open updates stream", err)

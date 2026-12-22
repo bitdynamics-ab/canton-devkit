@@ -22,7 +22,7 @@ func ContractsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "contracts",
 		Short:         "Operate on the participant's Active Contract Set (ACS)",
-		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads. The same internal/platform/canton/ledger package backs both the CLI and the Web UI surfaces.",
+		Long:          "Subcommands wrap the Daml LF v2 Ledger API's StateService for ACS reads.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
