@@ -35,10 +35,6 @@ func TestAllowlist_TokenAndUIFeature(t *testing.T) {
 
 func TestIncOnce_DedupesPerProcess(t *testing.T) {
 	sandbox(t)
-	onceMu.Lock()
-	onceSet = map[string]struct{}{}
-	onceMu.Unlock()
-
 	Install(NewSink("dev"))
 	for i := 0; i < 5; i++ {
 		IncOnce("dpm/ui_feature", "dar")

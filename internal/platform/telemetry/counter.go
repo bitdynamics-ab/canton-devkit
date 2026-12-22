@@ -24,6 +24,9 @@ func Install(s Sink) {
 		s = noopSink{}
 	}
 	current = s
+	onceMu.Lock()
+	defer onceMu.Unlock()
+	clear(onceSet)
 }
 
 func Inc(chart, bucket string) {
