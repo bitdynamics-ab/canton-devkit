@@ -231,6 +231,9 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 	for _, role := range []string{"app-user", "app-provider"} {
 		seg := envkey.Segment(role)
 		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceANS, role, instanceName))
+	}
+	for _, role := range vhost.LedgerRoles {
+		seg := envkey.Segment(role)
 		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, role, instanceName))
 		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, role, instanceName))
 	}

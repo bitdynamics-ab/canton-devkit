@@ -2,10 +2,16 @@ package lifecycle
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/assets"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
 func TestWriteContainerRenameOverlay(t *testing.T) {
@@ -292,6 +298,22 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing %q\n---\n%s", want, s)
+		}
+	}
+}
+
+func TestLedgerRolesMatchGatewayRoutes(t *testing.T) {
+	for _, role := range vhostRoles {
+		conf, err := fs.ReadFile(assets.FS, "nginx/"+role+".conf")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := slices.Contains(vhost.LedgerRoles, role)
+		for _, service := range []string{"JSON", "GRPC"} {
+			directive := "server_name ${VHOST_" + service + "_LEDGER_" + envkey.Segment(role) + "};"
+			if got := strings.Contains(string(conf), directive); got != want {
+				t.Errorf("%s.conf has %q = %v, want %v", role, directive, got, want)
+			}
 		}
 	}
 }
