@@ -192,6 +192,18 @@ func refreshCantonPorts(ctx context.Context, state *registry.State, name string)
 	return applyPortDelta(state, live, name)
 }
 
+func observedStatus(state *registry.State, probed []ContainerHealth) registry.Status {
+	if jobs.Active(state.Name) {
+		return state.Status
+	}
+	switch state.Status {
+	case registry.StatusCreating, registry.StatusStopping, registry.StatusPaused:
+		return state.Status
+	}
+	annotateOneShots(probed, state)
+	return evalStatus(state.Status, probed, coreServicesFor(state.SpliceVersion))
+}
+
 func evalStatus(cached registry.Status, containers []ContainerHealth, coreServices []string) registry.Status {
 	if len(containers) == 0 {
 		if cached == registry.StatusRunning {

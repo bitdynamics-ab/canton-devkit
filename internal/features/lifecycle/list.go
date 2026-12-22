@@ -81,17 +81,21 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 	unreadable := make([]string, 0)
 	for _, e := range idx.Entries {
 		ports := "—"
+		status := e.Status
 		if s, err := registry.Read(e.Name); err == nil {
 			ports = formatPortRange(s.Ports)
+			if probed, perr := reconcileContainersList(ctx, s.ComposeProject); perr == nil {
+				status = observedStatus(s, probed)
+			}
 		} else {
 			unreadable = append(unreadable, e.Name)
 		}
 
-		startedAgo := InstanceStartedAgo(e.CreatedAt, e.Status)
+		startedAgo := InstanceStartedAgo(e.CreatedAt, status)
 		row := listRow{
 			Name:          e.Name,
 			SpliceVersion: e.SpliceVersion,
-			Status:        string(e.Status),
+			Status:        string(status),
 			Live:          liveContainerCheck(ctx, "canton-"+e.Name),
 			Ports:         ports,
 			StartedAgo:    startedAgo,
@@ -100,7 +104,7 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 		rows = append(rows, row)
 		resp.Instances = append(resp.Instances, types.InstanceSummary{
 			Name:          e.Name,
-			Status:        string(e.Status),
+			Status:        string(status),
 			SpliceVersion: e.SpliceVersion,
 			Ports:         ports,
 			StartedAgo:    startedAgo,
