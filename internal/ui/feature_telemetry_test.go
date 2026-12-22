@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 // TestFeatureForPath pins the path→feature mapping for the adoption
@@ -88,5 +90,17 @@ func TestWithFeatureTelemetry_RecordsAndPassesThrough(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("status for %q = %d, want 200", path, rec.Code)
 		}
+	}
+}
+
+func TestWithFeatureTelemetry_CountsRestoreAsBackup(t *testing.T) {
+	recorded := recordingSink{}
+	telemetry.Install(recorded)
+	t.Cleanup(func() { telemetry.Install(nil) })
+
+	withFeatureTelemetry(http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodPost, "/api/instances/restore", nil))
+	if !recorded["dpm/ui_feature backup"] {
+		t.Errorf("POST /api/instances/restore recorded %v, want dpm/ui_feature backup", recorded)
 	}
 }
