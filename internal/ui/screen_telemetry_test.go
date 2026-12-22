@@ -45,7 +45,7 @@ func TestFrontend_EveryScreenIsCounted(t *testing.T) {
 		"/agent":    {"GET /api/skills": "skills"},
 	}
 
-	screens := regexp.MustCompile(`\{ to: "([^"]+)"`).FindAllStringSubmatch(string(src), -1)
+	screens := regexp.MustCompile(`\bto:\s*["']([^"']+)`).FindAllStringSubmatch(string(src), -1)
 	if len(screens) == 0 {
 		t.Fatal("frontend/src/shell/routes.ts: no NAV entries found")
 	}
