@@ -1,5 +1,9 @@
 version: "2"
 
+run:
+  build-tags:
+    - integration
+
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
@@ -50,14 +54,18 @@ linters:
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: ^registry\.Write$
+        - pattern: ^registry\.(Write|Delete|PathFor|DataDirFor)$
           pkg: ^github\.com/bitdynamics-ab/canton-devkit/internal/platform/registry$
-          msg: registry state is written only by internal/features/lifecycle
+          msg: registry state is owned by internal/features/lifecycle
   exclusions:
+    generated: disable
     rules:
       - path: _test\.go$
         linters:
           - forbidigo
-      - path: ^internal/features/lifecycle/[^/]+\.go$
+      - path: (^|/)internal/features/lifecycle/[^/]+\.go$
+        linters:
+          - forbidigo
+      - path: (^|/)internal/platform/registry/[^/]+\.go$
         linters:
           - forbidigo

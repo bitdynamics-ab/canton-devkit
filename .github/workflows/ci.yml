@@ -2,26 +2,6 @@ name: CI
 
 on:
   pull_request:
-    paths:
-      - "**.go"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ci.yml"
-      - "install.sh"
-      - "docs/design/mockups/**.jsx"
-      - "frontend/**"
-      - "Makefile"
-      # Guarded artifacts whose tests only run when the Go suite runs:
-      # skill docs (TestSkillsLint_AgainstLiveCobraSurface), the DPM
-      # component template (packaging/component_test.go), and the
-      # copy-pasteable CI examples. A doc-only edit that breaks a flag
-      # reference used to merge with zero CI; these patterns close that.
-      - "internal/platform/skills/docs/**"
-      - "packaging/**"
-      - "examples/**"
-      - "internal/platform/splice/versions.json"
-      - "assets/**"
-      - "internal/ui/dist/**"
   push:
     branches:
       - main
@@ -34,9 +14,6 @@ on:
       - "docs/design/mockups/**.jsx"
       - "frontend/**"
       - "Makefile"
-      # Keep in sync with the pull_request paths above: skill docs,
-      # the DPM component template, and the CI examples are all guarded
-      # by Go tests that otherwise never run on a doc-only push.
       - "internal/platform/skills/docs/**"
       - "packaging/**"
       - "examples/**"
@@ -139,18 +116,17 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Run golangci-lint boundaries
+      - name: Install golangci-lint
         # golangci/golangci-lint-action@v9.2.0
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20
         with:
           version: v2.12.2
-          args: --config .golangci.boundaries.yml
+          install-only: true
+
+      - name: Run golangci-lint boundaries
+        run: make lint-boundaries
 
   frontend:
-    # Frontend lint + typecheck + Vitest suite. Gated on
-    # frontend/** + Makefile path filters above, so a Go-only
-    # change doesn't pay the npm-install cost.
-    #
     # Deliberately does NOT run `npm run build` — the production
     # bundle goes through `make frontend` at release time
     # (release.yml), which also runs `go build` and proves

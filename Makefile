@@ -47,8 +47,15 @@ test:
 lint:
 	golangci-lint run
 
+BOUNDARY_NOLINT := //[/ ]*nolint([^:a-z]|$$|:all|:(([^/]|/[^/])*/?[^/a-z])?(all|depguard|forbidigo)([^a-z]|$$))
+
 lint-boundaries:
-	golangci-lint run --config .golangci.boundaries.yml
+	@git grep --untracked -niE '$(BOUNDARY_NOLINT)' -- '*.go'; \
+	if [ $$? -ne 1 ]; then echo "boundary rules cannot be silenced with a bare //nolint or one naming all, depguard or forbidigo" >&2; exit 1; fi
+	@set -e; for os in linux darwin windows; do \
+		echo "GOOS=$$os golangci-lint run --config .golangci.boundaries.yml"; \
+		GOOS=$$os golangci-lint run --config .golangci.boundaries.yml; \
+	done
 
 feature:
 	go run ./scripts/dune/scaffold $(ARGS) $(NAME)
