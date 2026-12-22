@@ -47,7 +47,7 @@ test:
 lint:
 	golangci-lint run
 
-BOUNDARY_NOLINT := //[/ ]*nolint([^:a-z]|$$|:([^/]*[^/a-z])?(all|depguard|forbidigo)([^a-z]|$$))
+BOUNDARY_NOLINT := //[/ ]*nolint([^:a-z]|$$|:all|:(([^/]|/[^/])*/?[^/a-z])?(all|depguard|forbidigo)([^a-z]|$$))
 
 lint-boundaries:
 	@git grep --untracked -niE '$(BOUNDARY_NOLINT)' -- '*.go'; \
