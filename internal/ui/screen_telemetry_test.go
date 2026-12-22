@@ -32,7 +32,7 @@ func screenCounter(t *testing.T) func(name string) bool {
 func TestFrontend_EveryScreenIsCounted(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "shell", "routes.ts"))
 	if err != nil {
-		t.Skipf("frontend/src/shell/routes.ts not readable: %v", err)
+		t.Fatalf("frontend/src/shell/routes.ts: %v", err)
 	}
 	requests := map[string]map[string]string{
 		"/":         {"GET /api/instances/demo": "instances", "POST /api/instances/demo/snapshot": "backup", "POST /api/instances/restore": "backup"},
