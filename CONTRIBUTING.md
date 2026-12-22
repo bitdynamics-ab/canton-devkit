@@ -129,7 +129,7 @@ Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps
 
 1. **The conventional path takes fewer decisions than a shortcut.** Run `make feature NAME=<f>`. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
-3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
+3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` or `registry.Delete` themselves, and never locate its files with `registry.PathFor` or `registry.DataDirFor`.
 4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits.
 5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
 

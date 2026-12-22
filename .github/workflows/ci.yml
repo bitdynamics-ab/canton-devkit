@@ -116,12 +116,15 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Run golangci-lint boundaries
+      - name: Install golangci-lint
         # golangci/golangci-lint-action@v9.2.0
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20
         with:
           version: v2.12.2
-          args: --config .golangci.boundaries.yml
+          install-only: true
+
+      - name: Run golangci-lint boundaries
+        run: make lint-boundaries
 
   frontend:
     # Deliberately does NOT run `npm run build` — the production
