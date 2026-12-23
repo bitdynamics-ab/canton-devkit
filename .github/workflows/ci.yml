@@ -60,7 +60,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Skip code checks for catalogue-only PRs
+      - name: Detect catalogue-only PRs
         id: diff
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -76,14 +76,12 @@ jobs:
           if [[ -n "$other" ]]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Only versions.json changed; skipping code checks."
+            echo "Only versions.json changed; skipping lint, mockup and frontend jobs."
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
   test:
     name: Build and test
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, Linux]
 
     steps:
