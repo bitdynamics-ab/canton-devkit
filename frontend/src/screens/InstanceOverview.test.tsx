@@ -560,6 +560,24 @@ describe("InstanceOverview — fetch lifecycle", () => {
     });
   });
 
+  it("keeps the details while it reads an instance whose status changed outside the page", async () => {
+    setupFetch({ instanceStatus: "partial" });
+    const { rerender } = render(<InstanceOverview name="demo" statusHint="partial" />);
+    expect(await screen.findByText(/Splice 0\./)).toBeInTheDocument();
+
+    const base = globalThis.fetch;
+    const pending = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string, init?: RequestInit) =>
+        /\/api\/instances\/[^/?]+(?:\?|$)/.test(url) ? pending() : base(url, init),
+      ),
+    );
+    rerender(<InstanceOverview name="demo" statusHint="running" />);
+    await waitFor(() => expect(pending).toHaveBeenCalled());
+    expect(screen.getByText(/Splice 0\./)).toBeInTheDocument();
+  });
+
   it("uses a neutral error banner for non-stop action failures", async () => {
     setupFetch({ instanceStatus: "stopped" });
     // setupFetch already stubbed a full running-instance fetch; wrap it so

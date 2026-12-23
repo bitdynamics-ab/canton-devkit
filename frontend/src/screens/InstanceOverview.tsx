@@ -97,7 +97,6 @@ export function InstanceOverview({ name, statusHint, ports, onChanged, initialTa
 
   useEffect(() => {
     let cancelled = false;
-    if (refetchTick === 0) setInstState({ kind: "loading" });
     fetchInstance(name)
       .then((r) => {
         if (!cancelled) setInstState({ kind: "ok", instance: r });
