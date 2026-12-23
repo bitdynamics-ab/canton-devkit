@@ -6,73 +6,53 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
 func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 	root := repoRoot(t)
 	files := []string{
-		filepath.Join(root, "internal", "localnet", "up.go"),
-		filepath.Join(root, "internal", "localnet", "doctor.go"),
-		filepath.Join(root, "internal", "ui", "handlers", "preflight.go"),
+		"internal/features/lifecycle/up.go",
+		"internal/features/doctor/doctor.go",
+		"internal/platform/preflight/preflight_gate.go",
 	}
 
-	wantedFields := map[string]string{
-		"MinMemoryBytes": "DefaultMinMemoryBytes",
-		"MinDiskBytes":   "DefaultMinDiskBytes",
+	want := map[string]string{
+		"MinDiskBytes":           "docker.DefaultMinDiskBytes",
+		"MinMemoryBytes":         "splice.MinMemoryFor",
+		"RecommendedMemoryBytes": "splice.RecommendedMemoryFor",
 	}
 
-	allowedCalls := map[string]struct{}{
-		"splice.MinMemoryFor":         {},
-		"splice.RecommendedMemoryFor": {},
-	}
-
-	for _, path := range files {
-		t.Run(filepath.Base(path), func(t *testing.T) {
-			body, err := os.ReadFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					t.Skipf("%s not present on this branch — skipping; parity enforced when the file exists", path)
-				}
-				t.Fatalf("read %s: %v", path, err)
-			}
+	for _, name := range files {
+		t.Run(name, func(t *testing.T) {
 			fset := token.NewFileSet()
-			f, err := parser.ParseFile(fset, path, body, 0)
+			f, err := parser.ParseFile(fset, filepath.Join(root, filepath.FromSlash(name)), nil, 0)
 			if err != nil {
-				t.Fatalf("parse %s: %v", path, err)
+				t.Fatal(err)
 			}
+			seen := map[string]bool{}
 			ast.Inspect(f, func(n ast.Node) bool {
 				kv, ok := n.(*ast.KeyValueExpr)
 				if !ok {
 					return true
 				}
 				key, ok := kv.Key.(*ast.Ident)
-				if !ok {
+				if !ok || want[key.Name] == "" {
 					return true
 				}
-				wantSel, watched := wantedFields[key.Name]
-				if !watched {
-					return true
+				seen[key.Name] = true
+				if !raisesAllowedFloor(kv.Value, want[key.Name]) {
+					t.Errorf("%s:%d: %s = %s, want at least %s so doctor, up and the Web UI preflight agree",
+						name, fset.Position(kv.Pos()).Line, key.Name, exprLiteral(kv.Value), want[key.Name])
 				}
-				if usesAllowedSelector(kv.Value, wantSel) {
-					return true
-				}
-				if call, ok := kv.Value.(*ast.CallExpr); ok {
-					if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-						if x, ok := sel.X.(*ast.Ident); ok {
-							qname := x.Name + "." + sel.Sel.Name
-							if _, ok := allowedCalls[qname]; ok {
-								return true
-							}
-						}
-					}
-				}
-				literal := exprLiteral(kv.Value)
-				t.Errorf("%s:%d: %s = %s — must reference docker.%s or the shared splice helper to keep `doctor && up` in sync",
-					filepath.Base(path), fset.Position(kv.Pos()).Line,
-					key.Name, literal, wantSel)
 				return true
 			})
+			for field := range want {
+				if !seen[field] {
+					t.Errorf("%s no longer sets %s; list the file that sets it now", name, field)
+				}
+			}
 		})
 	}
 
@@ -86,18 +66,45 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 	}
 }
 
-func usesAllowedSelector(expr ast.Expr, name string) bool {
-	switch e := expr.(type) {
-	case *ast.SelectorExpr:
-		return e.Sel.Name == name
-	case *ast.Ident:
-		return e.Name == name
+func raisesAllowedFloor(expr ast.Expr, floor string) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return exprLiteral(expr) == floor
+	}
+	switch exprLiteral(call.Fun) {
+	case floor:
+		return true
+	case "max":
+		return slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return raisesAllowedFloor(arg, floor) })
 	}
 	return false
 }
 
+func TestRaisesAllowedFloor(t *testing.T) {
+	for src, want := range map[string]bool{
+		"splice.MinMemoryFor(v)":                 true,
+		"max(splice.MinMemoryFor(v), plan.Min)":  true,
+		"max(plan.Min, splice.MinMemoryFor(v))":  true,
+		"max(plan.Min, 4<<30)":                   false,
+		"min(splice.MinMemoryFor(v), plan.Min)":  false,
+		"plan.MinMemoryFor(v)":                   false,
+		"splice.MinMemoryFor(v) - 1":             false,
+		"max(splice.RecommendedMemoryFor(v), 1)": false,
+	} {
+		expr, err := parser.ParseExpr(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := raisesAllowedFloor(expr, "splice.MinMemoryFor"); got != want {
+			t.Errorf("raisesAllowedFloor(%s) = %v, want %v", src, got, want)
+		}
+	}
+}
+
 func exprLiteral(expr ast.Expr) string {
 	switch e := expr.(type) {
+	case *ast.CallExpr:
+		return exprLiteral(e.Fun) + "(...)"
 	case *ast.BasicLit:
 		return e.Value
 	case *ast.BinaryExpr:
