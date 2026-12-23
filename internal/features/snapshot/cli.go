@@ -82,6 +82,9 @@ instance's data volume — no nodes, so no open connections block it.
 If the snapshot's Splice version differs from an existing local
 instance's, restore refuses unless --force is set.
 
+A snapshot of an instance made from a LocalNet config loads only while
+the instance has the same config. --force does not change that.
+
 The instance must NOT be running (a restore drops and recreates every
 database) — run 'localnet down X' first. If the instance does
 not exist locally, it is registered from the embedded state.json. Either

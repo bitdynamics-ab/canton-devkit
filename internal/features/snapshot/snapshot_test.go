@@ -435,6 +435,13 @@ func TestRestore_RefusesAnotherLocalNetConfigEvenWithForce(t *testing.T) {
 	}
 }
 
+func TestRestoreHelp_ForceDoesNotReplaceTheLocalNetConfig(t *testing.T) {
+	help := strings.Join(strings.Fields(RestoreCommand(registryDeps()).Long), " ")
+	if want := "loads only while the instance has the same config. --force does not change that."; !strings.Contains(help, want) {
+		t.Errorf("the help lacks %q:\n%s", want, help)
+	}
+}
+
 func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)

@@ -436,7 +436,7 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 	}
 	if configDigest(existing) != configDigest(embedded) {
 		return failf(exitcode.ExitUserError,
-			"the LocalNet config of instance %q is not the one of the snapshot, and an archive does not hold the file yet. "+
+			"the LocalNet config of instance %q is not the one of the snapshot, and the archive does not contain the file. "+
 				"The snapshot loads only into an instance created from the same LocalNet config under the same name.", name)
 	}
 
