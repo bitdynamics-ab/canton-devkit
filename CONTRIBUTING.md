@@ -23,6 +23,7 @@ make build            # → ./bin/canton-devkit
 make test             # run Go tests
 make lint             # golangci-lint
 make lint-boundaries  # Dune import and writer rules
+make surface          # update SURFACE.txt (CLI, profiles, HTTP routes)
 make frontend         # build the Web UI bundle (optional)
 ```
 
@@ -164,6 +165,16 @@ When the work spans both:
 
 **When you can't reach parity in the same PR**, file a follow-up issue and link it from the PR. Never close out a feature as "done" while one surface is silently missing it.
 
+### CLI & HTTP surface naming
+
+Public command names, flags, HTTP route paths, and wire schemas become compatibility commitments once released.
+
+- **Confirm new public surfaces before implementing.** Before building or porting new CLI commands, flags, HTTP routes, config schemas, or breaking wire changes, align on the exact names and contracts first. Treat an unshipped branch or PoC as an implementation reference, not a UX spec.
+- **Name surfaces after the user's concept, not the internal package.** Internal packages may use narrower domain names, while user-facing commands and routes should match the user's mental model (for example, `localnet config` and `/api/config/*` for a declarative config file rather than naming the CLI after one internal subsystem).
+- **Reuse standard CLI flag conventions.** Use established flags across the tool (`-f`/`--file`, `--format`, `--progress`, `--name`) instead of inventing command-specific synonyms.
+- **Justify new subcommands against flags on existing commands.** Prefer a flag on an existing command unless the operation has distinct semantics (such as running without Docker or without a live instance).
+- **Keep `SURFACE.txt` current.** Run `make surface` after any change to CLI commands, flags, compose profiles, or HTTP routes and commit `SURFACE.txt`. Its diff shows every public surface change in review, and `make test` fails when it is stale.
+
 ### Docker Compose teardown must be `-p`-only
 
 Teardown (`down`, `clean`, and Web UI **Stop**) uses `ComposeRunner.Stop` or `ForceStop`, which pass only `-p <project>`. Never pass `-f`, `--env-file`, or `--profile` to `docker compose down` or `stop`.
@@ -256,3 +267,4 @@ Before submitting:
 3. Relevant documentation added/updated
 4. PR title is clear and understandable
 5. **CLI ↔ Web UI parity:** if the change touches a user-facing feature, both surfaces are updated (or a follow-up issue is filed and linked from the PR). See "CLI ↔ Web UI parity" rule above.
+6. **Surface manifest:** if CLI commands, flags, compose profiles, or HTTP routes changed, `make surface` was run and `SURFACE.txt` is up to date.

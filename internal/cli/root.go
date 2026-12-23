@@ -2,10 +2,19 @@ package cli
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet"
 	"github.com/spf13/cobra"
 )
+
+func RootCommand(viaDPM bool) *cobra.Command {
+	mode := Direct
+	if viaDPM {
+		mode = ViaDPM
+	}
+	return (&App{out: io.Discard, err: io.Discard, mode: mode}).buildRoot()
+}
 
 func (a *App) buildRoot() *cobra.Command {
 	root := &cobra.Command{
