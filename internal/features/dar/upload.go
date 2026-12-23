@@ -88,7 +88,7 @@ Exit codes:
 	}
 	conn.register(cmd)
 	cmd.Flags().BoolVar(&allPpt, "all-participants", false,
-		"Upload to all participant roles on --instance (sv, app-provider, app-user). Requires --instance.")
+		"Upload to every participant of --instance. Requires --instance.")
 	cmd.Flags().BoolVar(&vet, "vet", true, "Vet all packages in the DAR after upload (default true).")
 	cmd.Flags().BoolVar(&sync, "synchronize", false, "Wait for the vetting transaction to be observed before returning.")
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "Validate without uploading.")

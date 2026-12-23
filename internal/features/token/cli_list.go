@@ -27,10 +27,11 @@ Web UI instrument list.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
-			if opts.Role == "" {
-				opts.Role = DefaultRole
+			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			if err != nil {
+				return err
 			}
-			opts.Endpoint = bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
 			resp, err := ListInstruments(cmd.Context(), opts)
 			if err != nil {
 				return err
@@ -53,7 +54,7 @@ Web UI instrument list.
 	cmd.Flags().StringVar(&opts.Instance, "instance", "", "Instance name. Required.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Empty auto-resolves from the instance.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT authenticates the scan.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "", "Participant whose JWT authenticates the scan (default: the instance's default participant).")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")

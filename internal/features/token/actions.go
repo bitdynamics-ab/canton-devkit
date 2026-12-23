@@ -131,9 +131,7 @@ func RunMint(ctx context.Context, out io.Writer, opts MintOptions) error {
 	if err := validateAmount("mint", opts.Amount); err != nil {
 		return err
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
 		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
 	}
@@ -175,9 +173,7 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 	if err := validateAmount("transfer", opts.Amount); err != nil {
 		return err
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
 		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
 	}
@@ -240,9 +236,7 @@ func RunAccept(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 		return err
 	}
 	opts.Party = ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
 		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
 	}
@@ -270,9 +264,7 @@ func RunBurn(ctx context.Context, out io.Writer, opts BurnOptions) error {
 	if err := validateAmount("burn", opts.Amount); err != nil {
 		return err
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
 		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
 	}

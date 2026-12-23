@@ -38,11 +38,12 @@ The top-bar **Projecting through** widget controls two things:
    sticks to the URL's `?instance=` query parameter, so it
    survives navigating between tabs and reloading the page.
 2. **Role** — which Splice JWT to authenticate with. The choices
-   are `app-provider` (default), `app-user`, and `sv`. Each role is a
-   different user in the participant's user management; the
-   contracts you see are the ones that role's user has rights to
-   read. The default matches the CLI (`contracts` / `tx --participant`) and
-   the shared ledger-endpoint resolver.
+   are the instance's participants: `app-provider`, `app-user`, and
+   `sv`. Each role is a different user in the participant's user
+   management; the contracts you see are the ones that role's user has
+   rights to read. It starts with the instance's default participant,
+   `app-provider` unless the instance has another one, which is also the
+   default of the CLI (`contracts` / `tx --participant`).
 
 Switching either control re-runs the ACS snapshot. There is no
 client-side filtering across roles — you get a fresh view from the

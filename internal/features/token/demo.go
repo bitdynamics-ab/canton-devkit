@@ -139,7 +139,7 @@ func runDemoV1(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) 
 			_, _ = fmt.Fprintf(out, format+"\n", a...)
 		}
 	}
-	source := roleOrDefault(opts.Role)
+	source := roleOrDefault(opts.Instance, opts.Role)
 
 	step("Allocating holder party %q…", opts.HolderAlias)
 	holder, err := ensureDemoParty(ctx, deps, opts, opts.HolderAlias)
@@ -164,7 +164,7 @@ func runDemoV1(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) 
 	step("Amulet demo is live and transferable — %s now holds %s Amulet.", opts.HolderAlias, opts.SeedAmount)
 	return &DemoResult{
 		Token:  registry.TokenRef{Name: amuletSymbol, Symbol: amuletSymbol, InstrumentID: amuletSymbol},
-		Issuer: registry.PartyRef{Alias: source, Role: roleOrDefault(opts.Role)},
+		Issuer: registry.PartyRef{Alias: source, Role: roleOrDefault(opts.Instance, opts.Role)},
 		Holder: holder,
 		Seeded: true,
 	}, nil

@@ -472,6 +472,13 @@ func TestDARUpload_ParticipantFields(t *testing.T) {
 		{"agreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"app-user"}}, http.StatusOK, `"role": "app-user"`},
 		{"disagreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"sv"}}, http.StatusBadRequest, "participants and roles disagree"},
 		{"disagreeing single", map[string][]string{"participant": {"app-user"}, "role": {"sv"}}, http.StatusBadRequest, "participant and role disagree"},
+		{"unknown participant", map[string][]string{"participant": {"bank"}}, http.StatusBadRequest, `unknown participant \"bank\" on instance \"demo\" (participants: app-provider, app-user, sv)`},
+		{"unknown participant in a list", map[string][]string{"participants": {"app-user", "bank"}}, http.StatusBadRequest, "invalid role: bank"},
+		{"empty participants", map[string][]string{"participants": {""}}, http.StatusBadRequest, "no target participants selected"},
+		{"empty roles", map[string][]string{"roles": {""}}, http.StatusBadRequest, "no target participants selected"},
+		{"roles without a name", map[string][]string{"roles": {" , "}}, http.StatusBadRequest, "no target participants selected"},
+		{"empty role", map[string][]string{"role": {""}}, http.StatusOK, `"participant": "app-provider"`},
+		{"no field", nil, http.StatusOK, `"participant": "app-provider"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -1,35 +1,32 @@
 // Act-as identity (role) selection for the Tokens screen, threaded
 // through every token API call. Persisted per instance in localStorage
-// so a reload (and each instance) keeps its own last-used role; falls
-// back to "app-provider" (the backend token.DefaultRole) when
-// unset/unavailable. Explorer / DAR keep their own app-user defaults.
+// so a reload (and each instance) keeps its own last-used role.
 
 import { useCallback, useState } from "react";
-import { DEFAULT_PARTICIPANT, type Role } from "../api";
+import type { Role } from "../api";
 
-const DEFAULT_ROLE: Role = DEFAULT_PARTICIPANT;
 const PARTICIPANT_NAME = /^[a-z][a-z0-9-]*$/;
 
 function storageKey(instance: string): string {
   return `cdk-token-role:${instance}`;
 }
 
-function read(instance: string): Role {
-  if (!instance) return DEFAULT_ROLE;
+function read(instance: string): Role | null {
+  if (!instance) return null;
   try {
     const v = window.localStorage.getItem(storageKey(instance));
     if (v && PARTICIPANT_NAME.test(v)) return v;
   } catch {
     // localStorage may be unavailable (private mode / sandbox).
   }
-  return DEFAULT_ROLE;
+  return null;
 }
 
 // useIdentityRole returns the current act-as role for `instance` and a
 // setter that persists the choice. Re-keys on `instance` so selecting a
 // different instance loads that instance's stored role.
-export function useIdentityRole(instance: string): [Role, (r: Role) => void] {
-  const [role, setRoleState] = useState<Role>(() => read(instance));
+export function useIdentityRole(instance: string): [Role | null, (r: Role) => void] {
+  const [role, setRoleState] = useState<Role | null>(() => read(instance));
   // Instance changed under us (topbar switch): reload its stored role.
   const [seenInstance, setSeenInstance] = useState(instance);
   if (seenInstance !== instance) {

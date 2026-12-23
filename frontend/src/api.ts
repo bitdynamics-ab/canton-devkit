@@ -1440,11 +1440,9 @@ export interface BatchResult {
   ok: boolean;
 }
 
-const DEFAULT_ROLE = "app-provider";
-
 function tokenQuery(instance: string, role?: string): string {
   const params = new URLSearchParams({ instance });
-  if (role && role !== DEFAULT_ROLE) params.set("role", role);
+  if (role) params.set("role", role);
   return params.toString();
 }
 
@@ -1469,7 +1467,7 @@ export const fetchHoldings = (
 ) => {
   const params = new URLSearchParams({ instance });
   if (party) params.set("party", party);
-  if (role && role !== DEFAULT_ROLE) params.set("role", role);
+  if (role) params.set("role", role);
   return apiFetch<TokenHoldingsResponse>(
     `/api/tokens/${encodeURIComponent(symbol)}/holdings?${params}`,
   );
@@ -1864,7 +1862,7 @@ export async function fetchAllocations(
 ): Promise<{ allocations: AllocationSummary[]; aliases: AliasMap }> {
   const params = new URLSearchParams({ instance });
   if (party) params.set("party", party);
-  if (role && role !== DEFAULT_ROLE) params.set("role", role);
+  if (role) params.set("role", role);
   const r = await apiFetch<AllocationsListResponse>(
     `/api/tokens/allocations?${params}`,
   );
@@ -1888,7 +1886,7 @@ export async function fetchPendingTransfers(
 ): Promise<{ transfers: TransferSummary[]; truncated: boolean; aliases: AliasMap }> {
   const params = new URLSearchParams({ instance });
   if (party) params.set("party", party);
-  if (role && role !== DEFAULT_ROLE) params.set("role", role);
+  if (role) params.set("role", role);
   const r = await apiFetch<PendingTransfersListResponse>(
     `/api/tokens/transfers?${params}`,
   );

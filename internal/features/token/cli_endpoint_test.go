@@ -36,6 +36,7 @@ func seedInstanceWithLedgerPorts(t *testing.T, name string, ports map[string]int
 }
 
 func TestResolveEndpoint_ExplicitOverrideWins(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	var errBuf bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&errBuf)

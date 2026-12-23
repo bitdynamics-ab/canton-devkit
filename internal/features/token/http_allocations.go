@@ -27,7 +27,7 @@ func handleTokenAllocate(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -60,7 +60,7 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -110,7 +110,7 @@ func runAllocationActionHandler(
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}

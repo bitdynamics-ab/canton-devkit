@@ -75,9 +75,7 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 		})
 		return "", ErrNeedsV2LocalNet
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Executor == "" {
 		opts.Executor = opts.From
 	}
@@ -204,9 +202,7 @@ func RunListAllocations(ctx context.Context, opts ListAllocationsOptions) ([]typ
 	if opts.Endpoint == "" {
 		return nil, ErrNeedsV2LocalNet
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	party := ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
 
 	conn := LedgerConn{
@@ -287,9 +283,7 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		emit(out, verb, map[string]any{"allocation_id": opts.AllocationID})
 		return ErrNeedsV2LocalNet
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	opts.Party = ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
 
 	conn := LedgerConn{

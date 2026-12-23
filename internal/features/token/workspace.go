@@ -288,9 +288,7 @@ func sortedUnique(in []string) []string {
 }
 
 func RunBalanceMatrix(ctx context.Context, opts BalanceOptions) (*BalanceMatrix, error) {
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
 		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
 		if opts.Endpoint == "" {
@@ -305,9 +303,7 @@ func RunBalanceMatrix(ctx context.Context, opts BalanceOptions) (*BalanceMatrix,
 }
 
 func RunWorkspaceHoldings(ctx context.Context, opts BalanceOptions) ([]HoldingContract, error) {
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	ws, err := scanWorkspace(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -326,9 +322,7 @@ func RunWorkspaceHoldings(ctx context.Context, opts BalanceOptions) ([]HoldingCo
 }
 
 func RunInstruments(ctx context.Context, opts BalanceOptions) ([]InstrumentRef, error) {
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	ws, err := scanWorkspace(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -354,9 +348,7 @@ type InstrumentSummary struct {
 }
 
 func RunInstrumentSummary(ctx context.Context, opts BalanceOptions) (*InstrumentSummary, error) {
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	ws, err := scanWorkspace(ctx, opts)
 	if err != nil {
 		return nil, err

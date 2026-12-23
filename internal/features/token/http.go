@@ -70,7 +70,7 @@ func handlePartiesList(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role, ok := roleFromQuery(w, r)
+		role, ok := roleFromQuery(w, r, instance)
 		if !ok {
 			return
 		}
@@ -109,8 +109,9 @@ func handlePartiesCreate(deps Deps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if role == "" {
-			role = DefaultRole
+		role, ok = requireRole(w, instance, role)
+		if !ok {
+			return
 		}
 		ep := liveLedgerEndpoint(instance, role)
 		if ep == "" {
@@ -150,7 +151,7 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -168,7 +169,7 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -191,7 +192,7 @@ func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -236,7 +237,7 @@ func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -272,7 +273,7 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -318,7 +319,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -373,7 +374,7 @@ func handleTokensCreate(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role, ok := roleFromQuery(w, r)
+		role, ok := roleFromQuery(w, r, instance)
 		if !ok {
 			return
 		}
@@ -412,7 +413,7 @@ func handleTokensDemo(deps Deps) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role, ok := roleFromQuery(w, r)
+		role, ok := roleFromQuery(w, r, instance)
 		if !ok {
 			return
 		}
@@ -447,7 +448,7 @@ func handleTokenMint(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -482,7 +483,7 @@ func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -555,7 +556,7 @@ func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -583,7 +584,7 @@ func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -612,7 +613,7 @@ func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 		return
 	}
-	role, ok := roleFromQuery(w, r)
+	role, ok := roleFromQuery(w, r, instance)
 	if !ok {
 		return
 	}
@@ -642,12 +643,12 @@ var runTokenAccept = func(ctx context.Context, opts AcceptOptions) error {
 
 var runTokenDemo = RunDemo
 
-func roleFromQuery(w http.ResponseWriter, r *http.Request) (string, bool) {
+func roleFromQuery(w http.ResponseWriter, r *http.Request, instance string) (string, bool) {
 	role, ok := participants.Query(w, r)
-	if ok && role == "" {
-		role = DefaultRole
+	if !ok {
+		return "", false
 	}
-	return role, ok
+	return requireRole(w, instance, role)
 }
 
 var liveLedgerEndpoint = func(instance, role string) string {

@@ -8,32 +8,33 @@ import (
 
 var resolveLedgerEndpointFn = ResolveLedgerEndpoint
 
-func bestEffortEndpoint(instance, role, endpoint string) string {
-	if endpoint != "" {
-		return endpoint
-	}
-	if role == "" {
-		role = DefaultRole
-	}
-	return resolveLedgerEndpointFn(instance, role)
-}
-
 type resolvedLedger struct {
 	Endpoint string
 	Role     string
 }
 
-func resolveEndpoint(cmd *cobra.Command, instance, role, endpoint string) (resolvedLedger, error) {
-	if role == "" {
-		role = DefaultRole
+func bestEffortEndpoint(instance, role, endpoint string) (resolvedLedger, error) {
+	role, err := resolveRole(instance, role)
+	if err != nil {
+		return resolvedLedger{}, err
 	}
-	ep := bestEffortEndpoint(instance, role, endpoint)
-	if ep == "" {
+	if endpoint == "" {
+		endpoint = resolveLedgerEndpointFn(instance, role)
+	}
+	return resolvedLedger{Endpoint: endpoint, Role: role}, nil
+}
+
+func resolveEndpoint(cmd *cobra.Command, instance, role, endpoint string) (resolvedLedger, error) {
+	resolved, err := bestEffortEndpoint(instance, role, endpoint)
+	if err != nil {
+		return resolvedLedger{}, err
+	}
+	if resolved.Endpoint == "" {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 			"no captured ledger port for instance %q role %q — restart it so ports are recorded, or pass --endpoint host:port\n",
-			instance, role)
+			instance, resolved.Role)
 		return resolvedLedger{}, errSilent
 	}
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "using %s as %s\n", ep, role)
-	return resolvedLedger{Endpoint: ep, Role: role}, nil
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "using %s as %s\n", resolved.Endpoint, resolved.Role)
+	return resolved, nil
 }

@@ -138,14 +138,15 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		rawRoles = legacy
 	}
+	useDefault := false
 	if len(rawRoles) == 0 {
 		single, ok := participants.Pick(w, strings.TrimSpace(r.FormValue("participant")), strings.TrimSpace(r.FormValue("role")))
 		if !ok {
 			return
 		}
+		useDefault = single == ""
 		rawRoles = []string{single}
 	}
-	useDefault := len(rawRoles) == 1 && rawRoles[0] == ""
 	seen := map[string]bool{}
 	roles := make([]string, 0, len(rawRoles))
 	for _, raw := range rawRoles {

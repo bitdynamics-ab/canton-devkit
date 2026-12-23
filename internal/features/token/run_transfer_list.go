@@ -27,9 +27,7 @@ func RunListPendingTransfers(ctx context.Context, opts ListPendingTransfersOptio
 	if opts.Endpoint == "" {
 		return nil, false, ErrNeedsV2LocalNet
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	party := ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
 
 	conn := LedgerConn{

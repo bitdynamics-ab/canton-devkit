@@ -380,6 +380,44 @@ func TestBuildEnvExport_FollowsTheTopologyParticipants(t *testing.T) {
 	}
 }
 
+func TestBuildEnvExport_UsesThePortsOfAParticipantWithoutAGateway(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("bank", "0.10.4")
+	s.ProjectDir = t.TempDir()
+	s.DataDir = "/test/bank"
+	s.Status = registry.StatusRunning
+	s.Topology = &registry.Topology{
+		DefaultParticipant: "bank-a",
+		Participants: []registry.Participant{
+			{Name: "bank-a", Ports: map[string]int{registry.PortLedger: 5201, registry.PortJSON: 5275}},
+			{Name: "bank-b"},
+		},
+	}
+	if err := registry.Write(s); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	ex, err := buildEnvExport("bank")
+	if err != nil {
+		t.Fatalf("buildEnvExport: %v", err)
+	}
+	for k, want := range map[string]string{
+		"CANTON_BANK_A_JSON_LEDGER_API_URL": "http://localhost:5275",
+		"CANTON_BANK_A_GRPC_LEDGER_API_URL": "localhost:5201",
+		"CANTON_JSON_LEDGER_API_URL":        "http://localhost:5275",
+		"CANTON_GRPC_LEDGER_API_URL":        "localhost:5201",
+	} {
+		if got := ex.Vars[k]; got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	for _, k := range []string{"CANTON_BANK_B_JSON_LEDGER_API_URL", "CANTON_BANK_B_GRPC_LEDGER_API_URL"} {
+		if got, ok := ex.Vars[k]; ok {
+			t.Errorf("%s = %q for a participant without recorded ports", k, got)
+		}
+	}
+}
+
 func TestBuildEnvExport_NoScanUIWhenPortMissing(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("noscan", "0.6.4")

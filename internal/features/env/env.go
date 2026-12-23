@@ -45,12 +45,17 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 	out.Vars["CANTON_PARTICIPANTS"] = strings.Join(participants.Names(state), ",")
 	out.Vars["CANTON_DEFAULT_PARTICIPANT"] = defaultName
 	for _, p := range ps {
-		port := state.Ports[p.UIPortKey]
-		if p.UIPortKey == "" || port <= 0 {
+		jsonHost, jsonPort := vhost.RoleHost(vhost.ServiceJSONLedger, p.Name, name), state.Ports[p.UIPortKey]
+		grpcHost, grpcPort := vhost.RoleHost(vhost.ServiceGRPCLedger, p.Name, name), state.Ports[p.UIPortKey]
+		if p.UIPortKey == "" {
+			jsonHost, jsonPort = "localhost", p.Ports[registry.PortJSON]
+			grpcHost, grpcPort = "localhost", p.Ports[registry.PortLedger]
+		}
+		if jsonPort <= 0 || grpcPort <= 0 {
 			continue
 		}
-		jsonURL := fmt.Sprintf("http://%s:%d", vhost.RoleHost(vhost.ServiceJSONLedger, p.Name, name), port)
-		grpcURL := fmt.Sprintf("%s:%d", vhost.RoleHost(vhost.ServiceGRPCLedger, p.Name, name), port)
+		jsonURL := fmt.Sprintf("http://%s:%d", jsonHost, jsonPort)
+		grpcURL := fmt.Sprintf("%s:%d", grpcHost, grpcPort)
 		prefix := credEnvKeyPrefix(p.Name)
 		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = jsonURL
 		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = grpcURL

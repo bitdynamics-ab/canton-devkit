@@ -54,7 +54,7 @@ func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions
 
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint, Token: opts.Token,
-		Insecure: opts.Insecure, Instance: opts.Instance, Role: roleOrDefault(opts.Role),
+		Insecure: opts.Insecure, Instance: opts.Instance, Role: roleOrDefault(opts.Instance, opts.Role),
 	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
@@ -103,7 +103,7 @@ func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions
 	return registry.PartyRef{
 		Alias:     opts.Alias,
 		PartyID:   partyID,
-		Role:      roleOrDefault(opts.Role),
+		Role:      roleOrDefault(opts.Instance, opts.Role),
 		IsLocal:   isLocal,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}, nil
@@ -139,7 +139,7 @@ func RunPartyRemove(deps Deps, instance, alias string) error {
 func seedRoleParties(ctx context.Context, deps Deps, opts PartyOptions) error {
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint, Token: opts.Token,
-		Insecure: opts.Insecure, Instance: opts.Instance, Role: roleOrDefault(opts.Role),
+		Insecure: opts.Insecure, Instance: opts.Instance, Role: roleOrDefault(opts.Instance, opts.Role),
 	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
@@ -147,7 +147,7 @@ func seedRoleParties(ctx context.Context, deps Deps, opts PartyOptions) error {
 	}
 	defer cleanup()
 
-	role := roleOrDefault(opts.Role)
+	role := roleOrDefault(opts.Instance, opts.Role)
 	locals, err := localPartiesForRole(ctx, client, role)
 	if err != nil || len(locals) == 0 {
 		return err
@@ -175,11 +175,4 @@ func findPartyByHint(ctx context.Context, c *ledger.Client, hint string) (string
 		}
 	}
 	return "", nil
-}
-
-func roleOrDefault(role string) string {
-	if role == "" {
-		return DefaultRole
-	}
-	return role
 }

@@ -37,10 +37,11 @@ row came from. With --party, filter to a single party; with
 --instrument, filter to a single instrument (by symbol or raw id).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if opts.Role == "" {
-				opts.Role = DefaultRole
+			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			if err != nil {
+				return err
 			}
-			resolvedEndpoint := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			opts.Role = resolved.Role
 			rows, truncated, err := RunBalance(cmd.Context(), nil, opts)
 			if err != nil {
 				return err
@@ -57,7 +58,7 @@ row came from. With --party, filter to a single party; with
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.TokenHoldingsResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolvedEndpoint, Role: opts.Role, Participant: opts.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: opts.Role, Participant: opts.Role},
 					Source:           types.HoldingSource(src),
 					Holdings:         toHoldings(rows),
 					Truncated:        truncated,
@@ -92,7 +93,7 @@ row came from. With --party, filter to a single party; with
 	cmd.Flags().StringVar(&opts.Instrument, "instrument", "", "Filter to a single instrument (symbol or raw id).")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live ACS query dials.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT for the participant. Empty (the common case) auto-issues a per-participant token via `localnet creds` machinery.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT the live ACS query authenticates as.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "", "Participant whose JWT the live ACS query authenticates as (default: the instance's default participant).")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")

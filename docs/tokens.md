@@ -40,7 +40,8 @@ port from the instance (`CANTON_PARTICIPANT_LEDGER_<ROLE>_PORT` in
 `localnet env v2`). An explicit `--endpoint` always wins. Where a `--token` flag
 exists it can stay empty — a per-role dev JWT is auto-issued
 (`mint`/`create`/`demo` always auto-issue); `--participant` defaults to
-`app-provider` (the provider participant that mints/creates). `--role` is
+the instance's default participant, which is `app-provider` unless the
+instance has another one (`localnet participants` marks it). `--role` is
 accepted as an alias.
 
 ---

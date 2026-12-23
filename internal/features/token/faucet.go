@@ -21,17 +21,17 @@ type FaucetOptions struct {
 }
 
 func defaultFaucetSource(ctx context.Context, opts FaucetOptions) string {
-	fallback := roleOrDefault(opts.Role)
+	fallback := roleOrDefault(opts.Instance, opts.Role)
 	endpoint := opts.Endpoint
 	if endpoint == "" {
-		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Role))
+		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Instance, opts.Role))
 	}
 	if endpoint == "" {
 		return fallback
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	sum, err := RunInstrumentSummary(ctx, BalanceOptions{
-		Instance: opts.Instance, Role: roleOrDefault(opts.Role), Insecure: opts.Insecure,
+		Instance: opts.Instance, Role: roleOrDefault(opts.Instance, opts.Role), Insecure: opts.Insecure,
 		Endpoint: endpoint, Instrument: ref.InstrumentID,
 	})
 	if err != nil {

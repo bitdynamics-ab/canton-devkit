@@ -41,14 +41,14 @@ orchestration via POST /api/tokens/demo.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
-			ep := endpoint
-			if ep == "" {
-				ep = ResolveLedgerEndpoint(instance, role)
+			resolved, err := bestEffortEndpoint(instance, role, endpoint)
+			if err != nil {
+				return err
 			}
 			res, err := RunDemo(cmd.Context(), out, deps, DemoOptions{
 				Instance:      instance,
-				Role:          role,
-				Endpoint:      ep,
+				Role:          resolved.Role,
+				Endpoint:      resolved.Endpoint,
 				Insecure:      insecure,
 				Symbol:        symbol,
 				InitialSupply: supply,
@@ -68,7 +68,7 @@ orchestration via POST /api/tokens/demo.`,
 		},
 	}
 	cmd.Flags().StringVar(&instance, "instance", "", "Instance name. Required.")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant whose JWT authenticates the on-ledger provisioning.")
+	participantflag.Var(cmd.Flags(), &role, "", "Participant whose JWT authenticates the on-ledger provisioning (default: the instance's default participant).")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Auto-discovered from the instance when empty.")
 	cmd.Flags().BoolVar(&insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&symbol, "symbol", "DEMO", "Instrument symbol.")

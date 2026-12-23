@@ -29,9 +29,7 @@ func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, 
 		"sender party", opts.From, "recipient party", opts.To, "amount", opts.Amount); err != nil {
 		return nil, err
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	aliases := aliasMapForInstance(opts.Instance)
 	opts.From = ResolveAlias(aliases, opts.From)
 	opts.To = ResolveAlias(aliases, opts.To)

@@ -64,7 +64,7 @@ Web UI party manager.`,
 	cmd.Flags().StringVar(&opts.Instance, "instance", "", "Instance name. Required.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Empty auto-resolves from the instance.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant that hosts the new party.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "", "Participant that hosts the new party (default: the instance's default participant).")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")
@@ -80,7 +80,11 @@ func buildPartyList(deps Deps) *cobra.Command {
 		Short:   "List registered party aliases",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			opts.Endpoint = bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			if err != nil {
+				return err
+			}
+			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
 			parties, err := RunPartyList(cmd.Context(), deps, opts)
 			if err != nil {
 				return err
@@ -107,7 +111,7 @@ func buildPartyList(deps Deps) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Instance, "instance", "", "Instance name. Required.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Empty best-effort auto-resolves; seeds role parties when reachable.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant to seed from.")
+	participantflag.Var(cmd.Flags(), &opts.Role, "", "Participant to seed from (default: the instance's default participant).")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")

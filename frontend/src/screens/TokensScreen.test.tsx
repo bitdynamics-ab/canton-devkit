@@ -563,8 +563,6 @@ describe("TokensScreen", () => {
       () => expect(screen.queryAllByText(/Retail Token/).length).toBeGreaterThan(0),
       { timeout: 4000 },
     );
-    // Default calls use app-provider (and tokenQuery omits it on paths that
-    // go through tokenQuery; fetchInstruments always sends the role).
     expect(calledWith("role=app-provider")).toBe(true);
     expect(calledWith("role=app-user")).toBe(false);
 
@@ -578,6 +576,38 @@ describe("TokensScreen", () => {
       () => expect(calledWith("/api/tokens?instance=demo&role=app-user")).toBe(true),
       { timeout: 4000 },
     );
+  });
+
+  it("starts as the default participant of the instance", async () => {
+    window.localStorage.removeItem("cdk-token-role:demo");
+    const user = userEvent.setup();
+    stubFetch([{ symbol: "RTK", name: "Retail Token" }]);
+    const builtin = global.fetch;
+    const names = ["app-provider", "beta"];
+    const fetchMock = vi.fn((url: string) => {
+      if (url === "/api/instances/demo/participants") {
+        return Promise.resolve(
+          Response.json({
+            schema_version: 2,
+            instance: "demo",
+            default_participant: "beta",
+            participants: names.map((name) => ({ name, kind: "validator", builtin: false, default: name === "beta", ports: {}, has_wallet_ui: false, has_ans: false })),
+          }),
+        );
+      }
+      if (url.startsWith("/api/tokens/identity")) {
+        return Promise.resolve(Response.json({ schema_version: 2, instance: "demo", available_roles: names, current_role: "beta" }));
+      }
+      return builtin(url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderTokens();
+    const called = (url: string) => fetchMock.mock.calls.some(([u]) => u === url);
+
+    await waitFor(() => expect(called("/api/tokens?instance=demo&role=beta")).toBe(true), { timeout: 4000 });
+    await user.click(await screen.findByRole("button", { name: /^app-provider$/i }, { timeout: 4000 }));
+    await waitFor(() => expect(called("/api/tokens?instance=demo&role=app-provider")).toBe(true), { timeout: 4000 });
+    window.localStorage.removeItem("cdk-token-role:demo");
   });
 
   it("populates the switcher from GET /api/tokens/identity", async () => {
