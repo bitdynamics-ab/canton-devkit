@@ -897,6 +897,59 @@ export const fetchContractDetail = (
     `/api/instances/${encodeURIComponent(name)}/contracts/${encodeURIComponent(contractId)}?role=${role}`,
   );
 
+export type CheckStatus = "pass" | "fail" | "warn" | "skip";
+export type CheckOverall = "healthy" | "degraded" | "unhealthy";
+
+export interface CheckResult {
+  id: string;
+  suite: string;
+  name: string;
+  status: CheckStatus;
+  duration_ms: number;
+  message: string;
+  detail?: string;
+  remediation?: string[];
+  evidence?: Record<string, string>;
+}
+
+export interface CheckReport {
+  schema_version: number;
+  target: { kind: string; name: string };
+  devkit_version: string;
+  splice_version: string;
+  fingerprint?: string;
+  started_at: string;
+  duration_ms: number;
+  overall: CheckOverall;
+  summary: { passed: number; failed: number; warned: number; skipped: number };
+  results: CheckResult[];
+}
+
+export const fetchCheck = (name: string, only: string[] = []) => {
+  const query = only.length > 0 ? `?only=${encodeURIComponent(only.join(","))}` : "";
+  return apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/check${query}`);
+};
+
+async function fetchJUnit(path: string): Promise<string> {
+  const resp = await fetch(path, { headers: { Accept: "application/xml" } });
+  const text = await resp.text();
+  if (!resp.ok) {
+    let body: ApiErrorBody | undefined;
+    try {
+      body = JSON.parse(text) as ApiErrorBody;
+    } catch {
+      body = undefined;
+    }
+    throw new ApiError(resp.status, body ?? { code: "UNKNOWN", error: resp.statusText });
+  }
+  return text;
+}
+
+export const fetchCheckJUnit = (name: string, only: string[] = []) => {
+  const query = only.length > 0 ? `&only=${encodeURIComponent(only.join(","))}` : "";
+  return fetchJUnit(`/api/instances/${encodeURIComponent(name)}/check?format=junit${query}`);
+};
+
 export interface ContractStreamEvent {
   event: "created" | "archived" | "truncated";
   contract_id?: string;

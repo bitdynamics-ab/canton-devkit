@@ -14,7 +14,11 @@ func TestAllowlist_TokenAndUIFeature(t *testing.T) {
 		{"dpm/ui_feature", "tokens"},
 		{"dpm/ui_feature", "metrics"},
 		{"dpm/command", "token"},
+		{"dpm/ui_feature", "health"},
+		{"dpm/command", "check"},
 		{"dpm/command_exit", "token/ok"},
+		{"dpm/command_exit", "check/fail"},
+		{"dpm/check_fail", "participant.ledger"},
 	}
 	for _, c := range good {
 		if !allowed(c[0], c[1]) {
@@ -25,6 +29,7 @@ func TestAllowlist_TokenAndUIFeature(t *testing.T) {
 		{"dpm/token_action", "destroy"},
 		{"dpm/ui_feature", "secret-panel"},
 		{"dpm/token_action", ""},
+		{"dpm/check_fail", ""},
 	}
 	for _, c := range bad {
 		if allowed(c[0], c[1]) {

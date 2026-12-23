@@ -11,6 +11,7 @@ import (
 func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 	topLevel := []interface{}{
 		AllocationsResponse{},
+		CheckReport{},
 		ContractsListResponse{},
 		ContractDetailResponse{},
 		DARListResponse{},

@@ -52,6 +52,30 @@ function setupFetch(
         exited_count: 0,
       });
 
+    if (url.endsWith("/check"))
+      return json({
+        schema_version: 2,
+        target: { kind: "local", name: "demo" },
+        devkit_version: "dev",
+        splice_version: "0.6.4",
+        started_at: "2026-07-27T08:46:00Z",
+        duration_ms: 12,
+        overall: "unhealthy",
+        summary: { passed: 1, failed: 1, warned: 0, skipped: 0 },
+        results: [
+          { id: "host.docker", suite: "host", name: "Docker", status: "pass", duration_ms: 3, message: "Docker 29.2.1 is running" },
+          {
+            id: "registry.state",
+            suite: "registry",
+            name: "Instance record",
+            status: "fail",
+            duration_ms: 1,
+            message: `the instance is ${cfg.instanceStatus ?? "running"}`,
+            remediation: ["canton-devkit localnet up demo"],
+          },
+        ],
+      });
+
     if (url.includes("/metrics/summary")) {
       if (!cfg.summary || cfg.summary === "off")
         return json(
@@ -365,6 +389,32 @@ describe("InstanceOverview — endpoints + containers", () => {
       "View logs for cdk-demo-canton-1",
       "View logs for cdk-demo-multi-sync-startup-1",
     ]);
+  });
+});
+
+describe("InstanceOverview — health", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const checksRun = (calls: { url: string }[]) => calls.filter((c) => c.url === "/api/instances/demo/check").length;
+
+  it.each(["running", "partial", "failed", "paused"])("checks a %s instance by itself", async (instanceStatus) => {
+    const { calls } = setupFetch({ instanceStatus });
+    render(<InstanceOverview name="demo" statusHint={instanceStatus} />);
+    const card = await screen.findByRole("region", { name: "Health" });
+    expect(await within(card).findByText(`the instance is ${instanceStatus}`)).toBeInTheDocument();
+    expect(within(card).getByText("→ canton-devkit localnet up demo")).toBeInTheDocument();
+    expect(within(card).getByText("dpm localnet check demo")).toBeInTheDocument();
+    expect(checksRun(calls)).toBe(1);
+  });
+
+  it("checks a stopped instance on request only", async () => {
+    const { calls } = setupFetch({ instanceStatus: "stopped" });
+    render(<InstanceOverview name="demo" statusHint="stopped" />);
+    const card = await screen.findByRole("region", { name: "Health" });
+    await screen.findByText(/Splice 0.6.4/);
+    expect(checksRun(calls)).toBe(0);
+    await userEvent.click(within(card).getByRole("button", { name: /Run checks/ }));
+    expect(await within(card).findByText("the instance is stopped")).toBeInTheDocument();
   });
 });
 

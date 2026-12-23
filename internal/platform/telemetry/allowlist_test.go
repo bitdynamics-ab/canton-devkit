@@ -137,13 +137,10 @@ func isIncOnceCall(call *ast.CallExpr) bool {
 
 func TestAllowlist_RefusesBucketsNothingRecords(t *testing.T) {
 	for _, c := range [][2]string{
-		{"dpm/command", "check"},
 		{"dpm/command", "diagnose"},
 		{"dpm/command", "participants"},
 		{"dpm/command", "network"},
-		{"dpm/command_exit", "check/fail"},
 		{"dpm/ui_feature", "participants"},
-		{"dpm/ui_feature", "health"},
 		{"dpm/ui_feature", "diagnostics"},
 		{"dpm/ui_feature", "networks"},
 		{"dpm/ui_feature", "pqs"},

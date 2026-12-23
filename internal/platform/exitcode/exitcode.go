@@ -9,6 +9,7 @@ const (
 	ExitPreflightFail  = 2
 	ExitTimeout        = 3
 	ExitRuntimeFailure = 4
+	ExitCheckFailed    = 5
 )
 
 type ExitCodeError int

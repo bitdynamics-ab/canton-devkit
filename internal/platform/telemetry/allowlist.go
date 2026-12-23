@@ -13,6 +13,7 @@ var allowedCounters = map[string]map[string]struct{}{
 	"dpm/docker_engine":          set("docker", "colima", "orbstack", "podman", "other"),
 	"dpm/compose_version_bucket": set("v2.20-", "v2.20-v2.27", "v2.28+"),
 	"dpm/doctor_fail":            nil,
+	"dpm/check_fail":             nil,
 	"dpm/token_action":           set(tokenActions...),
 	"dpm/ui_feature":             set(uiFeatures...),
 	"dpm/install":                set("linux", "darwin", "windows"),
@@ -23,7 +24,7 @@ var commandVerbs = []string{
 	"up", "down", "restart", "status", "list", "doctor", "logs", "env",
 	"creds", "remove", "clean", "snapshot", "restore", "versions", "ui", "container",
 	"refresh", "metrics", "contracts", "tx", "dar", "skills", "telemetry",
-	"pause", "resume", "token", "config",
+	"pause", "resume", "token", "config", "check",
 }
 
 var tokenActions = []string{
@@ -32,7 +33,7 @@ var tokenActions = []string{
 }
 
 var uiFeatures = []string{
-	"instances", "dar", "explorer", "metrics", "tokens", "skills", "backup", "config",
+	"instances", "dar", "explorer", "metrics", "tokens", "skills", "backup", "config", "health",
 }
 
 func set(items ...string) map[string]struct{} {
@@ -52,7 +53,7 @@ func allowed(chart, bucket string) bool {
 		switch chart {
 		case "dpm/command_exit":
 			return validCommandExit(bucket)
-		case "dpm/doctor_fail":
+		case "dpm/doctor_fail", "dpm/check_fail":
 			return bucket != ""
 		}
 		return false

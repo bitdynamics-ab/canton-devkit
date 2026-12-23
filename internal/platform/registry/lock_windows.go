@@ -4,9 +4,6 @@ package registry
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 
 	"golang.org/x/sys/windows"
 )
@@ -14,38 +11,32 @@ import (
 // The OS releases the lock byte-range automatically when the handle is
 // closed or the process exits, so there is no stale-lock file to recover
 // after a crash.
-func Lock(name string) (release func(), err error) {
-	if err := ValidateName(name); err != nil {
-		return nil, err
-	}
-	path := LockPathFor(name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("mkdir for lock: %w", err)
-	}
+type lockFile struct{ h windows.Handle }
 
+func openLockFile(path string) (lockFile, error) {
 	h, err := openLockHandle(path)
-	if err != nil {
-		return nil, fmt.Errorf("open lock %s: %w", path, err)
-	}
-
-	var ol windows.Overlapped
-	if err := windows.LockFileEx(h,
-		windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY,
-		0, lockBytesLow, lockBytesHigh, &ol); err != nil {
-		_ = windows.CloseHandle(h)
-		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING) {
-			return nil, fmt.Errorf("instance %q is busy (another canton-devkit op holds the lock at %s)",
-				name, path)
-		}
-		return nil, fmt.Errorf("lock %s: %w", path, err)
-	}
-
-	return func() {
-		var ol windows.Overlapped
-		_ = windows.UnlockFileEx(h, 0, lockBytesLow, lockBytesHigh, &ol)
-		_ = windows.CloseHandle(h)
-	}, nil
+	return lockFile{h}, err
 }
+
+func (l lockFile) try(mode lockMode) error {
+	flags := uint32(windows.LOCKFILE_FAIL_IMMEDIATELY)
+	if mode == lockExclusive {
+		flags |= windows.LOCKFILE_EXCLUSIVE_LOCK
+	}
+	var ol windows.Overlapped
+	err := windows.LockFileEx(l.h, flags, 0, lockBytesLow, lockBytesHigh, &ol)
+	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING) {
+		return errLockHeld
+	}
+	return err
+}
+
+func (l lockFile) unlock() {
+	var ol windows.Overlapped
+	_ = windows.UnlockFileEx(l.h, 0, lockBytesLow, lockBytesHigh, &ol)
+}
+
+func (l lockFile) close() { _ = windows.CloseHandle(l.h) }
 
 const (
 	lockBytesLow  = 1

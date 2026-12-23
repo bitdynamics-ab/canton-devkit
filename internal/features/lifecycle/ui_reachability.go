@@ -27,7 +27,10 @@ func portServed(key string, ps []registry.Participant) bool {
 	return !slices.Contains(uiProbePortKeys, key) || slices.ContainsFunc(ps, func(p registry.Participant) bool { return p.UIPortKey == key })
 }
 
-const uiProbeTimeout = 2 * time.Second
+const (
+	uiProbeTimeout   = 2 * time.Second
+	staleOverlayNote = "; stale loopback-ports.yaml from an older DevKit detected"
+)
 
 var uiProbeFn func(ctx context.Context, rawURL, hostHeader string) error
 
@@ -38,22 +41,27 @@ var uiProbeClient = &http.Client{
 }
 
 func defaultUIProbe(ctx context.Context, rawURL, hostHeader string) error {
+	_, err := uiPageStatus(ctx, rawURL, hostHeader)
+	return err
+}
+
+func uiPageStatus(ctx context.Context, rawURL, hostHeader string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, uiProbeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if hostHeader != "" {
 		req.Host = hostHeader
 	}
 	resp, err := uiProbeClient.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
-	return nil
+	return resp.StatusCode, nil
 }
 
 func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.Endpoint) {
@@ -93,7 +101,7 @@ func probeUIEndpoints(ctx context.Context, s *registry.State, endpoints []types.
 			e.Reachability = types.ReachabilityUnreachable
 			e.ReachabilityDetail = uiProbeErrorDetail(err)
 			if staleOverlay {
-				e.ReachabilityDetail += "; stale loopback-ports.yaml from an older DevKit detected"
+				e.ReachabilityDetail += staleOverlayNote
 			}
 		}()
 	}
@@ -106,13 +114,17 @@ func uiProbeErrorDetail(err error) string {
 		err = uerr.Err
 	}
 	switch {
-	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNRESET):
+	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNRESET), closedBeforeRequest(err):
 		return "connection accepted but no HTTP response (empty reply)"
 	case errors.Is(err, context.DeadlineExceeded):
 		return fmt.Sprintf("no HTTP response within %s", uiProbeTimeout)
 	default:
 		return err.Error()
 	}
+}
+
+func closedBeforeRequest(err error) bool {
+	return strings.HasSuffix(err.Error(), "server closed idle connection")
 }
 
 const uiReachabilityCheckName = "UI ports reachability (running instances)"

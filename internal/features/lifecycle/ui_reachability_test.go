@@ -113,10 +113,11 @@ func TestUIProbeErrorDetail_Timeout(t *testing.T) {
 	}
 }
 
-func TestUIProbeErrorDetail_ECONNRESET(t *testing.T) {
+func TestUIProbeErrorDetail_EmptyReply(t *testing.T) {
 	for name, cause := range map[string]error{
-		"EOF":        io.EOF,
-		"ECONNRESET": syscall.ECONNRESET,
+		"EOF":                   io.EOF,
+		"ECONNRESET":            syscall.ECONNRESET,
+		"closed before request": errors.New("http: server closed idle connection"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			wrapped := &url.Error{Op: "Get", URL: "http://127.0.0.1:1", Err: cause}

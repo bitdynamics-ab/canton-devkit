@@ -29,6 +29,7 @@ export interface MockStore {
   darInspect: JsonRecord;
   darVetting: JsonRecord;
   participants: JsonRecord;
+  check: JsonRecord;
   metricsSummary: JsonRecord;
   metricsRange: JsonRecord;
   tokens: JsonRecord;
@@ -115,6 +116,12 @@ export function createStore(fixtureDir = FIXTURES_DIR): MockStore {
       instance: DEFAULT_INSTANCE,
       default_participant: "app-provider",
       participants: [],
+    }),
+    check: load("check.json", {
+      schema_version: SCHEMA_VERSION,
+      overall: "healthy",
+      summary: { passed: 0, failed: 0, warned: 0, skipped: 0 },
+      results: [],
     }),
     metricsSummary: load("metrics-summary.json", {
       schema_version: SCHEMA_VERSION,

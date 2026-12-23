@@ -21,6 +21,13 @@ func checkDockerCLI() CheckResult {
 	return CheckResult{Name: "Docker CLI", Status: StatusOK}
 }
 
+func CheckDaemon(ctx context.Context) (CheckResult, string) {
+	if cli := checkDockerCLI(); cli.Status == StatusFail {
+		return cli, ""
+	}
+	return checkDockerDaemon(ctx)
+}
+
 func checkDockerDaemon(ctx context.Context) (CheckResult, string) {
 	ctx, cancel := context.WithTimeout(ctx, preflightCheckTimeout)
 	defer cancel()

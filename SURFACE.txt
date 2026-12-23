@@ -4,6 +4,8 @@
 canton-devkit
   flags: --via-dpm (hidden)
 canton-devkit localnet
+canton-devkit localnet check
+  flags: --format, --junit-file, --name, --only, --skip, --strict, --wait
 canton-devkit localnet config
 canton-devkit localnet config init
   flags: --force, --out, --profile
@@ -176,6 +178,7 @@ POST /api/instances/restore
 DELETE /api/instances/{name}
 GET /api/instances/{name}
 GET /api/instances/{name}/app-config
+GET /api/instances/{name}/check
 GET /api/instances/{name}/containers
 GET /api/instances/{name}/containers/{container}/logs
 POST /api/instances/{name}/containers/{container}/restart

@@ -296,6 +296,17 @@ function handleInstanceRoute(
     return true;
   }
 
+  if (rest === "/check" && method === "GET") {
+    if (url.searchParams.get("format") === "junit") {
+      textResponse(res, 200, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="canton-devkit check"></testsuites>\n');
+      return true;
+    }
+    const body = structuredClone(store.check);
+    body.target = { kind: "local", name };
+    jsonResponse(res, 200, body);
+    return true;
+  }
+
   if (rest === "/jwt" && method === "POST") {
     jsonResponse(res, 200, {
       schema_version: SCHEMA_VERSION,

@@ -50,6 +50,7 @@ import { decodePrometheusRange, type Series } from "../components/charts/types";
 import { Q, scopeQ, deltaFromSeries } from "./MetricsScreen";
 import { ContainerLogsModal } from "./ContainerLogsModal";
 import { BackupRestore } from "./BackupRestore";
+import { HealthPanel } from "./HealthPanel";
 
 // The per-instance Overview. One tabbed surface a developer can wire an
 // app against without leaving: throughput (only when monitoring is on),
@@ -102,7 +103,8 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
 
   const instance = instState.kind === "ok" ? instState.instance : null;
   const status = statusHint ?? instance?.status ?? "";
-  const running = (instance?.status ?? statusHint) === "running";
+  const observedStatus = instance?.status ?? statusHint;
+  const running = observedStatus === "running";
 
   // Shared container poll — the header pill, the metrics-off strip, and
   // the Containers panel all read one poll instead of three.
@@ -393,6 +395,15 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
                   { refetch: false },
                 )
               }
+            />
+          )}
+
+          {observedStatus && (
+            <HealthPanel
+              key={`${name} ${observedStatus}`}
+              name={name}
+              command="dpm localnet check"
+              auto={observedStatus !== "stopped"}
             />
           )}
 

@@ -50,6 +50,24 @@ function mockListResponse(
           ),
         );
       }
+      if (url.endsWith("/check")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              schema_version: 2,
+              target: { kind: "local", name: "demo" },
+              devkit_version: "dev",
+              splice_version: "0.4.12",
+              started_at: "2026-05-25T10:00:00Z",
+              duration_ms: 1,
+              overall: "healthy",
+              summary: { passed: 0, failed: 0, warned: 0, skipped: 0 },
+              results: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
       if (url.includes("/metrics/summary")) {
         return Promise.resolve(
           new Response(

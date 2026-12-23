@@ -1,0 +1,28 @@
+::stop-commands::RESUME
+lab · Splice 0.10.4
+✓ host.docker                  Docker 29 is running
+✗ containers.healthy           1 of 3 containers is not healthy
+    canton: unhealthy
+    splice: starting
+    → canton-devkit localnet restart lab
+– participant.alpha.ledger     needs containers.healthy
+! ui.wallet.alpha              wallet | alpha <not reachable>
+    → canton-devkit localnet logs lab --service nginx
+✓ declared.party.alpha.issuer  hosted on global, 100% ready
+unhealthy · 2 passed, 1 failed, 1 warned, 1 skipped (2.4s)
+::RESUME::
+::error title=containers.healthy::1 of 3 containers is not healthy%0Acanton: unhealthy%0Asplice: starting%0A→ canton-devkit localnet restart lab
+::warning title=ui.wallet.alpha::wallet | alpha <not reachable>%0A→ canton-devkit localnet logs lab --service nginx
+--- job summary ---
+### canton-devkit check · lab · Splice 0.10.4
+
+**unhealthy** · 2 passed, 1 failed, 1 warned, 1 skipped (2.4s)
+
+| Result | Check | Message |
+| --- | --- | --- |
+| pass | `host.docker` | Docker 29 is running |
+| fail | `containers.healthy` | 1 of 3 containers is not healthy<br>canton: unhealthy<br>splice: starting<br>→ canton-devkit localnet restart lab |
+| skip | `participant.alpha.ledger` | needs containers.healthy |
+| warn | `ui.wallet.alpha` | wallet \| alpha &lt;not reachable&gt;<br>→ canton-devkit localnet logs lab --service nginx |
+| pass | `declared.party.alpha.issuer` | hosted on global, 100% ready |
+

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/check"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/config"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
@@ -20,6 +21,9 @@ import (
 
 func features() []feature.Feature {
 	return []feature.Feature{
+		check.Feature(check.Deps{
+			CollectCheck: lifecycle.CollectCheck,
+		}),
 		config.Feature(),
 		dar.Feature(),
 		doctor.Feature(doctor.Deps{

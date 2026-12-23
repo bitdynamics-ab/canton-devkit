@@ -102,6 +102,10 @@ var ErrNotFound = errors.New("instance not registered")
 
 var ErrInvalidName = errors.New("invalid instance name")
 
+var ErrNewerSchema = errors.New("please upgrade canton-devkit")
+
+var ErrBusy = errors.New("busy")
+
 var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func ValidateName(name string) error {
@@ -209,8 +213,8 @@ func Read(name string) (*State, error) {
 		return nil, fmt.Errorf("%s: missing schema_version", path)
 	}
 	if s.SchemaVersion > SchemaVersion {
-		return nil, fmt.Errorf("%s: schema_version %d newer than this DevKit's %d — please upgrade canton-devkit",
-			path, s.SchemaVersion, SchemaVersion)
+		return nil, fmt.Errorf("%s: schema_version %d newer than this DevKit's %d — %w",
+			path, s.SchemaVersion, SchemaVersion, ErrNewerSchema)
 	}
 	if s.SchemaVersion < SchemaVersion {
 		return migrateV1(&s), nil

@@ -3,37 +3,29 @@
 package registry
 
 import (
-	"fmt"
 	"os"
-	"path/filepath"
 	"syscall"
 )
 
-func Lock(name string) (release func(), err error) {
-	if err := ValidateName(name); err != nil {
-		return nil, err
-	}
-	path := LockPathFor(name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("mkdir for lock: %w", err)
-	}
+type lockFile struct{ f *os.File }
 
+func openLockFile(path string) (lockFile, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("open lock %s: %w", path, err)
-	}
-
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = f.Close()
-		if err == syscall.EWOULDBLOCK {
-			return nil, fmt.Errorf("instance %q is busy (another canton-devkit op holds the lock at %s)",
-				name, path)
-		}
-		return nil, fmt.Errorf("flock %s: %w", path, err)
-	}
-
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
-	}, nil
+	return lockFile{f}, err
 }
+
+func (l lockFile) try(mode lockMode) error {
+	how := syscall.LOCK_SH
+	if mode == lockExclusive {
+		how = syscall.LOCK_EX
+	}
+	err := syscall.Flock(int(l.f.Fd()), how|syscall.LOCK_NB)
+	if err == syscall.EWOULDBLOCK {
+		return errLockHeld
+	}
+	return err
+}
+
+func (l lockFile) unlock() { _ = syscall.Flock(int(l.f.Fd()), syscall.LOCK_UN) }
+
+func (l lockFile) close() { _ = l.f.Close() }

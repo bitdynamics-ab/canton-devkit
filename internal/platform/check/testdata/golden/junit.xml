@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="canton-devkit check" tests="5" failures="1" errors="0" skipped="1" time="2.358">
+  <testsuite name="host" hostname="lab" timestamp="2026-12-07T10:00:00Z" tests="1" failures="0" errors="0" skipped="0" time="0.012">
+    <properties>
+      <property name="splice_version" value="0.10.4"></property>
+      <property name="devkit_version" value="1.2.3"></property>
+      <property name="fingerprint" value="sha256:abc"></property>
+    </properties>
+    <testcase classname="localnet.lab.host" name="host.docker" time="0.012"></testcase>
+  </testsuite>
+  <testsuite name="containers" hostname="lab" timestamp="2026-12-07T10:00:00Z" tests="1" failures="1" errors="0" skipped="0" time="0.340">
+    <properties>
+      <property name="splice_version" value="0.10.4"></property>
+      <property name="devkit_version" value="1.2.3"></property>
+      <property name="fingerprint" value="sha256:abc"></property>
+    </properties>
+    <testcase classname="localnet.lab.containers" name="containers.healthy" time="0.340">
+      <failure message="1 of 3 containers is not healthy" type="containers.healthy"><![CDATA[canton: unhealthy
+splice: starting
+→ canton-devkit localnet restart lab]]></failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="participant" hostname="lab" timestamp="2026-12-07T10:00:00Z" tests="1" failures="0" errors="0" skipped="1" time="0.000">
+    <properties>
+      <property name="splice_version" value="0.10.4"></property>
+      <property name="devkit_version" value="1.2.3"></property>
+      <property name="fingerprint" value="sha256:abc"></property>
+    </properties>
+    <testcase classname="localnet.lab.participant" name="participant.alpha.ledger" time="0.000">
+      <skipped message="needs containers.healthy"></skipped>
+    </testcase>
+  </testsuite>
+  <testsuite name="ui" hostname="lab" timestamp="2026-12-07T10:00:00Z" tests="1" failures="0" errors="0" skipped="0" time="2.001">
+    <properties>
+      <property name="splice_version" value="0.10.4"></property>
+      <property name="devkit_version" value="1.2.3"></property>
+      <property name="fingerprint" value="sha256:abc"></property>
+    </properties>
+    <testcase classname="localnet.lab.ui" name="ui.wallet.alpha" time="2.001">
+      <system-out><![CDATA[WARN: wallet | alpha <not reachable>
+→ canton-devkit localnet logs lab --service nginx]]></system-out>
+    </testcase>
+  </testsuite>
+  <testsuite name="checks" hostname="lab" timestamp="2026-12-07T10:00:00Z" tests="1" failures="0" errors="0" skipped="0" time="0.005">
+    <properties>
+      <property name="splice_version" value="0.10.4"></property>
+      <property name="devkit_version" value="1.2.3"></property>
+      <property name="fingerprint" value="sha256:abc"></property>
+    </properties>
+    <testcase classname="localnet.lab.checks" name="declared.party.alpha.issuer" time="0.005"></testcase>
+  </testsuite>
+</testsuites>

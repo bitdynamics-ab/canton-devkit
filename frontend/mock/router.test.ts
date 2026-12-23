@@ -105,6 +105,21 @@ describe("mock router", () => {
     expect(body.participants[2]).toMatchObject({ ui_port_key: "sv_ui", has_wallet_ui: true, has_ans: false });
   });
 
+  it("GET /api/instances/{name}/check returns a check report", () => {
+    const router = createMockRouter();
+    const res = mockRes();
+    router.handle(mockReq("GET"), res, "/api/instances/localnet-1/check");
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.target).toEqual({ kind: "local", name: "localnet-1" });
+    expect(body.overall).toBe("degraded");
+    expect(body.results.some((r: { status: string }) => r.status === "warn")).toBe(true);
+
+    const junit = mockRes();
+    router.handle(mockReq("GET"), junit, "/api/instances/localnet-1/check?format=junit");
+    expect(junit.body).toContain("<testsuites");
+  });
+
   it("GET /api/tokens/identity honours ?participant=", () => {
     const router = createMockRouter();
     const res = mockRes();

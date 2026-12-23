@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func useTmpRoot(t *testing.T) string {
@@ -191,7 +192,7 @@ func TestRejectsFutureSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := Read("alice")
-	if err == nil || !strings.Contains(err.Error(), "schema_version 999") {
+	if !errors.Is(err, ErrNewerSchema) || !strings.HasSuffix(err.Error(), "schema_version 999 newer than this DevKit's 2 — please upgrade canton-devkit") {
 		t.Errorf("expected newer-schema rejection, got %v", err)
 	}
 }
@@ -263,8 +264,8 @@ func TestLockExcludesConcurrentOps(t *testing.T) {
 	}
 
 	_, err = Lock("alice")
-	if err == nil {
-		t.Errorf("expected second lock to fail")
+	if !errors.Is(err, ErrBusy) || !strings.HasPrefix(err.Error(), `instance "alice" is busy (another canton-devkit op holds the lock at `) {
+		t.Errorf("second lock: %v", err)
 	}
 
 	rel1()
@@ -274,6 +275,67 @@ func TestLockExcludesConcurrentOps(t *testing.T) {
 		t.Errorf("after release: %v", err)
 	}
 	rel2()
+}
+
+func TestHeld_SeesAnOperationAndNotAnotherProbe(t *testing.T) {
+	useTmpRoot(t)
+	if Held("alice") || Held("Not A Name") {
+		t.Error("an instance that nobody locked is held")
+	}
+	release, err := Lock("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Held("alice") {
+		t.Error("a locked instance is not held")
+	}
+	release()
+
+	probe, err := openLockFile(LockPathFor("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.close()
+	if err := probe.try(lockShared); err != nil {
+		t.Fatal(err)
+	}
+	if Held("alice") {
+		t.Error("a probe counts as an operation")
+	}
+}
+
+func TestLock_WaitsForAProbeButNotForAnOperation(t *testing.T) {
+	useTmpRoot(t)
+	release, err := Lock("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	probe, err := openLockFile(LockPathFor("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.close()
+	if err := probe.try(lockShared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock("alice"); !errors.Is(err, ErrBusy) {
+		t.Errorf("lock under a probe that never ends = %v", err)
+	}
+
+	locked := make(chan error, 1)
+	go func() {
+		release, err := Lock("alice")
+		if err == nil {
+			release()
+		}
+		locked <- err
+	}()
+	time.Sleep(4 * probePause)
+	probe.unlock()
+	if err := <-locked; err != nil {
+		t.Errorf("lock after the probe = %v", err)
+	}
 }
 
 func TestDeleteWhileLockedSucceeds(t *testing.T) {

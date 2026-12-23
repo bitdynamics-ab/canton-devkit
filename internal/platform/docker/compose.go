@@ -301,18 +301,19 @@ func (c *ComposeRunner) allBlockersAreSpliceStarting(raw []byte) bool {
 
 func (c *ComposeRunner) spliceReady(ctx context.Context, raw []byte) bool {
 	name := spliceContainerName(raw)
-	if name == "" {
-		return false
-	}
-	check := c.healthCheck(ctx, name)
+	return name != "" && c.SpliceReady(ctx, name)
+}
+
+func (c *ComposeRunner) SpliceReady(ctx context.Context, container string) bool {
+	check := c.healthCheck(ctx, container)
 	if len(check) == 0 {
 		return false
 	}
-	if c.execSucceeds(ctx, name, check...) {
+	if c.execSucceeds(ctx, container, check...) {
 		return true
 	}
 	return slices.Equal(check, spliceHealthCheck) &&
-		c.execSucceeds(ctx, name, "curl", "-sf", "-o", "/dev/null", "http://localhost:2903/api/validator/readyz")
+		c.execSucceeds(ctx, container, "curl", "-sf", "-o", "/dev/null", "http://localhost:2903/api/validator/readyz")
 }
 
 func (c *ComposeRunner) healthCheck(ctx context.Context, container string) []string {

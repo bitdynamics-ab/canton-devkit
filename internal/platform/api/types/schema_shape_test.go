@@ -29,6 +29,7 @@ func TestSchemaShape_GoldenPinsFieldLevelShape(t *testing.T) {
 
 func schemaShapeRoots() []any {
 	return []any{
+		CheckReport{},
 		ContractsListResponse{},
 		ContractDetailResponse{},
 		CreateInstanceAccepted{},
@@ -213,6 +214,43 @@ types.BatchResult {
   update_id string
   actions []types.BatchActionResult
   ok bool
+}
+
+types.CheckReport {
+  schema_version int
+  target types.CheckTarget
+  devkit_version string
+  splice_version string
+  fingerprint string
+  started_at string
+  duration_ms int64
+  overall string
+  summary types.CheckSummary
+  results []types.CheckResult
+}
+
+types.CheckResult {
+  id string
+  suite string
+  name string
+  status string
+  duration_ms int64
+  message string
+  detail string
+  remediation []string
+  evidence map[string]string
+}
+
+types.CheckSummary {
+  passed int
+  failed int
+  warned int
+  skipped int
+}
+
+types.CheckTarget {
+  kind string
+  name string
 }
 
 types.ContractDetail {
