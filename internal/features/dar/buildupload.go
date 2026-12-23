@@ -2,6 +2,7 @@ package dar
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
@@ -61,7 +63,7 @@ Exit codes:
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
-			tool, err := pickBuilder(builder)
+			tool, err := builderTool(builder)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -130,48 +132,24 @@ Exit codes:
 	return cmd
 }
 
-func pickBuilder(pref string) (string, error) {
+func builderTool(pref string) (string, error) {
+	tool, err := darbuild.Tool(pref)
+	if err == nil {
+		return tool, nil
+	}
 	switch pref {
 	case "auto":
-		if p, err := exec.LookPath("dpm"); err == nil {
-			return p, nil
-		}
-		if p, err := exec.LookPath("daml"); err == nil {
-			return p, nil
-		}
-		return "", fmt.Errorf("neither `dpm` nor `daml` was found on PATH — install the Daml/DPM toolchain or pass --build-only false with a pre-built DAR")
-	case "dpm":
-		p, err := exec.LookPath("dpm")
-		if err != nil {
-			return "", fmt.Errorf("`dpm` not on PATH (was forced via --builder dpm)")
-		}
-		return p, nil
-	case "daml":
-		p, err := exec.LookPath("daml")
-		if err != nil {
-			return "", fmt.Errorf("`daml` not on PATH (was forced via --builder daml)")
-		}
-		return p, nil
+		return "", errors.New("neither `dpm` nor `daml` was found on PATH — install the Daml/DPM toolchain or pass --build-only false with a pre-built DAR")
+	case "dpm", "daml":
+		return "", fmt.Errorf("`%[1]s` not on PATH (was forced via --builder %[1]s)", pref)
 	}
 	return "", fmt.Errorf("--builder must be one of: auto, dpm, daml (got %q)", pref)
-}
-
-func buildEnv() []string {
-	env := os.Environ()
-	out := env[:0]
-	for _, kv := range env {
-		if strings.HasPrefix(kv, "DPM_RESOLUTION_FILE=") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return out
 }
 
 func runBuild(tool, project string, stderr io.Writer) (string, error) {
 	c := exec.Command(tool, "build")
 	c.Dir = project
-	c.Env = buildEnv()
+	c.Env = darbuild.Env()
 	var stderrBuf bytes.Buffer
 	c.Stderr = &stderrBuf
 	if err := c.Run(); err != nil {
