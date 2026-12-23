@@ -34,7 +34,7 @@ Precedence (highest first): `DO_NOT_TRACK` → `DPM_TELEMETRY` → config file
 
 ## What is collected — counters only
 
-A closed, compile-time-enforced allow-list of fourteen counters. Each is a
+A closed, compile-time-enforced allow-list of fifteen counters. Each is a
 `chart` with a small set of `buckets`; we keep daily **counts** per
 bucket and nothing else:
 
@@ -45,7 +45,7 @@ bucket and nothing else:
 | `dpm/command` | the localnet verb (`up`, `down`, `dar`, `token`, …) |
 | `dpm/command_exit` | `<verb>/ok` or `<verb>/fail` |
 | `dpm/token_action` | the token subcommand (`create` `mint` `transfer` `burn` `balance` …) — CIP-0112 flow visibility |
-| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `config` `instances`) |
+| `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `config` `health` `instances`) |
 | `dpm/channel` | `stable` `nightly` `dev` |
 | `dpm/os` | `linux` `darwin` `windows` |
 | `dpm/arch` | `amd64` `arm64` |
@@ -54,6 +54,7 @@ bucket and nothing else:
 | `dpm/docker_engine` | `docker` `colima` `orbstack` `podman` `other` |
 | `dpm/compose_version_bucket` | `v2.20-` `v2.20-v2.27` `v2.28+` (`v2.28+` includes Compose v5.x) |
 | `dpm/doctor_fail` | failing `doctor` check ids (only on `doctor` failure) |
+| `dpm/check_fail` | failing check ids of `localnet check` and `localnet config verify`, for example `participant.ledger` or `declared.vetting`, without the names of participants, parties, users, packages or synchronizers |
 
 A period file is literally:
 

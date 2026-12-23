@@ -50,6 +50,29 @@ func TestAllCallSitesAreAllowListed(t *testing.T) {
 	}
 }
 
+func TestTheDocsListEveryCounter(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "telemetry.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]string{}
+	for line := range strings.Lines(string(page)) {
+		if cells := strings.SplitN(line, "|", 3); len(cells) == 3 && strings.HasPrefix(cells[1], " `dpm/") {
+			rows[strings.Trim(cells[1], " `")] = cells[2]
+		}
+	}
+	for chart := range allowedCounters {
+		if rows[chart] == "" {
+			t.Errorf("docs/telemetry.md has no row for %s", chart)
+		}
+	}
+	for _, screen := range uiFeatures {
+		if !strings.Contains(rows["dpm/ui_feature"], "`"+screen+"`") {
+			t.Errorf("the dpm/ui_feature row lacks %s", screen)
+		}
+	}
+}
+
 func isIncCall(call *ast.CallExpr) bool {
 	switch fn := call.Fun.(type) {
 	case *ast.SelectorExpr:
