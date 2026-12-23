@@ -167,6 +167,23 @@ func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
 	}
 }
 
+func TestPlanReportKeepsTheVersionOfTheRegisteredInstance(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	withQualified(t, "0.10.2", "0.10.3")
+	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {
+		t.Fatal(err)
+	}
+	src := []byte(strings.Replace(labConfig, "spliceVersion: 0.10.2\n", "", 1))
+	r := PlanReport(src, PlanOptions{Baseline: InstanceBaseline})
+	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.10.2" || r.Changes == nil || r.Changes.Class != ChangeNone {
+		t.Errorf("registered: plan %+v, changes %+v", r.Plan, r.Changes)
+	}
+	r = PlanReport(src, PlanOptions{Instance: "fresh", Baseline: InstanceBaseline})
+	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.10.3" {
+		t.Errorf("not registered: plan %+v", r.Plan)
+	}
+}
+
 func TestPlanReportWarnsWhenTheInstanceStateIsUnreadable(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CANTON_DEVKIT_REGISTRY", root)

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,6 +183,80 @@ func TestHTTPPlan_ReturnsTheSharedPlan(t *testing.T) {
 	}
 	if !got.Valid || got.Changes == nil || got.Changes.Class != localnetconfig.ChangeRestart || !got.Plan.Packages[0].DARs[0].Exists {
 		t.Errorf("plan = %+v changes = %+v", got.Plan, got.Changes)
+	}
+}
+
+func TestValidateAndPlan_UseTheProjectOfDpm(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	project := filepath.Join(planDir(t), "app")
+	elsewhere := t.TempDir()
+	t.Chdir(elsewhere)
+	srv := newServer(t)
+	base := "version: 1\nspliceVersion: 0.10.2\nvalidators: [{name: alpha}, {name: beta}]\n"
+	validators := []string{"alpha", "beta"}
+	reports := func(t *testing.T, src string) map[string]types.LocalNetConfigPlanResponse {
+		t.Helper()
+		path := writeConfigFile(t, elsewhere, src)
+		_, out, _ := runCLI(t, "plan", "--format", "json", path)
+		body, _ := json.Marshal(types.LocalNetConfigPlanRequest{YAML: src, BaseDir: elsewhere})
+		status, resp := postTo(t, srv, "plan", string(body))
+		if status != http.StatusOK {
+			t.Fatalf("POST /api/config/plan = %d: %s", status, resp)
+		}
+		got := map[string]types.LocalNetConfigPlanResponse{}
+		for surface, data := range map[string][]byte{"cli": []byte(out), "http": resp} {
+			var r types.LocalNetConfigPlanResponse
+			if err := json.Unmarshal(data, &r); err != nil {
+				t.Fatalf("%s: decode %q: %v", surface, data, err)
+			}
+			got[surface] = r
+		}
+		return got
+	}
+	valid := func(t *testing.T, src string) map[string]bool {
+		t.Helper()
+		code, _, _ := runCLI(t, "validate", writeConfigFile(t, elsewhere, src))
+		_, resp := postValidate(t, srv, validateBody(t, types.LocalNetConfigValidateRequest{YAML: src, BaseDir: elsewhere}))
+		var r types.LocalNetConfigValidateResponse
+		if err := json.Unmarshal(resp, &r); err != nil {
+			t.Fatal(err)
+		}
+		return map[string]bool{"cli": code == 0, "http": r.Valid}
+	}
+
+	t.Setenv(localnetconfig.DamlPackageEnv, project)
+	for _, src := range []string{base, base + "packages: project\n"} {
+		for surface, ok := range valid(t, src) {
+			if !ok {
+				t.Errorf("%s validate refuses %q under dpm", surface, src)
+			}
+		}
+		for surface, r := range reports(t, src) {
+			if r.Plan == nil || len(r.Plan.Packages) != 1 {
+				t.Fatalf("%s plan of %q = %+v", surface, src, r)
+			}
+			pkg := r.Plan.Packages[0]
+			if pkg.Name != "my-app" || pkg.Path != project || !slices.Equal(pkg.UploadTo, validators) || len(pkg.DARs) != 1 || pkg.DARs[0].Name != "my-app" {
+				t.Errorf("%s plan of %q packages = %+v", surface, src, pkg)
+			}
+		}
+	}
+	for surface, r := range reports(t, base+"packages: []\n") {
+		if r.Plan == nil || len(r.Plan.Packages) != 0 {
+			t.Errorf("%s plan ignores an explicit package list: %+v", surface, r.Plan)
+		}
+	}
+
+	t.Setenv(localnetconfig.DamlPackageEnv, "")
+	for surface, r := range reports(t, base) {
+		if r.Plan == nil || len(r.Plan.Packages) != 0 {
+			t.Errorf("%s plan without dpm = %+v", surface, r.Plan)
+		}
+	}
+	for surface, ok := range valid(t, base+"packages: project\n") {
+		if ok {
+			t.Errorf("%s validate accepts packages: project without a project", surface)
+		}
 	}
 }
 

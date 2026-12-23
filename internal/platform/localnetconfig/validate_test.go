@@ -126,10 +126,17 @@ func TestValidateValidators(t *testing.T) {
 			`error validators[2].name: "app-sequencer" is reserved for a Canton node that Splice LocalNet runs`,
 			`error validators[3].name: "app-mediator" is reserved for a Canton node that Splice LocalNet runs`,
 		}},
+		{"names of the Canton console", "validators: [{name: participants}, {name: sequencers}, {name: mediators}, {name: nodes}]\n", []string{
+			`error validators[0].name: "participants" is reserved for the Canton console`,
+			`error validators[1].name: "sequencers" is reserved for the Canton console`,
+			`error validators[2].name: "mediators" is reserved for the Canton console`,
+			`error validators[3].name: "nodes" is reserved for the Canton console`,
+		}},
 		{"a synchronizer's Canton nodes", "dedicatedSynchronizers: {s1: {}, long: {alias: s2}}\nvalidators: [{name: s1-sequencer, synchronizers: [{name: s1}, {name: long}]}, {name: s2-mediator}, {name: s3-mediator}]\n", []string{
 			`error validators[0].name: "s1-sequencer" is the name of a Canton node that synchronizer "s1" runs`,
 			`error validators[1].name: "s2-mediator" is the name of a Canton node that synchronizer "long" runs`,
 		}},
+		{"nodes of no declared synchronizer", "validators: [{name: s1-sequencer}, {name: s1-mediator}, {name: node}]\n", nil},
 		{"uppercase", "validators: [{name: App}]\n", []string{`error validators[0].name: "App" must be lowercase; use "app"`}},
 		{"pattern", "validators: [{name: 1abc}, {name: a_b}, {name: a.b}]\n", []string{
 			"error validators[0].name: validator names start with a letter and use only lowercase letters, digits and hyphens",

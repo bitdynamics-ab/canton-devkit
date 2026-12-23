@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -106,7 +107,7 @@ var fieldRules = map[string]schema{
 	"Auth.mode":                   {"enum": []string{AuthUnsafeHS256}},
 	"Auth.keycloak":               {"description": "Ignored, because DevKit runs Splice LocalNet's HS256 auth."},
 	"DedicatedSynchronizer.alias": {"pattern": synchronizerNamePattern.String(), "not": enumOf(reservedSynchronizers...)},
-	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(append([]string{SVName}, spliceCantonNodes...)...)},
+	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(slices.Concat([]string{SVName}, spliceCantonNodes, cantonConsoleNames)...)},
 	"Connection.name":             {"pattern": synchronizerNamePattern.String(), "not": enumOf(GlobalSynchronizer)},
 	"Connection.priority":         {"minimum": 0, "maximum": maxPriority},
 	"Party.hint":                  partyHintSchema(),
@@ -118,6 +119,8 @@ var fieldRules = map[string]schema{
 	"UserParty.rights":            {"items": schema{"enum": PartyRights}},
 	"Package.uploadTo":            {"minItems": 1, "uniqueItems": true},
 	"Package.vet":                 {"propertyNames": schema{"pattern": synchronizerNamePattern.String()}, "additionalProperties": schema{"type": "array", "items": schema{"type": "string"}, "uniqueItems": true}},
+	"Package.dar":                 {"minLength": 1},
+	"Package.project":             {"minLength": 1},
 	"Remote.host":                 {"minLength": 1},
 	"Remote.user":                 {"minLength": 1},
 	"Remote.port":                 {"minimum": 1, "maximum": 65535},

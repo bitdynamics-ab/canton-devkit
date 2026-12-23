@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -65,7 +66,21 @@ func (d *decoder) rejectMoreDocuments(documents *yaml.Decoder) {
 	}
 }
 
-var yamlErrorLine = regexp.MustCompile(`^yaml: line (\d+): (.*)$`)
+var (
+	yamlErrorLine       = regexp.MustCompile(`^yaml: line (\d+): (.*)$`)
+	zeroBasedYAMLErrors = []string{
+		"did not find expected ',' or ']'",
+		"did not find expected ',' or '}'",
+		"did not find expected '-' indicator",
+		"did not find expected <document start>",
+		"did not find expected key",
+		"did not find expected node content",
+		"found duplicate %TAG directive",
+		"found duplicate %YAML directive",
+		"found incompatible YAML document",
+		"found undefined tag handle",
+	}
+)
 
 func syntaxIssue(err error) Issue {
 	msg := err.Error()
@@ -73,6 +88,9 @@ func syntaxIssue(err error) Issue {
 	if m := yamlErrorLine.FindStringSubmatch(msg); m != nil {
 		issue.Line, _ = strconv.Atoi(m[1])
 		issue.Message = m[2]
+		if slices.Contains(zeroBasedYAMLErrors, issue.Message) {
+			issue.Line++
+		}
 	}
 	return issue
 }

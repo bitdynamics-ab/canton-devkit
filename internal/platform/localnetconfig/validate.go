@@ -46,6 +46,7 @@ var (
 	maxAmulets              = big.NewRat(maxAmuletAmount, 1)
 	reservedSynchronizers   = []string{GlobalSynchronizer, "app"}
 	spliceCantonNodes       = []string{"sequencer", "mediator", appSequencer, appMediator}
+	cantonConsoleNames      = []string{"participants", "sequencers", "mediators", "nodes"}
 )
 
 type validation struct {
@@ -271,6 +272,8 @@ func (v *validation) validatorName(path, name string) {
 		v.errorf(path, CodeInvalid, "%q must be lowercase; use %q", name, lower)
 	case slices.Contains(spliceCantonNodes, name):
 		v.errorf(path, CodeReserved, "%q is reserved for a Canton node that Splice LocalNet runs", name)
+	case slices.Contains(cantonConsoleNames, name):
+		v.errorf(path, CodeReserved, "%q is reserved for the Canton console", name)
 	case v.nodes[name] != "":
 		v.errorf(path, CodeReserved, "%q is the name of a Canton node that synchronizer %q runs", name, v.nodes[name])
 	case !validatorNamePattern.MatchString(name):

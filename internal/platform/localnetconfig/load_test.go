@@ -305,6 +305,23 @@ func TestParseReportsSyntaxErrorsAndEmptyFiles(t *testing.T) {
 	assertIssues(t, issues, "error 1:1: expected a map, got a list")
 }
 
+func TestParseReportsTheLineOfASyntaxError(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"version: 1\nvalidators: [{name: a}\n", "error 2:0: did not find expected ',' or ']'"},
+		{"version: 1\nauth: {mode: a\nbasePort: 1\n", "error 2:0: did not find expected ',' or '}'"},
+		{"version: 1\nvalidators:\n  - name: a\n  name: b\n", "error 3:0: did not find expected '-' indicator"},
+		{"version: 1\nname: a\nsv:\n  synchronizers: []\n x: 1\n", "error 5:0: did not find expected key"},
+		{"version: 1\nname: !a!b c\n", "error 2:0: found undefined tag handle"},
+		{"version: 1\nname: *\n", "error 2:0: did not find expected alphabetic or numeric character"},
+		{"version: 1\nname: a: b\n", "error 2:0: mapping values are not allowed in this context"},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			_, issues := Parse([]byte(tc.src))
+			assertIssues(t, issues, tc.want)
+		})
+	}
+}
+
 func TestParseStopsExpandingAliasesAtTheLimit(t *testing.T) {
 	list := func(anchor, first string) string {
 		return "[&" + anchor + " " + first + strings.Repeat(", *"+anchor, 99) + "]"

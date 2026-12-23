@@ -1,0 +1,66 @@
+services:
+  postgres:
+    environment:
+      CREATE_DATABASE_DEVKIT_MEDIATOR_PRIVATE: "devkit-mediator-private"
+      CREATE_DATABASE_DEVKIT_SEQUENCER_PRIVATE: "devkit-sequencer-private"
+      CREATE_DATABASE_DEVKIT_PARTICIPANT_ISSUER: "participant-issuer"
+      CREATE_DATABASE_DEVKIT_PARTICIPANT_TRADER: "participant-trader"
+      CREATE_DATABASE_DEVKIT_VALIDATOR_ISSUER: "validator-issuer"
+      CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
+    mem_limit: "2560m"
+  canton:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
+      _JAVA_OPTIONS: "-Xms512m -Xmx3328m"
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/canton"
+        target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+    mem_limit: "5120m"
+  splice:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
+      DEVKIT_TRADER_ONBOARDING_SECRET: "trader-validator-onboarding-secret"
+      DEVKIT_TRADER_PARTY_HINT: "trader_${PARTY_HINT}"
+      DEVKIT_ISSUER_ONBOARDING_SECRET: "issuer-validator-onboarding-secret"
+      DEVKIT_ISSUER_PARTY_HINT: "issuer_${PARTY_HINT}"
+      _JAVA_OPTIONS: "-Xms512m -Xmx2688m"
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/splice"
+        target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+    mem_limit: "3200m"
+  nginx:
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/nginx/devkit-validators.conf"
+        target: "/etc/nginx/templates/devkit-validators.conf.template"
+        read_only: true
+  multi-sync-startup:
+    environment:
+      AUTH_APP_USER_VALIDATOR_USER_NAME: "ledger-api-user"
+      AUTH_APP_USER_AUDIENCE: "https://canton.network.global"
+      CANTON_PROTOCOL_VERSION: null
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/console/app.conf"
+        target: "/app/app.conf"
+        read_only: true
+      - type: bind
+        source: "${LOCALNET_DIR}/conf/console/app.conf"
+        target: "/app/devkit/upstream-console.conf"
+        read_only: true
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/console/synchronizers.sc"
+        target: "/app/app-synchronizer.sc"
+        read_only: true
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/console/devkit-tokens.sh"
+        target: "/app/pre-startup/on/devkit-tokens.sh"
+        read_only: true

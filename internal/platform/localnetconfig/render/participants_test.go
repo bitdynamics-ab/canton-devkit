@@ -40,6 +40,19 @@ func TestParticipantsFromThePlan(t *testing.T) {
 	}
 }
 
+func TestParticipantsNameASynchronizerByItsAlias(t *testing.T) {
+	src := "dedicatedSynchronizers: {settlement: {alias: private}}\nvalidators: [{name: trader, synchronizers: [{name: settlement}]}]\n"
+	for _, p := range Participants(planFor(t, "0.10.2", src)) {
+		want := []string{"global"}
+		if p.Name == "trader" {
+			want = append(want, "private")
+		}
+		if !reflect.DeepEqual(p.Synchronizers, want) {
+			t.Errorf("%s synchronizers = %v, want %v", p.Name, p.Synchronizers, want)
+		}
+	}
+}
+
 func TestParticipantsWithoutABasePortPublishOnEphemeralPorts(t *testing.T) {
 	for _, p := range Participants(planFor(t, "0.10.2", goldenCases[0].src)) {
 		if p.HostPorts != nil {

@@ -149,12 +149,14 @@
             ],
             "properties": {
               "dar": {
+                "minLength": 1,
                 "type": "string"
               },
               "name": {
                 "type": "string"
               },
               "project": {
+                "minLength": 1,
                 "type": "string"
               },
               "uploadTo": {
@@ -287,7 +289,11 @@
                     "sequencer",
                     "mediator",
                     "app-sequencer",
-                    "app-mediator"
+                    "app-mediator",
+                    "participants",
+                    "sequencers",
+                    "mediators",
+                    "nodes"
                   ]
                 },
                 "pattern": "^[a-z][a-z0-9-]*$",

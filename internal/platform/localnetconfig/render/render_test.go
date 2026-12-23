@@ -58,6 +58,12 @@ validators:
 `},
 	{"builtin", `validators: [{name: app-provider}, {name: app-user}]
 `},
+	{"synchronizer-alias", `dedicatedSynchronizers: {settlement: {alias: private}}
+validators:
+  - {name: app-provider}
+  - {name: trader, synchronizers: [{name: settlement, priority: 1}]}
+  - {name: issuer, synchronizers: [{name: settlement}]}
+`},
 	{"roles-off-multi-sync", `dedicatedSynchronizers: {app-synchronizer: {}}
 validators: [{name: app-provider, synchronizers: [{name: app-synchronizer}]}]
 `},
@@ -228,20 +234,37 @@ func TestRenderWithoutUpstreamFiles(t *testing.T) {
 	}
 }
 
-func TestRenderResetsARaisedPriority(t *testing.T) {
-	const layout = "dedicatedSynchronizers: {app-synchronizer: {}}\nvalidators:\n  - {name: app-provider, synchronizers: [{name: app-synchronizer%s}]}\n  - {name: app-user, synchronizers: [{name: app-synchronizer}]}\n"
-	raised := planFor(t, "0.10.2", strings.Replace(layout, "%s", ", priority: 10", 1))
-	r, err := Render(planAfter(t, "0.10.2", strings.Replace(layout, "%s", "", 1), raised), goldenRoot, Upstream{})
+func TestRenderEscapesADollarInTheDataDirectory(t *testing.T) {
+	r, err := Render(planFor(t, "0.10.2", goldenCases[2].src), "/data/$HOME/lab/localnetconfig", Upstream{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reset := "`app-provider`.synchronizers.modify(\"app-synchronizer\", _.copy(priority = 0))"
-	for _, f := range r.Files {
-		if f.Path == ConsoleScript && strings.Contains(string(f.Data), reset) {
-			return
+	compose := string(renderedTree(r)[ComposeFile])
+	for _, path := range []string{"canton", "splice", NginxConf, ConsoleConf, ConsoleScript, ConsoleTokens} {
+		if want := `source: "/data/$$HOME/lab/localnetconfig/` + path + `"`; !strings.Contains(compose, want) {
+			t.Errorf("no %s in:\n%s", want, compose)
 		}
 	}
-	t.Errorf("no %s resets the priority to 0; rendered %d files", ConsoleScript, len(r.Files))
+}
+
+func TestRenderResetsARaisedPriority(t *testing.T) {
+	const layout = "dedicatedSynchronizers: {app-synchronizer: {}}\nvalidators:\n  - {name: app-provider, synchronizers: [{name: app-synchronizer%s}]}\n  - {name: app-user, synchronizers: [{name: app-synchronizer}]}\n"
+	for name, src := range map[string]string{
+		"built-in layout":              layout,
+		"with a global-only validator": layout + "  - {name: trader}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raised := planFor(t, "0.10.2", strings.Replace(src, "%s", ", priority: 10", 1))
+			r, err := Render(planAfter(t, "0.10.2", strings.Replace(src, "%s", "", 1), raised), goldenRoot, Upstream{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reset := "`app-provider`.synchronizers.modify(\"app-synchronizer\", _.copy(priority = 0))"
+			if !strings.Contains(string(renderedTree(r)[ConsoleScript]), reset) {
+				t.Errorf("no %s resets the priority to 0; rendered %d files", ConsoleScript, len(r.Files))
+			}
+		})
+	}
 }
 
 func TestScaleResourcesErrors(t *testing.T) {
@@ -287,17 +310,17 @@ func TestMaterialize(t *testing.T) {
 	if err := os.WriteFile(keep, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan := planFor(t, "0.10.2", goldenCases[0].src)
+	plan := planFor(t, "0.10.2", goldenCases[2].src)
 	out, err := Materialize(Input{Plan: plan, DataDir: data, Upstream: upstreamFixture(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Dir != dir || out.ComposeFile != filepath.Join(dir, ComposeFile) || out.OverlayEnv["APP_USER_PROFILE"] != "off" || !slices.Equal(out.Profiles, []string{"sv", "swagger-ui"}) {
+	if out.Dir != dir || out.ComposeFile != filepath.Join(dir, ComposeFile) || out.OverlayEnv[AlphaEnvVar] != filepath.Join(dir, AlphaEnv) || !slices.Equal(out.Profiles, []string{"sv", "app-provider", "app-user", "swagger-ui", "multi-sync"}) {
 		t.Errorf("output = %+v", out)
 	}
 	want, _ := Render(plan, dir, upstreamFixture(t))
-	if len(out.Files) != len(want.Files) {
-		t.Errorf("files = %v", out.Files)
+	if len(out.Files) != len(want.Files) || len(want.Files) != len(owned) {
+		t.Errorf("files = %v, want one of each: %v", out.Files, owned)
 	}
 	for _, f := range want.Files {
 		path := filepath.Join(dir, f.Path)
@@ -310,6 +333,9 @@ func TestMaterialize(t *testing.T) {
 	smaller, err := Materialize(Input{Plan: planFor(t, "0.10.2", goldenCases[1].src), DataDir: data})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if smaller.OverlayEnv["APP_USER_PROFILE"] != "off" || !slices.Equal(smaller.Profiles, []string{"sv", "app-provider", "swagger-ui"}) {
+		t.Errorf("output without app-user = %+v", smaller)
 	}
 	for _, f := range want.Files {
 		if _, err := os.Stat(filepath.Join(dir, f.Path)); !os.IsNotExist(err) || len(smaller.Files) != 0 {
