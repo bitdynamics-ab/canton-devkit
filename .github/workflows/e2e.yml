@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "e2e/**"
+      - "internal/platform/splice/**"
       - ".github/workflows/e2e.yml"
       - "scripts/ci/measure-resources.sh"
   merge_group:
