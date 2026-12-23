@@ -6,9 +6,10 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const Name = "participant"
-
-var Aliases = []string{"role", "validator"}
+const (
+	Name  = "participant"
+	Alias = "role"
+)
 
 type choice struct {
 	target *string
@@ -43,8 +44,6 @@ func Var(fs *pflag.FlagSet, target *string, def, usage string) {
 	*target = def
 	c := &choice{target: target}
 	fs.Var(value{choice: c, flag: Name}, Name, usage)
-	for _, alias := range Aliases {
-		fs.Var(value{choice: c, flag: alias}, alias, "Alias for --"+Name+".")
-		_ = fs.MarkHidden(alias)
-	}
+	fs.Var(value{choice: c, flag: Alias}, Alias, "Alias for --"+Name+".")
+	_ = fs.MarkHidden(Alias)
 }
