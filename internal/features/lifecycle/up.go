@@ -25,7 +25,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
 var runDockerPreflight = docker.RunPreflight
@@ -181,6 +180,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	if code := run.planFor(prog, opts.Name, prior); code != exitcode.ExitSuccess {
+		return code
+	}
+
+	if code := opts.refuseClaimedPorts(prog, run, prior); code != exitcode.ExitSuccess {
 		return code
 	}
 
@@ -370,7 +373,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.ContainerPrefix = containerPrefix
 	state.ProjectDir = projectDir
 	state.DataDir = dataDir
-	state.Ports = adapter.EndpointMap()
+	maps.Copy(state.Ports, priorPorts)
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
 	state.Topology = topology
 	state.HostBinding = hostBinding
@@ -381,13 +384,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		return exitcode.ExitRuntimeFailure
 	}
 
-	portEnvVars := uiports.EnvVars()
-	if wantPrometheus {
-		portEnvVars = append(portEnvVars, "PROMETHEUS_HOST_PORT")
-	}
-	if wantGrafana {
-		portEnvVars = append(portEnvVars, "GRAFANA_HOST_PORT")
-	}
+	portEnvVars := uiPortEnvVars(wantPrometheus, wantGrafana)
 	var uiOverrides map[string]int
 	portBase, portBaseSetting := opts.PortBase, "--port-base"
 	if run != nil {
@@ -402,8 +399,6 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		uiOverrides, err = ReuseOrAllocateUIPorts(portEnvVars, priorPorts)
 	}
 	if err != nil {
-		state.Ports = map[string]int{}
-		maps.Copy(state.Ports, priorPorts)
 		markFailed(state, prog.Err())
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
@@ -416,6 +411,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FailStep(progress.StepPersistState, "Failed to allocate UI ports", err)
 		return exitcode.ExitRuntimeFailure
 	}
+	state.Ports = adapter.EndpointMap()
 	state.Ports["app_user_ui"] = uiOverrides["APP_USER_UI_PORT"]
 	state.Ports["app_provider_ui"] = uiOverrides["APP_PROVIDER_UI_PORT"]
 	state.Ports["sv_ui"] = uiOverrides["SV_UI_PORT"]
@@ -426,6 +422,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 	if wantGrafana && perInstanceOverlay {
 		state.Ports["grafana_ui"] = uiOverrides["GRAFANA_HOST_PORT"]
+	}
+	if err := registry.Write(state); err != nil {
+		prog.FailStep(progress.StepPersistState, "Failed to write registry state", err)
+		return exitcode.ExitRuntimeFailure
 	}
 	prog.FinishStep(progress.StepPersistState, "")
 

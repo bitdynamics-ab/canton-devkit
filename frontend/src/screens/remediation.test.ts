@@ -113,6 +113,13 @@ describe("remediationForCode", () => {
     expect(allText.toLowerCase()).toContain("get-nettcpconnection");
   });
 
+  it("PORTS_IN_USE says how to get past the ports of a stopped instance", () => {
+    const steps = remediationForCode("PORTS_IN_USE")!.steps.join(" ");
+    expect(steps).toContain("ports belong to another instance, stopping it is not enough");
+    expect(steps).toContain("`basePort`");
+    expect(steps).toContain("remove that instance");
+  });
+
   it("REMOTE_CONFIG_UNSUPPORTED names the way to start the file here", () => {
     const steps = remediationForCode("REMOTE_CONFIG_UNSUPPORTED")!.steps.join(" ");
     expect(steps).toContain("--ignore-remote");

@@ -446,11 +446,9 @@ func replaceFile(path string, data []byte) error {
 
 func hostPortConflicts(ps []registry.Participant) error {
 	var busy []string
-	for _, p := range ps {
-		for _, api := range []string{registry.PortLedger, registry.PortAdmin, registry.PortValidatorAdmin, registry.PortJSON} {
-			if port := p.HostPorts[api]; port > 0 && !portIsFree(port) {
-				busy = append(busy, fmt.Sprintf("%s %s=%d", p.Name, api, port))
-			}
+	for _, f := range validatorHostPorts(ps) {
+		if !portIsFree(f.port) {
+			busy = append(busy, fmt.Sprintf("%s=%d", f.name, f.port))
 		}
 	}
 	if len(busy) > 0 {

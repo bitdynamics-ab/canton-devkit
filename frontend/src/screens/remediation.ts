@@ -22,6 +22,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         steps: [
           "Find what's using the port: `lsof -i :<port>` (macOS/Linux) or `Get-NetTCPConnection -LocalPort <port>` (Windows).",
           "Either stop the conflicting process, or run `dpm localnet down --name <other-instance>` to free its ports.",
+          "If the message says that the ports belong to another instance, stopping it is not enough: pick another port base (`basePort` in a LocalNet config), or remove that instance.",
           "Then click Create again — the instance will reuse the same ports.",
         ],
       };
