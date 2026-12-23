@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -91,5 +94,48 @@ func TestRunPartyRemove(t *testing.T) {
 	}
 	if err := RunPartyRemove(registryDeps(), "demo", "ghost"); !errors.Is(err, ErrAliasUnknown) {
 		t.Errorf("want ErrAliasUnknown, got %v", err)
+	}
+}
+
+type synchronizerLedger struct {
+	fakeLedger
+	all      []ledger.ConnectedSynchronizer
+	allErr   error
+	forParty map[string][]ledger.ConnectedSynchronizer
+}
+
+func (l *synchronizerLedger) ConnectedSynchronizersAll(context.Context) ([]ledger.ConnectedSynchronizer, error) {
+	return l.all, l.allErr
+}
+
+func (l *synchronizerLedger) ConnectedSynchronizersFor(_ context.Context, party string) ([]ledger.ConnectedSynchronizer, error) {
+	return l.forParty[party], nil
+}
+
+func TestPartySynchronizer(t *testing.T) {
+	bank := ledger.ConnectedSynchronizer{Alias: "bank", ID: "bank::1220b"}
+	global := ledger.ConnectedSynchronizer{Alias: "global", ID: "global-domain::1220a"}
+	localParty := fakeLedger{ListKnownPartiesFn: func(context.Context) (*adminv2.ListKnownPartiesResponse, error) {
+		return &adminv2.ListKnownPartiesResponse{PartyDetails: []*adminv2.PartyDetails{{Party: "app_provider_1::1220", IsLocal: true}}}, nil
+	}}
+	for _, tc := range []struct {
+		name string
+		src  *synchronizerLedger
+		want string
+	}{
+		{"prefers global over the first by name", &synchronizerLedger{all: []ledger.ConnectedSynchronizer{bank, global}}, global.ID},
+		{"takes the first without global", &synchronizerLedger{all: []ledger.ConnectedSynchronizer{bank}}, bank.ID},
+		{"leaves the choice to the participant when nothing is connected", &synchronizerLedger{}, ""},
+		{"asks for a local party when the participant cannot be listed", &synchronizerLedger{
+			fakeLedger: localParty,
+			allErr:     errors.New("participant_id not supported"),
+			forParty:   map[string][]ledger.ConnectedSynchronizer{"app_provider_1::1220": {bank, global}},
+		}, global.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := partySynchronizer(context.Background(), tc.src, "app-provider"); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

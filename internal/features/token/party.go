@@ -64,20 +64,9 @@ func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions
 
 	var partyID string
 	var isLocal bool
-	syncID := ""
-	if locals, _ := localPartiesForRole(ctx, client, conn.Role); len(locals) > 0 {
-		if cs, csErr := client.ConnectedSynchronizers(ctx, locals[0]); csErr == nil {
-			for _, s := range cs.GetConnectedSynchronizers() {
-				if id := s.GetSynchronizerId(); id != "" {
-					syncID = id
-					break
-				}
-			}
-		}
-	}
 	resp, err := client.AllocateParty(ctx, &adminv2.AllocatePartyRequest{
 		PartyIdHint:    opts.Alias,
-		SynchronizerId: syncID,
+		SynchronizerId: partySynchronizer(ctx, client, conn.Role),
 		UserId:         exerciseUserID,
 	})
 	if err != nil {
@@ -175,4 +164,28 @@ func findPartyByHint(ctx context.Context, c *ledger.Client, hint string) (string
 		}
 	}
 	return "", nil
+}
+
+type synchronizerSource interface {
+	LedgerClient
+	ConnectedSynchronizersAll(ctx context.Context) ([]ledger.ConnectedSynchronizer, error)
+	ConnectedSynchronizersFor(ctx context.Context, party string) ([]ledger.ConnectedSynchronizer, error)
+}
+
+func partySynchronizer(ctx context.Context, c synchronizerSource, role string) string {
+	connected, _ := c.ConnectedSynchronizersAll(ctx)
+	if len(connected) == 0 {
+		if locals, _ := localPartiesForRole(ctx, c, role); len(locals) > 0 {
+			connected, _ = c.ConnectedSynchronizersFor(ctx, locals[0])
+		}
+	}
+	for _, s := range connected {
+		if s.Alias == registry.GlobalSynchronizerAlias {
+			return s.ID
+		}
+	}
+	if len(connected) == 0 {
+		return ""
+	}
+	return connected[0].ID
 }

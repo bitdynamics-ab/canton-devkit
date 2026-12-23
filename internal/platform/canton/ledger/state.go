@@ -22,14 +22,6 @@ func (c *Client) ActiveContracts(ctx context.Context, req ActiveContractsRequest
 	})
 }
 
-func (c *Client) ConnectedSynchronizers(ctx context.Context, party string) (*lapiv2.GetConnectedSynchronizersResponse, error) {
-	resp, err := c.state.GetConnectedSynchronizers(ctx, &lapiv2.GetConnectedSynchronizersRequest{Party: party})
-	if err != nil {
-		return nil, fmt.Errorf("ledger.ConnectedSynchronizers: %w", err)
-	}
-	return resp, nil
-}
-
 type LedgerEnd struct {
 	Offset int64
 }
