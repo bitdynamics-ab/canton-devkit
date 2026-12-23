@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -107,6 +108,30 @@ func TestStartingStopsWhenALeftoverCannotBeRemoved(t *testing.T) {
 	}
 	if last := rec.argvs[len(rec.argvs)-1]; last[1] != "rm" {
 		t.Errorf("up still ran: %v", last)
+	}
+}
+
+func TestStartingReportsWhyDockerRefused(t *testing.T) {
+	skipIfNoShell(t)
+	for name, start := range map[string]func(*ComposeRunner) error{
+		"up":        func(c *ComposeRunner) error { return c.Up(context.Background()) },
+		"up except": func(c *ComposeRunner) error { return c.UpExcept(context.Background(), "multi-sync-ready") },
+	} {
+		for _, failing := range []string{"config", "ps"} {
+			t.Run(name+"/"+failing, func(t *testing.T) {
+				c := &ComposeRunner{ProjectName: "p", WorkDir: t.TempDir()}
+				c.commandFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+					if slices.Contains(args, failing) {
+						return exec.CommandContext(ctx, "/bin/sh", "-c", "echo 'reason from docker' >&2; exit 14")
+					}
+					return exec.CommandContext(ctx, "/bin/sh", "-c", "echo canton")
+				}
+				err := start(c)
+				if err == nil || !strings.Contains(err.Error(), "reason from docker") || !strings.Contains(err.Error(), "exit status 14") {
+					t.Errorf("err = %v", err)
+				}
+			})
+		}
 	}
 }
 

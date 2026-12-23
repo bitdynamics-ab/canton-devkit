@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,18 +64,13 @@ func composeModelServices(ctx context.Context, s *registry.State) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	services, err := (&docker.ComposeRunner{
+	return (&docker.ComposeRunner{
 		ProjectName:  s.ComposeProject,
 		ComposeFiles: s.ComposeFiles,
 		EnvFiles:     envFiles,
 		WorkDir:      s.ProjectDir,
 		Profiles:     composeProfiles(s),
 	}).Services(ctx)
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
-		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exit.Stderr)))
-	}
-	return services, err
 }
 
 func dialTCP(ctx context.Context, addr string) error {

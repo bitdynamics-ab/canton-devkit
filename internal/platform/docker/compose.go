@@ -127,7 +127,7 @@ func (c *ComposeRunner) removeContainersExcept(ctx context.Context, services []s
 	cmd.Dir = workDirOrFallback(c.WorkDir)
 	existing, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("docker ps for project %q: %w", c.ProjectName, err)
+		return fmt.Errorf("docker ps for project %q: %w", c.ProjectName, withStderr(err))
 	}
 	var leftover []string
 	for line := range strings.Lines(string(existing)) {
@@ -150,9 +150,17 @@ func (c *ComposeRunner) Services(ctx context.Context) ([]string, error) {
 	args := append(c.composeBase(), "config", "--services")
 	out, err := c.command(ctx, args...).Output()
 	if err != nil {
-		return nil, fmt.Errorf("docker compose config --services: %w", err)
+		return nil, fmt.Errorf("docker compose config --services: %w", withStderr(err))
 	}
 	return strings.Fields(string(out)), nil
+}
+
+func withStderr(err error) error {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || len(bytes.TrimSpace(exit.Stderr)) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w\n%s", err, bytes.TrimSpace(exit.Stderr))
 }
 
 func (c *ComposeRunner) StartServices(ctx context.Context, services ...string) error {
