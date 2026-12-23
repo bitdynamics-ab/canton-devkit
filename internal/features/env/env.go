@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
@@ -45,19 +44,15 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 		"sv":           "sv_ui",
 	}
 	for role, portKey := range ledgerRolePortKeys {
-		jsonHost, jsonPort := vhost.RoleHost(vhost.ServiceJSONLedger, role, name), state.Ports[portKey]
-		grpcHost, grpcPort := vhost.RoleHost(vhost.ServiceGRPCLedger, role, name), state.Ports[portKey]
-		if !slices.Contains(vhost.LedgerRoles, role) {
-			jsonHost, jsonPort = "localhost", state.Ports["participant_json_"+role]
-			grpcHost, grpcPort = "localhost", state.Ports["participant_ledger_"+role]
+		port := state.Ports[portKey]
+		if port <= 0 {
+			continue
 		}
 		prefix := credEnvKeyPrefix(role)
-		if jsonPort > 0 {
-			out.Vars[prefix+"_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d", jsonHost, jsonPort)
-		}
-		if grpcPort > 0 {
-			out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d", grpcHost, grpcPort)
-		}
+		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
+			vhost.RoleHost(vhost.ServiceJSONLedger, role, name), port)
+		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
+			vhost.RoleHost(vhost.ServiceGRPCLedger, role, name), port)
 	}
 	if port, ok := state.Ports["app_provider_ui"]; ok && port > 0 {
 		out.Vars["CANTON_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",

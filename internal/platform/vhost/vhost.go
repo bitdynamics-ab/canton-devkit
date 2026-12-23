@@ -9,8 +9,6 @@ const (
 	ServiceGRPCLedger = "grpc-ledger-api"
 )
 
-var LedgerRoles = []string{"app-user", "app-provider"}
-
 func Host(service, instance string) string {
 	return service + "." + instance + ".localhost"
 }

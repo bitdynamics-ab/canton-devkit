@@ -138,6 +138,7 @@ If you catch yourself giving the same review comment twice, encode it as a lint 
 ### Other contracts
 
 - **Entry point:** `cmd/canton-devkit/main.go`
+- **Endpoint URLs:** Every URL `localnet env` and the Web UI's App config export uses an instance-scoped gateway host, `<service>[.<role>].<instance>.localhost`, never bare `localhost` with a participant port. The names stay unambiguous when several LocalNets run. If a host has no route, add it under `assets/nginx/`; do not change the URL. `TestBuildEnvExport_URLsUseInstanceScopedHosts` guards this contract.
 - **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables. The `TestRunIsArgvOnly` test guards this contract and must not be broken.
 
 ## Code Change Rules

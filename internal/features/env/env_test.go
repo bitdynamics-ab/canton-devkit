@@ -2,8 +2,10 @@ package env
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -27,8 +29,6 @@ func seedEnvState(t *testing.T, name string) {
 		"participant_admin_app-user":      2902,
 		"participant_json_app-user":       2975,
 		"participant_ledger_app-provider": 3901,
-		"participant_ledger_sv":           4901,
-		"participant_json_sv":             4975,
 	}
 	s.Credentials = map[string]registry.Credential{
 		"app-user": {
@@ -208,8 +208,8 @@ func TestBuildEnvExport_LedgerAPIURLs(t *testing.T) {
 	want := map[string]string{
 		"CANTON_APP_USER_JSON_LEDGER_API_URL": "http://json-ledger-api.app-user.demo.localhost:4485",
 		"CANTON_APP_USER_GRPC_LEDGER_API_URL": "grpc-ledger-api.app-user.demo.localhost:4485",
-		"CANTON_SV_JSON_LEDGER_API_URL":       "http://localhost:4975",
-		"CANTON_SV_GRPC_LEDGER_API_URL":       "localhost:4901",
+		"CANTON_SV_JSON_LEDGER_API_URL":       "http://json-ledger-api.sv.demo.localhost:4480",
+		"CANTON_SV_GRPC_LEDGER_API_URL":       "grpc-ledger-api.sv.demo.localhost:4480",
 	}
 	for k, v := range want {
 		if got := ex.Vars[k]; got != v {
@@ -228,12 +228,56 @@ func TestBuildEnvExport_LedgerAPIURLs(t *testing.T) {
 	}
 }
 
-func TestBuildEnvExport_SVLedgerAPIURLsAbsentWithoutParticipantPorts(t *testing.T) {
+func TestBuildEnvExport_URLsUseInstanceScopedHosts(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("demo", "0.6.4")
 	s.DataDir = "/test/demo"
 	s.Status = registry.StatusRunning
-	s.Ports = map[string]int{"sv_ui": 4480}
+	s.Ports = map[string]int{
+		"app_user_ui":                     4485,
+		"app_provider_ui":                 4486,
+		"sv_ui":                           4480,
+		"participant_json_app-user":       2975,
+		"participant_json_app-provider":   3975,
+		"participant_json_sv":             4975,
+		"participant_ledger_app-user":     2901,
+		"participant_ledger_app-provider": 3901,
+		"participant_ledger_sv":           4901,
+	}
+	if err := registry.Write(s); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	ex, err := buildEnvExport("demo")
+	if err != nil {
+		t.Fatalf("buildEnvExport: %v", err)
+	}
+	checked := 0
+	for k, v := range ex.Vars {
+		if !strings.HasSuffix(k, "_URL") {
+			continue
+		}
+		checked++
+		host, _, err := net.SplitHostPort(strings.TrimPrefix(v, "http://"))
+		if err != nil {
+			t.Errorf("%s = %q: %v", k, v, err)
+			continue
+		}
+		if !strings.HasSuffix(host, ".demo.localhost") {
+			t.Errorf("%s = %q, want a <service>[.<role>].demo.localhost host; if the gateway has no route, add one under assets/nginx", k, v)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no _URL variables exported")
+	}
+}
+
+func TestBuildEnvExport_SVLedgerAPIURLsAbsentWithoutGatewayPort(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	s := registry.NewState("demo", "0.6.4")
+	s.DataDir = "/test/demo"
+	s.Status = registry.StatusRunning
+	s.Ports = map[string]int{"participant_json_sv": 4975, "participant_ledger_sv": 4901}
 	if err := registry.Write(s); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -244,7 +288,7 @@ func TestBuildEnvExport_SVLedgerAPIURLsAbsentWithoutParticipantPorts(t *testing.
 	}
 	for _, k := range []string{"CANTON_SV_JSON_LEDGER_API_URL", "CANTON_SV_GRPC_LEDGER_API_URL"} {
 		if got, ok := ex.Vars[k]; ok {
-			t.Errorf("%s should be absent (no participant port), got %q", k, got)
+			t.Errorf("%s should be absent (no SV gateway port), got %q", k, got)
 		}
 	}
 }
