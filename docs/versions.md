@@ -57,8 +57,8 @@ the canonical name in code and docs.
 | `content_sha` | `scripts/compute-tree-sha.sh` | SHA-256 over the extracted `cluster/compose/localnet/` subtree (sorted by path). Stable across upstream gzip-envelope rewrites; this is the authoritative integrity check at fetch time. |
 | `size` | byte count of the source-tarball | Informational; used to print a hint before download and to size the in-flight body cap. |
 | `major` | first two segments of `tag` (or set manually for branch tags) | Routes to the per-major Splice adapter for that release line. |
-| `min_memory_bytes` | override only (see `versions.go`) | Optional. Minimum Docker daemon memory the version needs to start cleanly; the pre-flight memory gate refuses to `up` below it. Omit when the line matches the code default (4 GB). When set, later tags in the same major inherit the largest override; otherwise the code default applies. |
-| `recommended_memory_bytes` | override only (see `versions.go`) | Optional. The value at which the version runs without resource warnings; surfaced as the "raise Docker memory to ≥ N" remediation hint when the minimum passes but this threshold is not met. Omit when the line matches the code default (6 GB). Same-major inheritance matches `min_memory_bytes`. |
+| `min_memory_bytes` | override only (see `versions.go`) | Optional. Minimum Docker daemon memory the version needs to start cleanly; the pre-flight memory gate refuses to `up` below it. Omit when the line matches the code default (8 GB). When set, later tags in the same major inherit the largest override; otherwise the code default applies. |
+| `recommended_memory_bytes` | override only (see `versions.go`) | Optional. The value at which the version runs without resource warnings; surfaced as the "raise Docker memory to ≥ N" remediation hint when the minimum passes but this threshold is not met. Omit when the line matches the code default (12 GB). Same-major inheritance matches `min_memory_bytes`. |
 | `channel` *(optional)* | catalogue maintainer | `""` / `"stable"` → production-ready; `"alpha"` → opt-in pre-release (Token Standard V2 snapshot etc.). `up` prints a one-line warning when an alpha entry is selected. |
 | `image_repo` *(optional)* | catalogue maintainer | Overrides the default Docker image repository. Defaults to `ghcr.io/digital-asset/decentralized-canton-sync/docker`. Set to `ghcr.io/digital-asset/decentralized-canton-sync-dev/docker` for the V2 alpha track. The v06 adapter forwards this as the `IMAGE_REPO` compose env. |
 | `image_tag` *(optional)* | catalogue maintainer | Overrides the Docker image tag. Empty falls back to `tag`, which is right for stable releases; the branch-backed `token-standard-v2` alpha entry sets it explicitly to a `0.6.5-snapshot` tag. The adapter forwards it as the `IMAGE_TAG` compose env. |
@@ -105,20 +105,22 @@ The script:
 2. Downloads the archive at that commit.
 3. Extracts the `cluster/compose/localnet/` subtree.
 4. Computes `ContentSHA` via `scripts/compute-tree-sha.sh`.
-5. Inserts a new entry into `versions.json` (sorted by tag).
+5. Inserts a new entry into `versions.json` (sorted by tag) and points
+   `latest_alias`, the default `--version latest`, at the newest stable
+   release.
 6. Prints the diff. **Does not commit.**
 
 A maintainer then:
 - Reviews the diff.
-- Bumps `latest_alias` if the new tag should become the default
-  `--version latest`.
 - Sets `min_memory_bytes` and `recommended_memory_bytes` only when
   the release line needs floors different from the code defaults
-  (4 GB min / 6 GB recommended), using that release's
+  (8 GB min / 12 GB recommended), using that release's
   `cluster/compose/localnet/resource-constraints.yaml`. One override
   on the major line is enough; later tags inherit it.
-- Optionally runs the integration test against the new entry before
-  merging.
+- Confirms the newest entry boots, because new LocalNets use it by
+  default. A test fails when `latest_alias` is not the newest stable
+  release, so a release that does not work must stay out of the
+  catalogue.
 - Commits + pushes.
 
 The weekly `.github/workflows/refresh-versions.yml` workflow discovers
