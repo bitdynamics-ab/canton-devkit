@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -64,10 +66,7 @@ func StartJob(w http.ResponseWriter, hub *stream.Hub, name string, op types.Oper
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	if !jobs.Register(name, cancel) {
 		cancel()
-		httpjson.WriteErrorWithCode(w, http.StatusConflict,
-			"INSTANCE_CREATING",
-			"instance "+name+" has another operation running",
-			"open /api/instances/"+name+"/events to watch the existing run")
+		writeJobActive(w, name)
 		return
 	}
 
@@ -86,6 +85,18 @@ func StartJob(w http.ResponseWriter, hub *stream.Hub, name string, op types.Oper
 		Instance:      name,
 		EventsURL:     "/api/instances/" + name + "/events",
 	})
+}
+
+func writeJobActive(w http.ResponseWriter, name string) {
+	httpjson.WriteErrorWithCode(w, http.StatusConflict,
+		"INSTANCE_CREATING",
+		"instance "+name+" has another operation running",
+		"open /api/instances/"+name+"/events to watch the existing run")
+}
+
+func beingCreated(name string) bool {
+	s, err := registry.Read(name)
+	return errors.Is(err, registry.ErrNotFound) || err == nil && s.Status == registry.StatusCreating
 }
 
 func jobsReset() {

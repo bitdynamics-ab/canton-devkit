@@ -42,6 +42,10 @@ func handleDownInstance(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		if jobs.Active(name) {
+			if !beingCreated(name) {
+				writeJobActive(w, name)
+				return
+			}
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_CREATING",
 				"instance "+name+" is being created — cancel the bring-up first",

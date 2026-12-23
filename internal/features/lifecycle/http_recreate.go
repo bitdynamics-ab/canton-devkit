@@ -30,10 +30,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			upJobTimeout+downTimeout)
 		if !jobs.Register(name, cancelJob) {
 			cancelJob()
-			httpjson.WriteErrorWithCode(w, http.StatusConflict,
-				"INSTANCE_CREATING",
-				"instance "+name+" is already being created or restarted",
-				"open /api/instances/"+name+"/events to watch the existing run")
+			writeJobActive(w, name)
 			return
 		}
 

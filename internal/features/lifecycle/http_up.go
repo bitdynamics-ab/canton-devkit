@@ -41,10 +41,7 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 		jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 		if !jobs.Register(name, cancelJob) {
 			cancelJob()
-			httpjson.WriteErrorWithCode(w, http.StatusConflict,
-				"INSTANCE_CREATING",
-				"instance "+name+" is already being brought up",
-				"open /api/instances/"+name+"/events to watch the existing run")
+			writeJobActive(w, name)
 			return
 		}
 
