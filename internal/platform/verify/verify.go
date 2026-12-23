@@ -241,11 +241,18 @@ var errNotYet = provision.Pending("the ledger does not show it yet")
 
 func reason(err error) string { return ledger.RedactJWTs(err.Error()) }
 
-const cannotReach = "cannot reach "
+const (
+	cannotReach = "cannot reach "
+	undeclared  = ", which the LocalNet config does not declare"
+)
 
 func RepairedByProvisioning(id string, out check.Outcome) bool {
 	ofNode := strings.HasPrefix(id, Prefix+"validator.") || strings.HasPrefix(id, Prefix+"connection.")
 	return out.Status == types.CheckFail && !ofNode && !strings.HasPrefix(out.Message, cannotReach)
+}
+
+func Undeclared(out check.Outcome) bool {
+	return strings.HasSuffix(out.Message, undeclared)
 }
 
 func unreachable(node string, err error) check.Outcome {
@@ -735,7 +742,7 @@ func (p *Provider) undeclaredVetting(ctx context.Context, pkg, node, syncName st
 	case len(fixes) == 0:
 		return check.Pass("not vetted on %s, as declared", alias)
 	}
-	out := check.Warn("vetted on %s, which the LocalNet config does not declare", alias).WithRemediation(fixes...)
+	out := check.Warn("vetted on %s"+undeclared, alias).WithRemediation(fixes...)
 	if p.opts.StrictVetting {
 		out.Status = types.CheckFail
 	}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,8 +55,7 @@ func (c *instanceCheck) declaredProviders(req check.Request, run checkRun) ([]ch
 func (c *instanceCheck) repairDeclared(id string, run func(context.Context) check.Outcome) func(context.Context) check.Outcome {
 	return func(ctx context.Context) check.Outcome {
 		out := run(ctx)
-		named := slices.ContainsFunc(out.Remediation, func(step string) bool { return strings.HasPrefix(step, localnetCommand) })
-		if out.Status != types.CheckFail || named {
+		if out.Status != types.CheckFail || verify.Undeclared(out) {
 			return out
 		}
 		steps := c.bringUp(ctx)

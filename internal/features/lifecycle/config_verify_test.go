@@ -18,6 +18,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -294,6 +295,38 @@ func TestVerifyConfig_ChecksAPackageWhoseFolderIsGone(t *testing.T) {
 	requireResult(t, r, "declared.package.app.beta", types.CheckPass, "1 DAR uploaded")
 	delete(beta.stored, ids["app"])
 	requireResult(t, verified(), "declared.package.app.beta", types.CheckFail, "not uploaded: app-1.0.0", putBack...)
+}
+
+func TestVerifyConfig_ApplyingDoesNotRevokeAnUndeclaredVetting(t *testing.T) {
+	u := newConfigUp(t)
+	dir, file := packagedLabDir(t)
+	config := "dedicatedSynchronizers: {settlement: {}}\n" + labConfig + `    synchronizers: [{name: settlement}]
+packages: [{name: assets, dar: deps/assets.dar, uploadTo: [app-provider, alpha, beta], vet: {global: [app-provider], settlement: [beta]}}]
+`
+	if err := os.WriteFile(file, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "pkgs", Config: readFileInput(t, file)}); code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	dar, err := provision.OpenDAR(filepath.Join(dir, "deps", "assets.dar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range []string{"alpha", "beta"} {
+		n := u.prov.node(node)
+		n.vetted = map[string][]string{"global::1": dar.Packages, "settlement::1": n.vetted["settlement::1"]}
+	}
+	report, err := VerifyConfig(context.Background(), "pkgs", check.Request{StrictVetting: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const message = "vetted on global, which the LocalNet config does not declare"
+	requireResult(t, report, "declared.vetting.assets.alpha.global", types.CheckFail, message,
+		"canton-devkit localnet dar remove "+dar.Main+" --instance pkgs --participant alpha")
+	requireResult(t, report, "declared.vetting.assets.beta.global", types.CheckFail, message,
+		"Declare the vetting of assets in the file, or revoke it on global with the Admin API of beta.")
 }
 
 func TestCollectCheck_IncludesWhatTheConfigDeclares(t *testing.T) {
