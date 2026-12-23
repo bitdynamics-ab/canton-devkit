@@ -286,10 +286,6 @@ func TestRunStart_MultiSyncStartsAllButOneShotsAndRebootstraps(t *testing.T) {
 }
 
 func TestReconcileOne_MultiSyncRunsOnlyAfterItsBootstrap(t *testing.T) {
-	core := []ContainerHealth{}
-	for _, service := range CoreServicesFor("0.10.2") {
-		core = append(core, ContainerHealth{Service: service, State: "running", Health: "healthy"})
-	}
 	oneShots := func(startup, ready ContainerHealth) []ContainerHealth {
 		startup.Service, ready.Service = multiSyncStartupService, multiSyncReadyService
 		return []ContainerHealth{startup, ready}
@@ -326,7 +322,7 @@ func TestReconcileOne_MultiSyncRunsOnlyAfterItsBootstrap(t *testing.T) {
 			t.Cleanup(func() { reconcileContainersList, captureCantonPorts = origList, origCapture })
 			captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int { return nil }
 			reconcileContainersList = func(context.Context, string) ([]ContainerHealth, error) {
-				return append(slices.Clone(core), tc.oneShots...), nil
+				return append(healthyCoreContainers(), tc.oneShots...), nil
 			}
 
 			ReconcileOne(context.Background(), "rec-ms")

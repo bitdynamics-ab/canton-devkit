@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
@@ -24,6 +25,6 @@ func handlePreflight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	report := preflight.Run(r.Context(), v)
+	report := preflight.Run(r.Context(), v, types.LocalNetConfigMemory{})
 	httpjson.WriteJSON(w, http.StatusOK, report)
 }

@@ -208,6 +208,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 		if p.UIPortKey != "" {
 			known[p.UIPortKey] = meta{"Wallet · " + p.Name, "http"}
 		}
+		known[registry.ParticipantPortKey(registry.PortValidatorAdmin, p.Name)] = meta{"Validator API · " + p.Name, "http"}
 	}
 	logicalNames := make([]string, 0, len(ports))
 	for k := range ports {
@@ -218,7 +219,7 @@ func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Par
 	out := make([]types.Endpoint, 0, len(ports))
 	for _, k := range logicalNames {
 		p := ports[k]
-		if p == 0 {
+		if p == 0 || !portServed(k, ps) {
 			continue
 		}
 		m, ok := known[k]
@@ -444,6 +445,8 @@ func topologyFor(t *registry.Topology) *types.Topology {
 		Participants:       t.ParticipantNames(),
 		DefaultParticipant: t.DefaultParticipant,
 		Fingerprint:        t.Fingerprint,
+		Source:             t.Source,
+		Digest:             t.Digest,
 	}
 	for _, s := range t.Synchronizers {
 		out.Synchronizers = append(out.Synchronizers, types.SynchronizerRef{Alias: s.Alias, ID: s.ID, Kind: s.Kind})

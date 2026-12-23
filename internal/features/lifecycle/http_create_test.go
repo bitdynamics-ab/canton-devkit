@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,30 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 			wantCode: http.StatusBadRequest,
 			wantTag:  "INVALID_REQUEST",
 		},
+		{
+			name:     "relative base dir of a config",
+			body:     `{"name":"lab","config_yaml":"version: 1\n","config_base_dir":"lab"}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
+		{
+			name:     "a config without a name",
+			body:     `{"config_yaml":"version: 1\n"}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
+		{
+			name:     "a config with a port base",
+			body:     `{"name":"lab","config_yaml":"version: 1\n","port_base":20000}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
+		{
+			name:     "a config with the multi-sync profile",
+			body:     `{"name":"lab","config_yaml":"version: 1\n","profiles":["multi-sync"]}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,8 +109,7 @@ func TestCreate_OversizedBodyRejected(t *testing.T) {
 	defer hub.Close()
 	handler := handleCreate(hub, Feature().Profiles)
 
-	bigName := strings.Repeat("a", 5000)
-	body := []byte(`{"name":"` + bigName + `"}`)
+	body := createBody(t, types.CreateInstanceRequest{Name: "lab", ConfigYAML: "version: 1\n#" + strings.Repeat("a", createBodyMax)})
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
 		bytes.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -94,6 +118,94 @@ func TestCreate_OversizedBodyRejected(t *testing.T) {
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want 413; body: %s", rec.Code, rec.Body.String())
 	}
+	if !strings.Contains(rec.Body.String(), "limited to 256 KiB") {
+		t.Errorf("the refusal does not name the limit: %s", rec.Body.String())
+	}
+}
+
+func createBody(t *testing.T, req types.CreateInstanceRequest) []byte {
+	t.Helper()
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func createWithUp(t *testing.T, body []byte) (*httptest.ResponseRecorder, chan *UpOptions) {
+	t.Helper()
+	isolateWithoutDocker(t)
+	jobsReset()
+	upOpts := stubStartPath(t, nil)
+	hub := stream.New()
+	t.Cleanup(func() { waitJobsDrain(t, 5*time.Second); hub.Close() })
+	rec := httptest.NewRecorder()
+	handleCreate(hub, Feature().Profiles)(rec, httptest.NewRequest(http.MethodPost, "/api/instances", bytes.NewReader(body)))
+	return rec, upOpts
+}
+
+func nextUp(t *testing.T, upOpts <-chan *UpOptions) *UpOptions {
+	t.Helper()
+	select {
+	case opts := <-upOpts:
+		return opts
+	case <-time.After(5 * time.Second):
+		t.Fatal("up never ran")
+		return nil
+	}
+}
+
+func TestCreate_TakesTheNameFromTheConfig(t *testing.T) {
+	rec, upOpts := createWithUp(t, []byte(`{"config_yaml":"version: 1\nname: from-file\n"}`))
+	var accepted types.CreateInstanceAccepted
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &accepted) != nil || accepted.Instance != "from-file" {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if opts := nextUp(t, upOpts); opts.Name != "from-file" || opts.Config == nil {
+		t.Fatalf("up opts %+v", opts)
+	}
+}
+
+func TestCreate_TakesAConfigOf100KB(t *testing.T) {
+	yaml := labConfig + "#" + strings.Repeat("a", 100<<10) + "\n"
+	base := t.TempDir()
+	rec, upOpts := createWithUp(t, createBody(t, types.CreateInstanceRequest{Name: "lab", ConfigYAML: yaml, ConfigBaseDir: base, IgnoreRemote: true}))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if opts := nextUp(t, upOpts); string(opts.Config.YAML) != yaml || !slices.Equal(opts.Config.Dirs, []string{base}) || !opts.IgnoreRemote {
+		t.Fatalf("up opts %+v with %d bytes of %d", opts, len(opts.Config.YAML), len(yaml))
+	}
+}
+
+func TestCreate_PreflightUsesTheVersionAndMemoryOfTheConfig(t *testing.T) {
+	var version string
+	var memory types.LocalNetConfigMemory
+	prev := runPreflightForVersion
+	runPreflightForVersion = func(_ context.Context, v splice.Version, needs types.LocalNetConfigMemory) types.PreflightReport {
+		version, memory = v.Tag, needs
+		return types.PreflightReport{SchemaVersion: types.SchemaVersion, OK: true}
+	}
+	t.Cleanup(func() { runPreflightForVersion = prev })
+
+	rec, upOpts := createWithUp(t, createBody(t, types.CreateInstanceRequest{Name: "lab", ConfigYAML: labConfig}))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	nextUp(t, upOpts)
+	v, err := splice.Resolve(configTag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != configTag || memory.GeneratedValidators != 2 || memory.MinBytes <= splice.MinMemoryFor(v) {
+		t.Errorf("preflight ran for Splice %s with %+v", version, memory)
+	}
+
+	rec, upOpts = createWithUp(t, createBody(t, types.CreateInstanceRequest{Name: "plain", Version: configTag}))
+	if rec.Code != http.StatusAccepted || version != configTag || memory != (types.LocalNetConfigMemory{}) {
+		t.Errorf("status %d: a plain create needs %+v on Splice %s", rec.Code, memory, version)
+	}
+	nextUp(t, upOpts)
 }
 
 func TestCreate_NoHubReturns503(t *testing.T) {
@@ -203,7 +315,7 @@ func TestCreate_UncuratedRunsPreflightGate(t *testing.T) {
 	defer func() { resolveForGate = origResolve }()
 
 	origPreflight := runPreflightForVersion
-	runPreflightForVersion = func(_ context.Context, v splice.Version) types.PreflightReport {
+	runPreflightForVersion = func(_ context.Context, v splice.Version, _ types.LocalNetConfigMemory) types.PreflightReport {
 		if v.Major != "0.6" {
 			t.Errorf("preflight got Major %q, want the resolved 0.6", v.Major)
 		}

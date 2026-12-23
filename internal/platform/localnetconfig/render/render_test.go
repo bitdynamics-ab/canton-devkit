@@ -302,7 +302,7 @@ func TestExecutePanicsOnATemplateBug(t *testing.T) {
 
 func TestMaterialize(t *testing.T) {
 	data := t.TempDir()
-	dir := filepath.Join(data, DirName)
+	dir := filepath.Join(data, localnetconfig.DirName)
 	keep := filepath.Join(dir, "plan.json")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -367,27 +367,27 @@ func TestMaterializeErrors(t *testing.T) {
 		t.Error("render error not returned")
 	}
 	busy := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(busy, DirName, ComposeFile, "x"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(busy, localnetconfig.DirName, ComposeFile, "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Materialize(Input{Plan: plan, DataDir: busy}); err == nil || !strings.Contains(err.Error(), "remove stale "+ComposeFile) {
 		t.Errorf("remove: err = %v", err)
 	}
 	blocked := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(blocked, DirName), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(blocked, localnetconfig.DirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(blocked, DirName, "canton"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(blocked, localnetconfig.DirName, "canton"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Materialize(Input{Plan: plan, DataDir: blocked}); err == nil || !strings.Contains(err.Error(), "create ") {
 		t.Errorf("mkdir: err = %v", err)
 	}
 	unwritable := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(unwritable, DirName), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(unwritable, localnetconfig.DirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(unwritable, DirName, "canton"), 0o555); err != nil {
+	if err := os.Mkdir(filepath.Join(unwritable, localnetconfig.DirName, "canton"), 0o555); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Materialize(Input{Plan: plan, DataDir: unwritable}); err == nil || !strings.Contains(err.Error(), "write ") {

@@ -94,6 +94,22 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
           "Otherwise check the sequencer and mediator side: `dpm localnet logs <inst> --service canton`.",
         ],
       };
+    case "REMOTE_CONFIG_UNSUPPORTED":
+      return {
+        title: "The LocalNet config names a remote host",
+        steps: [
+          "DevKit starts a LocalNet on this machine only, not on the host in the `remote` block.",
+          "To start it here, remove the `remote` block from the file, or run `dpm localnet up <inst> --file <file> --ignore-remote`.",
+        ],
+      };
+    case "CONFIG_SAVE_FAILED":
+      return {
+        title: "The plan of the LocalNet config was not saved",
+        steps: [
+          "Check that the instance's folder under ~/.canton-devkit/localnet is writable and that its disk has free space.",
+          "Then run `dpm localnet up <inst>` again. The instance keeps its data and starts from the same file.",
+        ],
+      };
     case "PREFLIGHT_FAILED":
     case undefined:
       return null;

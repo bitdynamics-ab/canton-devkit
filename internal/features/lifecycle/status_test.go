@@ -408,8 +408,15 @@ func TestEndpointsFromPorts_LabelsWalletsFromTheParticipants(t *testing.T) {
 	if byKey["alpha_ui"].Label != "Wallet · alpha" || byKey["alpha_ui"].Scheme != "http" {
 		t.Errorf("alpha_ui = %+v, want the Wallet · alpha http endpoint", byKey["alpha_ui"])
 	}
-	if byKey["app_user_ui"].Label != "app_user_ui" {
-		t.Errorf("app_user_ui = %+v, want a plain label when no participant owns the key", byKey["app_user_ui"])
+	if e, ok := byKey["app_user_ui"]; ok {
+		t.Errorf("app_user_ui = %+v, want no endpoint when no participant serves the wallet", e)
+	}
+}
+
+func TestEndpointsFromPorts_LabelsValidatorAPIs(t *testing.T) {
+	got := endpointsFromPorts("lab", map[string]int{"validator_admin_app-provider": 61903}, builtinParticipants())
+	if len(got) != 1 || got[0].Label != "Validator API · app-provider" || got[0].URL != "http://localhost:61903" {
+		t.Fatalf("got %+v", got)
 	}
 }
 

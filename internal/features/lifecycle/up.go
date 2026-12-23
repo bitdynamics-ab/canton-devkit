@@ -17,6 +17,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -26,6 +27,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
+
+var runDockerPreflight = docker.RunPreflight
 
 type composeOps interface {
 	Up(ctx context.Context) error
@@ -47,6 +50,9 @@ type UpOptions struct {
 
 	PortBase int
 
+	Config       *localnetconfig.Input
+	IgnoreRemote bool
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -54,7 +60,7 @@ type UpOptions struct {
 }
 
 func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []string) *UpOptions {
-	return &UpOptions{
+	opts := &UpOptions{
 		Name:              req.Name,
 		Version:           req.Version,
 		AllowUncurated:    req.AllowUncurated,
@@ -62,7 +68,15 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		KnownProfiles:     knownProfiles,
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
+		IgnoreRemote:      req.IgnoreRemote,
 	}
+	if req.ConfigYAML != "" {
+		opts.Config = &localnetconfig.Input{YAML: []byte(req.ConfigYAML), Project: localnetconfig.CurrentProject()}
+		if req.ConfigBaseDir != "" {
+			opts.Config.Dirs = []string{req.ConfigBaseDir}
+		}
+	}
+	return opts
 }
 
 func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
@@ -80,13 +94,21 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	timer := newStepTimer(prog)
 	prog = timer
 
-	prog.StartStep(progress.StepResolveVersion, "")
-	existing, readErr := registry.Read(opts.Name)
+	existing, readErr := priorState(opts.Name)
 	if readErr != nil && !errors.Is(readErr, registry.ErrNotFound) {
+		prog.StartStep(progress.StepResolveVersion, "")
 		prog.FailStep(progress.StepResolveVersion, unreadableStateRefusal(opts.Name), readErr)
 		return exitcode.ExitUserError
 	}
+	run, code := loadConfig(prog, opts, existing)
+	if code != exitcode.ExitSuccess {
+		return code
+	}
+	prog.StartStep(progress.StepResolveVersion, "")
 	req := versionRequestFor(opts, existing)
+	if run != nil {
+		req = run.versionRequest(opts, existing)
+	}
 	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
 		prog.FailStep(progress.StepResolveVersion, err.Error(), nil)
@@ -112,7 +134,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		resolvedDetail += " · kept from the previous up"
 	}
 	prog.FinishStep(progress.StepResolveVersion, resolvedDetail)
-	if existing != nil && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
+	if existing != nil && run == nil && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
 		prog.Warn(fmt.Sprintf(
 			"%q was created with Splice %s; starting it with Splice %s reuses that instance's database, "+
 				"which may not start under a different Postgres or Canton version. "+
@@ -136,9 +158,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	defer release()
 	prog.FinishStep(progress.StepAcquireLock, "")
 
-	if prior, rerr := registry.Read(opts.Name); rerr == nil {
+	prior, _ := priorState(opts.Name)
+	if prior != nil {
 		if len(opts.Profiles) == 0 {
-			if optIns := subtractProfiles(savedProfiles(prior), adapter.Profiles()); len(optIns) > 0 {
+			managed := adapter.Profiles()
+			if run != nil {
+				managed = append(managed, multiSyncProfile)
+			}
+			if optIns := subtractProfiles(savedProfiles(prior), managed); len(optIns) > 0 {
 				opts.Profiles = optIns
 				prog.Warn(fmt.Sprintf(
 					"re-enabling profiles from the previous up of %q: %s "+
@@ -151,13 +178,17 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 
+	if code := run.planFor(prog, opts.Name, prior); code != exitcode.ExitSuccess {
+		return code
+	}
+
 	if !opts.SkipPreflight {
 		prog.StartStep(progress.StepPreflight, "")
-		report := docker.RunPreflight(ctx, docker.Options{
+		report := runDockerPreflight(ctx, docker.Options{
 			DataDir:                registry.Root(),
 			MinDiskBytes:           docker.DefaultMinDiskBytes,
-			MinMemoryBytes:         splice.MinMemoryFor(version),
-			RecommendedMemoryBytes: splice.RecommendedMemoryFor(version),
+			MinMemoryBytes:         max(splice.MinMemoryFor(version), run.memory().MinBytes),
+			RecommendedMemoryBytes: max(splice.RecommendedMemoryFor(version), run.memory().RecommendedBytes),
 		})
 		telemetry.Inc("dpm/docker_engine", telemetry.NormEngine(report.DockerEngine))
 		telemetry.Inc("dpm/compose_version_bucket", telemetry.ComposeBucket(report.ComposeVersion))
@@ -194,7 +225,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorImageDigests map[string]string
 	var priorParties map[string]registry.PartyRef
 	var priorTokens map[string]registry.TokenRef
-	if prior, err := registry.Read(opts.Name); err == nil {
+	if prior != nil {
 		if prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior) {
 			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
 			if probeErr != nil || live {
@@ -233,6 +264,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
 	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	if run != nil {
+		if err := run.materialize(dataDir, projectDir); err != nil {
+			prog.FailStep(progress.StepPersistState, "Failed to write the files of the LocalNet config", err)
+			return exitcode.ExitRuntimeFailure
+		}
+		enabledProfiles = run.profiles(opts.Profiles)
+		topology = run.registryTopology(enabledProfiles, prior)
+	}
 	hostBinding := &registry.HostBinding{Mode: registry.HostBindingLoopback}
 	bindIP, err := hostBindIP(hostBinding)
 	if err != nil {
@@ -310,6 +349,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 				"WILL fail. Re-run with --profile %s to inject the alpha-protocol config.",
 			version.Tag, TokensV2ProfileName, TokensV2ProfileName))
 	}
+	if run != nil && run.output.ComposeFile != "" {
+		composeFiles = append(composeFiles, run.output.ComposeFile)
+	}
 
 	state := registry.NewState(opts.Name, version.Tag)
 	state.Tokens = priorTokens
@@ -345,8 +387,15 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		portEnvVars = append(portEnvVars, "GRAFANA_HOST_PORT")
 	}
 	var uiOverrides map[string]int
-	if opts.PortBase > 0 {
-		uiOverrides, err = DeriveUIPorts(portEnvVars, opts.PortBase)
+	portBase, portBaseSetting := opts.PortBase, "--port-base"
+	if run != nil {
+		portBase, portBaseSetting = run.plan.BasePort, "basePort"
+	}
+	if portBase > 0 {
+		uiOverrides, err = DeriveUIPorts(portEnvVars, portBase)
+		if err == nil {
+			err = hostPortConflicts(topology.Participants)
+		}
 	} else {
 		uiOverrides, err = ReuseOrAllocateUIPorts(portEnvVars, priorPorts)
 	}
@@ -357,8 +406,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
 			prog.FailStep(progress.StepPersistState,
-				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
-					"other instance and re-run `localnet up %s`.", err, opts.Name),
+				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different %s, or tear down the "+
+					"other instance and re-run `%s`.", err, portBaseSetting, opts.command()),
 				progress.WithCode(err, ErrCodePortsInUse))
 			return exitcode.ExitPreflightFail
 		}
@@ -387,6 +436,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		HostBindIP:      bindIP,
 	}
 	overlayVars := adapter.OverlayEnv(params)
+	if run != nil {
+		maps.Copy(overlayVars, run.output.OverlayEnv)
+	}
 
 	overlayEnvPath, err := WriteOverlayEnv(dataDir, overlayVars)
 	if err != nil {
@@ -470,7 +522,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FinishStep(progress.StepBootstrapSynchronizers, "")
 	}
 
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
+	for key, port := range CaptureInstancePorts(ctx, state) {
 		state.Ports[key] = port
 	}
 	for key, port := range CaptureMetricsPorts(ctx, state.ComposeProject) {
@@ -496,7 +548,16 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			masker.Mask(c.JWT)
 		}
 	}
+	if err := run.saveBaseline(state); err != nil {
+		markFailed(state, prog.Err())
+		prog.FailStep(progress.StepCaptureJWTs, "Could not save the plan of the LocalNet config",
+			progress.WithCode(fmt.Errorf("%w; the services are up, but run up again so DevKit records what it applied", err), ErrCodeSaveConfig))
+		return exitcode.ExitRuntimeFailure
+	}
 	prog.FinishStep(progress.StepCaptureJWTs, "")
+	if run.declaresUsage() {
+		prog.Warn("up started the validators and synchronizers of the LocalNet config; it does not create the parties, users, wallets and packages that the file declares")
+	}
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
@@ -561,8 +622,9 @@ func markFailed(state *registry.State, errw io.Writer) {
 
 func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.State, elapsed time.Duration) {
 	endpoints := []term.Endpoint{}
+	ps := participants.List(state)
 	for _, e := range orderedEndpointKeys() {
-		if _, ok := state.Ports[e.key]; !ok {
+		if _, ok := state.Ports[e.key]; !ok || !portServed(e.key, ps) {
 			continue
 		}
 		_, url := endpointURL(e.key, e.scheme, name, state.Ports, participants.List(state))

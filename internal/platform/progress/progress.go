@@ -20,6 +20,8 @@ const (
 	StepCaptureJWTs    Step = "capture_jwts"
 
 	StepBootstrapSynchronizers Step = "bootstrap_synchronizers"
+	StepLoadConfig             Step = "load_config"
+	StepPlan                   Step = "plan"
 )
 
 const (
@@ -41,8 +43,10 @@ func RestoreSteps() []Step { return []Step{StepPreflight, StepValidateArchive, S
 
 func UpSteps() []Step {
 	return []Step{
+		StepLoadConfig,
 		StepResolveVersion,
 		StepAcquireLock,
+		StepPlan,
 		StepPreflight,
 		StepFetchSplice,
 		StepPersistState,
@@ -89,6 +93,8 @@ var stepLabel = map[Step]string{
 	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
 
 	StepBootstrapSynchronizers: "Bootstrapping dedicated synchronizers",
+	StepLoadConfig:             "Loading the LocalNet config",
+	StepPlan:                   "Planning the LocalNet",
 
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",

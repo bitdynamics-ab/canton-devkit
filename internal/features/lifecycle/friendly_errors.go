@@ -24,6 +24,9 @@ const (
 	ErrCodeContainerUnhealthy ErrorCode = "CONTAINER_UNHEALTHY"
 
 	ErrCodeSynchronizerBootstrap ErrorCode = "SYNCHRONIZER_BOOTSTRAP_FAILED"
+
+	ErrCodeRemoteConfig ErrorCode = "REMOTE_CONFIG_UNSUPPORTED"
+	ErrCodeSaveConfig   ErrorCode = "CONFIG_SAVE_FAILED"
 )
 
 type FriendlyError struct {

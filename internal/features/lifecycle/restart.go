@@ -13,7 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -59,6 +59,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
 		return exitcode.ExitRuntimeFailure
+	}
+
+	if localnetconfig.Unapplied(state) {
+		_, _ = fmt.Fprintf(errw, "%s. Run `localnet up %s` to finish it\n", notUpWithConfig(state.Name), state.Name)
+		return exitcode.ExitUserError
 	}
 
 	if len(opts.Services) > 0 {
@@ -158,7 +163,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		}
 	}
 
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
+	for key, port := range CaptureInstancePorts(ctx, state) {
 		state.Ports[key] = port
 	}
 	state.Status = registry.StatusRunning

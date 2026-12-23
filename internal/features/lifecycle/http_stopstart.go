@@ -13,6 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
@@ -82,7 +83,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		existing, listErr := listContainers(r.Context(), state.ComposeProject)
-		if listErr == nil && len(existing) > 0 {
+		if listErr == nil && len(existing) > 0 && !localnetconfig.Unapplied(state) {
 			ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
 			defer cancel()
 			var outBuf, errBuf bytes.Buffer

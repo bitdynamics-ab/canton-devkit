@@ -208,7 +208,7 @@ func TestPlanReportPinsTheInstanceVersionAndFlagsARemoteHost(t *testing.T) {
 			remote = append(remote, i)
 		}
 	}
-	if len(remote) != 1 || remote[0].Line != 3 || remote[0].Severity != string(SeverityWarning) || !strings.Contains(remote[0].Message, "vps.example.com") || !strings.Contains(remote[0].Message, "docs/remote-vps-walkthrough.md") {
+	if len(remote) != 1 || remote[0].Line != 3 || remote[0].Severity != string(SeverityWarning) || !strings.Contains(remote[0].Message, "vps.example.com") || !strings.Contains(remote[0].Message, "--ignore-remote") {
 		t.Fatalf("remote issues = %+v", remote)
 	}
 

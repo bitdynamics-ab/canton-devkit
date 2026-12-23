@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 )
 
 func TestUpProfileFlagHelp(t *testing.T) {
@@ -17,6 +19,16 @@ func TestUpProfileFlagHelp(t *testing.T) {
 		if !strings.Contains(usage, expected) {
 			t.Errorf("--profile help missing %q reference; users won't find the flag.\nGot: %s", expected, usage)
 		}
+	}
+}
+
+func TestUpHelpTellsWhichVersionAConfigRuns(t *testing.T) {
+	version, ok := localnetconfig.DefaultSpliceVersion()
+	if !ok {
+		t.Fatal("no version is qualified for LocalNet configs")
+	}
+	if want := "a new instance on " + version + ", the newest version qualified for LocalNet configs"; !strings.Contains(UpCommand(nil).Long, want) {
+		t.Errorf("help lacks %q", want)
 	}
 }
 
@@ -87,4 +99,30 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func TestUpTakesTheNameFromTheConfig(t *testing.T) {
+	named := &localnetconfig.Input{YAML: []byte("version: 1\nname: from-file\n")}
+	unnamed := &localnetconfig.Input{YAML: []byte("version: 1\n")}
+	for _, tc := range []struct {
+		args []string
+		in   *localnetconfig.Input
+		want string
+		err  string
+	}{
+		{nil, named, "from-file", ""},
+		{[]string{"lab"}, named, "lab", ""},
+		{[]string{"--name", "lab"}, named, "lab", ""},
+		{nil, unnamed, "", "or set name in the LocalNet config"},
+		{nil, nil, "", "instance name required"},
+	} {
+		cmd := UpCommand(Feature().Profiles)
+		if err := cmd.ParseFlags(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		got, err := upName(cmd, cmd.Flags().Args(), tc.in)
+		if got != tc.want || (tc.err == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%v: %q, %v", tc.args, got, err)
+		}
+	}
 }

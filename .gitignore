@@ -1,6 +1,7 @@
 artifacts/
 bin/
 dist/
+.daml/
 
 .tmp/
 tmp/

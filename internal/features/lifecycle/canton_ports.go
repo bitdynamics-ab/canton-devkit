@@ -3,12 +3,15 @@ package lifecycle
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	"os/exec"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -33,11 +36,33 @@ var composePortCmd = func(ctx context.Context, project, service string, internal
 }
 
 func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Participant) map[string]int {
-	internalPorts := cantonParticipantPorts(ps)
+	return captureServicePorts(ctx, project, "canton", cantonParticipantPorts(ps))
+}
+
+func CaptureInstancePorts(ctx context.Context, state *registry.State) map[string]int {
+	ps := participants.List(state)
+	out := CaptureCantonPorts(ctx, state.ComposeProject, ps)
+	if localnetconfig.FromFile(state) {
+		maps.Copy(out, captureServicePorts(ctx, state.ComposeProject, "splice", validatorPorts(ps)))
+	}
+	return out
+}
+
+func validatorPorts(ps []registry.Participant) map[string]int {
+	out := make(map[string]int, len(ps))
+	for _, p := range ps {
+		if internal := p.InternalPorts[registry.PortValidatorAdmin]; internal > 0 {
+			out[registry.ParticipantPortKey(registry.PortValidatorAdmin, p.Name)] = internal
+		}
+	}
+	return out
+}
+
+func captureServicePorts(ctx context.Context, project, service string, internalPorts map[string]int) map[string]int {
 	out := make(map[string]int, len(internalPorts))
 	for key, internal := range internalPorts {
 		subCtx, cancel := context.WithTimeout(ctx, captureCantonPortsTimeout)
-		raw, err := composePortCmd(subCtx, project, "canton", internal)
+		raw, err := composePortCmd(subCtx, project, service, internal)
 		cancel()
 		if err != nil {
 			continue

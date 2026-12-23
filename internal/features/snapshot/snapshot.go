@@ -349,6 +349,13 @@ func runRestoreWithProgress(ctx context.Context, prog progress.Progress, deps De
 	return exitcode.ExitSuccess
 }
 
+func configDigest(state *registry.State) string {
+	if state.Topology == nil {
+		return ""
+	}
+	return state.Topology.Digest
+}
+
 func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, out io.Writer, name, src string, force bool) (*restoredDatabase, error) {
 	fail := func(code int, err error) (*restoredDatabase, error) {
 		return nil, exitcode.ExitCodeError(steps.Exit(code, err))
@@ -426,6 +433,11 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 		return failf(exitcode.ExitUserError,
 			"Splice version mismatch: existing instance is %s, snapshot is %s. "+
 				"Pass --force to override.", existing.SpliceVersion, meta.SpliceVersion)
+	}
+	if configDigest(existing) != configDigest(embedded) {
+		return failf(exitcode.ExitUserError,
+			"the LocalNet config of instance %q is not the one of the snapshot, and an archive does not hold the file yet. "+
+				"The snapshot loads only into an instance created from the same LocalNet config under the same name.", name)
 	}
 
 	toWrite := *embedded

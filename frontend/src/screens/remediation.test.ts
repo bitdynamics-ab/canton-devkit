@@ -32,6 +32,8 @@ describe("remediationForCode", () => {
     "CANTON_OOM",
     "CONTAINER_UNHEALTHY",
     "SYNCHRONIZER_BOOTSTRAP_FAILED",
+    "REMOTE_CONFIG_UNSUPPORTED",
+    "CONFIG_SAVE_FAILED",
   ];
 
   // 7 codes that MUST render a panel — the remaining 2
@@ -47,6 +49,8 @@ describe("remediationForCode", () => {
     "CANTON_OOM",
     "CONTAINER_UNHEALTHY",
     "SYNCHRONIZER_BOOTSTRAP_FAILED",
+    "REMOTE_CONFIG_UNSUPPORTED",
+    "CONFIG_SAVE_FAILED",
   ];
 
   it("undefined code returns null (no panel rendered)", () => {
@@ -105,6 +109,12 @@ describe("remediationForCode", () => {
     const allText = (r!.title + " " + r!.steps.join(" ")).toLowerCase();
     expect(allText).toContain("lsof");
     expect(allText.toLowerCase()).toContain("get-nettcpconnection");
+  });
+
+  it("REMOTE_CONFIG_UNSUPPORTED names the way to start the file here", () => {
+    const steps = remediationForCode("REMOTE_CONFIG_UNSUPPORTED")!.steps.join(" ");
+    expect(steps).toContain("--ignore-remote");
+    expect(steps).toContain("`remote` block");
   });
 
   it("every known code is handled — guards against the silent-default regression", () => {

@@ -108,6 +108,8 @@ export interface Topology {
   default_participant: string;
   synchronizers: SynchronizerRef[];
   fingerprint: string;
+  source?: string;
+  digest?: string;
 }
 
 export interface HostBinding {
@@ -284,6 +286,9 @@ export interface CreateInstanceRequest {
   profiles?: string[];
   port_base?: number;
   observability_mode?: string;
+  config_yaml?: string;
+  config_base_dir?: string;
+  ignore_remote?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -329,7 +334,9 @@ export type ErrorCode =
   | "PREFLIGHT_FAILED"
   | "CANTON_OOM"
   | "CONTAINER_UNHEALTHY"
-  | "SYNCHRONIZER_BOOTSTRAP_FAILED";
+  | "SYNCHRONIZER_BOOTSTRAP_FAILED"
+  | "REMOTE_CONFIG_UNSUPPORTED"
+  | "CONFIG_SAVE_FAILED";
 
 export interface PreflightSection {
   title: string;
@@ -1192,8 +1199,10 @@ export type CreateProgressEvent = ProgressEnvelope & (
 );
 
 export type StepName =
+  | "load_config"
   | "resolve_version"
   | "acquire_lock"
+  | "plan"
   | "preflight"
   | "fetch_splice"
   | "persist_state"
@@ -1203,8 +1212,10 @@ export type StepName =
   | "capture_jwts";
 
 export const STEP_ORDER: StepName[] = [
+  "load_config",
   "resolve_version",
   "acquire_lock",
+  "plan",
   "preflight",
   "fetch_splice",
   "persist_state",
@@ -1214,11 +1225,17 @@ export const STEP_ORDER: StepName[] = [
   "capture_jwts",
 ];
 
-export const OPTIONAL_STEPS: StepName[] = ["bootstrap_synchronizers"];
+export const OPTIONAL_STEPS: StepName[] = [
+  "load_config",
+  "plan",
+  "bootstrap_synchronizers",
+];
 
 export const STEP_LABELS: Record<StepName, string> = {
+  load_config: "Load the LocalNet config",
   resolve_version: "Resolve version + adapter",
   acquire_lock: "Acquire instance lock",
+  plan: "Plan the LocalNet",
   preflight: "Run preflight checks",
   fetch_splice: "Fetch Splice LocalNet",
   persist_state: "Persist state + write overlay",

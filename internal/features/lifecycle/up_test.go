@@ -649,6 +649,7 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 }
 
 type composeRunnerStub struct {
+	upErr              error
 	upCalls, waitCalls int
 	firstCall          string
 	excluded           []string
@@ -661,7 +662,7 @@ func (s *composeRunnerStub) UpExcept(_ context.Context, excluded ...string) erro
 	if s.firstCall == "" {
 		s.firstCall = "UpExcept"
 	}
-	return nil
+	return s.upErr
 }
 
 func (s *composeRunnerStub) Up(context.Context) error {
@@ -669,7 +670,7 @@ func (s *composeRunnerStub) Up(context.Context) error {
 	if s.firstCall == "" {
 		s.firstCall = "Up"
 	}
-	return nil
+	return s.upErr
 }
 
 func (s *composeRunnerStub) WaitForHealthy(context.Context) error {

@@ -376,6 +376,65 @@ func TestRestore_RefusesSpliceVersionMismatch(t *testing.T) {
 	}
 }
 
+func TestRestore_RefusesAnotherLocalNetConfigEvenWithForce(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		existing, snapshot string
+		refused            bool
+	}{
+		{"both without a config", "", "", false},
+		{"the same config", "sha256:01", "sha256:01", false},
+		{"another config", "sha256:01", "sha256:02", true},
+		{"a snapshot with a config into an instance without one", "", "sha256:01", true},
+		{"a snapshot without a config into an instance with one", "sha256:01", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
+			withDigest := func(state *registry.State, digest string) *registry.State {
+				state.Topology = registry.BuiltinTopology("0.6.4", nil, nil, nil)
+				state.Topology.Digest = digest
+				return state
+			}
+			existing, err := registry.Read("demo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := registry.Write(withDigest(existing, tc.existing)); err != nil {
+				t.Fatal(err)
+			}
+			fake := &fakeArchiver{}
+			installFake(t, fake)
+			dst := filepath.Join(t.TempDir(), "a.tgz")
+			dump := []byte("dump")
+			writeArchive(t, dst, validHeader("demo", "0.6.4", dump), withDigest(stateFor(t, "demo", "0.6.4"), tc.snapshot), dump)
+			before, err := os.ReadFile(registry.PathFor("demo"))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out, errBuf bytes.Buffer
+			code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dst, true)
+			if !tc.refused {
+				if code != exitcode.ExitSuccess {
+					t.Fatalf("code=%d stderr=%q", code, errBuf.String())
+				}
+				return
+			}
+			if code != exitcode.ExitUserError || !strings.Contains(errBuf.String(), "LocalNet config of instance") {
+				t.Fatalf("code=%d stderr=%q", code, errBuf.String())
+			}
+			after, err := os.ReadFile(registry.PathFor("demo"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fake.Restored != nil || !bytes.Equal(before, after) {
+				t.Error("a refused snapshot changed the instance")
+			}
+		})
+	}
+}
+
 func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)

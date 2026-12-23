@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 
-	runPreflightForVersion = func(_ context.Context, _ splice.Version) types.PreflightReport {
+	runPreflightForVersion = func(_ context.Context, _ splice.Version, _ types.LocalNetConfigMemory) types.PreflightReport {
 		return types.PreflightReport{SchemaVersion: types.SchemaVersion, OK: true}
 	}
 

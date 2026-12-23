@@ -25,7 +25,7 @@ func List(s *registry.State) []registry.Participant {
 		return registry.BuiltinTopology(s.SpliceVersion, s.Profiles, s.Ports, s.Credentials).Participants
 	}
 	t := registry.Topology{Participants: slices.Clone(s.Topology.Participants)}
-	t.SyncBuiltinParticipants(s.Ports, s.Credentials)
+	t.SyncParticipants(s.Ports, s.Credentials)
 	return t.Participants
 }
 

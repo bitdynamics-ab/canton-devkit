@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -196,7 +197,7 @@ func refreshCantonPorts(ctx context.Context, state *registry.State, name string)
 
 func liveStatus(s *registry.State, containers []ContainerHealth) registry.Status {
 	status := evalStatus(s.Status, containers, coreServicesFor(s.SpliceVersion))
-	if status == registry.StatusRunning && s.Status != registry.StatusRunning && bootstrapUnfinished(s, containers) {
+	if status == registry.StatusRunning && s.Status != registry.StatusRunning && (localnetconfig.Unapplied(s) || bootstrapUnfinished(s, containers)) {
 		return registry.StatusPartial
 	}
 	return status

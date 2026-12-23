@@ -57,8 +57,10 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 
 func TestTextProgress_StartStepSilentSteps(t *testing.T) {
 	silent := []Step{
+		StepLoadConfig,
 		StepResolveVersion,
 		StepAcquireLock,
+		StepPlan,
 		StepFetchSplice,
 		StepPersistState,
 		StepCaptureJWTs,
@@ -191,8 +193,10 @@ func TestNopProgress_DoesNothing(t *testing.T) {
 
 func TestStepConstants_AllHaveLabels(t *testing.T) {
 	want := []Step{
+		StepLoadConfig,
 		StepResolveVersion,
 		StepAcquireLock,
+		StepPlan,
 		StepPreflight,
 		StepFetchSplice,
 		StepPersistState,

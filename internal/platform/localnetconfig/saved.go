@@ -1,0 +1,145 @@
+package localnetconfig
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+)
+
+const (
+	DirName         = "localnetconfig"
+	InputFile       = "localnet.yaml"
+	PlanFile        = "plan.json"
+	savedPlanSchema = 1
+)
+
+type savedPlan struct {
+	SchemaVersion int                       `json:"schema_version"`
+	DevKitVersion string                    `json:"devkit_version"`
+	Plan          *types.LocalNetConfigPlan `json:"plan"`
+}
+
+var ErrLostBaseline = errors.New("its saved plan is missing")
+
+func FromFile(s *registry.State) bool {
+	return s != nil && s.Topology != nil && s.Topology.Digest != ""
+}
+
+func Unapplied(s *registry.State) bool {
+	return FromFile(s) && s.Topology.Applied == ""
+}
+
+func SavedInput(s *registry.State) (*Input, error) {
+	if !FromFile(s) {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filepath.Join(s.DataDir, DirName, InputFile))
+	if err != nil {
+		return nil, fmt.Errorf("instance %s was created from a LocalNet config, but its copy cannot be read (%w); pass the file again with --file", s.Name, err)
+	}
+	return &Input{YAML: data, Source: s.Topology.Source, Dirs: s.Topology.Dirs, Project: SavedProject(s)}, nil
+}
+
+func SavedProject(s *registry.State) DamlProject {
+	if s == nil || s.Topology == nil {
+		return DamlProject{}
+	}
+	return DamlProject{Dir: s.Topology.DamlProject, Default: s.Topology.DamlProjectDefault}
+}
+
+func RunsHere(s *registry.State) bool {
+	saved, err := SavedInput(s)
+	if err != nil || saved == nil {
+		return false
+	}
+	f, _ := Parse(saved.YAML)
+	return f != nil && f.Remote != nil
+}
+
+func EncodeSavedPlan(plan *types.LocalNetConfigPlan) ([]byte, error) {
+	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+func ParseSavedPlan(data []byte) (*types.LocalNetConfigPlan, error) {
+	var saved savedPlan
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return nil, fmt.Errorf("read %s: %w", PlanFile, err)
+	}
+	if saved.SchemaVersion != savedPlanSchema || saved.Plan == nil {
+		return nil, fmt.Errorf("%s has schema version %d; this DevKit reads version %d", PlanFile, saved.SchemaVersion, savedPlanSchema)
+	}
+	return saved.Plan, nil
+}
+
+func SavedPlan(s *registry.State) (*types.LocalNetConfigPlan, error) {
+	if !FromFile(s) {
+		return nil, nil
+	}
+	path := planPath(s)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, unreadablePlan(s, err)
+	}
+	plan, err := ParseSavedPlan(data)
+	if err != nil {
+		return nil, unreadablePlan(s, fmt.Errorf("%s: %w", path, err))
+	}
+	return plan, nil
+}
+
+func planPath(s *registry.State) string {
+	return filepath.Join(s.DataDir, DirName, PlanFile)
+}
+
+func unreadablePlan(s *registry.State, err error) error {
+	return fmt.Errorf("the saved plan of instance %s cannot be read (%w); use the DevKit version that saved it, or remove the instance with `localnet remove %s`, which deletes its ledger data, and create it again", s.Name, err, s.Name)
+}
+
+func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, string, error) {
+	if s == nil {
+		return nil, "", nil
+	}
+	if !FromFile(s) {
+		return ImplicitPlan(s), BasisInferred, nil
+	}
+	saved, err := SavedPlan(s)
+	switch {
+	case err != nil:
+		return nil, "", err
+	case saved != nil:
+		return saved, BasisSaved, nil
+	case s.Topology.Applied != "":
+		return nil, "", fmt.Errorf("instance %s was created from a LocalNet config, but %w (%s), so DevKit cannot tell what a changed file would change; remove the instance with `localnet remove %s` and create it again", s.Name, ErrLostBaseline, planPath(s), s.Name)
+	default:
+		return nil, "", nil
+	}
+}
+
+func InstanceBaseline(name string) (Baseline, error) {
+	existing, err := registry.Read(name)
+	if errors.Is(err, registry.ErrNotFound) {
+		return Baseline{}, nil
+	}
+	if err != nil {
+		return Baseline{}, fmt.Errorf("its state cannot be read: %w", err)
+	}
+	plan, basis, err := PlanOf(existing)
+	if err != nil {
+		return Baseline{}, err
+	}
+	return Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion, RunsHere: RunsHere(existing), Project: SavedProject(existing)}, nil
+}

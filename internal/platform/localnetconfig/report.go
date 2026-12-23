@@ -3,11 +3,9 @@ package localnetconfig
 import (
 	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -66,19 +64,8 @@ type Baseline struct {
 	Project       DamlProject
 }
 
-func InstanceBaseline(name string) (Baseline, error) {
-	existing, err := registry.Read(name)
-	if errors.Is(err, registry.ErrNotFound) {
-		return Baseline{}, nil
-	}
-	if err != nil {
-		return Baseline{}, fmt.Errorf("its state cannot be read: %w", err)
-	}
-	return Baseline{Plan: ImplicitPlan(existing), Basis: BasisInferred, SpliceVersion: existing.SpliceVersion}, nil
-}
-
 func RemoteUnsupported(r *Remote) string {
-	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this LocalNet there, follow docs/remote-vps-walkthrough.md", r.Host)
+	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; pass --ignore-remote to up to start this LocalNet here", r.Host)
 }
 
 func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse {

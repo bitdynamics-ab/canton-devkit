@@ -11,7 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -158,19 +158,21 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		return exitcode.ExitUserError
 	}
 
+	bringUp := func(reason string) int {
+		_, _ = fmt.Fprintf(out, "%s — running localnet up to create or replace its containers...\n", reason)
+		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion})
+	}
+	if localnetconfig.Unapplied(state) {
+		return bringUp(notUpWithConfig(state.Name))
+	}
+
 	list := opts.listContainers
 	if list == nil {
 		list = containers.List
 	}
 	existing, listErr := list(ctx, state.ComposeProject)
 	if listErr != nil || len(existing) == 0 {
-		_, _ = fmt.Fprintf(out,
-			"Containers for %q were removed — running localnet up to recreate them...\n",
-			state.Name)
-		return runUp(ctx, prog, &UpOptions{
-			Name:    state.Name,
-			Version: state.SpliceVersion,
-		})
+		return bringUp(fmt.Sprintf("Containers for %q were removed", state.Name))
 	}
 
 	return fastStart(ctx, out, errw, opts, state, existing)
@@ -249,7 +251,7 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 		}
 	}
 
-	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
+	for key, port := range CaptureInstancePorts(ctx, state) {
 		state.Ports[key] = port
 	}
 	state.Status = registry.StatusRunning

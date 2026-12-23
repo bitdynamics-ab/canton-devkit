@@ -1,8 +1,10 @@
 package lifecycle
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -97,9 +99,16 @@ func RestoreState(name string, restore func() (*registry.State, error)) error {
 	}
 	defer release()
 
+	prior, err := registry.Read(name)
+	if err != nil && !errors.Is(err, registry.ErrNotFound) {
+		return err
+	}
 	state, err := restore()
 	if err != nil {
 		return err
+	}
+	if localnetconfig.FromFile(prior) {
+		state.Topology, state.DataDir = prior.Topology, prior.DataDir
 	}
 	return registry.Write(state)
 }

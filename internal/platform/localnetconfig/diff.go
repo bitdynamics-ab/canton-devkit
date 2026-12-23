@@ -100,7 +100,7 @@ func (d *differ) nodes(prev, next []types.LocalNetConfigNode) {
 		now := index(n.Synchronizers, func(c types.LocalNetConfigConnection) string { return c.Synchronizer })
 		for _, c := range old.Synchronizers {
 			if _, ok := now[c.Synchronizer]; !ok {
-				d.add(ChangeRecreate, nodePath(n.Name)+".synchronizers."+c.Synchronizer, c.Synchronizer, "", "disconnects "+n.Name+" from "+c.Synchronizer+"; apply does not disconnect, so this needs an explicit recreate")
+				d.add(ChangeRecreate, nodePath(n.Name)+".synchronizers."+c.Synchronizer, c.Synchronizer, "", "disconnects "+n.Name+" from "+c.Synchronizer)
 			}
 		}
 		for _, c := range n.Synchronizers {
@@ -195,7 +195,7 @@ func (d *differ) users(prev, next []types.LocalNetConfigUserPlan) {
 			continue
 		}
 		if old.PrimaryParty != u.PrimaryParty {
-			d.add(ChangeNone, path+".primaryParty", old.PrimaryParty, u.PrimaryParty, "keeps the existing primary party; verify reports the difference as a warning")
+			d.add(ChangeNone, path+".primaryParty", old.PrimaryParty, u.PrimaryParty, "keeps the existing primary party")
 		}
 		d.rights(path+".rights", old.Rights, u.Rights)
 		oldParties := index(old.Parties, func(p types.LocalNetConfigUserPartyPlan) string { return p.Hint })

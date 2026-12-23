@@ -280,6 +280,28 @@ func TestUIReachabilityCheck_AllReachableIsOK(t *testing.T) {
 	}
 }
 
+func TestUIReachabilityCheck_SkipsTheWalletsOfAbsentParticipants(t *testing.T) {
+	isolateWithoutDocker(t)
+	s := seedReachabilityInstance(t, "lab", registry.StatusRunning,
+		map[string]int{"app_user_ui": 4485, "app_provider_ui": 4486, "sv_ui": 4487})
+	s.Topology = &registry.Topology{Participants: []registry.Participant{
+		{Name: "sv", UIPortKey: "sv_ui", HasWalletUI: true},
+		{Name: "app-provider", UIPortKey: "app_provider_ui", HasWalletUI: true},
+	}}
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	probe := &recordingUIProbe{failWith: map[string]error{"http://localhost:4485": io.EOF}}
+	installFakeUIProbe(t, probe.probe)
+
+	if got := UIReachabilityCheck(context.Background()); got.Status != docker.StatusOK {
+		t.Errorf("status = %v, want OK; detail=%q", got.Status, got.Detail)
+	}
+	if calls := probe.called(); len(calls) != 2 {
+		t.Errorf("probe calls = %v, want the two wallets that run", calls)
+	}
+}
+
 func TestUIReachabilityCheck_UnreachableWarnsWithRemediation(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := seedReachabilityInstance(t, "old-instance", registry.StatusRunning,

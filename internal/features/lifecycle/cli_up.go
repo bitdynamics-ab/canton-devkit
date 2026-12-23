@@ -7,6 +7,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/spf13/cobra"
@@ -16,33 +17,61 @@ func UpCommand(knownProfiles []string) *cobra.Command {
 	var (
 		req          types.CreateInstanceRequest
 		progressMode string
+		file         string
 	)
+	configVersion, _ := localnetconfig.DefaultSpliceVersion()
 	cmd := &cobra.Command{
 		Use:   "up [name]",
 		Short: "Create and start a Canton LocalNet instance (Splice LocalNet)",
 		Long: fmt.Sprintf(`Start a Canton LocalNet instance backed by Splice LocalNet.
 
+--file (-f) creates the instance from a LocalNet config, a file that declares
+its validators and synchronizers (write one with localnet config init), or
+from a built-in config: default or multi-sync. Without a name argument or
+--name, the instance takes the file's name. up starts the declared validators
+and synchronizers; it does not create the parties, users, wallets and
+packages the file declares.
+
+The instance keeps a copy of the file. A later up without --file uses that
+copy, and so does start when it has to run up again, for example because the
+containers were removed. restart keeps the containers as they are and does
+not read the copy. On an existing instance, up compares a changed file with
+what it applied before, lists the changes it cannot apply and refuses them.
+A file with a remote block is refused unless --ignore-remote starts it on
+this machine; a later up without --file then needs no flag.
+
 Exit codes:
   0  Success
-  1  Invalid arguments / unsupported version
-  2  Docker preflight failure
+  1  Invalid arguments / unsupported version / a LocalNet config that is not
+     valid or that changes what up cannot apply
+  2  Docker preflight failure, or a port the instance needs is in use
   3  Timeout / interrupted
   4  Runtime failure (fetch, compose-up, health check)
 
 Supported Splice versions: %s
-"latest" resolves to %s.`,
-			strings.Join(splice.Supported(), ", "), splice.LatestAlias),
+"latest" resolves to %s. A LocalNet config without a spliceVersion creates
+a new instance on %s, the newest version qualified for LocalNet configs.`,
+			strings.Join(splice.Supported(), ", "), splice.LatestAlias, configVersion),
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, err := instancename.ResolveName(cmd, args)
+			var in *localnetconfig.Input
+			if cmd.Flags().Changed("file") {
+				var err error
+				if in, err = localnetconfig.ReadInput(file); err != nil {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+					return exitcode.AsExitError(exitcode.ExitUserError)
+				}
+			}
+			name, err := upName(cmd, args, in)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 			req.Name = name
 			opts := upOptionsFromRequest(req, knownProfiles)
+			opts.Config = in
 			if err := instancename.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -64,7 +93,9 @@ Supported Splice versions: %s
 	cmd.Flags().StringVar(&req.Name, "name", "",
 		"Identifier for this LocalNet instance (DNS label: lowercase a-z, 0-9, hyphens; no leading/trailing hyphen; 1-63 chars). Can also be passed as a positional argument.")
 	cmd.Flags().StringVar(&req.Version, "version", "",
-		"Splice LocalNet release tag. Defaults to the instance's current version, or latest for a new instance.")
+		"Splice LocalNet release tag. Defaults to the instance's current version, or latest for a new instance. "+
+			"With --file, it must match the file's spliceVersion when the file has one; without either, "+
+			"a new instance runs the newest version qualified for LocalNet configs.")
 	cmd.Flags().BoolVar(&req.AllowUncurated, "allow-uncurated", false,
 		"Allow --version tags not in the curated DevKit catalogue. "+
 			"DevKit will resolve the tag against the upstream Splice GitHub "+
@@ -87,6 +118,26 @@ Supported Splice versions: %s
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
 			"multi-instance or CI layouts; every derived port must be free or `up` fails "+
 			"fast (no silent fallback). 0 (default) = auto-allocate with stable reuse.")
+	cmd.Flags().StringVarP(&file, "file", "f", "",
+		"LocalNet config to create the instance from, or a built-in one: default or multi-sync. "+
+			"The file sets the validators, synchronizers and basePort, so it cannot be combined "+
+			"with --port-base.")
+	cmd.Flags().BoolVar(&req.IgnoreRemote, "ignore-remote", false,
+		"Start a LocalNet config that has a remote block on this machine. Use it on the remote host itself.")
 	progress.AddFlag(cmd, &progressMode)
 	return cmd
+}
+
+func upName(cmd *cobra.Command, args []string, in *localnetconfig.Input) (string, error) {
+	named := len(args) > 0 && strings.TrimSpace(args[0]) != "" || cmd.Flags().Changed("name")
+	if !named && in != nil {
+		if name := localnetconfig.InstanceName(in.YAML); name != "" {
+			return name, nil
+		}
+	}
+	name, err := instancename.ResolveName(cmd, args)
+	if err != nil && !named && in != nil {
+		return "", fmt.Errorf("%w, or set name in the LocalNet config", err)
+	}
+	return name, err
 }

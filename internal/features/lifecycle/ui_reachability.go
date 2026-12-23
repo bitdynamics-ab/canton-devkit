@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,6 +22,10 @@ import (
 )
 
 var uiProbePortKeys = []string{"app_user_ui", "app_provider_ui", "sv_ui"}
+
+func portServed(key string, ps []registry.Participant) bool {
+	return !slices.Contains(uiProbePortKeys, key) || slices.ContainsFunc(ps, func(p registry.Participant) bool { return p.UIPortKey == key })
+}
 
 const uiProbeTimeout = 2 * time.Second
 
@@ -146,9 +151,10 @@ func UIReachabilityCheck(ctx context.Context) docker.CheckResult {
 		}
 		running++
 		stale := hasStaleLoopbackOverlay(s.DataDir)
+		ps := participants.List(s)
 		for _, key := range uiProbePortKeys {
-			if port := s.Ports[key]; port > 0 {
-				host := walletVHostForKey(key, e.Name, participants.List(s))
+			if port := s.Ports[key]; port > 0 && portServed(key, ps) {
+				host := walletVHostForKey(key, e.Name, ps)
 				targets = append(targets, uiTarget{
 					instance: e.Name,
 					key:      key,

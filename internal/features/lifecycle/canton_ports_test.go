@@ -10,6 +10,19 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
+func stubPublishedPorts(t *testing.T, lookup func(service string, internal int) (int, bool)) {
+	t.Helper()
+	orig := composePortCmd
+	t.Cleanup(func() { composePortCmd = orig })
+	composePortCmd = func(_ context.Context, _, service string, internal int) ([]byte, error) {
+		port, ok := lookup(service, internal)
+		if !ok {
+			return nil, fmt.Errorf("%s does not publish %d", service, internal)
+		}
+		return fmt.Appendf(nil, "127.0.0.1:%d\n", port), nil
+	}
+}
+
 func TestParseComposePortLine(t *testing.T) {
 	tests := []struct {
 		name string
@@ -156,5 +169,32 @@ func TestCaptureCantonPorts_FollowsTheTopology(t *testing.T) {
 	}
 	if slices.Contains(queried, 5103) {
 		t.Error("validator admin port is not published on the canton container and must not be queried")
+	}
+}
+
+func TestCaptureInstancePorts_AddsTheValidatorsOfAConfig(t *testing.T) {
+	stubPublishedPorts(t, func(service string, internal int) (int, bool) {
+		if (service == "splice") != (internal == 5103) {
+			t.Errorf("asked %s for port %d", service, internal)
+		}
+		return 60000 + internal, true
+	})
+	state := &registry.State{ComposeProject: "p", Topology: &registry.Topology{
+		Digest: "sha256:plan",
+		Participants: []registry.Participant{
+			{Name: "alpha", InternalPorts: map[string]int{registry.PortLedger: 5101, registry.PortValidatorAdmin: 5103}},
+			{Name: "beta", InternalPorts: map[string]int{registry.PortLedger: 5201}},
+		},
+	}}
+
+	got := CaptureInstancePorts(context.Background(), state)
+	want := map[string]int{"participant_ledger_alpha": 65101, "participant_ledger_beta": 65201, "validator_admin_alpha": 65103}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CaptureInstancePorts = %v, want %v", got, want)
+	}
+
+	state.Topology.Digest = ""
+	if _, ok := CaptureInstancePorts(context.Background(), state)["validator_admin_alpha"]; ok {
+		t.Error("an instance without a config records validator ports")
 	}
 }

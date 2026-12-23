@@ -191,6 +191,16 @@ describe("visibleSteps", () => {
     expect(steps).toContain("bootstrap_synchronizers");
     expect(steps.indexOf("bootstrap_synchronizers")).toBe(steps.indexOf("wait_healthy") + 1);
   });
+
+  it("shows the steps of a LocalNet config only when they start", () => {
+    const plain = visibleSteps(INITIAL_STATE.perStep);
+    expect(plain).not.toContain("load_config");
+    expect(plain).not.toContain("plan");
+    const loading = reducer(INITIAL_STATE, { kind: "step.started", step: "load_config" });
+    const planning = reducer(loading, { kind: "step.started", step: "plan" });
+    const steps = visibleSteps(planning.perStep);
+    expect(steps.slice(0, 5)).toEqual(["load_config", "resolve_version", "acquire_lock", "plan", "preflight"]);
+  });
 });
 
 describe("parseEventId", () => {

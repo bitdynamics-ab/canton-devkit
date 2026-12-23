@@ -56,13 +56,13 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 			`recreate packages.two.vet.global "b"->"" unvets two for b on global`,
 		}},
 		{"connection and priority", []string{"[{name: s1}, {name: s2, priority: 1}]", "[{name: s2, priority: 2}]", "vet: {s1: [a]}", "vet: {s2: [a]}"}, ChangeRecreate, []string{
-			`recreate validators.a.synchronizers.s1 "s1"->"" disconnects a from s1; apply does not disconnect, so this needs an explicit recreate`,
+			`recreate validators.a.synchronizers.s1 "s1"->"" disconnects a from s1`,
 			`restart validators.a.synchronizers.s2.priority "1"->"2" changes a connection priority`,
 			`recreate packages.one.vet.s1 "a"->"" unvets one for a on s1`,
 			`recreate packages.two.vet.s1 "a"->"" unvets two for a on s1`,
 		}},
 		{"remove synchronizer", []string{"{s1: {}, s2: {}}", "{s1: {}}", "[{name: s1}, {name: s2, priority: 1}]", "[{name: s1}]"}, ChangeRecreate, []string{
-			`recreate validators.a.synchronizers.s2 "s2"->"" disconnects a from s2; apply does not disconnect, so this needs an explicit recreate`,
+			`recreate validators.a.synchronizers.s2 "s2"->"" disconnects a from s2`,
 			`recreate dedicatedSynchronizers.s2 "s2"->"" removes synchronizer s2`,
 			`recreate packages.one.vet.s2 "a"->"" unvets one for a on s2`,
 			`recreate packages.two.vet.s2 "a"->"" unvets two for a on s2`,
@@ -83,7 +83,7 @@ func TestDiffClassifiesEachChange(t *testing.T) {
 		{"remove party", []string{"{hint: p, amulets: 10}, {hint: q, amulets: 5}", "{hint: p, amulets: 10}"}, ChangeRecreate, []string{`recreate validators.a.parties.q "q"->"" removes party q`}},
 		{"users", []string{"primaryParty: p, rights: [CanReadAsAnyParty], parties: [{hint: p}, {hint: q, rights: [CanReadAs]}]}\n      - {id: gone}", "primaryParty: q, rights: [ParticipantAdmin], parties: [{hint: q, rights: [CanActAs]}, {hint: r}]}\n      - {id: new}"}, ChangeRecreate, []string{
 			`recreate validators.a.users.gone "gone"->"" removes user gone`,
-			`none validators.a.users.u.primaryParty "p"->"q" keeps the existing primary party; verify reports the difference as a warning`,
+			`none validators.a.users.u.primaryParty "p"->"q" keeps the existing primary party`,
 			`none validators.a.users.u.rights "CanReadAsAnyParty"->"" no longer declares CanReadAsAnyParty; the existing grant stays`,
 			`provision validators.a.users.u.rights ""->"ParticipantAdmin" grants ParticipantAdmin`,
 			`none validators.a.users.u.parties.p "p"->"" no longer declares rights on p; the existing grants stay`,

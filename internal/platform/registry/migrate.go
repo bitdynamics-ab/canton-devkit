@@ -28,7 +28,7 @@ func ensureV2(s *State) {
 	if s.Host == nil {
 		s.Host = &Host{Kind: HostKindLocal}
 	}
-	s.Topology.SyncBuiltinParticipants(s.Ports, s.Credentials)
+	s.Topology.SyncParticipants(s.Ports, s.Credentials)
 }
 
 func backupV1(dir, statePath string) error {
