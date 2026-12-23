@@ -120,6 +120,7 @@ func TestEvalStatus(t *testing.T) {
 	unhealthy := ContainerHealth{State: "running", Health: "unhealthy"}
 	restarting := ContainerHealth{State: "restarting"}
 	exited := ContainerHealth{State: "exited"}
+	paused := ContainerHealth{State: "paused"}
 
 	cases := []struct {
 		name       string
@@ -188,6 +189,30 @@ func TestEvalStatus(t *testing.T) {
 			cached:     registry.StatusPartial,
 			containers: nil,
 			want:       registry.StatusFailed,
+		},
+		{
+			name:       "cached paused + all paused → paused (localnet pause resting state)",
+			cached:     registry.StatusPaused,
+			containers: []ContainerHealth{paused, paused},
+			want:       registry.StatusPaused,
+		},
+		{
+			name:       "cached paused + some running → partial",
+			cached:     registry.StatusPaused,
+			containers: []ContainerHealth{paused, healthy},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached paused + all running → running (unpaused outside DevKit)",
+			cached:     registry.StatusPaused,
+			containers: []ContainerHealth{healthy, healthy},
+			want:       registry.StatusRunning,
+		},
+		{
+			name:       "cached running + all paused → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{paused, paused},
+			want:       registry.StatusPartial,
 		},
 		{
 			name:       "cached stopped + all exited → stopped (localnet stop resting state)",

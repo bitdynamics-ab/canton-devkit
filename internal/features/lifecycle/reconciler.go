@@ -215,6 +215,10 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 		}
 	}
 
+	if cached == registry.StatusPaused && allPaused(containers) {
+		return registry.StatusPaused
+	}
+
 	if cached == registry.StatusStopped {
 		anyRunning := false
 		for _, c := range containers {
@@ -259,4 +263,16 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 		return registry.StatusRunning
 	}
 	return registry.StatusPartial
+}
+
+func allPaused(containers []ContainerHealth) bool {
+	for _, c := range containers {
+		if docker.ClassifyContainer(c.State, c.Health, c.ExitCode, c.OneShot) == docker.VerdictCompleted {
+			continue
+		}
+		if c.State != "paused" {
+			return false
+		}
+	}
+	return true
 }
