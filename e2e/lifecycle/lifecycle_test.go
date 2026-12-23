@@ -177,6 +177,7 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 		defer func() { _ = os.Remove(archive) }()
 		snapshot := j.d.Snapshot(archive)
 		j.project.RequireHealthy(readyTimeout)
+		j.waitStatus("running")
 		j.requireHoldings(before)
 		j.d.Demo("DISCARD", "5")
 		j.requireAmounts("1000", "5")
@@ -194,6 +195,7 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 
 	j.Step("published URLs still answer", j.requireEndpoints)
 	surfaceOnly(j.project.RequireHealthy(readyTimeout))
+	j.waitStatus("running")
 	j.Step("contracts survive", func() { j.requireHoldings(before) })
 
 	j.Step("remove leaves nothing behind", func() {
