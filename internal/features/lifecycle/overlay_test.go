@@ -215,14 +215,13 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		"app-user.conf":     "${VHOST_WALLET_APP_USER}",
 		"sv.conf":           "${VHOST_WALLET_SV}",
 	}
-	for _, name := range nginxVhostConfNames {
+	for name, walletVar := range walletVarByConf {
 		confPath := filepath.Join(tmp, "nginx", name)
 		body, rerr := os.ReadFile(confPath)
 		if rerr != nil {
 			t.Fatalf("missing materialized %s: %v", name, rerr)
 		}
 		s := string(body)
-		walletVar := walletVarByConf[name]
 		if !strings.Contains(s, "server_name "+walletVar+";") {
 			t.Errorf("%s: wallet block missing %s server_name\n---\n%s", name, walletVar, s)
 		}
@@ -280,18 +279,44 @@ func TestWriteNginxVhostOverlay(t *testing.T) {
 		`      VHOST_JSON_LEDGER_APP_PROVIDER: "json-ledger-api.app-provider.localnet-2.localhost"`,
 		`      VHOST_GRPC_LEDGER_APP_USER: "grpc-ledger-api.app-user.localnet-2.localhost"`,
 		`      VHOST_GRPC_LEDGER_APP_PROVIDER: "grpc-ledger-api.app-provider.localnet-2.localhost"`,
+		`      VHOST_JSON_LEDGER_SV: "json-ledger-api.sv.localnet-2.localhost"`,
+		`      VHOST_GRPC_LEDGER_SV: "grpc-ledger-api.sv.localnet-2.localhost"`,
 		`      VHOST_SCAN: "scan.localnet-2.localhost"`,
 		`      VHOST_SV: "sv.localnet-2.localhost"`,
 		"    volumes: !override",
 		filepath.ToSlash(filepath.Join(tmp, "nginx")) + "/app-provider.conf:/etc/nginx/templates/app-provider.c${APP_PROVIDER_PROFILE}f.template",
 		filepath.ToSlash(filepath.Join(tmp, "nginx")) + "/app-user.conf:/etc/nginx/templates/app-user.c${APP_USER_PROFILE}f.template",
 		filepath.ToSlash(filepath.Join(tmp, "nginx")) + "/sv.conf:/etc/nginx/templates/sv.c${SV_PROFILE}f.template",
+		filepath.ToSlash(filepath.Join(tmp, "nginx")) + "/sv.ledger.conf:/etc/nginx/templates/sv.ledger.c${SV_PROFILE}f.template",
 		filepath.ToSlash(filepath.Join(tmp, "nginx")) + "/00-devkit-tuning.conf:/etc/nginx/conf.d/00-devkit-tuning.conf",
 		"${LOCALNET_DIR}/conf/nginx/nginx.conf:/etc/nginx/nginx.conf",
 		"${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("overlay missing %q\n---\n%s", want, s)
+		}
+	}
+}
+
+func TestWriteNginxVhostOverlay_SVLedgerRoutes(t *testing.T) {
+	tmp := t.TempDir()
+	if _, err := WriteNginxVhostOverlay(tmp, "localnet-2", nil); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := os.ReadFile(filepath.Join(tmp, "nginx", "sv.ledger.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"listen ${SV_UI_PORT};",
+		"server_name ${VHOST_JSON_LEDGER_SV};",
+		"proxy_pass http://canton:4${PARTICIPANT_JSON_API_PORT_SUFFIX};",
+		"listen ${SV_UI_PORT} http2;",
+		"server_name ${VHOST_GRPC_LEDGER_SV};",
+		"grpc_pass grpc://canton:4${PARTICIPANT_LEDGER_API_PORT_SUFFIX};",
+	} {
+		if !strings.Contains(string(conf), want) {
+			t.Errorf("sv.ledger.conf missing %q", want)
 		}
 	}
 }

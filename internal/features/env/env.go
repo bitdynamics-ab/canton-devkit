@@ -44,8 +44,8 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 		"sv":           "sv_ui",
 	}
 	for role, portKey := range ledgerRolePortKeys {
-		port, ok := state.Ports[portKey]
-		if !ok || port <= 0 {
+		port := state.Ports[portKey]
+		if port <= 0 {
 			continue
 		}
 		prefix := credEnvKeyPrefix(role)

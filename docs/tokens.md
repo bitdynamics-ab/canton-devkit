@@ -36,8 +36,8 @@ canton-devkit localnet status --name v2
 All token subcommands take `--instance <name>`. For on-ledger actions,
 `--endpoint <participant host:port>` is optional: when omitted the
 command resolves the acting role's captured participant ledger gRPC
-port from the instance (the same port `localnet status --name v2`
-prints). An explicit `--endpoint` always wins. Where a `--token` flag
+port from the instance (`CANTON_PARTICIPANT_LEDGER_<ROLE>_PORT` in
+`localnet env v2`). An explicit `--endpoint` always wins. Where a `--token` flag
 exists it can stay empty — a per-role dev JWT is auto-issued
 (`mint`/`create`/`demo` always auto-issue); `--role` defaults to
 `app-provider` (the provider participant that mints/creates).
@@ -68,7 +68,7 @@ screen (CLI ↔ UI parity).
 
 ```bash
 INST=v2
-EP=localhost:63340   # participant ledger port from `localnet status`
+EP=localhost:63340   # CANTON_PARTICIPANT_LEDGER_APP_PROVIDER_PORT from `localnet env`
 
 # 1. Name a couple of parties (allocates + grants rights, records alias)
 canton-devkit localnet token party new alice --instance $INST --endpoint $EP --role app-provider

@@ -38,8 +38,8 @@ canton-devkit localnet dar upload ./my-app.dar --instance demo
 
 # 6. Watch live contracts. DevKit auto-discovers the participant
 #    endpoint and JWT from the registry (--endpoint host:port only
-#    overrides it; the captured port is shown under
-#    "participant_ledger_app-user" in `status` output).
+#    overrides it; the captured port is
+#    CANTON_PARTICIPANT_LEDGER_APP_USER_PORT in `env` output).
 canton-devkit localnet contracts watch --name demo
 
 # 7. Tear it down

@@ -178,6 +178,7 @@ var nginxVhostConfNames = []string{
 	"app-provider.conf",
 	"app-user.conf",
 	"sv.conf",
+	"sv.ledger.conf",
 }
 
 const nginxTuningConfName = "00-devkit-tuning.conf"
@@ -227,12 +228,12 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 	for _, role := range vhostRoles {
 		seg := envkey.Segment(role)
 		fmt.Fprintf(&b, "      VHOST_WALLET_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceWallet, role, instanceName))
+		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, role, instanceName))
+		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, role, instanceName))
 	}
 	for _, role := range []string{"app-user", "app-provider"} {
 		seg := envkey.Segment(role)
 		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceANS, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, role, instanceName))
 	}
 	fmt.Fprintf(&b, "      VHOST_SCAN: %q\n", vhost.Host(vhost.ServiceScan, instanceName))
 	fmt.Fprintf(&b, "      VHOST_SV: %q\n", vhost.Host(vhost.ServiceSV, instanceName))
@@ -241,6 +242,7 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 	fmt.Fprintf(&b, "      - %s/app-provider.conf:/etc/nginx/templates/app-provider.c${APP_PROVIDER_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
 	fmt.Fprintf(&b, "      - %s/app-user.conf:/etc/nginx/templates/app-user.c${APP_USER_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
 	fmt.Fprintf(&b, "      - %s/sv.conf:/etc/nginx/templates/sv.c${SV_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
+	fmt.Fprintf(&b, "      - %s/sv.ledger.conf:/etc/nginx/templates/sv.ledger.c${SV_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
 	fmt.Fprintf(&b, "      - %s/%s:/etc/nginx/conf.d/%s\n", filepath.ToSlash(nginxDir), nginxTuningConfName, nginxTuningConfName)
 	b.WriteString("      - ${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes\n")
 

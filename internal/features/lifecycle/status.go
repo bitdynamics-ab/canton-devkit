@@ -222,16 +222,13 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 		if !ok {
 			m = meta{label: k, scheme: "tcp"}
 		}
-		host := "localhost"
-		if vh := walletVHostForKey(k, instance); vh != "" {
-			host = vh
-		}
+		scheme, url := endpointURL(k, m.scheme, instance, ports)
 		out = append(out, types.Endpoint{
 			Key:    k,
 			Label:  m.label,
 			Port:   p,
-			Scheme: m.scheme,
-			URL:    fmt.Sprintf("%s://%s:%d", m.scheme, host, p),
+			Scheme: scheme,
+			URL:    url,
 		})
 	}
 	return out

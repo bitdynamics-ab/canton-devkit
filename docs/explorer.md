@@ -254,8 +254,8 @@ data into a script. The CLI accepts the same role-scoped JWTs as
 the Explorer.
 
 The participant ledger port isn't host-published by default for
-every Splice profile — `localnet status --name <n>` lists the
-exposed ports under entries like `participant_ledger_app-user`.
+every Splice profile — `localnet env <n>` lists the exposed ports as
+variables like `CANTON_PARTICIPANT_LEDGER_APP_USER_PORT`.
 
 ---
 

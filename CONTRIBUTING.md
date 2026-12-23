@@ -138,6 +138,7 @@ If you catch yourself giving the same review comment twice, encode it as a lint 
 ### Other contracts
 
 - **Entry point:** `cmd/canton-devkit/main.go`
+- **Endpoint URLs:** Every web UI and ledger API URL we show or export (`localnet env`, `localnet status`, the `up` welcome screen, the Web UI) uses an instance-scoped host, `<service>[.<role>].<instance>.localhost`, never bare `localhost`. The names stay unambiguous when several LocalNets run. If a host has no route, add it under `assets/nginx/`; do not change the URL. Postgres, the participant admin API, metrics, Grafana, and Prometheus have no gateway route and stay on `localhost`.
 - **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables. The `TestRunIsArgvOnly` test guards this contract and must not be broken.
 
 ## Code Change Rules

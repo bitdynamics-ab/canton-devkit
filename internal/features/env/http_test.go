@@ -168,6 +168,8 @@ func TestAppConfig_EnvFormatIsDefault(t *testing.T) {
 		"CANTON_PARTICIPANT_JSON_APP_PROVIDER_PORT=3975",
 		"CANTON_APP_PROVIDER_PARTY=app-provider::1220deadbeef",
 		"CANTON_SCAN_UI_URL=http://scan.demo.localhost:4480",
+		"CANTON_SV_JSON_LEDGER_API_URL=http://json-ledger-api.sv.demo.localhost:4480",
+		"CANTON_SV_GRPC_LEDGER_API_URL=grpc-ledger-api.sv.demo.localhost:4480",
 	} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("env body missing %q\nbody:\n%s", want, body)
