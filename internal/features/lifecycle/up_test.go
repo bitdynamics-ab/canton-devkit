@@ -5,8 +5,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,6 +152,48 @@ func TestRunUp_RefusesAlreadyRunning(t *testing.T) {
 	}
 }
 
+func seedStoppedWithAliases(t *testing.T, name string) {
+	t.Helper()
+	seedInstance(t, name, splice.LatestAlias, map[string]int{}, registry.StatusStopped)
+	state, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("read seeded state: %v", err)
+	}
+	state.Parties = map[string]registry.PartyRef{"bob": {Alias: "bob", PartyID: "bob::1220ab", Role: "app-user"}}
+	state.Tokens = map[string]registry.TokenRef{"GOLD": {Symbol: "GOLD", InstrumentID: "GOLD", IssuerParty: "bob::1220ab"}}
+	if err := registry.Write(state); err != nil {
+		t.Fatalf("write seeded aliases: %v", err)
+	}
+}
+
+func assertAliasesKept(t *testing.T, name string) {
+	t.Helper()
+	state, err := registry.Read(name)
+	if err != nil {
+		t.Fatalf("registry.Read: %v", err)
+	}
+	if state.Status != registry.StatusRunning {
+		t.Errorf("Status = %q, want %q", state.Status, registry.StatusRunning)
+	}
+	if state.Parties["bob"].PartyID != "bob::1220ab" || state.Tokens["GOLD"].IssuerParty != "bob::1220ab" {
+		t.Errorf("aliases after up: parties %v, tokens %v", state.Parties, state.Tokens)
+	}
+}
+
+func TestRunUp_KeepsPartyAndTokenAliases(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "aliases"
+	seedStoppedWithAliases(t, name)
+	results := runRealUpWithFakes(t)
+
+	runUp(context.Background(), progress.NopProgress{}, &UpOptions{Name: name})
+
+	if got := <-results; got.code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d, want ExitSuccess\n%s", got.code, got.output)
+	}
+	assertAliasesKept(t, name)
+}
+
 func fakeSpliceProject(t *testing.T) string {
 	t.Helper()
 	projectDir := t.TempDir()
@@ -256,6 +302,62 @@ func TestRunUp_StaleRunningEntryIsReconciledAgainstDocker(t *testing.T) {
 	}
 }
 
+func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
+	recorded := map[string]int{
+		"app_user_ui": 21000, "app_provider_ui": 21001, "sv_ui": 21002, "swagger_ui": 21003, "postgres": 21004,
+	}
+	for _, c := range []struct {
+		name  string
+		prior map[string]int
+	}{
+		{"known instance", recorded},
+		{"new instance", map[string]int{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			if len(c.prior) > 0 {
+				prior := registry.NewState("busy", "0.6.4")
+				prior.Status = registry.StatusStopped
+				prior.Ports = maps.Clone(c.prior)
+				if err := registry.Write(prior); err != nil {
+					t.Fatal(err)
+				}
+			}
+			taken, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = taken.Close() }()
+
+			projectDir := fakeSpliceProject(t)
+			var out bytes.Buffer
+			code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
+				Name:          "busy",
+				Version:       "0.6.4",
+				PortBase:      taken.Addr().(*net.TCPAddr).Port,
+				SkipPreflight: true,
+				FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
+					return projectDir, nil
+				},
+			})
+			if code != exitcode.ExitPreflightFail {
+				t.Fatalf("RunUp = %d, want %d\n%s", code, exitcode.ExitPreflightFail, out.String())
+			}
+
+			got, err := registry.Read("busy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(got.Ports, c.prior) {
+				t.Errorf("Ports = %v, want %v", got.Ports, c.prior)
+			}
+			if got.Status != registry.StatusFailed {
+				t.Errorf("Status = %q, want %q", got.Status, registry.StatusFailed)
+			}
+		})
+	}
+}
+
 func TestRunUp_RunningEntryStillRefusedWhenDockerCannotTell(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -284,6 +386,129 @@ func TestRunUp_RunningEntryStillRefusedWhenDockerCannotTell(t *testing.T) {
 				t.Errorf("output does not explain the refusal:\n%s", output)
 			}
 		})
+	}
+}
+
+func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
+	services := func(splice containers.Info) []containers.Info {
+		return []containers.Info{
+			{Service: "canton", State: "running", Health: "healthy"},
+			{Service: "postgres", State: "running", Health: "healthy"},
+			{Service: "nginx", State: "running", Health: "healthy"},
+			splice,
+		}
+	}
+	healthy := services(containers.Info{Service: "splice", State: "running", Health: "healthy"})
+	degraded := services(containers.Info{Service: "splice", State: "running", Health: "unhealthy"})
+	exited := []containers.Info{{Service: "canton", State: "exited", ExitCode: 137}}
+
+	cases := []struct {
+		name     string
+		status   registry.Status
+		live     []containers.Info
+		probeErr error
+		stopErr  error
+		want     int
+		stops    bool
+	}{
+		{name: "creating", status: registry.StatusCreating, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "failed", status: registry.StatusFailed, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "stopping", status: registry.StatusStopping, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "partial", status: registry.StatusPartial, live: degraded, want: exitcode.ExitSuccess, stops: true},
+		{name: "partial but every service is healthy", status: registry.StatusPartial, live: healthy, want: exitcode.ExitUserError},
+		{name: "running", status: registry.StatusRunning, live: healthy, want: exitcode.ExitUserError},
+		{name: "running with an unhealthy service", status: registry.StatusRunning, live: degraded, want: exitcode.ExitUserError},
+		{name: "failed with no live container", status: registry.StatusFailed, live: exited, want: exitcode.ExitSuccess},
+		{name: "failed and Docker cannot tell", status: registry.StatusFailed, probeErr: errors.New("no daemon"), want: exitcode.ExitSuccess},
+		{name: "stopped", status: registry.StatusStopped, live: healthy, want: exitcode.ExitSuccess},
+		{name: "stop fails", status: registry.StatusFailed, live: healthy, stopErr: errors.New("compose down failed"), want: exitcode.ExitRuntimeFailure, stops: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			const name = "unfinished"
+			seedStaleRunning(t, name, tc.live, tc.probeErr)
+			state, err := registry.Read(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state.Parties = map[string]registry.PartyRef{"alice": {}}
+			if err := MarkStatus(state, tc.status); err != nil {
+				t.Fatal(err)
+			}
+
+			stub := &composeRunnerStub{}
+			var stopped []string
+			prev := stopProjectContainers
+			t.Cleanup(func() { stopProjectContainers = prev })
+			stopProjectContainers = func(_ context.Context, project string) error {
+				if stub.upCalls > 0 {
+					t.Error("stopped the containers after starting new ones")
+				}
+				if files, _ := filepath.Glob(filepath.Join(registry.DataDirFor(name), "*.yaml")); len(files) > 0 {
+					t.Errorf("wrote %v under running containers", files)
+				}
+				stopped = append(stopped, project)
+				return tc.stopErr
+			}
+
+			code, output := runUpWithStub(t, name, stub)
+			if code != tc.want {
+				t.Fatalf("RunUp = %d, want %d\n%s", code, tc.want, output)
+			}
+			var want []string
+			if tc.stops {
+				want = []string{"canton-" + name}
+			}
+			if !slices.Equal(stopped, want) {
+				t.Errorf("stopped %v, want %v", stopped, want)
+			}
+			if warned := strings.Contains(output, "did not finish"); warned != tc.stops {
+				t.Errorf("warned about the unfinished operation: %v, want %v\n%s", warned, tc.stops, output)
+			}
+			if started := stub.upCalls > 0; started != (tc.want == exitcode.ExitSuccess) {
+				t.Errorf("compose up ran: %v with exit code %d", started, code)
+			}
+			after, err := registry.Read(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := after.Parties["alice"]; !ok {
+				t.Errorf("parties = %v, want the earlier ones kept", after.Parties)
+			}
+		})
+	}
+}
+
+func recordDockerCalls(t *testing.T) (calls func() string) {
+	t.Helper()
+	if _, err := exec.LookPath("/bin/sh"); err != nil {
+		t.Skip("/bin/sh not available")
+	}
+	bin := t.TempDir()
+	callLog := filepath.Join(bin, "calls.log")
+	script := "#!/bin/sh\necho \"$*\" >>'" + callLog + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	return func() string {
+		b, err := os.ReadFile(callLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+}
+
+func TestStopProjectContainersKeepsVolumesAndImages(t *testing.T) {
+	calls := recordDockerCalls(t)
+	if err := stopProjectContainers(context.Background(), "canton-ms"); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(); got != "compose -p canton-ms down --remove-orphans\n" {
+		t.Errorf("docker calls = %q", got)
 	}
 }
 

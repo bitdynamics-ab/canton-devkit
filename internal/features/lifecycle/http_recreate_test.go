@@ -5,10 +5,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -184,4 +190,38 @@ func TestRecreate_BringsUpWithSavedProfiles(t *testing.T) {
 		t.Fatalf("status = %d, want 202", resp.StatusCode)
 	}
 	assertBroughtUpWithSavedProfiles(t, name, want, results)
+}
+
+func TestRecreate_KeepsVolumesAndAliases(t *testing.T) {
+	if _, err := exec.LookPath("/bin/sh"); err != nil {
+		t.Skip("/bin/sh not available")
+	}
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	const name = "recreate-aliases"
+	seedStoppedWithAliases(t, name)
+	results := runRealUpWithFakes(t)
+
+	bin := t.TempDir()
+	callLog := filepath.Join(bin, "calls.log")
+	script := "#!/bin/sh\necho \"$*\" >>'" + callLog + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	hub := stream.New()
+	t.Cleanup(func() { hub.Close() })
+
+	realRecreateWork(context.Background(), hub, name, splice.LatestAlias)
+
+	if got := <-results; got.code != exitcode.ExitSuccess {
+		t.Fatalf("up after down = %d, want ExitSuccess\n%s", got.code, got.output)
+	}
+	calls, err := os.ReadFile(callLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(calls), "compose -p canton-"+name+" down") || strings.Contains(string(calls), "--volumes") {
+		t.Errorf("docker calls = %q, want a down that keeps the volumes", calls)
+	}
+	assertAliasesKept(t, name)
 }

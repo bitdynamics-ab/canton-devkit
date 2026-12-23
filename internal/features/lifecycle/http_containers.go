@@ -155,6 +155,10 @@ func containersList(ctx context.Context, project string) ([]ContainerHealth, err
 	if err != nil {
 		return nil, err
 	}
+	return containerHealth(infos), nil
+}
+
+func containerHealth(infos []containers.Info) []ContainerHealth {
 	out := make([]ContainerHealth, 0, len(infos))
 	for _, c := range infos {
 		out = append(out, ContainerHealth{
@@ -167,7 +171,7 @@ func containersList(ctx context.Context, project string) ([]ContainerHealth, err
 			ExitCode: c.ExitCode,
 		})
 	}
-	return out, nil
+	return out
 }
 
 func handleContainerLogs() http.HandlerFunc {

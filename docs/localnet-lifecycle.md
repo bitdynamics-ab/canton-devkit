@@ -108,6 +108,9 @@ Notes:
   stack from the recorded version and profiles. `localnet start` on an
   instance whose containers are already gone transparently falls back to
   a full `up` for you.
+- When the last operation on an instance failed or was interrupted, its
+  containers can still be running. `up` stops them, says so, and starts
+  the instance again with its data volumes.
 - `localnet remove` (alias: `clean`, below) is the only command that
   removes **data volumes and registry state** — it is not part of the
   reversible set.

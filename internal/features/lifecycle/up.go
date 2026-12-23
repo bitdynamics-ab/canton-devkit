@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/signal"
 	"slices"
 	"strings"
@@ -187,6 +188,45 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	prog.FinishStep(progress.StepFetchSplice, "")
 
 	prog.StartStep(progress.StepPersistState, "")
+	var priorPorts map[string]int
+	var priorImageDigests map[string]string
+	var priorParties map[string]registry.PartyRef
+	var priorTokens map[string]registry.TokenRef
+	if prior, err := registry.Read(opts.Name); err == nil {
+		if prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior) {
+			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+			if probeErr != nil || live {
+				prog.FailStep(progress.StepPersistState, fmt.Sprintf(
+					"instance %q is already running — stop it first with "+
+						"`localnet down %s`, or bounce it with `localnet restart %s`",
+					opts.Name, opts.Name, opts.Name), probeErr)
+				return exitcode.ExitUserError
+			}
+			prog.Warn(fmt.Sprintf(
+				"registry says %q is running, but Docker has no running containers "+
+					"for project %s; treating it as stopped",
+				opts.Name, prior.ComposeProject))
+		}
+		if unfinished(prior.Status) {
+			if live, _ := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers); live {
+				prog.Warn(fmt.Sprintf(
+					"the last operation on %q did not finish; stopping its containers before starting again (volumes are kept)",
+					opts.Name))
+				if err := stopProjectContainers(ctx, prior.ComposeProject); err != nil {
+					prog.FailStep(progress.StepPersistState,
+						fmt.Sprintf("Failed to stop the containers left by the last operation on %q", opts.Name), err)
+					return exitcode.ExitRuntimeFailure
+				}
+			}
+		}
+		priorPorts = prior.Ports
+		priorParties = prior.Parties
+		priorTokens = prior.Tokens
+		if prior.SpliceVersion == version.Tag {
+			priorImageDigests = prior.ImageDigests
+		}
+	}
+
 	dataDir := registry.DataDirFor(opts.Name)
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
@@ -269,30 +309,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			version.Tag, TokensV2ProfileName, TokensV2ProfileName))
 	}
 
-	var priorPorts map[string]int
-	var priorImageDigests map[string]string
-	if prior, err := registry.Read(opts.Name); err == nil {
-		if prior.Status == registry.StatusRunning {
-			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
-			if probeErr != nil || live {
-				prog.FailStep(progress.StepPersistState, fmt.Sprintf(
-					"instance %q is already running — stop it first with "+
-						"`localnet down %s`, or bounce it with `localnet restart %s`",
-					opts.Name, opts.Name, opts.Name), probeErr)
-				return exitcode.ExitUserError
-			}
-			prog.Warn(fmt.Sprintf(
-				"registry says %q is running, but Docker has no running containers "+
-					"for project %s; treating it as stopped",
-				opts.Name, prior.ComposeProject))
-		}
-		priorPorts = prior.Ports
-		if prior.SpliceVersion == version.Tag {
-			priorImageDigests = prior.ImageDigests
-		}
-	}
-
 	state := registry.NewState(opts.Name, version.Tag)
+	state.Tokens = priorTokens
+	if priorParties != nil {
+		state.Parties = priorParties
+	}
 	state.ComposeProject = "canton-" + opts.Name
 	state.ComposeFiles = composeFiles
 	state.Profiles = enabledProfiles
@@ -328,6 +349,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		uiOverrides, err = ReuseOrAllocateUIPorts(portEnvVars, priorPorts)
 	}
 	if err != nil {
+		state.Ports = map[string]int{}
+		maps.Copy(state.Ports, priorPorts)
+		markFailed(state, prog.Err())
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
 			prog.FailStep(progress.StepPersistState,
@@ -607,6 +631,31 @@ func liveContainersExist(ctx context.Context, project string, list func(context.
 		}
 	}
 	return false, nil
+}
+
+var stopProjectContainers = func(ctx context.Context, project string) error {
+	return (&docker.ComposeRunner{ProjectName: project}).Stop(ctx, false)
+}
+
+func unfinished(s registry.Status) bool {
+	switch s {
+	case registry.StatusCreating, registry.StatusFailed, registry.StatusPartial, registry.StatusStopping:
+		return true
+	}
+	return false
+}
+
+func runsDespitePartial(ctx context.Context, s *registry.State) bool {
+	if s.Status != registry.StatusPartial {
+		return false
+	}
+	infos, err := listProjectContainers(ctx, s.ComposeProject)
+	if err != nil {
+		return false
+	}
+	health := containerHealth(infos)
+	annotateOneShots(health, s)
+	return evalStatus(s.Status, health, coreServicesFor(s.SpliceVersion)) == registry.StatusRunning
 }
 
 type versionRequest struct {
