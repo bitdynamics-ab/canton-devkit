@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,8 @@ const (
 	readinessTimeout  = 25 * time.Minute
 	readinessPollWait = 3 * time.Second
 )
+
+var spliceHealthCheck = []string{"bash", "/app/health-check.sh"}
 
 type ComposeRunner struct {
 	ProjectName  string
@@ -120,16 +124,7 @@ func (c *ComposeRunner) WaitForHealthy(ctx context.Context) error {
 			return nil
 		}
 
-		// Out-of-band readyz fallback for the V2 alpha track: the
-		// upstream `-dev` splice image's in-container HEALTHCHECK probe
-		// is broken (its URL never resolves), so docker-reported health
-		// stays `starting` forever even after the validator's
-		// `/api/validator/readyz` returns 200. When the only non-ready
-		// services are splice-shaped and in running/starting, probe
-		// readyz via `docker exec` and treat a 200 as ready. Stable
-		// splice (0.6.4) is unaffected — its healthcheck works, so the
-		// snapshot flips healthy before this fallback runs.
-		if c.allBlockersAreSpliceStarting(lastSnapshot) && c.spliceReadyzOK(ctx, lastSnapshot) {
+		if c.allBlockersAreSpliceStarting(lastSnapshot) && c.spliceReady(ctx, lastSnapshot) {
 			return nil
 		}
 
@@ -168,18 +163,46 @@ func (c *ComposeRunner) allBlockersAreSpliceStarting(raw []byte) bool {
 	return sawSplice
 }
 
-func (c *ComposeRunner) spliceReadyzOK(ctx context.Context, raw []byte) bool {
+func (c *ComposeRunner) spliceReady(ctx context.Context, raw []byte) bool {
 	name := spliceContainerName(raw)
 	if name == "" {
 		return false
 	}
+	check := c.healthCheck(ctx, name)
+	if len(check) == 0 {
+		return false
+	}
+	if c.execSucceeds(ctx, name, check...) {
+		return true
+	}
+	return slices.Equal(check, spliceHealthCheck) &&
+		c.execSucceeds(ctx, name, "curl", "-sf", "-o", "/dev/null", "http://localhost:2903/api/validator/readyz")
+}
+
+func (c *ComposeRunner) healthCheck(ctx context.Context, container string) []string {
+	inspectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := c.command(inspectCtx, "container", "inspect", "--format", "{{json .Config.Healthcheck.Test}}", container).Output()
+	if err != nil {
+		return nil
+	}
+	var test []string
+	if json.Unmarshal(out, &test) != nil || len(test) < 2 {
+		return nil
+	}
+	switch test[0] {
+	case "CMD":
+		return test[1:]
+	case "CMD-SHELL":
+		return []string{"/bin/sh", "-c", test[1]}
+	}
+	return nil
+}
+
+func (c *ComposeRunner) execSucceeds(ctx context.Context, container string, argv ...string) bool {
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := c.command(probeCtx,
-		"exec", name,
-		"curl", "-sf", "-o", "/dev/null",
-		"http://localhost:2903/api/validator/readyz")
-	return cmd.Run() == nil
+	return c.command(probeCtx, append([]string{"exec", container}, argv...)...).Run() == nil
 }
 
 func spliceContainerName(raw []byte) string {
