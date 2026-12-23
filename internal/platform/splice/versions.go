@@ -131,9 +131,9 @@ func strictestForMajor(major string, field func(Version) uint64) uint64 {
 	return max
 }
 
-const defaultMinMemoryBytesFallback uint64 = 4_000_000_000
+const defaultMinMemoryBytesFallback uint64 = 8_000_000_000
 
-const defaultRecommendedMemoryBytesFallback uint64 = 6_000_000_000
+const defaultRecommendedMemoryBytesFallback uint64 = 12_000_000_000
 
 func Supported() []string {
 	out := make([]string, 0, len(SupportedVersions))

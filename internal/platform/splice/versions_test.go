@@ -171,16 +171,21 @@ func TestMinMemoryFor_UncuratedInheritsMajorFloor(t *testing.T) {
 	}
 }
 
-func TestLatestAliasHasCuratedMemoryFloors(t *testing.T) {
-	latest, err := Resolve("latest")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := MinMemoryFor(latest); got <= defaultMinMemoryBytesFallback {
-		t.Errorf("default version %s has minimum %d; its release line needs min_memory_bytes", latest.Tag, got)
-	}
-	if got := RecommendedMemoryFor(latest); got <= defaultRecommendedMemoryBytesFallback {
-		t.Errorf("default version %s has recommendation %d; its release line needs recommended_memory_bytes", latest.Tag, got)
+func TestMemoryFloorsByReleaseLine(t *testing.T) {
+	for _, c := range []struct {
+		version          Version
+		min, recommended uint64
+	}{
+		{SupportedVersions["0.5.18"], 4_000_000_000, 6_000_000_000},
+		{SupportedVersions["0.11.0"], 8_000_000_000, 12_000_000_000},
+		{Version{Tag: "9.9.9", Major: "9.9"}, 8_000_000_000, 12_000_000_000},
+	} {
+		if got := MinMemoryFor(c.version); got != c.min {
+			t.Errorf("MinMemoryFor(%q) = %d, want %d", c.version.Tag, got, c.min)
+		}
+		if got := RecommendedMemoryFor(c.version); got != c.recommended {
+			t.Errorf("RecommendedMemoryFor(%q) = %d, want %d", c.version.Tag, got, c.recommended)
+		}
 	}
 }
 
@@ -210,9 +215,9 @@ func TestMinMemoryFor_ExplicitOverrideWins(t *testing.T) {
 }
 
 func TestRecommendedMemoryFor_NeverBelowMin(t *testing.T) {
-	v := Version{Tag: "custom", Major: "orphan-major", MinMemoryBytes: 10_000_000_000}
-	if got := RecommendedMemoryFor(v); got != 10_000_000_000 {
-		t.Errorf("RecommendedMemoryFor(min-only) = %d, want raised to MinMemoryFor %d", got, 10_000_000_000)
+	v := Version{Tag: "custom", Major: "orphan-major", MinMemoryBytes: 14_000_000_000}
+	if got := RecommendedMemoryFor(v); got != 14_000_000_000 {
+		t.Errorf("RecommendedMemoryFor(min-only) = %d, want raised to MinMemoryFor %d", got, 14_000_000_000)
 	}
 }
 

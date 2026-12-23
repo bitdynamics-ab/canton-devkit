@@ -59,16 +59,16 @@
       "commit": "c73201833f52b48d72a4e5daa8250818755f6dea",
       "content_sha": "6e8bc9fbfb83909399e523764f0e19fa163b2be3a4a95c4af64e39ce2202b190",
       "size": 247674775,
-      "major": "0.11",
-      "min_memory_bytes": 8000000000,
-      "recommended_memory_bytes": 12000000000
+      "major": "0.11"
     },
     {
       "tag": "0.5.18",
       "commit": "b162650cd18df5b96dddeffd9bd48be5b2ff37d7",
       "content_sha": "1a9d0b329cd7c9f76c04085674b9e8dc98169064b0404d007d7e2b22cb582150",
       "size": 124198413,
-      "major": "0.5"
+      "major": "0.5",
+      "min_memory_bytes": 4000000000,
+      "recommended_memory_bytes": 6000000000
     },
     {
       "tag": "0.6.10",
