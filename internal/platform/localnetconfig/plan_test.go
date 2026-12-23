@@ -294,7 +294,7 @@ func TestPlanDiscoversProjectDARs(t *testing.T) {
 	src := "version: 1\npackages:\n  - project: app\n  - dar: deps/token.dar\n  - name: mono\n    project: mono\n"
 	plan := planOK(t, src, PlanInput{Dirs: []string{dir}})
 	app, token, mono := plan.Packages[0], plan.Packages[1], plan.Packages[2]
-	if app.Name != "app" || app.Source != PackageSourceDaml || len(app.DARs) != 1 || app.DARs[0].Name != "my-app" || app.DARs[0].Version != "1.2.0" || !app.DARs[0].Exists {
+	if app.Name != "my-app" || app.Source != PackageSourceDaml || len(app.DARs) != 1 || app.DARs[0].Name != "my-app" || app.DARs[0].Version != "1.2.0" || !app.DARs[0].Exists {
 		t.Errorf("app = %+v", app)
 	}
 	if token.Path != filepath.Join(dir, "deps", "token.dar") || !token.DARs[0].Exists {

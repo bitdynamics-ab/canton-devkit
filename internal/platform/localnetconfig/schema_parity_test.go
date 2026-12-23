@@ -107,7 +107,7 @@ var loaderOnlyCases = []struct {
 }{
 	{"duplicate validator", "version: 1\nvalidators: [{name: a}, {name: a}]\n"},
 	{"validator named after a synchronizer's node", "version: 1\ndedicatedSynchronizers: {s1: {}}\nvalidators: [{name: s1-sequencer}]\n"},
-	{"duplicate project folder", "version: 1\npackages: [{project: a/daml}, {project: b/daml}]\n"},
+	{"same project twice", "version: 1\npackages: [{project: app}, {project: app}]\n"},
 	{"unknown synchronizer", "version: 1\nvalidators: [{name: a, synchronizers: [{name: s1}]}]\n"},
 	{"unsupported Splice line", "version: 1\nspliceVersion: 0.8.4\n"},
 	{"unknown upload target", "version: 1\npackages: [{dar: a.dar, uploadTo: [nobody]}]\n"},

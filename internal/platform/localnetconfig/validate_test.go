@@ -242,9 +242,8 @@ func TestValidatePackages(t *testing.T) {
 		{"both", syncs + "packages: [{dar: a.dar, project: .}]\n", []string{"error packages[0]: set exactly one of dar, project"}},
 		{"neither", syncs + "packages: [{name: a}]\n", []string{"error packages[0]: set exactly one of dar, project"}},
 		{"duplicate name", syncs + "packages: [{name: app, project: .}, {name: app, project: other}]\n", []string{`error packages[1].name: package name "app" is already used by packages[0]; set a different name`}},
-		{"duplicate project folder", syncs + "packages: [{project: a/daml}, {project: b/daml}]\n", []string{`error packages[1].project: package name "daml" is already used by packages[0]; set a different name`}},
-		{"project folder and file name", syncs + "packages: [{dar: a/daml.dar}, {project: b/daml}]\n", []string{`error packages[1].project: package name "daml" is already used by packages[0]; set a different name`}},
-		{"same project folder, named apart", syncs + "packages: [{project: a/daml}, {name: b, project: b/daml}]\n", nil},
+		{"same project twice", syncs + "packages: [{project: a/daml}, {project: ./a/daml}]\n", []string{`error packages[1].project: package name "a/daml" is already used by packages[0]; set a different name`}},
+		{"same folder name, files not readable", syncs + "packages: [{project: a/daml}, {project: b/daml}]\n", nil},
 		{"duplicate file name", syncs + "packages: [{dar: a/token.dar}, {dar: b/token.dar}]\n", []string{`error packages[1].dar: package name "token" is already used by packages[0]; set a different name`}},
 		{"empty uploadTo", syncs + "packages: [{dar: a.dar, uploadTo: []}]\n", []string{"error packages[0].uploadTo: must not be empty; omit uploadTo to upload to every validator"}},
 		{"unknown target", syncs + "packages: [{dar: a.dar, uploadTo: [sv, nope]}]\n", []string{`error packages[0].uploadTo[1]: unknown upload target "nope" (expected sv or a validator: provider, trader)`}},
@@ -300,6 +299,33 @@ func TestValidateResolvesPackagePaths(t *testing.T) {
 	}
 	if got := validateSrc(t, src, ValidateEnv{}); len(got) != 0 {
 		t.Errorf("without dirs the files are not checked: %v", got)
+	}
+}
+
+func TestValidateNamesProjectsAfterTheirDamlYAML(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "licensing", "daml", "daml.yaml"), "name: licensing\nversion: 1.0.0\n")
+	writeFile(t, filepath.Join(dir, "settlement", "daml", "daml.yaml"), "name: settlement\nversion: 1.0.0\n")
+	writeFile(t, filepath.Join(dir, "fork", "daml.yaml"), "name: licensing\nversion: 2.0.0\n")
+	writeFile(t, filepath.Join(dir, "x", "mono", "multi-package.yaml"), "packages: []\n")
+	writeFile(t, filepath.Join(dir, "y", "mono", "multi-package.yaml"), "packages: []\n")
+	clash := func(name string) string {
+		return `error packages[1].project: package name "` + name + `" is already used by packages[0]; set a different name`
+	}
+	for _, tc := range []struct {
+		name, packages, want string
+	}{
+		{"same folder, different names", "{project: licensing/daml}, {project: settlement/daml}", ""},
+		{"different folders, same name", "{project: licensing/daml}, {project: fork}", clash("licensing")},
+		{"same name, named apart", "{project: licensing/daml}, {name: fork, project: fork}", ""},
+		{"multi-package folders", "{project: x/mono}, {project: y/mono}", clash("mono")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := validateSrc(t, "version: 1\npackages: ["+tc.packages+"]\n", ValidateEnv{Dirs: []string{dir}})
+			if strings.Join(got, "\n") != tc.want {
+				t.Errorf("issues = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

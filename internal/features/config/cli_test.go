@@ -258,7 +258,7 @@ func TestPlan_PrintsTheNodesPortsAndPackages(t *testing.T) {
 		"alice-user  provider   alice          CanReadAsAnyParty, alice: CanActAs",
 		"viewer      provider   -              -",
 		"settle   dar      settle.dar  settle.dar                    provider, trader",
-		"app      project  app         my-app-1.2.0.dar (not built)  app-provider, provider, trader",
+		"my-app   project  app         my-app-1.2.0.dar (not built)  app-provider, provider, trader",
 		"empty    project  empty       -                             app-provider, provider, trader",
 		"settle   private-sync-1  provider, trader",
 		"Databases: devkit-mediator-private-sync-1, devkit-sequencer-private-sync-1, participant-provider, participant-trader, validator-provider, validator-trader",

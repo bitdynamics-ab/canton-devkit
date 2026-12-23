@@ -470,8 +470,10 @@ func packageName(pkg Package, dirs []string) string {
 		return pkg.Name
 	case pkg.DAR != "":
 		return darStem(pkg.DAR)
+	case pkg.Project != "" && len(dirs) == 0:
+		return filepath.Clean(pkg.Project)
 	case pkg.Project != "":
-		return filepath.Base(resolvePath(dirs, pkg.Project))
+		return projectName(resolvePath(dirs, pkg.Project))
 	}
 	return ""
 }
