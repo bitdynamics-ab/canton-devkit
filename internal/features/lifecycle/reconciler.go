@@ -252,7 +252,9 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 		case "unhealthy":
 			anyBad = true
 		case "starting":
-			allHealthy = false
+			if cached != registry.StatusRunning || c.State != "running" {
+				allHealthy = false
+			}
 		case "healthy", "":
 			if c.State != "running" {
 				allHealthy = false

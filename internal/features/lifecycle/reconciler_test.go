@@ -113,6 +113,54 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 	}
 }
 
+func TestReconcileOne_KeepsARunningInstanceWhileSpliceIsStarting(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		beforeProbe registry.Status
+	}{
+		{"running before the probe", registry.StatusRunning},
+		{"start finished during the probe", registry.StatusStopped},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			resetCantonPortsCache()
+			state := registry.NewState("inst", "0.10.4")
+			state.Status = tc.beforeProbe
+			state.ComposeProject = "canton-inst"
+			if err := registry.Write(state); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+
+			origList, origCore, origCapture := reconcileContainersList, coreServicesFor, captureInstancePorts
+			t.Cleanup(func() {
+				reconcileContainersList, coreServicesFor, captureInstancePorts = origList, origCore, origCapture
+			})
+			coreServicesFor = func(string) []string { return []string{"canton", "splice"} }
+			captureInstancePorts = func(context.Context, *registry.State) map[string]int { return nil }
+			reconcileContainersList = func(context.Context, string) ([]ContainerHealth, error) {
+				state.Status = registry.StatusRunning
+				if err := registry.Write(state); err != nil {
+					t.Fatalf("finish start: %v", err)
+				}
+				return []ContainerHealth{
+					{Service: "canton", State: "running", Health: "healthy"},
+					{Service: "splice", State: "running", Health: "starting"},
+				}, nil
+			}
+
+			ReconcileOne(context.Background(), "inst")
+
+			got, err := registry.Read("inst")
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			if got.Status != registry.StatusRunning {
+				t.Errorf("status = %q, want %q", got.Status, registry.StatusRunning)
+			}
+		})
+	}
+}
+
 func TestEvalStatus(t *testing.T) {
 	healthy := ContainerHealth{State: "running", Health: "healthy"}
 	noHealthcheckRunning := ContainerHealth{State: "running"}
@@ -162,6 +210,54 @@ func TestEvalStatus(t *testing.T) {
 		{
 			name:       "mixed healthy + starting (no bad) → partial",
 			cached:     registry.StatusFailed,
+			containers: []ContainerHealth{healthy, starting},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached running + starting → running (up already found it ready)",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{healthy, starting},
+			want:       registry.StatusRunning,
+		},
+		{
+			name:       "cached running + starting + unhealthy → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{starting, unhealthy},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached running + starting + restarting → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{starting, restarting},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached running + starting + exited → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{starting, exited},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached running + starting + paused → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{starting, {State: "paused", Health: "starting"}},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached running + container only created → partial",
+			cached:     registry.StatusRunning,
+			containers: []ContainerHealth{healthy, {State: "created", Health: "starting"}},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached partial + starting → partial",
+			cached:     registry.StatusPartial,
+			containers: []ContainerHealth{healthy, starting},
+			want:       registry.StatusPartial,
+		},
+		{
+			name:       "cached stopped + starting → partial (started out-of-band)",
+			cached:     registry.StatusStopped,
 			containers: []ContainerHealth{healthy, starting},
 			want:       registry.StatusPartial,
 		},
