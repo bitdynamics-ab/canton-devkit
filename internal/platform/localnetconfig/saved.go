@@ -238,13 +238,15 @@ func InstanceBaseline(name string) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, fmt.Errorf("its state cannot be read: %w", err)
 	}
-	plan, basis, err := PlanOf(existing)
-	if err != nil {
+	base := Baseline{SpliceVersion: existing.SpliceVersion, RunsHere: RunsHere(existing), Project: SavedProject(existing)}
+	if existing.RemovalPending {
+		return base, fmt.Errorf("the last `localnet up %s --recreate` did not finish; the next up finishes it, which deletes the ledger data", name)
+	}
+	if base.Plan, base.Basis, err = PlanOf(existing); err != nil {
 		return Baseline{}, err
 	}
-	unfinished, err := UnfinishedPlans(existing)
-	if err != nil {
+	if base.Unfinished, err = UnfinishedPlans(existing); err != nil {
 		return Baseline{}, err
 	}
-	return Baseline{Plan: plan, Basis: basis, Unfinished: unfinished, SpliceVersion: existing.SpliceVersion, RunsHere: RunsHere(existing), Project: SavedProject(existing)}, nil
+	return base, nil
 }

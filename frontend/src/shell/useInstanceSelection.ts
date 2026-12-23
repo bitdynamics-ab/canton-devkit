@@ -143,6 +143,7 @@ export function InstanceSelectionProvider({ children }: { children: ReactNode })
   const select = useCallback(
     (name: string) => {
       const next = new URLSearchParams(paramsRef.current);
+      if (next.get("instance") !== name) next.delete("tab");
       next.set("instance", name);
       setParams(next, { replace: false });
     },

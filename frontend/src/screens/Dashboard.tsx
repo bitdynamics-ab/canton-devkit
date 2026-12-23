@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { W, wMono, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { IcPlus } from "../components/icons";
@@ -16,6 +17,7 @@ export function Dashboard() {
   const sel = useInstanceSelection();
   const create = useCreateInstance();
   const showSkeleton = useLoadingDelay(sel.loading);
+  const [params, setParams] = useSearchParams();
 
   if (sel.loading) {
     return showSkeleton ? <DetailLoading /> : null;
@@ -26,7 +28,8 @@ export function Dashboard() {
   if (sel.instances.length === 0) {
     return <EmptyState onCreate={create.open} />;
   }
-  if (!sel.selected) {
+  const { selected } = sel;
+  if (!selected) {
     // Instances exist but none is running and none is pinned in the URL —
     // auto-pick returns null. Nudge the user to choose from the switcher.
     return <NoSelection />;
@@ -39,17 +42,27 @@ export function Dashboard() {
   // instance is up. Once status flips off "creating" the Overview takes over.
   return isCreating ? (
     <CreatingPanel
-      name={sel.selected}
+      name={selected}
       splice={selectedRow?.splice_version}
       ports={selectedRow?.ports}
       onRefresh={sel.refresh}
     />
   ) : (
     <InstanceOverview
-      name={sel.selected}
+      name={selected}
       statusHint={selectedRow?.status}
       ports={selectedRow?.ports}
       onChanged={sel.refresh}
+      initialTab={params.get("tab")}
+      onTab={(tab) => {
+        const next = new URLSearchParams(params);
+        if (tab === "overview") next.delete("tab");
+        else {
+          next.set("tab", tab);
+          next.set("instance", selected);
+        }
+        if (next.toString() !== params.toString()) setParams(next, { replace: true });
+      }}
     />
   );
 }

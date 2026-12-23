@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { Dashboard } from "./Dashboard";
-import { InstanceSelectionProvider } from "../shell/useInstanceSelection";
+import { InstanceSelectionProvider, useInstanceSelection } from "../shell/useInstanceSelection";
 import { CreateInstanceProvider } from "../shell/useCreateInstance";
 
 // The Overview ("/") is detail-only: it renders exactly one instance —
@@ -181,6 +182,75 @@ describe("Dashboard (detail-only Overview)", () => {
     await waitFor(() => {
       expect(screen.getByText("Snapshots")).toBeInTheDocument();
     });
+  });
+
+  it("keeps the open tab in the address, also for the next instance", async () => {
+    mockListResponse([
+      { name: "demo", status: "running" },
+      { name: "hubble", status: "running" },
+    ]);
+    function Address() {
+      const { select } = useInstanceSelection();
+      return (
+        <>
+          <output aria-label="address">{useLocation().search}</output>
+          <button onClick={() => select("hubble")}>pick hubble</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/?instance=demo&tab=snapshots"]}>
+        <InstanceSelectionProvider>
+          <CreateInstanceProvider>
+            <Address />
+            <Dashboard />
+          </CreateInstanceProvider>
+        </InstanceSelectionProvider>
+      </MemoryRouter>,
+    );
+    const address = () => screen.getByLabelText("address").textContent;
+    expect(await screen.findByRole("button", { name: /download snapshot/i })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "pick hubble" }));
+    expect(await screen.findByRole("heading", { name: "hubble" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /download snapshot/i })).toBeInTheDocument();
+    expect(address()).toBe("?instance=hubble&tab=snapshots");
+
+    await userEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(address()).toBe("?instance=hubble");
+  });
+
+  it.each([
+    ["is picked with the tab", "/"],
+    ["comes with a tab but no name", "/?tab=snapshots"],
+  ])("stays with an instance that %s when it starts again", async (_how, address) => {
+    const instances = [
+      { name: "demo", status: "running" },
+      { name: "hubble", status: "running" },
+    ];
+    mockListResponse(instances);
+    function Refresh() {
+      return <button onClick={useInstanceSelection().refresh}>refresh</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <InstanceSelectionProvider>
+          <CreateInstanceProvider>
+            <Refresh />
+            <Dashboard />
+          </CreateInstanceProvider>
+        </InstanceSelectionProvider>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Snapshots" }));
+    instances[0].status = "creating";
+    await userEvent.click(screen.getByRole("button", { name: "refresh" }));
+    expect(await screen.findByText(/safe to leave/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "demo" })).toBeInTheDocument();
+
+    instances[0].status = "running";
+    await userEvent.click(screen.getByRole("button", { name: "refresh" }));
+    expect(await screen.findByRole("button", { name: /download snapshot/i })).toBeInTheDocument();
   });
 
   it("renders the EmptyState when no instances are registered", async () => {

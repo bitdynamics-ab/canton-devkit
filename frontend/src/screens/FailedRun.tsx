@@ -1,24 +1,25 @@
 import type { ReactNode } from "react";
 import { W, fs } from "../tokens";
-import { remediationForCode } from "./remediation";
+import { remediationForCode, remediationWhileApplying } from "./remediation";
 import type { ProgressState } from "./useCreateProgress";
 
-function problemOf(name: string, { banner }: ProgressState): string {
-  if (banner.kind !== "failed") return `Creating ${name} was cancelled.`;
+function problemOf(name: string, { banner }: ProgressState, applying: boolean): string {
+  if (banner.kind !== "failed") return `Applying the LocalNet config to ${name} was cancelled. Apply it again to finish.`;
   const reason = banner.cause ?? banner.summary ?? "the bring-up failed";
   if (banner.step === "provision") return `${name} is up, but applying its LocalNet config failed: ${reason}`;
   if (banner.step === "verify") return `${name} is up, but it did not pass the check against its LocalNet config: ${reason}`;
-  return `Could not create ${name}: ${reason}`;
+  return applying ? `Could not apply the LocalNet config to ${name}: ${reason}` : `Could not create ${name}: ${reason}`;
 }
 
-function RunAdvice({ banner }: ProgressState) {
-  const advice = remediationForCode(banner.kind === "failed" ? banner.errorCode : undefined);
+function RunAdvice({ name, progress: { banner }, applying }: { name: string; progress: ProgressState; applying: boolean }) {
+  const code = banner.kind === "failed" ? banner.errorCode : undefined;
+  const advice = applying ? remediationWhileApplying(name, code) : remediationForCode(code);
   if (!advice) return null;
   return (
     <div style={{ color: W.text2, fontSize: fs.label, marginTop: 6, overflowWrap: "anywhere" }}>
-      <strong>{advice.title}</strong>
+      {advice.title && <strong>{advice.title}</strong>}
       <ul style={{ margin: "4px 0 0", paddingLeft: 18, lineHeight: 1.55 }}>
-        {advice.steps.map((step) => (
+        {advice.steps?.map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ul>
@@ -26,11 +27,11 @@ function RunAdvice({ banner }: ProgressState) {
   );
 }
 
-export function FailedRun({ name, progress }: { name: string; progress: ProgressState }) {
+export function FailedRun({ name, progress, applying = false }: { name: string; progress: ProgressState; applying?: boolean }) {
   return (
     <div role="alert" style={{ color: W.err, minWidth: 0, overflowWrap: "anywhere" }}>
-      <div style={{ whiteSpace: "pre-wrap" }}>{problemOf(name, progress)}</div>
-      <RunAdvice {...progress} />
+      <div style={{ whiteSpace: "pre-wrap" }}>{problemOf(name, progress, applying)}</div>
+      <RunAdvice name={name} progress={progress} applying={applying} />
     </div>
   );
 }

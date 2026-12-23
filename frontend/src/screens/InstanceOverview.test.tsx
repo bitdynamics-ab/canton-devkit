@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { InstanceOverview } from "./InstanceOverview";
 import { ConfirmHost } from "../components/ConfirmDialog";
+import { CONFIG_YAML, configStatus, exportedConfig, stubEvents } from "../test/localnetConfig";
 
 // Routes every fetch InstanceOverview fires. `cfg` tweaks the branches
 // individual tests care about; everything else returns a sane running-
@@ -14,6 +15,7 @@ function setupFetch(
     instanceStatus?: string;
     containers?: unknown;
     participants?: Promise<string[]>;
+    plain?: boolean;
   } = {},
 ) {
   const calls: { url: string; method: string; body?: unknown }[] = [];
@@ -76,6 +78,10 @@ function setupFetch(
           },
         ],
       });
+
+    if (url.endsWith("/config/export")) return json(exportedConfig(cfg.plain ? "inferred" : "saved"));
+    if (url.endsWith("/config")) return json(configStatus());
+    if (url === "/api/config/plan") return json({ schema_version: 2, valid: false, issues: [] });
 
     if (url.includes("/metrics/summary")) {
       if (!cfg.summary || cfg.summary === "off")
@@ -612,5 +618,88 @@ describe("InstanceOverview — tabs", () => {
     render(<InstanceOverview name="demo" statusHint="running" />);
     await userEvent.click(await screen.findByRole("button", { name: "Snapshots" }));
     expect(await screen.findByRole("button", { name: /download snapshot/i })).toBeInTheDocument();
+  });
+
+  it("Config tab keeps an edited file while another tab is open", async () => {
+    stubEvents();
+    const { calls } = setupFetch();
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    await screen.findByText(/Splice 0.6.4/);
+    expect(urls(calls)).not.toContain("/api/instances/demo/config/export");
+
+    await userEvent.click(screen.getByRole("button", { name: "Config" }));
+    expect(await screen.findByLabelText("LocalNet config YAML")).toHaveValue(CONFIG_YAML);
+    expect(screen.getByRole("region", { name: "Verify against the LocalNet config" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("LocalNet config YAML"), { target: { value: "version: 1\n" } });
+
+    await userEvent.click(screen.getByRole("button", { name: "Snapshots" }));
+    await userEvent.click(screen.getByRole("button", { name: "Config" }));
+    expect(await screen.findByLabelText("LocalNet config YAML")).toHaveValue("version: 1\n");
+  });
+
+  function configPage(name: string) {
+    return (
+      <>
+        <InstanceOverview name={name} statusHint="stopped" initialTab="config" />
+        <ConfirmHost />
+      </>
+    );
+  }
+  const configEditor = () => screen.findByLabelText("LocalNet config YAML");
+
+  it("Config tab keeps the edit of each instance while the user is elsewhere", async () => {
+    stubEvents();
+    setupFetch({ instanceStatus: "stopped" });
+    const { rerender, unmount } = render(configPage("demo"));
+    fireEvent.change(await configEditor(), { target: { value: "version: 1\n" } });
+    rerender(configPage("lab"));
+    expect(await configEditor()).toHaveValue(CONFIG_YAML);
+    unmount();
+
+    const again = render(configPage("demo"));
+    expect(await configEditor()).toHaveValue("version: 1\n");
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    again.unmount();
+    render(configPage("demo"));
+    expect(await configEditor()).toHaveValue(CONFIG_YAML);
+  });
+
+  it("Config tab forgets the edit of a removed instance", async () => {
+    stubEvents();
+    setupFetch({ instanceStatus: "stopped" });
+    render(configPage("demo"));
+    fireEvent.change(await configEditor(), { target: { value: "version: 1\n" } });
+    await userEvent.click(screen.getByRole("button", { name: "Remove instance" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove permanently" }));
+    await waitFor(() => expect(screen.getByLabelText("LocalNet config YAML")).toHaveValue(CONFIG_YAML));
+  });
+
+  it("Config tab follows an instance that is stopped and started outside the page", async () => {
+    stubEvents();
+    const instance = { instanceStatus: "running" };
+    const { calls } = setupFetch(instance);
+    const { rerender } = render(<InstanceOverview name="demo" statusHint="running" initialTab="config" />);
+    expect(await screen.findByRole("button", { name: "Apply again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled();
+
+    const loads = () => urls(calls).filter((u) => u.endsWith("/config/export")).length;
+    const before = loads();
+    instance.instanceStatus = "stopped";
+    rerender(<InstanceOverview name="demo" statusHint="stopped" initialTab="config" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Apply again" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Verify" })).toBeDisabled();
+    await waitFor(() => expect(loads()).toBe(before + 1));
+
+    instance.instanceStatus = "running";
+    rerender(<InstanceOverview name="demo" statusHint="running" initialTab="config" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Apply again" })).toBeEnabled());
+  });
+
+  it("Config tab offers a plain instance its exported file", async () => {
+    stubEvents();
+    setupFetch({ plain: true });
+    render(<InstanceOverview name="demo" statusHint="running" initialTab="config" />);
+    expect(await screen.findByText(/demo was not created from a LocalNet config/)).toBeInTheDocument();
+    expect(screen.getByLabelText("LocalNet config YAML")).toHaveValue(CONFIG_YAML);
   });
 });

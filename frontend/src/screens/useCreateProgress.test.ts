@@ -9,7 +9,7 @@ import {
   useCreateProgress,
   visibleSteps,
 } from "./useCreateProgress";
-import type { CreateProgressEvent } from "../api";
+import type { CreateProgressEvent, ProgressOperation } from "../api";
 
 // Reducer tests — pure, no React, no DOM. The SSE plumbing is
 // thin (EventSource → JSON.parse → dispatch); the interesting
@@ -449,5 +449,17 @@ describe("useCreateProgress SSE dedupe on reconnect", () => {
       { stream: "stdout", text: "from-second" },
     ]);
     expect(result.current.warnings).toEqual([]);
+  });
+
+  it("leaves out the events of operations it was not asked for", () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    const only: ProgressOperation[] = ["apply"];
+    const { result } = renderHook(() => useCreateProgress("/api/instances/lab/events", only));
+    act(() => {
+      FakeEventSource.last!.emit(1, { kind: "warn", message: "from a snapshot", operation: "snapshot" });
+      FakeEventSource.last!.emit(2, { kind: "warn", message: "from an apply", operation: "apply" });
+      FakeEventSource.last!.emit(3, { kind: "warn", message: "from an older server" });
+    });
+    expect(result.current.warnings).toEqual(["from an apply", "from an older server"]);
   });
 });

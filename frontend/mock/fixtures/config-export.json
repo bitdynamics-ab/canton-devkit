@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "instance": "demo",
+  "basis": "saved",
+  "yaml": "version: 1\nname: demo\nspliceVersion: 0.10.4\ndedicatedSynchronizers:\n  settlement: {}\nvalidators:\n  - name: alpha\n    synchronizers:\n      - name: settlement\n    parties:\n      - hint: issuer\n        amulets: \"1000\"\n    users:\n      - id: issuer-app\n        primaryParty: issuer\n        rights: [CanReadAs]\n  - name: beta\n    parties:\n      - hint: alice\n        amulets: \"250.5\"\npackages:\n  - project: gate-assets\n"
+}

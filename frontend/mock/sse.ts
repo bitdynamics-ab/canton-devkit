@@ -71,6 +71,17 @@ export function handleDarWatchSse(res: ServerResponse, instance: string, darId: 
   res.on("close", () => clearInterval(keepalive));
 }
 
+export function queueApplyProgress(store: MockStore, instance: string, operation: "apply" | "up"): void {
+  const steps = ["acquire_lock", "load_config", "plan", "provision", "verify"];
+  store.progressQueues.set(instance, [
+    ...steps.flatMap((step) => [
+      { kind: "step.started", step, operation },
+      { kind: "step.finished", step, operation },
+    ]),
+    { kind: "done", detail: `Applied the LocalNet config to ${instance} and verified it`, operation },
+  ]);
+}
+
 export function queueCreateProgress(store: MockStore, instance: string): void {
   store.progressQueues.set(instance, structuredClone(CREATE_PROGRESS));
 }

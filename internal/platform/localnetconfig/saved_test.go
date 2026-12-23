@@ -77,6 +77,21 @@ func TestRunsHereOnlyWithASavedRemoteBlock(t *testing.T) {
 	}
 }
 
+func TestPlanReportSaysThatAnUnfinishedRemovalDeletesTheLedger(t *testing.T) {
+	s := fileInstance(t, savedLab)
+	s.RemovalPending = true
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	r := PlanReport([]byte("version: 1\nname: lab\nvalidators: [{name: app-provider}]\n"), PlanOptions{Baseline: InstanceBaseline})
+	if !r.Valid || r.Changes != nil || r.Plan == nil || r.Plan.SpliceVersion != "0.10.2" || len(r.Issues) != 1 || r.Issues[0].Code != CodeInstance {
+		t.Fatalf("report = %+v", r)
+	}
+	if want := "the last `localnet up lab --recreate` did not finish; the next up finishes it, which deletes the ledger data"; !strings.HasSuffix(r.Issues[0].Message, want) {
+		t.Errorf("message %q, want %q", r.Issues[0].Message, want)
+	}
+}
+
 func TestInstanceBaselinePrefersTheSavedPlan(t *testing.T) {
 	s := fileInstance(t, savedLab)
 	base, err := InstanceBaseline("lab")

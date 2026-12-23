@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import {
   ApiError,
   type LocalNetConfigBuiltin,
+  type LocalNetConfigChanges,
   type LocalNetConfigIssue,
   type LocalNetConfigPlan,
   fetchConfigBuiltins,
@@ -16,7 +17,7 @@ import { withExistingInstance } from "./remediation";
 
 const MAX_CONFIG_BYTES = 256 * 1024;
 const CHECK_DELAY_MS = 400;
-const ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/;
+export const ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/;
 const OWN_PACKAGES = /(?:^|[{,])\s*["']?packages["']?\s*:(?!\s*["']?project\b)/m;
 const OWN_NAME = /^["']?name["']?[ \t]*:[ \t]*(["']?)([a-z0-9-]+)\1[ \t]*(?:#.*)?$/m;
 
@@ -39,7 +40,13 @@ export const emptyConfigDraft: ConfigDraft = {
 export type ConfigCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "ok"; plan: LocalNetConfigPlan; warnings: LocalNetConfigIssue[]; remote?: LocalNetConfigIssue }
+  | {
+      kind: "ok";
+      plan: LocalNetConfigPlan;
+      warnings: LocalNetConfigIssue[];
+      remote?: LocalNetConfigIssue;
+      changes?: LocalNetConfigChanges;
+    }
   | { kind: "invalid"; issues: LocalNetConfigIssue[] }
   | { kind: "folder" }
   | { kind: "err"; message: string };
@@ -118,7 +125,7 @@ export function useConfigCheck(draft: ConfigDraft, instance: string, enabled: bo
     let cancelled = false;
     const timer = setTimeout(() => {
       planConfig({ yaml, ...(baseDir ? { base_dir: baseDir } : {}), ...(instance ? { instance } : {}) }).then(
-        ({ valid, plan, issues }) => {
+        ({ valid, plan, issues, changes }) => {
           if (cancelled) return;
           answered.current = { yaml, baseDir, instance };
           if (!valid || !plan) {
@@ -130,6 +137,7 @@ export function useConfigCheck(draft: ConfigDraft, instance: string, enabled: bo
             plan,
             warnings: issues.filter((i) => !isRemote(i)),
             remote: issues.find(isRemote),
+            changes,
           });
           if (!instance) setPlannedName(plan.instance ?? "");
           if (!baseDir) setRelativePath(plan.packages.find((p) => !ABSOLUTE.test(p.path))?.path ?? "");
@@ -196,10 +204,13 @@ function builtinOf({ yaml }: ConfigDraft, { builtins }: ConfigState): string | u
   return builtins.find((b) => b.yaml === yaml)?.name;
 }
 
+export function fileArgument(draft: ConfigDraft, state: ConfigState): string {
+  return draft.yaml.trim() ? (builtinOf(draft, state) ?? shellArgument(fileOf(draft))) : "<file>";
+}
+
 export function configCommand(name: string, draft: ConfigDraft, state: ConfigState): string {
-  const file = draft.yaml.trim() ? (builtinOf(draft, state) ?? shellArgument(fileOf(draft))) : "<file>";
   return [
-    `dpm localnet up ${name.trim() || "<name>"} --file ${file}`,
+    `dpm localnet up ${name.trim() || "<name>"} --file ${fileArgument(draft, state)}`,
     ...(state.check.kind === "ok" && state.check.remote ? ["--ignore-remote"] : []),
     ...(draft.nodesOnly ? ["--skip-provision"] : []),
   ].join(" ");
@@ -243,22 +254,33 @@ export function ConfigCommand({
   );
 }
 
-export function ConfigFields({
+export function ConfigEditor({
   draft,
-  onChange,
-  onOtherFile,
   state,
+  label,
+  hint,
+  fixFirst,
+  offerBuiltins = false,
+  onChange,
+  onLoad,
+  children,
 }: {
   draft: ConfigDraft;
-  onChange: (change: Partial<ConfigDraft>) => void;
-  onOtherFile: () => void;
   state: ConfigState;
+  label: string;
+  hint: ReactNode;
+  fixFirst: string;
+  offerBuiltins?: boolean;
+  onChange: (change: Partial<ConfigDraft>) => void;
+  onLoad: (loaded: Pick<ConfigDraft, "yaml" | "file">) => void;
+  children?: ReactNode;
 }) {
   const [fileProblem, setFileProblem] = useState<string | null>(null);
   const problem = useId();
   const resultRef = useRef<HTMLDivElement>(null);
   const reads = useRef(0);
-  const { builtins, check, relativePath } = state;
+  const { check, relativePath } = state;
+  const builtins = offerBuiltins ? state.builtins : [];
   const file = draft.file?.name;
 
   useEffect(
@@ -271,8 +293,7 @@ export function ConfigFields({
   function load(yaml: string, name?: string) {
     reads.current++;
     setFileProblem(null);
-    onOtherFile();
-    onChange({ yaml, file: name ? { name, yaml } : null, baseDir: "", ignoreRemote: false });
+    onLoad({ yaml, file: name ? { name, yaml } : null });
     state.checkOther();
   }
 
@@ -309,8 +330,8 @@ export function ConfigFields({
     <>
       <Field
         as="div"
-        label="LocalNet config"
-        hint="the file decides the Splice version, the validators, the synchronizers and what is created on them"
+        label={label}
+        hint={hint}
         error={fileProblem && <span role="alert">{fileProblem}</span>}
       >
         <FileDropZone
@@ -322,7 +343,7 @@ export function ConfigFields({
             {file ?? "Drop a localnet.yaml here or click to choose"}
           </div>
           <div style={{ fontSize: fs.label, color: W.dim }}>
-            {file ? "drop another file or click to replace it" : "or paste its text below"}
+            {file ? "drop another file or click to replace it" : draft.yaml.trim() ? "it replaces the text below" : "or paste its text below"}
           </div>
         </FileDropZone>
         {builtins.length > 0 && (
@@ -380,9 +401,42 @@ export function ConfigFields({
 
       {check.kind !== "idle" && (
         <div ref={resultRef} tabIndex={-1} style={{ outline: "none" }}>
-          <CheckResult check={check} problemId={problem} onAgain={checkAgain} />
+          <CheckResult check={check} fixFirst={fixFirst} problemId={problem} onAgain={checkAgain}>
+            {children}
+          </CheckResult>
         </div>
       )}
+    </>
+  );
+}
+
+export function ConfigFields({
+  draft,
+  onChange,
+  onOtherFile,
+  state,
+}: {
+  draft: ConfigDraft;
+  onChange: (change: Partial<ConfigDraft>) => void;
+  onOtherFile: () => void;
+  state: ConfigState;
+}) {
+  const { check } = state;
+  return (
+    <>
+      <ConfigEditor
+        draft={draft}
+        state={state}
+        label="LocalNet config"
+        hint="the file decides the Splice version, the validators, the synchronizers and what is created on them"
+        fixFirst="Fix the file before creating the instance"
+        offerBuiltins
+        onChange={onChange}
+        onLoad={(loaded) => {
+          onOtherFile();
+          onChange({ ...loaded, baseDir: "", ignoreRemote: false });
+        }}
+      />
 
       {check.kind === "ok" && check.remote && (
         <OptionToggle
@@ -429,12 +483,16 @@ export function NodesOnlyToggle({
 
 function CheckResult({
   check,
+  fixFirst,
   problemId,
   onAgain,
+  children,
 }: {
   check: Exclude<ConfigCheck, { kind: "idle" }>;
+  fixFirst: string;
   problemId: string;
   onAgain: () => void;
+  children?: ReactNode;
 }) {
   switch (check.kind) {
     case "checking":
@@ -460,7 +518,7 @@ function CheckResult({
       return (
         <div style={{ ...noteStyle(W.errBorder), background: W.errBg }}>
           <div id={problemId} role="alert">
-            <div style={{ color: W.err, fontWeight: 600, marginBottom: 4 }}>Fix the file before creating the instance</div>
+            <div style={{ color: W.err, fontWeight: 600, marginBottom: 4 }}>{fixFirst}</div>
             <IssueList issues={check.issues} />
           </div>
           <CheckAgain onClick={onAgain} />
@@ -475,6 +533,7 @@ function CheckResult({
               <IssueList issues={check.warnings} />
             </div>
           )}
+          {children}
         </div>
       );
   }
@@ -609,7 +668,7 @@ const editorStyle: CSSProperties = {
   tabSize: 2,
 };
 
-const noteStyle = (borderColor: string): CSSProperties => ({
+export const noteStyle = (borderColor: string): CSSProperties => ({
   padding: "8px 10px",
   border: `1px solid ${borderColor}`,
   borderRadius: R.control,

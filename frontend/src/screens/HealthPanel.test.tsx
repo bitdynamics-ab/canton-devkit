@@ -151,4 +151,37 @@ describe("HealthPanel", () => {
     expect(await screen.findByText("1 of 10 containers are not healthy")).toBeInTheDocument();
     expect(urls).toEqual(["/api/instances/lab/check"]);
   });
+
+  it("starts from the last report and runs other checks in its place", async () => {
+    const urls = stubFetch([]);
+    const run = vi.fn().mockResolvedValue(report({ summary: { passed: 5, failed: 0, warned: 0, skipped: 0 } }));
+    const { rerender } = render(<HealthPanel name="lab" auto={false} last={report()} run={run} runLabel="Verify again" />);
+    expect(screen.getByText(`1 passed · 1 failed · 1 skipped · last run ${new Date("2026-12-06T10:00:00Z").toLocaleString()}`)).toBeInTheDocument();
+    expect(screen.getByText("1 of 10 containers are not healthy")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Verify again" }));
+    expect(await screen.findByText("5 passed")).toBeInTheDocument();
+    expect(run).toHaveBeenCalledWith("lab");
+    expect(urls).toEqual([]);
+
+    rerender(<HealthPanel name="lab" auto={false} last={report()} run={run} runLabel="Verify again" disabled />);
+    expect(screen.getByRole("button", { name: "Verify again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "JUnit" })).toBeDisabled();
+  });
+
+  it("keeps the focus on the button and announces the result", async () => {
+    let answer = (_: CheckReport) => {};
+    const run = vi.fn(() => new Promise<CheckReport>((resolve) => (answer = resolve)));
+    render(<HealthPanel name="lab" auto={false} run={run} runLabel="Verify" />);
+    const button = screen.getByRole("button", { name: "Verify" });
+    button.focus();
+    await userEvent.keyboard("{Enter}{Enter}");
+    expect(screen.getByRole("status")).toHaveTextContent("Running checks…");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(run).toHaveBeenCalledTimes(1);
+
+    answer(report());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 passed · 1 failed · 1 skipped"));
+    expect(button).toHaveFocus();
+  });
 });

@@ -142,5 +142,4 @@ export const inputStyle: CSSProperties = {
   fontSize: fs.data,
   fontFamily: wMono,
   fontVariantNumeric: "tabular-nums",
-  outline: "none",
 };

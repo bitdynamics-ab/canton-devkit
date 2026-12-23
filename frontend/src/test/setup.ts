@@ -91,4 +91,5 @@ if (!globalThis.EventSource) {
 // and never tears down automatically).
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
 });

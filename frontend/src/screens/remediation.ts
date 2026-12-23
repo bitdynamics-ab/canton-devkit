@@ -136,6 +136,36 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
   }
 }
 
+export function remediationWhileApplying(name: string, code?: ErrorCode): Partial<Remediation> | null {
+  switch (code) {
+    case "CONFIG_SAVE_FAILED":
+      return {
+        steps: [
+          `Check that the folder of ${name} under ~/.canton-devkit/localnet is writable and that its disk has free space.`,
+          "Then apply the file again. The ledger data is kept.",
+        ],
+      };
+    case "PROVISION_FAILED":
+      return {
+        steps: [
+          "For a package, check its project or DAR under `packages` in the file. Building a project needs `dpm` or `daml` on the PATH of DevKit.",
+          "Then apply the file again. That creates only what is missing and keeps the ledger data.",
+        ],
+      };
+    case "VERIFY_FAILED":
+      return {
+        steps: [
+          "The failed checks are listed below, with the commands that repair them.",
+          "If something is missing, apply the file again. That creates only what is missing.",
+        ],
+      };
+    default: {
+      const advice = remediationForCode(code);
+      return advice && { ...advice, steps: advice.steps.map((step) => step.replaceAll("<inst>", name)) };
+    }
+  }
+}
+
 export function withExistingInstance(name: string, command: string): string {
   return `To use the file with ${name} instead, run \`dpm localnet config apply ${name} --file <file>\` if it is running, or ${command} if it is not. Both keep the ledger data, and name the command for a change they refuse.`;
 }

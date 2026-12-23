@@ -50,14 +50,22 @@ import { decodePrometheusRange, type Series } from "../components/charts/types";
 import { Q, scopeQ, deltaFromSeries } from "./MetricsScreen";
 import { ContainerLogsModal } from "./ContainerLogsModal";
 import { BackupRestore } from "./BackupRestore";
+import { ConfigPanel } from "./ConfigPanel";
 import { HealthPanel } from "./HealthPanel";
+import { useConfigDraft } from "./useConfigDraft";
 
 // The per-instance Overview. One tabbed surface a developer can wire an
 // app against without leaving: throughput (only when monitoring is on),
 // the endpoints + containers pair, and the JWT + app-config generators.
 // Activity and Snapshots ride along as sibling tabs.
 
-type Tab = "overview" | "activity" | "snapshots";
+type Tab = "overview" | "activity" | "snapshots" | "config";
+const TABS: Array<[Tab, string]> = [
+  ["overview", "Overview"],
+  ["activity", "Activity"],
+  ["snapshots", "Snapshots"],
+  ["config", "Config"],
+];
 type Monitoring = "unknown" | "on" | "off";
 
 interface Props {
@@ -67,12 +75,15 @@ interface Props {
   statusHint?: string;
   ports?: string;
   onChanged?: () => void;
+  initialTab?: string | null;
+  onTab?: (tab: string) => void;
 }
 
 const THROUGHPUT_COLOR = W.brand;
 
-export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) {
-  const [tab, setTab] = useState<Tab>("overview");
+export function InstanceOverview({ name, statusHint, ports, onChanged, initialTab, onTab }: Props) {
+  const [tab, setTab] = useState<Tab>(TABS.find(([key]) => key === initialTab)?.[0] ?? "overview");
+  const [configDraft, setConfigDraft] = useConfigDraft(name);
   const [instState, setInstState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; instance: Instance }
@@ -81,6 +92,8 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
   const [refetchTick, setRefetchTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  useEffect(() => setInstState({ kind: "loading" }), [name]);
+  useEffect(() => onTab?.(tab), [name, tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +112,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
     return () => {
       cancelled = true;
     };
-  }, [name, refetchTick]);
+  }, [name, statusHint, refetchTick]);
 
   const instance = instState.kind === "ok" ? instState.instance : null;
   const status = statusHint ?? instance?.status ?? "";
@@ -329,7 +342,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
           })
         }
         onRemove={() =>
-          act(() => removeInstance(name, running), {
+          act(() => removeInstance(name, running).then(() => setConfigDraft(null)), {
             confirm: {
               title: running ? "Stop and permanently remove instance?" : "Permanently remove instance?",
               body: running
@@ -455,6 +468,20 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
         ))}
 
       {tab === "snapshots" && <BackupRestore instanceName={name} />}
+
+      {tab === "config" && (
+        <ConfigPanel
+          key={name}
+          name={name}
+          status={observedStatus ?? ""}
+          draft={configDraft}
+          onDraft={setConfigDraft}
+          onChanged={() => {
+            setRefetchTick((n) => n + 1);
+            onChanged?.();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -723,14 +750,9 @@ function ActionBar({
 }
 
 function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
-  const tabs: Array<[Tab, string]> = [
-    ["overview", "Overview"],
-    ["activity", "Activity"],
-    ["snapshots", "Snapshots"],
-  ];
   return (
     <div style={{ display: "flex", gap: 2, borderBottom: `1px solid ${W.border}` }}>
-      {tabs.map(([key, label]) => {
+      {TABS.map(([key, label]) => {
         const active = key === tab;
         return (
           <button

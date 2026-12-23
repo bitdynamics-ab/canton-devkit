@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ApiError, type CheckOverall, type CheckReport, type CheckResult, type CheckStatus, fetchCheck, fetchCheckJUnit } from "../api";
 import { W, wMono, R, fs, tint } from "../tokens";
 import { IcDownload, IcRefresh } from "../components/icons";
+import { saveText } from "../saveText";
 
 type State =
-  | { kind: "idle"; last?: undefined }
+  | { kind: "idle"; last?: CheckReport }
   | { kind: "loading"; last?: CheckReport }
   | { kind: "ok"; report: CheckReport }
   | { kind: "err"; error: string; last?: CheckReport };
@@ -33,32 +34,46 @@ export function HealthPanel({
   only = [],
   command,
   auto = true,
+  last,
+  run,
+  junit,
+  junitFile = "check",
+  runLabel = "Run checks",
+  disabled = false,
+  children,
 }: {
   name: string;
   title?: string;
   only?: string[];
   command?: string;
   auto?: boolean;
+  last?: CheckReport;
+  run?: (name: string) => Promise<CheckReport>;
+  junit?: (name: string) => Promise<string>;
+  junitFile?: string;
+  runLabel?: string;
+  disabled?: boolean;
+  children?: ReactNode;
 }) {
-  const [state, setState] = useState<State>({ kind: "idle" });
+  const [state, setState] = useState<State>({ kind: "idle", last });
   const [showPassing, setShowPassing] = useState(false);
   const [download, setDownload] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const onlyKey = only.join(",");
 
   const downloadJUnit = useCallback(() => {
     setDownload({ busy: true });
-    fetchCheckJUnit(name, onlyKey ? onlyKey.split(",") : []).then(
+    (junit ? junit(name) : fetchCheckJUnit(name, onlyKey ? onlyKey.split(",") : [])).then(
       (xml) => {
-        saveXML(`${name}-check.xml`, xml);
+        saveText(`${name}-${junitFile}.xml`, "application/xml", xml);
         setDownload({ busy: false });
       },
       (e: unknown) => setDownload({ busy: false, error: failure(e) }),
     );
-  }, [name, onlyKey]);
+  }, [name, onlyKey, junit, junitFile]);
 
   const refresh = useCallback(() => {
     setState((s) => ({ kind: "loading", last: s.kind === "ok" ? s.report : s.last }));
-    fetchCheck(name, onlyKey ? onlyKey.split(",") : []).then(
+    (run ? run(name) : fetchCheck(name, onlyKey ? onlyKey.split(",") : [])).then(
       (report) => setState({ kind: "ok", report }),
       (e: unknown) =>
         setState((s) => ({
@@ -67,13 +82,14 @@ export function HealthPanel({
           last: s.kind === "loading" ? s.last : undefined,
         })),
     );
-  }, [name, onlyKey]);
+  }, [name, onlyKey, run]);
 
   useEffect(() => {
     if (auto) refresh();
   }, [auto, refresh]);
 
   const report = state.kind === "ok" ? state.report : state.last;
+  const running = state.kind === "loading";
   const attention = report?.results.filter((r) => r.status === "fail" || r.status === "warn") ?? [];
   const rest = report?.results.filter((r) => r.status === "pass" || r.status === "skip") ?? [];
 
@@ -82,29 +98,33 @@ export function HealthPanel({
       <div style={headerStyle}>
         <span style={{ fontSize: fs.lead, fontWeight: 600, color: W.text }}>{title}</span>
         {report && <OverallBadge report={report} />}
-        <span style={{ fontSize: fs.meta, color: W.dim }}>
+        <span role="status" style={{ fontSize: fs.meta, color: W.dim }}>
           {statusLine(state)}
         </span>
         <button
           type="button"
-          onClick={refresh}
-          disabled={state.kind === "loading"}
-          style={runButtonStyle(state.kind === "loading")}
+          onClick={running ? undefined : refresh}
+          disabled={disabled}
+          aria-disabled={running}
+          style={runButtonStyle(disabled || running)}
         >
           <IcRefresh size={12} />
-          Run checks
+          {runLabel}
         </button>
         <button
           type="button"
-          onClick={downloadJUnit}
-          disabled={download.busy}
+          onClick={download.busy ? undefined : downloadJUnit}
+          disabled={disabled}
+          aria-disabled={download.busy}
           title="Run the checks and download the report as JUnit XML"
-          style={{ ...runButtonStyle(download.busy), marginLeft: 0 }}
+          style={{ ...runButtonStyle(disabled || download.busy), marginLeft: 0 }}
         >
           <IcDownload size={12} />
           {download.busy ? "Running…" : "JUnit"}
         </button>
       </div>
+
+      {children}
 
       {download.error && (
         <div role="alert" style={{ padding: "10px 14px", color: W.err, fontSize: fs.meta }}>
@@ -146,17 +166,6 @@ export function HealthPanel({
   );
 }
 
-function saveXML(file: string, xml: string) {
-  const url = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 function OverallBadge({ report }: { report: CheckReport }) {
   const o = OVERALL[report.overall] ?? OVERALL.unhealthy;
   return (
@@ -181,7 +190,7 @@ function OverallBadge({ report }: { report: CheckReport }) {
 function statusLine(state: State): string {
   switch (state.kind) {
     case "idle":
-      return "Not run yet";
+      return state.last ? `${summaryLine(state.last)} · last run ${localTime(state.last.started_at)}` : "Not run yet";
     case "loading":
       return "Running checks…";
     case "ok":
@@ -189,6 +198,11 @@ function statusLine(state: State): string {
     case "err":
       return state.last ? summaryLine(state.last) : "";
   }
+}
+
+function localTime(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : at.toLocaleString();
 }
 
 function summaryLine(r: CheckReport): string {
@@ -212,12 +226,12 @@ function CheckRow({ result }: { result: CheckResult }) {
         background: result.status === "fail" ? tint(W.err, 4) : undefined,
       }}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "16px minmax(180px, 0.9fr) 1.4fr", gap: 10, alignItems: "baseline" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "16px minmax(180px, 0.9fr) minmax(0, 1.4fr)", gap: 10, alignItems: "baseline" }}>
         <span aria-label={g.label} style={{ color: g.color, fontWeight: 700 }}>
           {g.mark}
         </span>
         <span style={{ fontFamily: wMono, fontSize: fs.meta, color: W.text2, overflowWrap: "anywhere" }}>{result.id}</span>
-        <span style={{ fontSize: fs.meta, color: open ? W.text : W.text2 }}>{result.message}</span>
+        <span style={{ fontSize: fs.meta, color: open ? W.text : W.text2, overflowWrap: "anywhere" }}>{result.message}</span>
       </div>
       {open && (result.detail || (result.remediation?.length ?? 0) > 0) && (
         <div style={{ marginLeft: 26, marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -298,6 +312,7 @@ const remediationStyle: CSSProperties = {
   fontFamily: wMono,
   fontSize: fs.label,
   color: W.info,
+  overflowWrap: "anywhere",
 };
 
 const footerStyle: CSSProperties = {

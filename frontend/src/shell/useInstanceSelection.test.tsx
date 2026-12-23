@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import {
   InstanceSelectionProvider,
   useInstanceSelection,
@@ -120,6 +120,21 @@ describe("useInstanceSelection auto-pick", () => {
     // The hook's derived `selected` reflects the new URL pick on
     // the next render — this is the "URL is authoritative" contract.
     expect(result.current.selected).toBe("hubble");
+  });
+
+  it("select() keeps the open tab only for the same instance", async () => {
+    mockInstances([
+      { name: "demo", status: "running" },
+      { name: "hubble", status: "running" },
+    ]);
+    const { result } = renderHook(() => ({ sel: useInstanceSelection(), search: useLocation().search }), {
+      wrapper: wrap(["/?instance=demo&tab=config"]),
+    });
+    await waitFor(() => expect(result.current.sel.loading).toBe(false));
+    act(() => result.current.sel.select("demo"));
+    expect(result.current.search).toBe("?instance=demo&tab=config");
+    act(() => result.current.sel.select("hubble"));
+    expect(result.current.search).toBe("?instance=hubble");
   });
 
   it("re-polls every 15s so externally-killed containers update the dashboard", async () => {

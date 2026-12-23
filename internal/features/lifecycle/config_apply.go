@@ -170,7 +170,7 @@ func (r *configRun) describeApply(prog progress.Progress, name string, opts loca
 func (r *configRun) applyStep(ctx context.Context, prog progress.Progress, state *registry.State, opts localnetconfig.ApplyOptions) int {
 	only, again := provision.Phase(opts.Phase), "apply again"
 	if opts.Input != nil {
-		again += " with --file"
+		again = "apply the file again"
 	}
 	r.output = &render.Output{Dir: filepath.Join(state.DataDir, localnetconfig.DirName)}
 	prog.StartStep(progress.StepProvision, string(only))

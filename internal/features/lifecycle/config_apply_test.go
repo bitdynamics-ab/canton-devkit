@@ -313,7 +313,7 @@ func TestApplyConfig_AFailureKeepsTheInstanceRunningOnItsOldPlan(t *testing.T) {
 	if code != exitcode.ExitRuntimeFailure || rec.failed != progress.StepProvision || rec.code != ErrCodeProvision {
 		t.Fatalf("apply = %d at %s (%s)", code, rec.failed, rec.code)
 	}
-	if !strings.Contains(rec.cause, "USER_ID_INVALID") || !strings.Contains(rec.cause, "the instance keeps running with what is in place, so fix this and apply again with --file to create what is missing") {
+	if !strings.Contains(rec.cause, "USER_ID_INVALID") || !strings.Contains(rec.cause, "the instance keeps running with what is in place, so fix this and apply the file again to create what is missing") {
 		t.Errorf("cause %q", rec.cause)
 	}
 	if s := readState(t, "lab"); s.Status != registry.StatusRunning || s.Topology.Applied != before || s.Topology.ApplyPending || savedCopy(t, "lab") != labConfig {
@@ -354,7 +354,7 @@ func TestApplyConfig_FailsWhenThePlanCannotBeSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, rec := applyConfig(t, "lab", applyOptions{Input: labInput(bobLab)})
-	if code != exitcode.ExitRuntimeFailure || rec.failed != progress.StepProvision || rec.code != ErrCodeSaveConfig || rec.summary != "Could not save the plan of the LocalNet config" || !strings.Contains(rec.cause, "but apply again with --file so DevKit records them") {
+	if code != exitcode.ExitRuntimeFailure || rec.failed != progress.StepProvision || rec.code != ErrCodeSaveConfig || rec.summary != "Could not save the plan of the LocalNet config" || !strings.Contains(rec.cause, "but apply the file again so DevKit records them") {
 		t.Fatalf("apply = %d at %s (%s): %s: %s", code, rec.failed, rec.code, rec.summary, rec.cause)
 	}
 	if s := readState(t, "lab"); s.Status != registry.StatusRunning || s.Topology.Applied != savedPlanFor(t, "lab").Digest {

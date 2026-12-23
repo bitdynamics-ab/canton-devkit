@@ -23,6 +23,7 @@ import {
   handleContractsStreamSse,
   handleDarWatchSse,
   handleInstanceProgressSse,
+  queueApplyProgress,
   queueCreateProgress,
 } from "./sse.ts";
 
@@ -174,7 +175,52 @@ async function handleConfigPlan(
     (plan.packages as JsonRecord[])[0].path = body?.base_dir ? `${body.base_dir}/${relative}` : relative;
   }
   report.issues = remoteIssues(yaml);
+  if (body?.instance) report.changes = configChanges(store, body.instance, yaml);
   jsonResponse(res, 200, report);
+}
+
+function exportedConfig(store: MockStore, name: string): JsonRecord {
+  if (name === DEFAULT_INSTANCE) return store.configExport;
+  const version = findInstanceSummary(store, name)?.splice_version;
+  return {
+    schema_version: SCHEMA_VERSION,
+    instance: name,
+    basis: "inferred",
+    yaml: `version: 1\nname: ${name}\nspliceVersion: ${version}\nvalidators:\n  - name: app-provider\n  - name: app-user\n`,
+  };
+}
+
+function configChanges(store: MockStore, name: string, yaml: string): JsonRecord {
+  const { basis, yaml: exported } = exportedConfig(store, name);
+  const lines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const before = lines(String(exported));
+  const after = lines(yaml);
+  const items = [
+    ...before
+      .filter((l) => !after.includes(l))
+      .map((l) => ({ class: "recreate", path: "validators", before: l, reason: `removes ${l}` })),
+    ...after
+      .filter((l) => !before.includes(l))
+      .map((l) => ({ class: l.startsWith("- name:") ? "restart" : "provision", path: "validators", after: l, reason: `adds ${l}` })),
+  ];
+  const highest = ["recreate", "restart", "provision"].find((c) => items.some((i) => i.class === c));
+  return { instance: name, basis, class: highest ?? "none", items };
+}
+
+async function handleConfigApply(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: MockStore,
+  name: string,
+): Promise<void> {
+  const body = parseJsonBody<{ yaml?: string; apply_restart?: boolean; recreate?: boolean }>(await readRequestBody(req));
+  if (body?.yaml && name === DEFAULT_INSTANCE) store.configExport.yaml = body.yaml;
+  queueApplyProgress(store, name, body?.apply_restart || body?.recreate ? "up" : "apply");
+  jsonResponse(res, 202, {
+    schema_version: SCHEMA_VERSION,
+    instance: name,
+    events_url: `/api/instances/${encodeURIComponent(name)}/events`,
+  });
 }
 
 function remoteIssues(yaml: string): JsonRecord[] {
@@ -258,6 +304,30 @@ function handleInstanceRoute(
 
   if (rest === "/events" && method === "GET") {
     handleInstanceProgressSse(res, store, name);
+    return true;
+  }
+
+  if (rest === "/config" && method === "GET") {
+    if (name === DEFAULT_INSTANCE) jsonResponse(res, 200, store.configStatus);
+    else {
+      jsonResponse(res, 409, { code: "INSTANCE_EXISTS", error: `${name}: the instance was not created from a LocalNet config` });
+    }
+    return true;
+  }
+
+  if (rest === "/config/export" && method === "GET") {
+    jsonResponse(res, 200, exportedConfig(store, name));
+    return true;
+  }
+
+  if (rest === "/config/verify" && method === "POST") {
+    if (url.searchParams.get("format") === "junit") textResponse(res, 200, "<testsuites></testsuites>\n");
+    else jsonResponse(res, 200, store.configVerify);
+    return true;
+  }
+
+  if (rest === "/config/apply" && method === "POST") {
+    void handleConfigApply(req, res, store, name);
     return true;
   }
 

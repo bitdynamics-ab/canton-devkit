@@ -3,6 +3,7 @@ import {
   OPTIONAL_STEPS,
   STEP_ORDER,
   type CreateProgressEvent,
+  type ProgressOperation,
   type StepName,
 } from "../api";
 
@@ -212,7 +213,7 @@ export function parseEventId(lastEventId: string | undefined): number | null {
 // change so a successive create cleanly tears down the old stream.
 // State is reset on every eventsUrl change so a second create does
 // not inherit the prior instance's terminal lines / step progress.
-export function useCreateProgress(eventsUrl: string | null): ProgressState {
+export function useCreateProgress(eventsUrl: string | null, only?: ProgressOperation[]): ProgressState {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
 
   // Highest server sequence id applied so far on the current stream.
@@ -253,6 +254,7 @@ export function useCreateProgress(eventsUrl: string | null): ProgressState {
       }
       try {
         const ev = JSON.parse(msg.data) as CreateProgressEvent;
+        if (ev.operation && only && !only.includes(ev.operation)) return;
         dispatch(ev);
       } catch {
         // Malformed events shouldn't crash the modal — warn and drop.
@@ -275,7 +277,7 @@ export function useCreateProgress(eventsUrl: string | null): ProgressState {
       clearTimeout(silence);
       es.close();
     };
-  }, [eventsUrl]);
+  }, [eventsUrl, only]);
 
   return state;
 }

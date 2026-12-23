@@ -33,6 +33,9 @@ export interface MockStore {
   configBuiltins: JsonRecord;
   configPlan: JsonRecord;
   configPlanInvalid: JsonRecord;
+  configStatus: JsonRecord;
+  configVerify: JsonRecord;
+  configExport: JsonRecord;
   metricsSummary: JsonRecord;
   metricsRange: JsonRecord;
   tokens: JsonRecord;
@@ -129,6 +132,14 @@ export function createStore(fixtureDir = FIXTURES_DIR): MockStore {
     configBuiltins: load("config-builtins.json", { schema_version: SCHEMA_VERSION, builtins: [] }),
     configPlan: load("config-plan.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
     configPlanInvalid: load("config-plan-invalid.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
+    configStatus: load("config-status.json", { schema_version: SCHEMA_VERSION, instance: DEFAULT_INSTANCE, plan: {} }),
+    configVerify: load("config-verify.json", { schema_version: SCHEMA_VERSION, overall: "healthy", results: [] }),
+    configExport: load("config-export.json", {
+      schema_version: SCHEMA_VERSION,
+      instance: DEFAULT_INSTANCE,
+      basis: "saved",
+      yaml: "",
+    }),
     metricsSummary: load("metrics-summary.json", {
       schema_version: SCHEMA_VERSION,
       instance: DEFAULT_INSTANCE,

@@ -115,6 +115,57 @@ describe("mock router", () => {
     expect(JSON.parse(list.body).instances).toContainEqual(expect.objectContaining({ name: "lab", splice_version: "0.10.4" }));
   });
 
+  it("serves the config of an instance and its verify report", () => {
+    const router = createMockRouter();
+    const read = (method: string, path: string) => {
+      const res = mockRes();
+      router.handle(mockReq(method), res, `/api/instances/${path}`);
+      return res;
+    };
+    const status = JSON.parse(read("GET", "demo/config").body);
+    expect(status.instance).toBe("demo");
+    expect(status.plan.synchronizers.map((s: { alias: string }) => s.alias)).toEqual(["global", "settlement"]);
+    expect(status.last_verify.overall).toBe("healthy");
+
+    const report = JSON.parse(read("POST", "demo/config/verify").body);
+    expect(report.overall).toBe("unhealthy");
+    expect(report.results.find((r: { status: string }) => r.status === "fail").id).toBe("declared.vetting.gate-assets.alpha.settlement");
+    expect(read("POST", "demo/config/verify?format=junit").body).toContain("<testsuites");
+
+    expect(read("GET", "localnet-1/config").status).toBe(409);
+    expect(JSON.parse(read("GET", "localnet-1/config/export").body)).toMatchObject({ instance: "localnet-1", basis: "inferred" });
+  });
+
+  it("exports the config of an instance and applies a changed one", async () => {
+    const router = createMockRouter();
+    const post = async (path: string, body: object) => {
+      const res = mockRes();
+      router.handle(mockReq("POST", JSON.stringify(body)), res, path);
+      await new Promise((r) => setTimeout(r, 10));
+      return { status: res.status, body: JSON.parse(res.body) };
+    };
+    const exported = () => {
+      const res = mockRes();
+      router.handle(mockReq("GET"), res, "/api/instances/demo/config/export");
+      return JSON.parse(res.body);
+    };
+    const changes = async (yaml: string) => (await post("/api/config/plan", { yaml, instance: "demo" })).body.changes;
+
+    const { yaml, basis } = exported();
+    expect(basis).toBe("saved");
+    expect(yaml).toContain("name: demo");
+    expect(await changes(yaml)).toMatchObject({ instance: "demo", basis: "saved", class: "none", items: [] });
+    expect((await changes(`${yaml}  - name: gamma\n`)).class).toBe("restart");
+    expect((await changes(`${yaml}    parties: [carol]\n`)).class).toBe("provision");
+    expect((await changes("version: 1\nname: demo\n")).class).toBe("recreate");
+
+    const edited = `${yaml}  - name: gamma\n`;
+    const applied = await post("/api/instances/demo/config/apply", { yaml: edited, apply_restart: true });
+    expect(applied).toMatchObject({ status: 202, body: { events_url: "/api/instances/demo/events" } });
+    expect(exported().yaml).toBe(edited);
+    expect(router.store.progressQueues.get("demo")?.at(-1)).toMatchObject({ kind: "done", operation: "up" });
+  });
+
   it("unmatched route returns 404 envelope", () => {
     const router = createMockRouter();
     const res = mockRes();
