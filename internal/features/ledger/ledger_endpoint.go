@@ -3,9 +3,9 @@ package ledger
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -70,13 +70,11 @@ func resolveLedgerJWT(state *registry.State, p registry.Participant) (string, er
 	return tok, nil
 }
 
-var ledgerJWTPattern = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
-
 func redactLedgerJWTs(err error) error {
 	if err == nil {
 		return nil
 	}
-	masked := ledgerJWTPattern.ReplaceAllString(err.Error(), "[redacted-jwt]")
+	masked := ledger.RedactJWTs(err.Error())
 	if masked == err.Error() {
 		return err
 	}

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/ghworkflow"
 	"github.com/spf13/cobra"
 )
 
@@ -91,7 +91,7 @@ func (g *GitHubProgress) StartStep(step Step, detail string) {
 	if detail != "" {
 		title += " (" + detail + ")"
 	}
-	_, _ = fmt.Fprintf(g.OutW, "::group::%s\n", escapeWorkflowData(title))
+	_, _ = fmt.Fprintf(g.OutW, "::group::%s\n", ghworkflow.Data(title))
 	g.open = step
 }
 
@@ -113,13 +113,13 @@ func (g *GitHubProgress) FailStep(step Step, summary string, cause error) {
 	if cause != nil {
 		message += ": " + cause.Error()
 	}
-	_, _ = fmt.Fprintf(g.OutW, "::error title=%s::%s\n", escapeWorkflowProperty(labelFor(step)), escapeWorkflowData(message))
+	_, _ = fmt.Fprintf(g.OutW, "::error title=%s::%s\n", ghworkflow.Property(labelFor(step)), ghworkflow.Data(message))
 }
 
 func (g *GitHubProgress) Warn(message string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	_, _ = fmt.Fprintf(g.OutW, "::warning::%s\n", escapeWorkflowData(message))
+	_, _ = fmt.Fprintf(g.OutW, "::warning::%s\n", ghworkflow.Data(message))
 }
 
 func (g *GitHubProgress) Done(detail string) {
@@ -137,7 +137,7 @@ func (g *GitHubProgress) Mask(secret string) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	_, _ = fmt.Fprintf(g.OutW, "::add-mask::%s\n", escapeWorkflowData(secret))
+	_, _ = fmt.Fprintf(g.OutW, "::add-mask::%s\n", ghworkflow.Data(secret))
 }
 
 func (g *GitHubProgress) Out() io.Writer { return g.OutW }
@@ -151,14 +151,6 @@ func (g *GitHubProgress) closeGroup() {
 	_, _ = fmt.Fprintln(g.OutW, "::endgroup::")
 	g.open = ""
 }
-
-var workflowDataEscaper = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
-
-var workflowPropertyEscaper = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C")
-
-func escapeWorkflowData(s string) string { return workflowDataEscaper.Replace(s) }
-
-func escapeWorkflowProperty(s string) string { return workflowPropertyEscaper.Replace(s) }
 
 func AddFlag(cmd *cobra.Command, mode *string) {
 	cmd.Flags().StringVar(mode, "progress", ProgressModeText,
