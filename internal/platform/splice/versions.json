@@ -1,7 +1,7 @@
 {
   "$schema": "Splice version catalogue. See versions.go for field semantics.",
   "_comment": "Maintainer flow: scripts/add-splice-version.sh <tag> resolves the tag → commit, downloads the archive, computes ContentSHA, and appends an entry here. Reviewer checks the diff before merging.",
-  "latest_alias": "0.8.1",
+  "latest_alias": "0.11.0",
   "versions": [
     {
       "tag": "0.10.0",
@@ -59,7 +59,9 @@
       "commit": "c73201833f52b48d72a4e5daa8250818755f6dea",
       "content_sha": "6e8bc9fbfb83909399e523764f0e19fa163b2be3a4a95c4af64e39ce2202b190",
       "size": 247674775,
-      "major": "0.11"
+      "major": "0.11",
+      "min_memory_bytes": 8000000000,
+      "recommended_memory_bytes": 12000000000
     },
     {
       "tag": "0.5.18",

@@ -171,6 +171,19 @@ func TestMinMemoryFor_UncuratedInheritsMajorFloor(t *testing.T) {
 	}
 }
 
+func TestLatestAliasHasCuratedMemoryFloors(t *testing.T) {
+	latest, err := Resolve("latest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := MinMemoryFor(latest); got <= defaultMinMemoryBytesFallback {
+		t.Errorf("default version %s has minimum %d; its release line needs min_memory_bytes", latest.Tag, got)
+	}
+	if got := RecommendedMemoryFor(latest); got <= defaultRecommendedMemoryBytesFallback {
+		t.Errorf("default version %s has recommendation %d; its release line needs recommended_memory_bytes", latest.Tag, got)
+	}
+}
+
 func TestMinMemoryFor_UnknownMajorFallsBackToDefault(t *testing.T) {
 	for _, v := range []Version{
 		{Tag: "9.9.9", Major: "9.9"},
