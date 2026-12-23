@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
@@ -22,7 +23,8 @@ func buildRemove() *cobra.Command {
 By default this is a reversible "unvet". The bytes stay on the
 participant, but the synchronizer stops accepting new uses of the
 packages. Re-enable with a fresh upload (which auto-vets) or a manual
-vet call.
+vet call. With --instance, the DAR is unvetted on every synchronizer
+that the participant is connected to.
 
 Pass --purge to unvet the DAR and delete its bytes. This is unsafe if
 any contracts still reference the packages, so DevKit defaults to the
@@ -54,8 +56,7 @@ Exit codes:
 				return nil
 			}
 
-			_, err = client.Package.UnvetDar(cmd.Context(), &adminproto.UnvetDarRequest{MainPackageId: id})
-			if err != nil {
+			if err := darops.Unvet(cmd.Context(), client.Package, id, conn.synchronizers); err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar remove (unvet): %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}

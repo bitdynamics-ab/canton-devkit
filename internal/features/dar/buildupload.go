@@ -13,6 +13,7 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
@@ -95,27 +96,27 @@ Exit codes:
 			defer func() { _ = client.Close() }()
 
 			if dry {
-				resp, err := client.Package.ValidateDar(cmd.Context(), &adminproto.ValidateDarRequest{
+				mainID, err := darops.Validate(cmd.Context(), client.Package, &adminproto.ValidateDarRequest{
 					Data: data, Filename: filepath.Base(darPath),
-				})
+				}, conn.synchronizers)
 				if err != nil {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload (dry run): %s\n", err)
 					return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Validated (dry run): %s\n", resp.GetMainPackageId())
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Validated (dry run): %s\n", mainID)
 				return nil
 			}
 
-			resp, err := client.Package.UploadDar(cmd.Context(), &adminproto.UploadDarRequest{
+			ids, err := darops.Upload(cmd.Context(), client.Package, &adminproto.UploadDarRequest{
 				Dars:           []*adminproto.UploadDarRequest_UploadDarData{{Bytes: data}},
 				VetAllPackages: vet,
-			})
+			}, conn.synchronizers)
+			for _, id := range ids {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "uploaded: %s\n", id)
+			}
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar build-upload: upload failed: %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
-			}
-			for _, id := range resp.GetDarIds() {
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "uploaded: %s\n", id)
 			}
 			return nil
 		},

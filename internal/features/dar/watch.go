@@ -19,6 +19,7 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
 )
@@ -88,7 +89,7 @@ Exit codes:
 			pub.emit(cmd.Context(), "watch_started", "", proj, cmd.ErrOrStderr())
 			defer pub.emit(context.Background(), "watch_stopped", "", "", cmd.ErrOrStderr())
 
-			lastHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, vet, pub, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			lastHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, conn.synchronizers, vet, pub, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			if err != nil {
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
@@ -110,7 +111,7 @@ Exit codes:
 						continue
 					}
 					_, _ = fmt.Fprintln(cmd.OutOrStdout(), "source changed; rebuilding...")
-					if newHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, vet, pub,
+					if newHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, conn.synchronizers, vet, pub,
 						cmd.OutOrStdout(), cmd.ErrOrStderr()); err == nil {
 						lastHash = newHash
 					}
@@ -177,6 +178,7 @@ func buildAndUploadWithPublish(
 	ctx context.Context,
 	tool, project string,
 	client *admin.Client,
+	on darops.Synchronizers,
 	vet bool,
 	pub *watchPublisher,
 	out io.Writer,
@@ -203,20 +205,20 @@ func buildAndUploadWithPublish(
 		_, _ = fmt.Fprintf(errw, "read DAR %s: %s\n", darPath, err)
 		return "", err
 	}
-	resp, err := client.Package.UploadDar(ctx, &adminproto.UploadDarRequest{
+	ids, err := darops.Upload(ctx, client.Package, &adminproto.UploadDarRequest{
 		Dars:           []*adminproto.UploadDarRequest_UploadDarData{{Bytes: data}},
 		VetAllPackages: vet,
-	})
+	}, on)
+	for _, id := range ids {
+		_, _ = fmt.Fprintf(out, "uploaded: %s\n", id)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "upload failed: %s\n", err)
 		pub.emit(ctx, "upload_finished", "", "upload failed: "+err.Error(), errw)
 		return "", err
 	}
-	for _, id := range resp.GetDarIds() {
-		_, _ = fmt.Fprintf(out, "uploaded: %s\n", id)
-	}
 	firstID := ""
-	if ids := resp.GetDarIds(); len(ids) > 0 {
+	if len(ids) > 0 {
 		firstID = ids[0]
 	}
 	pub.emit(ctx, "upload_finished", firstID, filepath.Base(darPath), errw)

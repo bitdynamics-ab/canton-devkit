@@ -8,6 +8,7 @@ import (
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -36,6 +37,9 @@ Targeting modes:
 
 For Splice LocalNet on default ports, app-user is localhost:2902,
 app-provider localhost:3902, sv localhost:4902.
+
+With --instance, vetting covers every synchronizer that a participant
+is connected to.
 
 Exit codes:
   0  All targeted uploads succeeded (or dry run validated)
@@ -113,32 +117,32 @@ func uploadOnce(
 	defer func() { _ = client.Close() }()
 
 	if dry {
-		resp, err := client.Package.ValidateDar(ctx, &adminproto.ValidateDarRequest{
+		mainID, err := darops.Validate(ctx, client.Package, &adminproto.ValidateDarRequest{
 			Data:     data,
 			Filename: filepath.Base(path),
-		})
+		}, conn.synchronizers)
 		if err != nil {
 			_, _ = fmt.Fprintf(errw, "  dry-run failed: %s\n", err)
 			return exitcode.ExitRuntimeFailure
 		}
-		_, _ = fmt.Fprintf(out, "  validated — main package id: %s\n", resp.GetMainPackageId())
+		_, _ = fmt.Fprintf(out, "  validated — main package id: %s\n", mainID)
 		return 0
 	}
 
-	resp, err := client.Package.UploadDar(ctx, &adminproto.UploadDarRequest{
+	ids, err := darops.Upload(ctx, client.Package, &adminproto.UploadDarRequest{
 		Dars: []*adminproto.UploadDarRequest_UploadDarData{{
 			Bytes:       data,
 			Description: optString(desc),
 		}},
 		VetAllPackages:     vet,
 		SynchronizeVetting: sync,
-	})
+	}, conn.synchronizers)
+	for _, id := range ids {
+		_, _ = fmt.Fprintf(out, "  uploaded: %s\n", id)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "  upload failed: %s\n", err)
 		return exitcode.ExitRuntimeFailure
-	}
-	for _, id := range resp.GetDarIds() {
-		_, _ = fmt.Fprintf(out, "  uploaded: %s\n", id)
 	}
 	return 0
 }

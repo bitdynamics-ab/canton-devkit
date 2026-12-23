@@ -2,9 +2,12 @@ package dar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -93,6 +96,17 @@ func (f *connectFlags) connect(ctx context.Context) (*admin.Client, error) {
 		return nil, err
 	}
 	return admin.Connect(ctx, cfg)
+}
+
+func (f *connectFlags) synchronizers(ctx context.Context) ([]ledger.ConnectedSynchronizer, error) {
+	if f.AdminHost != "" {
+		return nil, errors.New("DevKit reads the synchronizers of a participant only with --instance, not with --admin-host")
+	}
+	state, err := registry.Read(f.Instance)
+	if err != nil {
+		return nil, fmt.Errorf("read instance state: %w", err)
+	}
+	return darops.SynchronizersOf(state, f.Role, f.Token)(ctx)
 }
 
 func (f *connectFlags) resolveState() (*registry.State, error) {

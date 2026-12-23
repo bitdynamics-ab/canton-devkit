@@ -99,6 +99,7 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 		return nil
 	}
 
+	global, unknown := SynchronizersOf(req.State, role, "").global(ctx)
 	for _, d := range missing {
 		data, err := req.Load(d)
 		if err != nil {
@@ -114,8 +115,9 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 			Dars:               []*adminproto.UploadDarRequest_UploadDarData{upload},
 			VetAllPackages:     true,
 			SynchronizeVetting: true,
+			SynchronizerId:     global,
 		}); err != nil {
-			return fmt.Errorf("upload %s on %s (%s): %w", d, role, cfg.Host, err)
+			return fmt.Errorf("upload %s on %s (%s): %w", d, role, cfg.Host, explain(err, unknown))
 		}
 	}
 
