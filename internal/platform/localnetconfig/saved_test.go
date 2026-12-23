@@ -135,7 +135,7 @@ func TestInstanceBaselinePrefersTheSavedPlan(t *testing.T) {
 
 func TestParseSavedPlanRejectsOtherContent(t *testing.T) {
 	for _, data := range []string{"{", `{"schema_version":1}`, `{"plan":{}}`} {
-		if _, err := ParseSavedPlan([]byte(data)); err == nil || !strings.Contains(err.Error(), PlanFile) {
+		if _, err := parseSavedPlan([]byte(data)); err == nil || !strings.Contains(err.Error(), PlanFile) {
 			t.Errorf("%s: %v", data, err)
 		}
 	}
@@ -240,8 +240,8 @@ func TestEncodeUnfinishedKeepsTheAppliedPlan(t *testing.T) {
 	if packages, err := ProvisionedPackages(s); len(packages) != 0 || err != nil {
 		t.Errorf("provisioned packages %+v, %v", packages, err)
 	}
-	if plan, err := ParseSavedPlan(data); plan != nil || err == nil {
-		t.Errorf("a snapshot takes the plan of an up that did not finish: %+v, %v", plan, err)
+	if plan, err := SavedPlan(s); plan != nil || err != nil {
+		t.Errorf("the plan of an up that did not finish counts as applied: %+v, %v", plan, err)
 	}
 	if data, err := EncodeUnfinished(s, &grown); data != nil || err != nil {
 		t.Errorf("the same plan again: %s, %v", data, err)
