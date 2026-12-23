@@ -20,6 +20,19 @@ type Holding struct {
 	Amount     string
 }
 
+func (l Ledger) Authenticate() error {
+	var end struct {
+		Offset int64 `json:"offset"`
+	}
+	if err := l.call(http.MethodGet, "/v2/state/ledger-end", nil, &end); err != nil {
+		return err
+	}
+	if end.Offset <= 0 {
+		return fmt.Errorf("ledger end is %d", end.Offset)
+	}
+	return nil
+}
+
 func (l Ledger) Holdings(party string) ([]Holding, error) {
 	var end struct {
 		Offset int64 `json:"offset"`

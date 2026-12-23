@@ -73,15 +73,6 @@ Each instance's record lives in `~/.canton-devkit/localnet/<name>/state.json`. T
   that is not captured in state will silently break operations from a
   fresh shell.
 
-## Integration testing
-
-- **Integration coverage for `localnet up` against real Splice runs
-  nightly, not on every PR.** Unit tests cover parsers and
-  orchestration on every PR, but the end-to-end bring-up flow runs
-  only nightly (and on PRs labeled `run-integration`) via
-  `.github/workflows/integration.yml`, so drift in the upstream
-  Splice compose contract can land up to a day before CI notices.
-
 ## Memory requirements
 
 - **Splice's full stack wants ~12 GB of Docker memory.**
@@ -180,8 +171,8 @@ for the topology.
   `host.docker.internal`, so it works on any platform regardless of the
   Linux `host-gateway` mapping; `auto` falls back to it when the shared
   stack can't be started.
-- **Native-Linux validation.** `scripts/e2e-observability.sh` (self-hosted
-  Linux CI) brings up a shared-mode instance and asserts the shared
+- **Native-Linux validation.** The nightly end-to-end
+  suite brings up a shared-mode instance and asserts the shared
   Prometheus scrapes it via `host.docker.internal`. `auto` also
   health-probes the shared Prometheus and falls back to the per-instance
   overlay when it is up but not serving. Making `shared` the default (and

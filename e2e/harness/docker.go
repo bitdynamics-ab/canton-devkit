@@ -14,6 +14,7 @@ type Container struct {
 	ID        string
 	Name      string
 	Service   string
+	Image     string
 	Status    string
 	Health    string
 	StartedAt time.Time
@@ -53,6 +54,7 @@ func (p Project) Containers() map[string]Container {
 	var inspected []struct {
 		ID    string
 		Name  string
+		Image string
 		State struct {
 			Status    string
 			StartedAt time.Time
@@ -66,8 +68,8 @@ func (p Project) Containers() map[string]Container {
 	for _, c := range inspected {
 		container := Container{
 			ID: c.ID, Name: strings.TrimPrefix(c.Name, "/"),
-			Service: c.Config.Labels["com.docker.compose.service"],
-			Status:  c.State.Status, StartedAt: c.State.StartedAt, OOMKilled: c.State.OOMKilled,
+			Service: c.Config.Labels["com.docker.compose.service"], Image: c.Image,
+			Status: c.State.Status, StartedAt: c.State.StartedAt, OOMKilled: c.State.OOMKilled,
 		}
 		if c.State.Health != nil {
 			container.Health = c.State.Health.Status
@@ -149,5 +151,24 @@ func (p Project) SaveLogs() {
 	}
 	if err := os.WriteFile(p.h.OutputPath("containers.log"), []byte(b.String()), 0o644); err != nil {
 		p.h.Errorf("save container logs: %v", err)
+	}
+}
+
+type Bystander struct {
+	h  *Harness
+	id string
+}
+
+func (h *Harness) StartBystander(image string) Bystander {
+	h.Helper()
+	id := strings.TrimSpace(h.Docker("run", "--detach", "--entrypoint", "sleep", image, "3600"))
+	h.Cleanup(func() { h.Docker("rm", "--force", id) })
+	return Bystander{h: h, id: id}
+}
+
+func (b Bystander) RequireRunning() {
+	b.h.Helper()
+	if state := strings.TrimSpace(b.h.Docker("inspect", "--format", "{{.State.Status}}", b.id)); state != "running" {
+		b.h.Fatalf("a container DevKit does not own is %s", state)
 	}
 }

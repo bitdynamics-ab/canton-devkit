@@ -9,12 +9,34 @@ The repository has two E2E layers:
 
 | Layer | Location | Framework | Scope |
 |---|---|---|---|
-| **Milestone 1 (LocalNet lifecycle)** | `scripts/e2e/` (`run-all.sh` + per-test `m1-*.sh`) | hand-rolled shell harness (`scripts/e2e/lib.sh`) | `up`/`down`/`status`/`logs`/`snapshot`/`restore`, multi-instance, Docker |
+| **Journeys** | `e2e/` | Go tests that drive the built binary | LocalNet lifecycle through the CLI and the Web UI API, and shared observability, against a real LocalNet |
 | **`dpm localnet` component** | `e2e-tests/` | [bats-core](https://github.com/bats-core/bats-core) | the DPM component path: `dpm localnet …`, nested `dpm build`, DAR build/upload |
 
-New E2E tests use **bats-core**. The Milestone 1 shell suite predates
-that decision and will migrate to bats over time; until then the two
-layers coexist.
+## Journeys
+
+A journey uses only the built binary, HTTP, Docker and the ledger API. It
+checks each result outside DevKit: container state in Docker, contracts on
+the ledger, and a request to every published URL. Journeys run on the newest
+stable Splice release in the catalogue.
+
+Running one locally needs Docker with at least 9 GB of free memory:
+
+```sh
+make ui
+DEVKIT_E2E_BIN="$PWD/bin/canton-devkit" DEVKIT_E2E_SURFACE="$PWD/SURFACE.txt" \
+  go test ./e2e/lifecycle -run 'TestLifecycleCLI$' -v -timeout 60m
+```
+
+| Test | Package |
+|---|---|
+| `TestLifecycleCLI`, `TestLifecycleWeb` | `./e2e/lifecycle` |
+| `TestObservabilityShared` | `./e2e/observability` |
+
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs each journey
+on its own GitHub-hosted runner: nightly, on demand, on PRs that change `e2e/`
+or the Splice catalogue and adapters, and on any PR with the `run-e2e` label.
+Its summary lists which commands and routes in `SURFACE.txt` a passing journey
+verified, and which none did.
 
 ## Why bats-core
 
@@ -67,15 +89,14 @@ The DevKit-specific glue lives in `e2e-tests/test_helper/dpm.bash`:
 - `dpm_make_project` — scaffolds a minimal, compilable Daml project that
   installs the local component.
 
-## Running locally
+## Running the `dpm localnet` suite locally
 
 Prerequisites:
 
 - Go (see `go.mod`) — the suite builds `bin/canton-devkit`.
 - The [`dpm`](getting-started.md) CLI on `PATH`. If it is missing the
   suite **skips** rather than fails.
-- macOS or Linux (the `dpm localnet` suite does not require Docker; the
-  Milestone 1 suite does).
+- macOS or Linux. The `dpm localnet` suite does not require Docker.
 
 Run the whole `dpm localnet` suite:
 
@@ -103,7 +124,7 @@ Useful overrides (environment variables):
 Scratch (built components, scaffolded projects) is written under the
 repo's gitignored `.tmp/`, never `/tmp`.
 
-## Writing a test
+## Writing a `dpm localnet` test
 
 Each test file is `e2e-tests/<TEST-ID>.bats`, where the test ID follows
 the milestone convention (`DPM-DAR-001`, `DPM-DAR-002`, …). A minimal
@@ -158,7 +179,7 @@ Guidelines:
 - Keep tests hermetic: build the component locally, scaffold into
   `.tmp/`, and clean up in `teardown`.
 
-## Continuous integration
+## `dpm localnet` in continuous integration
 
 The `dpm localnet` suite runs in
 [`.github/workflows/e2e-test-dpm-localnet.yml`](../.github/workflows/e2e-test-dpm-localnet.yml)
@@ -176,9 +197,6 @@ Triggers:
 - **schedule** — nightly.
 - **workflow_dispatch** — manual, ad-hoc validation.
 - **pull_request** — only when the PR carries the `run-e2e` label.
-
-The Milestone 1 suite runs analogously from
-[`.github/workflows/e2e-test-devkit-functions.yml`](../.github/workflows/e2e-test-devkit-functions.yml).
 
 ## Updating pinned versions
 

@@ -37,6 +37,16 @@ type containerList struct {
 	} `json:"containers"`
 }
 
+type doctorReport struct {
+	OK       bool `json:"ok"`
+	Sections []struct {
+		Checks []struct {
+			Label  string `json:"label"`
+			Result string `json:"result"`
+		} `json:"checks"`
+	} `json:"sections"`
+}
+
 type demoToken struct {
 	Holder struct {
 		PartyID string `json:"party_id"`
@@ -45,12 +55,14 @@ type demoToken struct {
 
 type driver interface {
 	Versions() ([]harness.CatalogueVersion, *harness.Call)
+	Doctor() (doctorReport, *harness.Call)
+	UpRefused(instance, version string) *harness.Call
 	Up(version string) *harness.Call
 	UpAgain() *harness.Call
 	Status() (instance, *harness.Call)
 	List() (instanceList, *harness.Call)
 	Env() (map[string]string, *harness.Call)
-	Token() (string, *harness.Call)
+	Token(role string) (string, *harness.Call)
 	Containers() (containerList, *harness.Call)
 	ContainerLogs(container harness.Container) (string, *harness.Call)
 	RestartContainer(container harness.Container) *harness.Call

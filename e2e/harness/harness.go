@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,10 @@ func New(t testing.TB, journey string) *Harness {
 	bin := os.Getenv(envBinary)
 	if bin == "" {
 		t.Skipf("%s is not set; see CONTRIBUTING.md, End-to-end tests", envBinary)
+	}
+	bin, err := filepath.Abs(bin)
+	if err != nil {
+		t.Fatal(err)
 	}
 	h := &Harness{TB: t, journey: journey, bin: bin, out: os.Getenv(envOutput)}
 	if h.out == "" {
@@ -134,13 +139,23 @@ func (h *Harness) CLI(args ...string) *Result {
 
 func (h *Harness) TryCLI(args ...string) *Result {
 	h.Helper()
+	return h.tryCLI(h.env, args...)
+}
+
+func (h *Harness) TryCLIWithoutDocker(args ...string) *Result {
+	h.Helper()
+	return h.tryCLI(append(slices.Clone(h.env), "PATH="+h.TempDir()), args...)
+}
+
+func (h *Harness) tryCLI(env []string, args ...string) *Result {
+	h.Helper()
 	item, err := h.surface.Command(args)
 	h.Must(err)
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, h.bin, args...)
-	cmd.Env, cmd.Stdout, cmd.Stderr = h.env, &stdout, &stderr
+	cmd.Env, cmd.Stdout, cmd.Stderr = env, &stdout, &stderr
 	err = cmd.Run()
 	r := &Result{Call: h.record(item), Stdout: stdout.String(), Stderr: stderr.String()}
 	var exit *exec.ExitError
