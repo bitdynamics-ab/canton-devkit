@@ -360,9 +360,16 @@ export class PreflightFailedError extends Error {
   }
 }
 
-export const fetchPreflight = (version: string) =>
+export const fetchPreflight = (
+  version: string,
+  memory?: Pick<LocalNetConfigMemory, "min_bytes" | "recommended_bytes">,
+) =>
   apiFetch<PreflightReport>(
-    `/api/preflight?version=${encodeURIComponent(version)}`,
+    `/api/preflight?version=${encodeURIComponent(version)}${
+      memory
+        ? `&min_memory_bytes=${memory.min_bytes}&recommended_memory_bytes=${memory.recommended_bytes}`
+        : ""
+    }`,
   );
 
 export const fetchDoctor = (version?: string) =>
@@ -479,16 +486,20 @@ export function restoreSnapshot(
   });
 }
 
+export interface ResumeInstanceRequest {
+  skip_provision?: boolean;
+}
+
 export interface ResumeAcceptedResponse {
   schema_version: number;
   instance: string;
   events_url: string;
 }
 
-export async function resumeInstance(name: string): Promise<ResumeAcceptedResponse> {
+export async function resumeInstance(name: string, request: ResumeInstanceRequest): Promise<ResumeAcceptedResponse> {
   const resp = await fetch(
     `/api/instances/${encodeURIComponent(name)}/up`,
-    { method: "POST" },
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
   );
   if (!resp.ok) {
     const text = await resp.text();
@@ -2069,3 +2080,185 @@ async function apiFetchVoid(
   }
   throw new ApiError(resp.status, parsed);
 }
+
+export interface LocalNetConfigIssue {
+  path: string;
+  line: number;
+  column: number;
+  severity: "error" | "warning";
+  code: string;
+  message: string;
+}
+
+export interface LocalNetConfigBuiltin {
+  name: string;
+  yaml: string;
+}
+
+export interface LocalNetConfigBuiltinsResponse {
+  schema_version: number;
+  builtins: LocalNetConfigBuiltin[];
+}
+
+export const fetchConfigBuiltins = () =>
+  apiFetch<LocalNetConfigBuiltinsResponse>("/api/config/builtins");
+
+export interface LocalNetConfigPlanRequest {
+  yaml: string;
+  base_dir?: string;
+  instance?: string;
+}
+
+export type LocalNetConfigOrigin = "upstream" | "generated";
+
+export interface LocalNetConfigUpstreamRole {
+  name: string;
+  on: boolean;
+}
+
+export interface LocalNetConfigConnection {
+  synchronizer: string;
+  priority: number;
+}
+
+export interface LocalNetConfigNodePorts {
+  ledger?: number;
+  admin?: number;
+  json?: number;
+  validator_admin?: number;
+  http_health?: number;
+  grpc_health?: number;
+}
+
+export interface LocalNetConfigNode {
+  name: string;
+  kind: "sv" | "validator";
+  origin: LocalNetConfigOrigin;
+  slot?: number;
+  synchronizers: LocalNetConfigConnection[];
+  ports: LocalNetConfigNodePorts;
+  host_ports: LocalNetConfigNodePorts;
+  databases?: string[];
+}
+
+export interface LocalNetConfigSyncPorts {
+  mediator_admin: number;
+  sequencer_public: number;
+  sequencer_admin: number;
+  bft_peer: number;
+  sequencer_health: number;
+  mediator_health: number;
+}
+
+export interface LocalNetConfigSynchronizer {
+  name: string;
+  alias: string;
+  origin: LocalNetConfigOrigin;
+  slot?: number;
+  sequencer?: string;
+  mediator?: string;
+  databases?: string[];
+  ports?: LocalNetConfigSyncPorts;
+  members: string[];
+}
+
+export interface LocalNetConfigPartyPlan {
+  node: string;
+  hint: string;
+  amulets?: string;
+  synchronizers: string[];
+}
+
+export interface LocalNetConfigUserPartyPlan {
+  hint: string;
+  rights: string[];
+}
+
+export interface LocalNetConfigUserPlan {
+  node: string;
+  id: string;
+  primary_party?: string;
+  rights: string[];
+  parties: LocalNetConfigUserPartyPlan[];
+}
+
+export interface LocalNetConfigDAR {
+  name: string;
+  version?: string;
+  path: string;
+  exists: boolean;
+}
+
+export interface LocalNetConfigPackagePlan {
+  name: string;
+  source: "dar" | "project";
+  path: string;
+  dars: LocalNetConfigDAR[];
+  upload_to: string[];
+}
+
+export interface LocalNetConfigVetCell {
+  package: string;
+  node: string;
+  synchronizer: string;
+}
+
+export interface LocalNetConfigMemory {
+  min_bytes: number;
+  recommended_bytes: number;
+  base_min_bytes: number;
+  base_recommended_bytes: number;
+  generated_validators: number;
+  dedicated_synchronizers: number;
+  upstream_roles_off: number;
+}
+
+export interface LocalNetConfigPlan {
+  instance?: string;
+  splice_version: string;
+  base_port?: number;
+  digest: string;
+  upstream_roles: LocalNetConfigUpstreamRole[];
+  upstream_equivalent: boolean;
+  nodes: LocalNetConfigNode[];
+  synchronizers: LocalNetConfigSynchronizer[];
+  parties: LocalNetConfigPartyPlan[];
+  users: LocalNetConfigUserPlan[];
+  packages: LocalNetConfigPackagePlan[];
+  vetting: LocalNetConfigVetCell[];
+  databases: string[];
+  memory: LocalNetConfigMemory;
+}
+
+export type LocalNetConfigChangeClass = "none" | "provision" | "restart" | "recreate";
+
+export interface LocalNetConfigChange {
+  class: LocalNetConfigChangeClass;
+  path: string;
+  before?: string;
+  after?: string;
+  reason: string;
+}
+
+export type LocalNetConfigChangeBasis = "inferred" | "saved";
+
+export interface LocalNetConfigChanges {
+  instance: string;
+  basis: LocalNetConfigChangeBasis;
+  class: LocalNetConfigChangeClass;
+  items: LocalNetConfigChange[];
+}
+
+export interface LocalNetConfigPlanResponse {
+  schema_version: number;
+  valid: boolean;
+  issues: LocalNetConfigIssue[];
+  plan?: LocalNetConfigPlan;
+  changes?: LocalNetConfigChanges;
+}
+
+export const planConfig = (req: LocalNetConfigPlanRequest) =>
+  apiFetch<LocalNetConfigPlanResponse>("/api/config/plan", {
+    method: "POST",
+    body: JSON.stringify(req),
+  });

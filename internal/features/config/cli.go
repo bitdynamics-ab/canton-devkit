@@ -194,7 +194,8 @@ func printPlan(out io.Writer, base string, plan *types.LocalNetConfigPlan, chang
 	if len(plan.Databases) > 0 {
 		_, _ = fmt.Fprintf(out, "Databases: %s\n", strings.Join(plan.Databases, ", "))
 	}
-	_, _ = fmt.Fprintf(out, "Memory: Docker needs at least %s, %s recommended.\n", gigabytes(plan.Memory.MinBytes), gigabytes(plan.Memory.RecommendedBytes))
+	memory := plan.Memory
+	_, _ = fmt.Fprintf(out, "Memory: Docker needs at least %s, %s recommended.\n", gigabytes(max(memory.MinBytes, memory.BaseMinBytes)), gigabytes(max(memory.RecommendedBytes, memory.BaseRecommendedBytes)))
 	if plan.UpstreamEquivalent {
 		_, _ = fmt.Fprintln(out, "The plan matches the built-in LocalNet.")
 	}

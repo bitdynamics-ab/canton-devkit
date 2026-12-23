@@ -45,6 +45,21 @@ func TestReadInputLooksNextToTheFileFirst(t *testing.T) {
 	}
 }
 
+func TestBuiltinNamedKnowsBothFormsOfABuiltin(t *testing.T) {
+	for _, name := range Builtins() {
+		raw, _ := BuiltinYAML(name)
+		listed, _ := InitYAML(name)
+		for _, data := range [][]byte{raw, listed} {
+			if got, ok := BuiltinNamed(data); !ok || got != name {
+				t.Errorf("BuiltinNamed(%s) = %q, %v", name, got, ok)
+			}
+			if got, ok := BuiltinNamed(append(data, "# mine\n"...)); ok {
+				t.Errorf("an edited %s counts as the built-in %q", name, got)
+			}
+		}
+	}
+}
+
 func TestInstanceName(t *testing.T) {
 	for yaml, want := range map[string]string{
 		"version: 1\nname: trading\n":  "trading",

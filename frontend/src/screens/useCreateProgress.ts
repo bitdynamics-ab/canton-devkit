@@ -39,6 +39,7 @@ export interface ProgressState {
   // null until the first event arrives; the modal uses this to
   // render "connecting…" before any step shows up.
   startedAt: number | null;
+  lost: boolean;
 }
 
 export interface TerminalLine {
@@ -64,10 +65,15 @@ function freshState(): ProgressState {
     banner: { kind: "running" },
     warnings: [],
     startedAt: null,
+    lost: false,
   };
 }
 
 export const INITIAL_STATE: ProgressState = freshState();
+
+export const LOST_AFTER_MS = 10_000;
+export const STREAM_CLOSED = 2;
+const SERVER_JOB_LIMIT_MS = 30 * 60_000;
 
 export function visibleSteps(perStep: Record<StepName, StepState>): StepName[] {
   return STEP_ORDER.filter(
@@ -77,7 +83,7 @@ export function visibleSteps(perStep: Record<StepName, StepState>): StepName[] {
 
 // ProgressAction is the reducer input: SSE events plus an internal
 // reset used when the modal switches to a new instance stream.
-export type ProgressAction = CreateProgressEvent | { kind: "reset" };
+export type ProgressAction = CreateProgressEvent | { kind: "reset" } | { kind: "lost" } | { kind: "heard" };
 
 // reducer is exported so tests can drive event sequences without any
 // React or DOM machinery. SSE event kinds ARE actions; "reset" clears
@@ -85,6 +91,12 @@ export type ProgressAction = CreateProgressEvent | { kind: "reset" };
 export function reducer(state: ProgressState, ev: ProgressAction): ProgressState {
   if (ev.kind === "reset") {
     return freshState();
+  }
+  if (ev.kind === "lost") {
+    return { ...state, lost: true };
+  }
+  if (ev.kind === "heard") {
+    return state.lost ? { ...state, lost: false } : state;
   }
   // The first event stamps startedAt — this drives the modal's
   // "elapsed" counter without a mount-time timer that would be off by
@@ -220,7 +232,17 @@ export function useCreateProgress(eventsUrl: string | null): ProgressState {
     lastEventIdRef.current = null;
     if (!eventsUrl) return;
     const es = new EventSource(eventsUrl);
+    let waiting = true;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const loseAfter = (ms: number) => {
+      clearTimeout(silence);
+      silence = setTimeout(() => dispatch({ kind: "lost" }), ms);
+    };
+    loseAfter(LOST_AFTER_MS);
     es.onmessage = (msg) => {
+      waiting = false;
+      loseAfter(SERVER_JOB_LIMIT_MS);
+      dispatch({ kind: "heard" });
       const id = parseEventId(msg.lastEventId);
       if (id !== null) {
         if (lastEventIdRef.current !== null && id <= lastEventIdRef.current) {
@@ -242,8 +264,17 @@ export function useCreateProgress(eventsUrl: string | null): ProgressState {
       // EventSource auto-reconnects on transient errors. On permanent
       // failure the browser stops retrying and the user keeps the
       // last good state in the modal.
+      if (es.readyState === STREAM_CLOSED) {
+        dispatch({ kind: "lost" });
+      } else if (!waiting) {
+        waiting = true;
+        loseAfter(LOST_AFTER_MS);
+      }
     };
-    return () => es.close();
+    return () => {
+      clearTimeout(silence);
+      es.close();
+    };
   }, [eventsUrl]);
 
   return state;

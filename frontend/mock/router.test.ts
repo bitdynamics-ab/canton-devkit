@@ -72,6 +72,49 @@ describe("mock router", () => {
     expect(list.instances.some((i: { name: string }) => i.name === "new-mock")).toBe(true);
   });
 
+  it("lists the built-in LocalNet configs", () => {
+    const router = createMockRouter();
+    const res = mockRes();
+    router.handle(mockReq("GET"), res, "/api/config/builtins");
+    expect(res.status).toBe(200);
+    const { builtins } = JSON.parse(res.body) as { builtins: { name: string; yaml: string }[] };
+    expect(builtins.map((b) => b.name)).toEqual(["default", "multi-sync"]);
+    expect(builtins[1].yaml).toContain("app-synchronizer: {}");
+  });
+
+  it("plans a LocalNet config and creates an instance from it", async () => {
+    const router = createMockRouter();
+    const post = async (path: string, body: object) => {
+      const res = mockRes();
+      router.handle(mockReq("POST", JSON.stringify(body)), res, path);
+      await new Promise((r) => setTimeout(r, 10));
+      return res;
+    };
+    const plan = async (body: object) => JSON.parse((await post("/api/config/plan", body)).body);
+
+    const planned = await plan({ yaml: "version: 1\nname: lab\n" });
+    expect(planned).toMatchObject({ valid: true, issues: [], plan: { instance: "lab", splice_version: "0.10.4" } });
+    expect((await plan({ yaml: "version: 1\nname: lab\n", instance: "other" })).plan.instance).toBe("other");
+
+    const invalid = await plan({ yaml: "version: 1\nspliceVersion: 0.8.3\n" });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.issues.map((i: { line: number }) => i.line)).toEqual([2, 4]);
+
+    const remote = await plan({ yaml: "version: 1\nremote:\n  user: deploy\n  host: 203.0.113.10\n" });
+    expect(remote.issues).toEqual([
+      expect.objectContaining({ code: "remote", line: 4, column: 3, message: expect.stringContaining("not on 203.0.113.10") }),
+    ]);
+
+    const yaml = "version: 1\npackages:\n  - dar: deps/app.dar\n";
+    expect((await plan({ yaml })).plan.packages[0].path).toBe("deps/app.dar");
+    expect((await plan({ yaml, base_dir: "/lab" })).plan.packages[0].path).toBe("/lab/deps/app.dar");
+
+    expect((await post("/api/instances", { name: "lab", config_yaml: yaml, config_base_dir: "/lab" })).status).toBe(202);
+    const list = mockRes();
+    router.handle(mockReq("GET"), list, "/api/instances");
+    expect(JSON.parse(list.body).instances).toContainEqual(expect.objectContaining({ name: "lab", splice_version: "0.10.4" }));
+  });
+
   it("unmatched route returns 404 envelope", () => {
     const router = createMockRouter();
     const res = mockRes();

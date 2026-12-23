@@ -1,6 +1,7 @@
 package localnetconfig
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"slices"
@@ -30,4 +31,15 @@ func Builtin(name string) (*File, error) {
 	}
 	f, _ := Parse(data)
 	return f, nil
+}
+
+func BuiltinNamed(data []byte) (string, bool) {
+	for _, name := range builtinNames {
+		raw, _ := BuiltinYAML(name)
+		listed, _ := InitYAML(name)
+		if bytes.Equal(data, raw) || bytes.Equal(data, listed) {
+			return name, true
+		}
+	}
+	return "", false
 }

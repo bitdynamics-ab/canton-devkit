@@ -186,6 +186,26 @@ func TestHTTPPlan_ReturnsTheSharedPlan(t *testing.T) {
 	}
 }
 
+func TestHTTPPlan_PlansAFileAsNewUnderAnUnusedName(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	if err := registry.Write(registry.NewState("lab", "0.8.1")); err != nil {
+		t.Fatal(err)
+	}
+	version, _ := localnetconfig.DefaultSpliceVersion()
+	srv := newServer(t)
+	for instance, valid := range map[string]bool{"": false, "lab": false, "lab-2": true} {
+		body, _ := json.Marshal(types.LocalNetConfigPlanRequest{YAML: "version: 1\nname: lab\n", Instance: instance})
+		_, data := postTo(t, srv, "plan", string(body))
+		var got types.LocalNetConfigPlanResponse
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Valid != valid || valid && (got.Plan == nil || got.Plan.SpliceVersion != version || got.Changes != nil) {
+			t.Errorf("planned as %q: %s", instance, data)
+		}
+	}
+}
+
 func TestValidateAndPlan_UseTheProjectOfDpm(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	project := filepath.Join(planDir(t), "app")

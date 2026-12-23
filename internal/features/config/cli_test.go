@@ -269,6 +269,16 @@ func TestPlan_PrintsTheNodesPortsAndPackages(t *testing.T) {
 	hasLines(t, out, "Memory: Docker needs at least 9.3 GB, 13.3 GB recommended.")
 }
 
+func TestPlan_AsksForAtLeastTheMemoryOfTheSpliceVersion(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	path := writeConfigFile(t, t.TempDir(), "version: 1\nspliceVersion: 0.10.2\nvalidators: 1\n")
+	code, out, errw := runCLI(t, "plan", path)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out, errw)
+	}
+	hasLines(t, out, "Memory: Docker needs at least 8.0 GB, 12.0 GB recommended.")
+}
+
 func TestPlan_ComparesWithTheRegisteredInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {

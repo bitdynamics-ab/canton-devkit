@@ -46,6 +46,7 @@ func schemaShapeRoots() []any {
 		LogLine{},
 		PreflightReport{},
 		ProgressEvent{},
+		ResumeInstanceRequest{},
 		SkillsInstallResponse{},
 		SkillsListResponse{},
 		Snapshot{},
@@ -721,6 +722,10 @@ types.ResolvedEndpoint {
   endpoint string
   role string
   participant string
+}
+
+types.ResumeInstanceRequest {
+  skip_provision bool
 }
 
 types.ServiceStatus {

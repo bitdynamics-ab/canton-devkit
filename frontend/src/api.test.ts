@@ -8,10 +8,13 @@ import {
   createToken,
   downloadSnapshot,
   faucetToken,
+  fetchConfigBuiltins,
   fetchContractDetail,
+  fetchPreflight,
   issueJwt,
   mintToken,
   openContractsStream,
+  planConfig,
   planTransfer,
   removeInstance,
   setObservability,
@@ -488,5 +491,110 @@ describe("downloadSnapshot", () => {
     // After the settle window it resolves without rejecting.
     await vi.advanceTimersByTimeAsync(2000);
     await expect(p).resolves.toBeUndefined();
+  });
+});
+
+describe("fetchPreflight", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for a version, and for the memory of a plan when it has one", async () => {
+    const fetchSpy = vi.fn(async (_url: string) => new Response(JSON.stringify({ ok: true })));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await fetchPreflight("0.10.4");
+    await fetchPreflight("0.10.4", { min_bytes: 9_700_000_000, recommended_bytes: 13_700_000_000 });
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      "/api/preflight?version=0.10.4",
+      "/api/preflight?version=0.10.4&min_memory_bytes=9700000000&recommended_memory_bytes=13700000000",
+    ]);
+  });
+});
+
+describe("fetchConfigBuiltins", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists the built-in files", async () => {
+    const list = { schema_version: SCHEMA_VERSION, builtins: [{ name: "default", yaml: "version: 1\n" }] };
+    const fetchSpy = vi.fn(async (_url: string) => new Response(JSON.stringify(list)));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    expect(await fetchConfigBuiltins()).toEqual(list);
+    expect(fetchSpy.mock.calls[0][0]).toBe("/api/config/builtins");
+  });
+});
+
+describe("planConfig", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("POSTs the YAML and instance as JSON and returns the plan", async () => {
+    const report = {
+      schema_version: SCHEMA_VERSION,
+      valid: true,
+      issues: [],
+      plan: {
+        instance: "lab",
+        splice_version: "0.10.2",
+        digest: "sha256:00",
+        upstream_roles: [{ name: "sv", on: true }],
+        upstream_equivalent: false,
+        nodes: [
+          {
+            name: "trader",
+            kind: "validator",
+            origin: "generated",
+            slot: 1,
+            synchronizers: [{ synchronizer: "global", priority: 0 }],
+            ports: { ledger: 20101, admin: 20102, json: 20175 },
+            host_ports: {},
+            databases: ["participant-trader", "validator-trader"],
+          },
+        ],
+        synchronizers: [],
+        parties: [],
+        users: [],
+        packages: [],
+        vetting: [],
+        databases: ["participant-trader", "validator-trader"],
+        memory: {
+          min_bytes: 8700000000,
+          recommended_bytes: 12700000000,
+          base_min_bytes: 8000000000,
+          base_recommended_bytes: 12000000000,
+          generated_validators: 1,
+          dedicated_synchronizers: 0,
+          upstream_roles_off: 0,
+        },
+      },
+      changes: {
+        instance: "lab",
+        basis: "inferred",
+        class: "restart",
+        items: [
+          {
+            class: "restart",
+            path: "validators.trader",
+            after: "trader",
+            reason: "adds validator trader",
+          },
+        ],
+      },
+    };
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(report), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const got = await planConfig({ yaml: "version: 1\n", instance: "lab" });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/config/plan");
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({ yaml: "version: 1\n", instance: "lab" });
+    expect(got).toEqual(report);
   });
 });

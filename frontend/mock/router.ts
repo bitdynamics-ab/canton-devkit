@@ -16,6 +16,7 @@ import {
   removeInstance,
   setInstanceStatus,
   upsertInstanceSummary,
+  type JsonRecord,
   type MockStore,
 } from "./store.ts";
 import {
@@ -79,6 +80,16 @@ export function createMockRouter(fixtureDir?: string) {
         if (handleInstanceRoute(req, res, store, name, rest, method, url)) return true;
       }
 
+      if (path === "/api/config/builtins" && method === "GET") {
+        jsonResponse(res, 200, store.configBuiltins);
+        return true;
+      }
+
+      if (path === "/api/config/plan" && method === "POST") {
+        void handleConfigPlan(req, res, store);
+        return true;
+      }
+
       if (path === "/api/doctor" && method === "GET") {
         jsonResponse(res, 200, store.doctor);
         return true;
@@ -138,9 +149,55 @@ async function handleCreateInstance(
   res: ServerResponse,
   store: MockStore,
 ): Promise<void> {
-  const body = parseJsonBody<{ name?: string; version?: string }>(await readRequestBody(req));
-  const name = body?.name ?? `mock-${Date.now()}`;
-  const version = body?.version ?? "0.6.4";
+  const body = parseJsonBody<{ name?: string; version?: string; config_yaml?: string }>(await readRequestBody(req));
+  const planned = body?.config_yaml ? String((store.configPlan.plan as JsonRecord).splice_version) : "0.6.4";
+  acceptCreate(res, store, body?.name ?? `mock-${Date.now()}`, body?.version ?? planned);
+}
+
+async function handleConfigPlan(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: MockStore,
+): Promise<void> {
+  const body = parseJsonBody<{ yaml?: string; base_dir?: string; instance?: string }>(await readRequestBody(req));
+  const yaml = body?.yaml ?? "";
+  if (/^spliceVersion:\s*0\.8\./m.test(yaml)) {
+    jsonResponse(res, 200, store.configPlanInvalid);
+    return;
+  }
+  const report = structuredClone(store.configPlan);
+  const plan = report.plan as JsonRecord;
+  const instance = body?.instance ?? /^name:[ \t]*(\S+)/m.exec(yaml)?.[1];
+  if (instance) plan.instance = instance;
+  const relative = /^[ \t]*(?:- )?(?:dar|project):[ \t]*([^/\s]\S*)/m.exec(yaml)?.[1];
+  if (relative) {
+    (plan.packages as JsonRecord[])[0].path = body?.base_dir ? `${body.base_dir}/${relative}` : relative;
+  }
+  report.issues = remoteIssues(yaml);
+  jsonResponse(res, 200, report);
+}
+
+function remoteIssues(yaml: string): JsonRecord[] {
+  const lines = yaml.split("\n");
+  const block = lines.findIndex((l) => /^remote:[ \t]*$/.test(l));
+  if (block < 0) return [];
+  const end = lines.findIndex((l, i) => i > block && /^\S/.test(l));
+  const line = lines.findIndex((l, i) => i > block && (end < 0 || i < end) && /^[ \t]+host:[ \t]*\S/.test(l));
+  if (line < 0) return [];
+  const host = lines[line].trim().replace(/^host:[ \t]*/, "");
+  return [
+    {
+      path: "remote.host",
+      line: line + 1,
+      column: lines[line].indexOf("host:") + 1,
+      severity: "warning",
+      code: "remote",
+      message: `up runs a LocalNet on this machine only, not on ${host}; pass --ignore-remote to up to start this LocalNet here`,
+    },
+  ];
+}
+
+function acceptCreate(res: ServerResponse, store: MockStore, name: string, version: string): void {
   upsertInstanceSummary(store, {
     name,
     status: "creating",

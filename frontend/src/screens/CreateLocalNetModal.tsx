@@ -3,12 +3,13 @@ import {
   ApiError,
   PreflightFailedError,
   STEP_LABELS,
-  STEP_ORDER,
   cancelInstanceUp,
   createInstance,
   fetchPreflight,
   fetchSpliceVersions,
+  resumeInstance,
   type CreateInstanceAcceptedResponse,
+  type CreateInstanceRequest,
   type PreflightCheck,
   type PreflightReport,
   type SpliceVersionEntry,
@@ -16,12 +17,28 @@ import {
 import { W, wMono, wSans, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { Dot, IcAlert, IcCheck, IcStop, IcX } from "../components/icons";
+import { RadioGroup } from "../components/RadioGroup";
+import {
+  ConfigCommand,
+  ConfigFields,
+  NodesOnlyToggle,
+  configCommand,
+  configReady,
+  configRequest,
+  emptyConfigDraft,
+  unusedName,
+  useConfigCheck,
+  type ConfigDraft,
+  type ConfigState,
+} from "./ConfigFields";
 import { CliEquivalent, Field, OptionToggle, inputStyle } from "./CreateFormFields";
-import { remediationForCode } from "./remediation";
+import { runProblem } from "./FailedRun";
+import { remediationForCode, remediationForRefusedConfig, type Remediation } from "./remediation";
 import {
   type ProgressState,
   type StepState,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 
 const NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -30,16 +47,28 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onCreated?: (name: string) => void;
+  instanceNames?: string[];
 }
 
+type Source = "new" | "file";
+
+const SOURCES = [
+  ["new", "New LocalNet"],
+  ["file", "From a config file"],
+] as const;
+
 type Stage =
-  | { kind: "form" }
+  | { kind: "form"; refusal?: Remediation }
   | { kind: "submitting" }
   | { kind: "progress"; accepted: CreateInstanceAcceptedResponse }
   | { kind: "error"; message: string; remediation?: string[] };
 
-export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
+export function CreateLocalNetModal({ open, onClose, onCreated, instanceNames = [] }: Props) {
+  const [source, setSource] = useState<Source>("new");
   const [name, setName] = useState("");
+  const [nameTyped, setNameTyped] = useState(false);
+  const [config, setConfig] = useState<ConfigDraft>(emptyConfigDraft);
+  const [startedRequest, setStartedRequest] = useState("");
   const [version, setVersion] = useState("");
   const [allowUncurated, setAllowUncurated] = useState(false);
   const [prometheus, setPrometheus] = useState(false);
@@ -58,23 +87,55 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     | { kind: "blocked"; report: PreflightReport }
     | { kind: "err"; message: string }
   >({ kind: "idle" });
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
   const progress = useCreateProgress(
     stage.kind === "progress" ? stage.accepted.events_url : null,
   );
+  const unfinished = stage.kind === "progress" && progress.banner.kind === "running";
+  const lost = unfinished && source === "file" && progress.lost;
+  const running = unfinished && !lost;
+  const held = running || stage.kind === "submitting";
+
+  const nameValid = NAME_RE.test(name);
+  const nameExists = instanceNames.includes(name);
+  const configState = useConfigCheck(
+    config,
+    nameExists ? unusedName(name, instanceNames) : nameTyped && nameValid ? name : "",
+    open && source === "file" && stage.kind === "form",
+  );
+  const { check, nameInFile } = configState;
+  const planned = source === "file" && check.kind === "ok" ? check.plan : null;
+  const plannedEntry = versions.find((v) => v.tag === planned?.splice_version);
+  const uncurated =
+    planned !== null && versions.length > 0 && (!plannedEntry || plannedEntry.status === "available");
+
+  function focusName() {
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function typeName(next: string) {
+    setName(next);
+    setNameTyped(true);
+  }
 
   // Each open is a fresh form.
   useEffect(() => {
     if (open) {
+      setSource("new");
       setName("");
+      setNameTyped(false);
+      setConfig(emptyConfigDraft);
+      setStartedRequest("");
       setVersion("");
       setAllowUncurated(false);
       setPrometheus(false);
       setGrafana(false);
       setPortBase("");
       setStage({ kind: "form" });
-      requestAnimationFrame(() => inputRef.current?.focus());
+      focusName();
       setVersionsLoading(true);
       setVersionsError(null);
       fetchSpliceVersions()
@@ -96,20 +157,18 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  useEffect(() => () => requestRef.current?.abort(), [open]);
+
   // Escape closes, but not mid-submit or while a bring-up is running.
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
-      if (stage.kind === "submitting") return;
-      if (stage.kind === "progress" && progress.banner.kind === "running") {
-        return; // require explicit Cancel while running
-      }
+      if (e.key !== "Escape" || held) return;
       onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, stage, progress.banner.kind, onClose]);
+  }, [open, held, onClose]);
 
   // Fire onCreated at most once per accepted instance; a fresh
   // callback identity each render would otherwise re-invoke it.
@@ -128,18 +187,33 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     if (!open) firedRef.current = null;
   }, [open]);
 
+  useEffect(() => {
+    if (source !== "file" || nameTyped) return;
+    setName(NAME_RE.test(nameInFile) ? nameInFile : "");
+  }, [source, nameInFile, nameTyped]);
+
+  const probed =
+    source === "new" && !allowUncurated ? version : planned && !uncurated ? planned.splice_version : "";
+  const minMemory = planned?.memory.min_bytes;
+  const recommendedMemory = planned?.memory.recommended_bytes;
+
   // Probe requirements on version change (form stage only). Skipped for
   // uncurated tags; the cancelled flag keeps the latest result when the
   // user flips versions quickly.
   useEffect(() => {
     if (!open || stage.kind !== "form") return;
-    if (!version || allowUncurated) {
+    if (!probed) {
       setPreflight({ kind: "idle" });
       return;
     }
     let cancelled = false;
     setPreflight({ kind: "loading" });
-    fetchPreflight(version)
+    fetchPreflight(
+      probed,
+      minMemory !== undefined && recommendedMemory !== undefined
+        ? { min_bytes: minMemory, recommended_bytes: recommendedMemory }
+        : undefined,
+    )
       .then((report) => {
         if (cancelled) return;
         setPreflight(
@@ -161,7 +235,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, stage.kind, version, allowUncurated]);
+  }, [open, stage.kind, probed, minMemory, recommendedMemory]);
 
   // Stable Splice releases include Token Standard V2 from 0.6.11 onward.
   // This is informational only: no alpha protocol/profile is required.
@@ -170,10 +244,9 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
 
   if (!open) return null;
 
-  const nameValid = NAME_RE.test(name);
   const preflightBlocks = preflight.kind === "blocked";
-  const canSubmit =
-    nameValid && stage.kind === "form" && !preflightBlocks;
+  const sourceReady =
+    !preflightBlocks && (source === "new" || (configReady(config, configState) && !uncurated));
 
   const profiles = [
     ...(prometheus ? ["prometheus"] : []),
@@ -185,10 +258,65 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
       ? { observability_mode: observabilityMode }
       : {}),
   };
+  const configCreate: CreateInstanceRequest = { name, ...configRequest(config, configState), ...services };
+  const startedBefore = JSON.stringify(configCreate) === startedRequest;
+  const existing = source === "file" && nameExists && !startedBefore ? name : null;
+  const canSubmit = nameValid && !existing && stage.kind === "form" && sourceReady;
+  const fileCommand = [
+    configCommand(name, config, configState),
+    ...(uncurated ? ["--allow-uncurated"] : []),
+    ...profiles.map((p) => `--profile ${p}`),
+    ...(services.observability_mode ? [`--observability-mode ${observabilityMode}`] : []),
+  ].join(" ");
+
+  function chooseSource(next: Source) {
+    setSource(next);
+    setStage({ kind: "form" });
+  }
+
+  async function createFromConfig() {
+    const request = new AbortController();
+    requestRef.current = request;
+    dialogRef.current?.focus();
+    setStage({ kind: "submitting" });
+    try {
+      const accepted = await (startedBefore ? createAgain : createInstance)(configCreate);
+      if (request.signal.aborted) return;
+      setStartedRequest(JSON.stringify(configCreate));
+      setStage({ kind: "progress", accepted });
+    } catch (e) {
+      if (request.signal.aborted) return;
+      if (e instanceof PreflightFailedError) {
+        setPreflight({ kind: "blocked", report: e.report });
+        setStage({ kind: "form" });
+      } else {
+        setStage({ kind: "form", refusal: remediationForRefusedConfig(e, name, fileCommand) });
+      }
+      focusName();
+    }
+  }
+
+  async function createAgain(request: CreateInstanceRequest) {
+    try {
+      return await createInstance(request);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== "INSTANCE_EXISTS") throw e;
+      return resumeInstance(request.name, request.skip_provision ? { skip_provision: true } : {});
+    }
+  }
+
+  function backToForm() {
+    setStage({ kind: "form" });
+    focusName();
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
+    if (source === "file") {
+      await createFromConfig();
+      return;
+    }
     setStage({ kind: "submitting" });
     try {
       const accepted = await createInstance({
@@ -227,24 +355,34 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Create new LocalNet instance"
       onClick={() => {
-        if (stage.kind === "submitting") return;
-        if (stage.kind === "progress" && progress.banner.kind === "running") return;
-        onClose();
+        if (!held) onClose();
       }}
       style={overlayStyle}
     >
       <div onClick={(e) => e.stopPropagation()} style={modalStyle}>
-        <ModalHeader stage={stage} progress={progress} name={name} />
+        <ModalHeader stage={stage} progress={progress} name={name} lost={lost} />
         <div style={{ overflow: "auto", maxHeight: "70vh" }}>
           {stage.kind === "form" && (
+            <>
+              {stage.refusal && (
+                <ErrorBody message={stage.refusal.title} remediation={stage.refusal.steps} />
+              )}
+              <div style={{ padding: "16px 20px 0" }}>
+                <RadioGroup label="Start from" options={SOURCES} value={source} onChange={chooseSource} />
+              </div>
+            </>
+          )}
+          {stage.kind === "form" && source === "new" && (
             <FormBody
               inputRef={inputRef}
               name={name}
-              setName={setName}
+              setName={typeName}
               nameValid={nameValid || name.length === 0}
               version={version}
               setVersion={setVersion}
@@ -266,9 +404,43 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
               onSubmit={submit}
             />
           )}
-          {stage.kind === "submitting" && <SubmittingBody name={name} />}
+          {stage.kind === "form" && source === "file" && (
+            <ConfigFormBody
+              inputRef={inputRef}
+              name={name}
+              setName={(next) => {
+                typeName(next);
+                setStage({ kind: "form" });
+              }}
+              nameValid={nameValid || name.length === 0}
+              existing={existing}
+              config={config}
+              changeConfig={(change) => {
+                setConfig((current) => ({ ...current, ...change }));
+                setStage({ kind: "form" });
+              }}
+              onOtherFile={() => {
+                if (!inputRef.current?.value) setNameTyped(false);
+              }}
+              state={configState}
+              uncurated={uncurated}
+              preflight={preflight}
+              prometheus={prometheus}
+              setPrometheus={setPrometheus}
+              grafana={grafana}
+              setGrafana={setGrafana}
+              observabilityMode={observabilityMode}
+              setObservabilityMode={setObservabilityMode}
+              command={fileCommand}
+              onSubmit={submit}
+            />
+          )}
+          {stage.kind === "submitting" && <SubmittingBody name={name} source={source} />}
           {stage.kind === "progress" && (
-            <ProgressBody progress={progress} />
+            <ProgressBody
+              progress={progress}
+              problem={source === "file" && runProblem(stage.accepted.instance, progress, fileCommand)}
+            />
           )}
           {stage.kind === "error" && (
             <ErrorBody message={stage.message} remediation={stage.remediation} />
@@ -276,10 +448,17 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
         </div>
         <ModalFooter
           stage={stage}
-          progress={progress}
+          running={running}
+          canRetry={
+            source === "file" &&
+            stage.kind === "progress" &&
+            (lost || progress.banner.kind === "failed" || progress.banner.kind === "cancelled")
+          }
           canSubmit={canSubmit}
           onSubmit={submit}
           onCancelInFlight={cancelInFlight}
+          onEdit={backToForm}
+          onRetry={() => void createFromConfig()}
           onClose={onClose}
         />
       </div>
@@ -291,10 +470,12 @@ function ModalHeader({
   stage,
   progress,
   name,
+  lost,
 }: {
   stage: Stage;
   progress: ProgressState;
   name: string;
+  lost: boolean;
 }) {
   let title = "Create LocalNet";
   let subtitle: string = "Spin up a Canton + Splice stack.";
@@ -313,7 +494,7 @@ function ModalHeader({
       title = `Cancelled · ${stage.accepted.instance}`;
       subtitle = "the bring-up was cancelled before completion";
     } else {
-      subtitle = "bring-up in progress";
+      subtitle = lost ? "no progress from the server" : "bring-up in progress";
     }
   } else if (stage.kind === "submitting") {
     title = `Starting · ${name}`;
@@ -339,21 +520,25 @@ function ModalHeader({
 
 function ModalFooter({
   stage,
-  progress,
+  running,
+  canRetry,
   canSubmit,
   onSubmit,
   onCancelInFlight,
+  onEdit,
+  onRetry,
   onClose,
 }: {
   stage: Stage;
-  progress: ProgressState;
+  running: boolean;
+  canRetry: boolean;
   canSubmit: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onCancelInFlight: () => void;
+  onEdit: () => void;
+  onRetry: () => void;
   onClose: () => void;
 }) {
-  const isRunning =
-    stage.kind === "progress" && progress.banner.kind === "running";
   return (
     <footer
       style={{
@@ -365,7 +550,7 @@ function ModalFooter({
         alignItems: "center",
       }}
     >
-      {isRunning ? (
+      {running ? (
         <Button variant="secondary" size="md" onClick={onCancelInFlight}>
           Cancel
         </Button>
@@ -382,6 +567,18 @@ function ModalFooter({
             disabled={!canSubmit}
           >
             Create LocalNet
+          </Button>
+        </>
+      ) : canRetry ? (
+        <>
+          <Button variant="ghost" size="md" onClick={onClose}>
+            Close
+          </Button>
+          <Button variant="secondary" size="md" onClick={onEdit}>
+            Edit file
+          </Button>
+          <Button variant="primary" size="md" onClick={onRetry}>
+            Try again
           </Button>
         </>
       ) : (
@@ -405,15 +602,18 @@ interface NameFieldProps {
   name: string;
   setName: (s: string) => void;
   nameValid: boolean;
+  existing?: string | null;
 }
 
-function NameField({ inputRef, name, setName, nameValid }: NameFieldProps) {
+function NameField({ inputRef, name, setName, nameValid, existing }: NameFieldProps) {
   return (
     <Field
       label="Name"
       hint="lowercase DNS label · 1–63 chars · can't start/end with hyphen"
       error={
-        !nameValid && name.length > 0 && "must be lowercase a-z / 0-9 / hyphen"
+        !nameValid && name.length > 0
+          ? "must be lowercase a-z / 0-9 / hyphen"
+          : existing && <span role="alert">instance {existing} already exists, pick another name</span>
       }
     >
       <input
@@ -499,6 +699,60 @@ function ObservabilityOptions({
         </Field>
       )}
     </>
+  );
+}
+
+interface ConfigFormBodyProps extends NameFieldProps, ObservabilityOptionsProps {
+  existing: string | null;
+  config: ConfigDraft;
+  changeConfig: (change: Partial<ConfigDraft>) => void;
+  onOtherFile: () => void;
+  state: ConfigState;
+  uncurated: boolean;
+  preflight: PreflightState;
+  command: string;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+function ConfigFormBody({
+  inputRef,
+  name,
+  setName,
+  nameValid,
+  existing,
+  config,
+  changeConfig,
+  onOtherFile,
+  state,
+  uncurated,
+  preflight,
+  command,
+  onSubmit,
+  ...observability
+}: ConfigFormBodyProps) {
+  return (
+    <form onSubmit={onSubmit} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <NameField inputRef={inputRef} name={name} setName={setName} nameValid={nameValid} existing={existing} />
+
+      <ConfigFields draft={config} onChange={changeConfig} onOtherFile={onOtherFile} state={state} />
+
+      {uncurated && (
+        <div role="alert" style={{ color: W.err, fontSize: fs.label, lineHeight: 1.5 }}>
+          The Splice version of the file is not in the DevKit catalogue. Set{" "}
+          <code style={{ fontFamily: wMono }}>spliceVersion</code> to one that{" "}
+          <code style={{ fontFamily: wMono }}>dpm localnet versions</code> shows as latest or supported, or run the
+          command below.
+        </div>
+      )}
+
+      <PreflightPanel state={preflight} subject="this LocalNet" />
+
+      <ObservabilityOptions {...observability} />
+
+      <NodesOnlyToggle draft={config} onChange={changeConfig} />
+
+      <ConfigCommand command={command} draft={config} state={state} existing={existing} />
+    </form>
   );
 }
 
@@ -691,7 +945,7 @@ function FormBody({
   );
 }
 
-function SubmittingBody({ name }: { name: string }) {
+function SubmittingBody({ name, source }: { name: string; source: Source }) {
   return (
     <div
       style={{
@@ -699,13 +953,16 @@ function SubmittingBody({ name }: { name: string }) {
         textAlign: "center",
         color: W.dim,
         fontSize: fs.data,
+        overflowWrap: "anywhere",
       }}
     >
       <div style={{ marginBottom: 8 }}>
         Validating + queuing <strong style={{ color: W.text }}>{name}</strong>…
       </div>
       <div style={{ color: W.faint, fontSize: fs.label }}>
-        Server will hand back an events URL we'll subscribe to next.
+        {source === "new"
+          ? "Server will hand back an events URL we'll subscribe to next."
+          : `Closing this form does not stop the server: if it accepts the file, All instances shows ${name}.`}
       </div>
     </div>
   );
@@ -713,12 +970,20 @@ function SubmittingBody({ name }: { name: string }) {
 
 function ProgressBody({
   progress,
+  problem,
 }: {
   progress: ProgressState;
+  problem: React.ReactNode;
 }) {
   return (
     <div style={{ padding: "12px 18px" }}>
-      <BannerStripe banner={progress.banner} />
+      {problem ? (
+        <div style={{ background: W.errBg, border: `1px solid ${W.errBorder}`, borderRadius: R.control, padding: "8px 12px", fontSize: fs.meta }}>
+          {problem}
+        </div>
+      ) : (
+        <BannerStripe banner={progress.banner} />
+      )}
       {progress.warnings.map((m, i) => (
         <div
           key={i}
@@ -738,7 +1003,7 @@ function ProgressBody({
         </div>
       ))}
       <div style={{ marginTop: 8 }}>
-        {STEP_ORDER.map((step) => (
+        {visibleSteps(progress.perStep).map((step) => (
           <StepRow
             key={step}
             label={STEP_LABELS[step]}
@@ -1177,7 +1442,7 @@ const selectStyle: React.CSSProperties = {
   appearance: "auto",
 };
 
-function PreflightPanel({ state }: { state: PreflightState }) {
+function PreflightPanel({ state, subject = "this version" }: { state: PreflightState; subject?: string }) {
   if (state.kind === "idle") return null;
   if (state.kind === "loading") {
     return (
@@ -1234,10 +1499,10 @@ function PreflightPanel({ state }: { state: PreflightState }) {
     <IcCheck size={12} />
   );
   const heading = blocked
-    ? "Host doesn't meet this version's requirements"
+    ? `Host doesn't meet ${subject}'s requirements`
     : warns.length > 0
     ? "Host meets minimums. Raise resources for headroom."
-    : "Host is ready for this version";
+    : `Host is ready for ${subject}`;
   if (!blocked && warns.length === 0) {
     return (
       <div

@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 
@@ -23,6 +25,19 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 				"invalid instance name: "+err.Error())
 			return
 		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, upBodyMax)
+		var req types.ResumeInstanceRequest
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil && err != io.EOF {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
+				"invalid request body",
+				"the body should be empty or {\"skip_provision\":true}")
+			return
+		}
+
 		jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
 		if !jobs.Register(name, cancelJob) {
 			cancelJob()
@@ -61,8 +76,9 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 		hub.EnableBuffering(topic, progress.BufferCap)
 
 		opts := &UpOptions{
-			Name:    name,
-			Version: prior.SpliceVersion,
+			Name:          name,
+			Version:       prior.SpliceVersion,
+			SkipProvision: req.SkipProvision,
 		}
 
 		go func() {

@@ -76,6 +76,9 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		if req.ConfigBaseDir != "" {
 			opts.Config.Dirs = []string{req.ConfigBaseDir}
 		}
+		if name, ok := localnetconfig.BuiltinNamed(opts.Config.YAML); ok {
+			opts.Config.Source = localnetconfig.BuiltinSource + name
+		}
 	}
 	return opts
 }

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 func doctorMux(t *testing.T) *httptest.Server {
@@ -237,5 +239,54 @@ func TestHandleDoctor_CollectorErrorIs500(t *testing.T) {
 	}
 	if body.Detail != "" {
 		t.Errorf("detail = %q, want empty (no cause leak on 5xx)", body.Detail)
+	}
+}
+
+func TestHandlePreflight_TakesTheMemoryOfAPlan(t *testing.T) {
+	type call struct {
+		version string
+		needs   types.LocalNetConfigMemory
+	}
+	var calls []call
+	orig := runPreflightFn
+	t.Cleanup(func() { runPreflightFn = orig })
+	runPreflightFn = func(_ context.Context, v splice.Version, needs types.LocalNetConfigMemory) types.PreflightReport {
+		calls = append(calls, call{v.Tag, needs})
+		return types.PreflightReport{SchemaVersion: types.SchemaVersion, OK: true}
+	}
+	srv := doctorMux(t)
+	status := func(query string) (int, string) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + "/api/preflight?" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var body httpjson.ErrorBody
+		_ = json.NewDecoder(resp.Body).Decode(&body)
+		return resp.StatusCode, body.Error
+	}
+
+	for query, want := range map[string]types.LocalNetConfigMemory{
+		"version=0.10.4": {},
+		"version=0.10.4&min_memory_bytes=9700000000&recommended_memory_bytes=13700000000": {MinBytes: 9_700_000_000, RecommendedBytes: 13_700_000_000},
+	} {
+		calls = nil
+		if code, _ := status(query); code != http.StatusOK || len(calls) != 1 || calls[0] != (call{"0.10.4", want}) {
+			t.Errorf("%s: status %d, preflight ran as %+v", query, code, calls)
+		}
+	}
+
+	calls = nil
+	for query, name := range map[string]string{
+		"version=0.10.4&min_memory_bytes=8GB":        "min_memory_bytes",
+		"version=0.10.4&recommended_memory_bytes=-1": "recommended_memory_bytes",
+	} {
+		if code, msg := status(query); code != http.StatusBadRequest || !strings.HasPrefix(msg, name+" must be a number of bytes") {
+			t.Errorf("%s: status %d: %s", query, code, msg)
+		}
+	}
+	if len(calls) != 0 {
+		t.Errorf("preflight ran for a refused request: %+v", calls)
 	}
 }

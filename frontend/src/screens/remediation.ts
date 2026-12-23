@@ -7,7 +7,7 @@
 // code lands on the Go side, so remediation.test.ts pins every known
 // code individually.
 
-import type { ErrorCode } from "../api";
+import { ApiError, type ErrorCode } from "../api";
 
 export interface Remediation {
   title: string;
@@ -125,5 +125,43 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
       return null;
     default:
       return null;
+  }
+}
+
+export function withExistingInstance(name: string, command: string): string {
+  return `To use the file with ${name} instead, run \`dpm localnet down ${name}\` if it is running, then ${command}. That keeps the ledger data and refuses the changes it cannot apply.`;
+}
+
+export function remediationForRefusedConfig(refusal: unknown, name: string, command: string): Remediation {
+  if (!(refusal instanceof ApiError)) {
+    return {
+      title: "The request did not reach the server",
+      steps: ["Check that `dpm localnet ui` is still running, then try again. The form keeps the file."],
+    };
+  }
+  const { code, message, remediation = [] } = refusal;
+  switch (code) {
+    case "INSTANCE_EXISTS":
+      return {
+        title: message,
+        steps: [
+          "Pick another name: the form creates a new instance.",
+          withExistingInstance(name, `\`${command}\``),
+        ],
+      };
+    case "INSTANCE_RUNNING":
+      return {
+        title: message,
+        steps: [`There is nothing left to start. Close this form and open ${name} from All instances.`],
+      };
+    case "INSTANCE_CREATING":
+      return {
+        title: message,
+        steps: [`Pick another name, or try again once the operation on ${name} is done.`],
+      };
+    case "REQUEST_TOO_LARGE":
+      return { title: message, steps: [...remediation, "Use the CLI command below: it does not send the file."] };
+    default:
+      return { title: message, steps: remediation };
   }
 }

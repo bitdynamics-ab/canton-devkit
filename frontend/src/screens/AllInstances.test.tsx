@@ -119,6 +119,16 @@ describe("AllInstances", () => {
     });
   });
 
+  it("tells the create form which names are taken", async () => {
+    mockListResponse([{ name: "demo", status: "stopped" }]);
+    renderAll();
+    await screen.findByText("demo");
+    await userEvent.click(screen.getByRole("button", { name: /new instance/i }));
+    await userEvent.click(screen.getByRole("radio", { name: "From a config file" }));
+    await userEvent.type(screen.getByLabelText(/^name/i), "demo");
+    expect(screen.getByRole("alert")).toHaveTextContent("instance demo already exists");
+  });
+
   it("renders the EmptyState when no instances are registered", async () => {
     mockListResponse([]);
     renderAll();

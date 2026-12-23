@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
   INITIAL_STATE,
+  LOST_AFTER_MS,
+  STREAM_CLOSED,
   parseEventId,
   reducer,
   useCreateProgress,
@@ -232,6 +234,7 @@ class FakeEventSource {
   url: string;
   onmessage: ((ev: MessageEvent) => void) | null = null;
   onerror: ((ev: Event) => void) | null = null;
+  readyState = 1;
   closed = false;
   constructor(url: string) {
     this.url = url;
@@ -248,6 +251,78 @@ class FakeEventSource {
     } as MessageEvent);
   }
 }
+
+describe("useCreateProgress lost stream", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function follow() {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    const { result, unmount } = renderHook(() => useCreateProgress("/api/instances/dev/events"));
+    const es = FakeEventSource.last!;
+    return {
+      es,
+      unmount,
+      lost: () => result.current.lost,
+      wait: (ms: number) => act(() => vi.advanceTimersByTime(ms)),
+      drop: () => act(() => es.onerror?.(new Event("error"))),
+      emit: (id: number) => act(() => es.emit(id, { kind: "step.started", step: "wait_healthy" })),
+    };
+  }
+
+  it("is lost when no event arrives after connecting", () => {
+    const { lost, wait } = follow();
+    wait(LOST_AFTER_MS - 1);
+    expect(lost()).toBe(false);
+    wait(1);
+    expect(lost()).toBe(true);
+  });
+
+  it("is not lost while a connected run is quiet, until the server would have ended it", () => {
+    const { lost, wait, emit } = follow();
+    emit(1);
+    wait(29 * 60_000);
+    expect(lost()).toBe(false);
+    wait(60_000);
+    expect(lost()).toBe(true);
+  });
+
+  it("is lost when a dropped connection brings no event back, however often it retries", () => {
+    const { lost, wait, emit, drop } = follow();
+    emit(1);
+    drop();
+    wait(LOST_AFTER_MS - 1000);
+    drop();
+    expect(lost()).toBe(false);
+    wait(1000);
+    expect(lost()).toBe(true);
+  });
+
+  it("is followed again when a reconnected stream replays what it already had", () => {
+    const { lost, wait, emit, drop } = follow();
+    emit(1);
+    drop();
+    wait(LOST_AFTER_MS);
+    expect(lost()).toBe(true);
+    emit(1);
+    expect(lost()).toBe(false);
+    wait(LOST_AFTER_MS);
+    expect(lost()).toBe(false);
+  });
+
+  it("is lost at once when the browser gives the stream up, and leaves no timer behind", () => {
+    const { es, lost, emit, drop, unmount } = follow();
+    emit(1);
+    es.readyState = STREAM_CLOSED;
+    drop();
+    expect(lost()).toBe(true);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("useCreateProgress SSE dedupe on reconnect", () => {
   afterEach(() => {

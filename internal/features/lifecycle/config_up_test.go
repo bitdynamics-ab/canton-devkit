@@ -671,6 +671,12 @@ func TestUpOptionsFromRequestCarriesTheConfig(t *testing.T) {
 	if opts := from(types.CreateInstanceRequest{Name: "lab"}); opts.Config != nil {
 		t.Errorf("a plain request carries a config: %+v", opts.Config)
 	}
+	for _, builtin := range localnetconfig.BuiltinsReport().Builtins {
+		opts := from(types.CreateInstanceRequest{Name: "lab", ConfigYAML: builtin.YAML})
+		if want := localnetconfig.BuiltinSource + builtin.Name; opts.Config.Source != want {
+			t.Errorf("source of the built-in file %s = %q, want %q", builtin.Name, opts.Config.Source, want)
+		}
+	}
 }
 
 func TestRunUp_PreflightAsksForTheMemoryOfThePlan(t *testing.T) {

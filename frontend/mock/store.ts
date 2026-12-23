@@ -30,6 +30,9 @@ export interface MockStore {
   darVetting: JsonRecord;
   participants: JsonRecord;
   check: JsonRecord;
+  configBuiltins: JsonRecord;
+  configPlan: JsonRecord;
+  configPlanInvalid: JsonRecord;
   metricsSummary: JsonRecord;
   metricsRange: JsonRecord;
   tokens: JsonRecord;
@@ -123,6 +126,9 @@ export function createStore(fixtureDir = FIXTURES_DIR): MockStore {
       summary: { passed: 0, failed: 0, warned: 0, skipped: 0 },
       results: [],
     }),
+    configBuiltins: load("config-builtins.json", { schema_version: SCHEMA_VERSION, builtins: [] }),
+    configPlan: load("config-plan.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
+    configPlanInvalid: load("config-plan-invalid.json", { schema_version: SCHEMA_VERSION, valid: false, issues: [] }),
     metricsSummary: load("metrics-summary.json", {
       schema_version: SCHEMA_VERSION,
       instance: DEFAULT_INSTANCE,

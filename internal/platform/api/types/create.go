@@ -13,6 +13,10 @@ type CreateInstanceRequest struct {
 	SkipProvision     bool     `json:"skip_provision,omitempty"`
 }
 
+type ResumeInstanceRequest struct {
+	SkipProvision bool `json:"skip_provision,omitempty"`
+}
+
 type CreateInstanceAccepted struct {
 	SchemaVersion int    `json:"schema_version"`
 	Instance      string `json:"instance"`

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,6 +66,42 @@ func TestResume_StoppedInstance202(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("resume never reached bring-up")
+	}
+}
+
+func TestResume_SkipsProvisioningOnlyWhenAsked(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedInstance(t, "pebble", "0.6.4",
+		map[string]int{"app_user_ui": 44440}, registry.StatusStopped)
+	skipped := make(chan bool, 1)
+	origUp := runUp
+	t.Cleanup(func() { runUp = origUp })
+	runUp = func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
+		skipped <- opts.SkipProvision
+		return exitcode.ExitSuccess
+	}
+	srv, _ := resumeMux(t)
+	for body, want := range map[string]int{
+		`{"skip_provision":true}`: http.StatusAccepted,
+		`{}`:                      http.StatusAccepted,
+		`{"skip_provision":1}`:    http.StatusBadRequest,
+		`{"nodes_only":true}`:     http.StatusBadRequest,
+	} {
+		resp, err := http.Post(srv.URL+"/api/instances/pebble/up", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("%s: status = %d, want %d", body, resp.StatusCode, want)
+		}
+		if want != http.StatusAccepted {
+			continue
+		}
+		if got := <-skipped; got != strings.Contains(body, "true") {
+			t.Errorf("%s: SkipProvision = %v", body, got)
+		}
+		waitJobsDrain(t, 5*time.Second)
 	}
 }
 

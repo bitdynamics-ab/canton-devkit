@@ -49,7 +49,12 @@ export function CreateInstanceProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={api}>
       {children}
-      <CreateLocalNetModal open={open} onClose={onClose} onCreated={onCreated} />
+      <CreateLocalNetModal
+        open={open}
+        onClose={onClose}
+        onCreated={onCreated}
+        instanceNames={sel.instances.map((i) => i.name)}
+      />
     </Ctx.Provider>
   );
 }

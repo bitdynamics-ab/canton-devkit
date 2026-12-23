@@ -17,6 +17,13 @@
       "note": "run scripts/add-splice-version.sh next-cilr to adopt"
     },
     {
+      "tag": "0.10.4",
+      "status": "supported",
+      "major": "0.10",
+      "commit": "04a06807513bf1526203ecd36403c0e603dfef2e",
+      "v2_capable": true
+    },
+    {
       "tag": "0.6.14",
       "status": "available",
       "major": "",
