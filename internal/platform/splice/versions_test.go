@@ -144,6 +144,21 @@ func TestLatestAliasIsInSupported(t *testing.T) {
 	}
 }
 
+func TestLatestAliasIsNewestStable(t *testing.T) {
+	newest := ""
+	for tag, v := range SupportedVersions {
+		if v.Channel != "" && v.Channel != "stable" {
+			continue
+		}
+		if newest == "" || compareTags(tag, newest) > 0 {
+			newest = tag
+		}
+	}
+	if LatestAlias != newest {
+		t.Errorf("latest_alias = %q, want the newest stable release %q; scripts/add-splice-version.sh sets it", LatestAlias, newest)
+	}
+}
+
 func TestMinMemoryFor_UncuratedInheritsMajorFloor(t *testing.T) {
 	var want06 uint64
 	for _, v := range SupportedVersions {

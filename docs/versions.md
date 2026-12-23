@@ -105,20 +105,22 @@ The script:
 2. Downloads the archive at that commit.
 3. Extracts the `cluster/compose/localnet/` subtree.
 4. Computes `ContentSHA` via `scripts/compute-tree-sha.sh`.
-5. Inserts a new entry into `versions.json` (sorted by tag).
+5. Inserts a new entry into `versions.json` (sorted by tag) and points
+   `latest_alias`, the default `--version latest`, at the newest stable
+   release.
 6. Prints the diff. **Does not commit.**
 
 A maintainer then:
 - Reviews the diff.
-- Bumps `latest_alias` if the new tag should become the default
-  `--version latest`.
 - Sets `min_memory_bytes` and `recommended_memory_bytes` only when
   the release line needs floors different from the code defaults
   (8 GB min / 12 GB recommended), using that release's
   `cluster/compose/localnet/resource-constraints.yaml`. One override
   on the major line is enough; later tags inherit it.
-- Optionally runs the integration test against the new entry before
-  merging.
+- Confirms the newest entry boots, because new LocalNets use it by
+  default. A test fails when `latest_alias` is not the newest stable
+  release, so a release that does not work must stay out of the
+  catalogue.
 - Commits + pushes.
 
 The weekly `.github/workflows/refresh-versions.yml` workflow discovers
