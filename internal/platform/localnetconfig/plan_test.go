@@ -132,6 +132,18 @@ func TestPlanUpstreamEquivalence(t *testing.T) {
 	}
 }
 
+func TestPlanResetsARaisedPriorityItself(t *testing.T) {
+	const layout = "version: 1\ndedicatedSynchronizers: {app-synchronizer: {}}\nvalidators: [{name: app-provider, synchronizers: [{name: app-synchronizer%s}]}, {name: app-user, synchronizers: [{name: app-synchronizer}]}]\n"
+	raised := planOK(t, strings.Replace(layout, "%s", ", priority: 10", 1), PlanInput{})
+	back := planOK(t, strings.Replace(layout, "%s", "", 1), PlanInput{Prior: raised})
+	if back.UpstreamEquivalent {
+		t.Error("a plan that lowers a priority to 0 is upstream equivalent, so nothing resets the priority")
+	}
+	if again := planOK(t, strings.Replace(layout, "%s", "", 1), PlanInput{Prior: back}); !again.UpstreamEquivalent {
+		t.Error("a plan after the reset is not upstream equivalent")
+	}
+}
+
 func TestPlanKeepsPriorSlots(t *testing.T) {
 	first := planOK(t, "version: 1\ndedicatedSynchronizers: {a: {}, b: {}}\nvalidators: [{name: x}, {name: y}]\n", PlanInput{})
 	next := planOK(t, "version: 1\ndedicatedSynchronizers: {c: {}, b: {}}\nvalidators: [{name: z}, {name: y}, {name: x}]\n", PlanInput{Prior: first})

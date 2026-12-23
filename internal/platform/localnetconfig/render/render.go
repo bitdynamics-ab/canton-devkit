@@ -108,7 +108,7 @@ func Render(plan *types.LocalNetConfigPlan, dir string, up Upstream) (*Rendered,
 		out.add(SpliceHealthCheck, execute("splice-health.sh.tmpl", v), 0o755)
 		out.add(NginxConf, execute("nginx.conf.tmpl", v), 0o644)
 	}
-	console := len(v.Dedicated) > 0 && !v.upstreamMultiSync()
+	console := len(v.Dedicated) > 0
 	if console {
 		out.add(ConsoleConf, execute("console.conf.tmpl", v), 0o644)
 		out.add(ConsoleScript, execute("synchronizers.sc.tmpl", v), 0o644)

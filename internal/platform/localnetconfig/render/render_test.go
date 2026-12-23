@@ -65,6 +65,11 @@ validators: [{name: app-provider, synchronizers: [{name: app-synchronizer}]}]
 
 func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	t.Helper()
+	return planAfter(t, tag, src, nil)
+}
+
+func planAfter(t *testing.T, tag, src string, prior *types.LocalNetConfigPlan) *types.LocalNetConfigPlan {
+	t.Helper()
 	f, issues := localnetconfig.Parse([]byte("version: 1\nname: lab\nspliceVersion: " + tag + "\n" + src))
 	if f == nil || localnetconfig.HasErrors(issues) {
 		t.Fatalf("parse: %v", issues)
@@ -72,7 +77,7 @@ func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	if issues := localnetconfig.Validate(f, localnetconfig.ValidateEnv{}); localnetconfig.HasErrors(issues) {
 		t.Fatalf("validate: %v", issues)
 	}
-	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{})
+	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{Prior: prior})
 	if localnetconfig.HasErrors(issues) {
 		t.Fatalf("plan: %v", issues)
 	}
@@ -221,6 +226,22 @@ func TestRenderWithoutUpstreamFiles(t *testing.T) {
 			t.Errorf("%s rendered without upstream input:\n%s", f.Path, f.Data)
 		}
 	}
+}
+
+func TestRenderResetsARaisedPriority(t *testing.T) {
+	const layout = "dedicatedSynchronizers: {app-synchronizer: {}}\nvalidators:\n  - {name: app-provider, synchronizers: [{name: app-synchronizer%s}]}\n  - {name: app-user, synchronizers: [{name: app-synchronizer}]}\n"
+	raised := planFor(t, "0.10.2", strings.Replace(layout, "%s", ", priority: 10", 1))
+	r, err := Render(planAfter(t, "0.10.2", strings.Replace(layout, "%s", "", 1), raised), goldenRoot, Upstream{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset := "`app-provider`.synchronizers.modify(\"app-synchronizer\", _.copy(priority = 0))"
+	for _, f := range r.Files {
+		if f.Path == ConsoleScript && strings.Contains(string(f.Data), reset) {
+			return
+		}
+	}
+	t.Errorf("no %s resets the priority to 0; rendered %d files", ConsoleScript, len(r.Files))
 }
 
 func TestScaleResourcesErrors(t *testing.T) {
