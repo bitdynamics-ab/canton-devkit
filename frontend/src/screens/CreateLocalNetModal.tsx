@@ -16,6 +16,7 @@ import {
 import { W, wMono, wSans, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { Dot, IcAlert, IcCheck, IcStop, IcX } from "../components/icons";
+import { CliEquivalent, Field, OptionToggle, inputStyle } from "./CreateFormFields";
 import { remediationForCode } from "./remediation";
 import {
   type ProgressState,
@@ -174,6 +175,17 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
   const canSubmit =
     nameValid && stage.kind === "form" && !preflightBlocks;
 
+  const profiles = [
+    ...(prometheus ? ["prometheus"] : []),
+    ...(grafana ? ["grafana"] : []),
+  ];
+  const services = {
+    ...(profiles.length ? { profiles } : {}),
+    ...((prometheus || grafana) && observabilityMode !== "auto"
+      ? { observability_mode: observabilityMode }
+      : {}),
+  };
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
@@ -183,16 +195,7 @@ export function CreateLocalNetModal({ open, onClose, onCreated }: Props) {
         name,
         ...(version ? { version } : {}),
         ...(allowUncurated ? { allow_uncurated: true } : {}),
-        ...(() => {
-          const profiles = [
-            ...(prometheus ? ["prometheus"] : []),
-            ...(grafana ? ["grafana"] : []),
-          ];
-          return profiles.length ? { profiles } : {};
-        })(),
-        ...((prometheus || grafana) && observabilityMode !== "auto"
-          ? { observability_mode: observabilityMode }
-          : {}),
+        ...services,
         ...(portBase.trim() ? { port_base: Number(portBase.trim()) } : {}),
       });
       setStage({ kind: "progress", accepted });
@@ -397,11 +400,109 @@ type PreflightState =
   | { kind: "blocked"; report: PreflightReport }
   | { kind: "err"; message: string };
 
-interface FormBodyProps {
+interface NameFieldProps {
   inputRef: React.RefObject<HTMLInputElement>;
   name: string;
   setName: (s: string) => void;
   nameValid: boolean;
+}
+
+function NameField({ inputRef, name, setName, nameValid }: NameFieldProps) {
+  return (
+    <Field
+      label="Name"
+      hint="lowercase DNS label · 1–63 chars · can't start/end with hyphen"
+      error={
+        !nameValid && name.length > 0 && "must be lowercase a-z / 0-9 / hyphen"
+      }
+    >
+      <input
+        ref={inputRef}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="e.g. demo, pr-841, hubble"
+        style={inputStyle}
+        autoComplete="off"
+        spellCheck={false}
+      />
+    </Field>
+  );
+}
+
+interface ObservabilityOptionsProps {
+  prometheus: boolean;
+  setPrometheus: (b: boolean) => void;
+  grafana: boolean;
+  setGrafana: (b: boolean) => void;
+  observabilityMode: string;
+  setObservabilityMode: (s: string) => void;
+}
+
+function ObservabilityOptions({
+  prometheus,
+  setPrometheus,
+  grafana,
+  setGrafana,
+  observabilityMode,
+  setObservabilityMode,
+}: ObservabilityOptionsProps) {
+  return (
+    <>
+      <OptionToggle label="Enable Prometheus" badge="metrics scrape" checked={prometheus} onChange={setPrometheus}>
+        Scrapes Canton + Splice JMX / admin metrics on a loopback-
+        only host port. Adds ~150 MB image + ~100 MB RAM. Required
+        for the Metrics screen's live charts (throughput, latency,
+        ACS, errors). Equivalent to{" "}
+        <code style={{ fontFamily: wMono }}>--profile prometheus</code>{" "}
+        on the CLI.
+      </OptionToggle>
+
+      <OptionToggle
+        label="Enable Grafana"
+        badge="dashboards"
+        checked={grafana}
+        onChange={setGrafana}
+        warning={
+          grafana && !prometheus && (
+            <>
+              Grafana without Prometheus: the bundled dashboards will
+              have no data source. Enable Prometheus too, or wire
+              Grafana to an external scrape source manually after
+              bring-up.
+            </>
+          )
+        }
+      >
+        Provisioned with the canton-localnet dashboard on a loopback-
+        only host port. Adds ~250 MB image + ~200 MB RAM. Equivalent
+        to{" "}
+        <code style={{ fontFamily: wMono }}>--profile grafana</code>{" "}
+        on the CLI.
+      </OptionToggle>
+
+      {(prometheus || grafana) && (
+        <Field
+          label="Sidecar stack"
+          hint="auto skips the per-instance overlay when the host-shared stack is reachable"
+        >
+          <select
+            value={observabilityMode}
+            onChange={(e) => setObservabilityMode(e.target.value)}
+            style={inputStyle}
+          >
+            <option value="auto">auto — shared when reachable (recommended)</option>
+            <option value="shared">shared — always the host-shared stack</option>
+            <option value="per-instance">
+              per-instance — dedicated Prometheus + Grafana
+            </option>
+          </select>
+        </Field>
+      )}
+    </>
+  );
+}
+
+interface FormBodyProps extends NameFieldProps, ObservabilityOptionsProps {
   version: string;
   setVersion: (s: string) => void;
   versions: SpliceVersionEntry[];
@@ -409,12 +510,6 @@ interface FormBodyProps {
   versionsError: string | null;
   allowUncurated: boolean;
   setAllowUncurated: (b: boolean) => void;
-  prometheus: boolean;
-  setPrometheus: (b: boolean) => void;
-  grafana: boolean;
-  setGrafana: (b: boolean) => void;
-  observabilityMode: string;
-  setObservabilityMode: (s: string) => void;
   v2Capable: boolean;
   portBase: string;
   setPortBase: (s: string) => void;
@@ -448,25 +543,7 @@ function FormBody({
 }: FormBodyProps) {
   return (
     <form onSubmit={onSubmit} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-      <Field
-        label="Name"
-        hint="lowercase DNS label · 1–63 chars · can't start/end with hyphen"
-        error={
-          !nameValid && name.length > 0
-            ? "must be lowercase a-z / 0-9 / hyphen"
-            : undefined
-        }
-      >
-        <input
-          ref={inputRef}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. demo, pr-841, hubble"
-          style={inputStyle}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </Field>
+      <NameField inputRef={inputRef} name={name} setName={setName} nameValid={nameValid} />
 
       <Field label="Splice version" hint="choose from the curated catalogue">
         <VersionPicker
@@ -480,133 +557,14 @@ function FormBody({
 
       <PreflightPanel state={preflight} />
 
-      <label
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          padding: "10px 12px",
-          background: W.surface2,
-          borderRadius: 4,
-          border: `1px solid ${prometheus ? W.brand : W.border}`,
-          cursor: "pointer",
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={prometheus}
-          onChange={(e) => setPrometheus(e.target.checked)}
-          style={{ marginTop: 2 }}
-          aria-label="Enable Prometheus"
-        />
-        <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
-          <strong style={{ color: W.text }}>Enable Prometheus</strong>
-          <span
-            style={{
-              marginLeft: 8,
-              fontSize: fs.micro,
-              padding: "1px 6px",
-              borderRadius: 2,
-              background: `${tint(W.brand, 10)}`,
-              color: W.brand,
-              fontFamily: wMono,
-            }}
-          >
-            metrics scrape
-          </span>
-          <div style={{ color: W.dim, fontSize: fs.label, marginTop: 3, lineHeight: 1.5 }}>
-            Scrapes Canton + Splice JMX / admin metrics on a loopback-
-            only host port. Adds ~150 MB image + ~100 MB RAM. Required
-            for the Metrics screen's live charts (throughput, latency,
-            ACS, errors). Equivalent to{" "}
-            <code style={{ fontFamily: wMono }}>--profile prometheus</code>{" "}
-            on the CLI.
-          </div>
-        </div>
-      </label>
-
-      <label
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          padding: "10px 12px",
-          background: W.surface2,
-          borderRadius: 4,
-          border: `1px solid ${grafana ? W.brand : W.border}`,
-          cursor: "pointer",
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={grafana}
-          onChange={(e) => setGrafana(e.target.checked)}
-          style={{ marginTop: 2 }}
-          aria-label="Enable Grafana"
-        />
-        <div style={{ flex: 1, fontSize: fs.meta, color: W.text2 }}>
-          <strong style={{ color: W.text }}>Enable Grafana</strong>
-          <span
-            style={{
-              marginLeft: 8,
-              fontSize: fs.micro,
-              padding: "1px 6px",
-              borderRadius: 2,
-              background: `${tint(W.brand, 10)}`,
-              color: W.brand,
-              fontFamily: wMono,
-            }}
-          >
-            dashboards
-          </span>
-          <div style={{ color: W.dim, fontSize: fs.label, marginTop: 3, lineHeight: 1.5 }}>
-            Provisioned with the canton-localnet dashboard on a loopback-
-            only host port. Adds ~250 MB image + ~200 MB RAM. Equivalent
-            to{" "}
-            <code style={{ fontFamily: wMono }}>--profile grafana</code>{" "}
-            on the CLI.
-          </div>
-          {grafana && !prometheus && (
-            <div
-              role="status"
-              style={{
-                marginTop: 8,
-                padding: "6px 8px",
-                background: `${tint(W.warn, 8)}`,
-                border: `1px solid ${W.warn}`,
-                borderRadius: 2,
-                fontSize: fs.label,
-                color: W.warn,
-                lineHeight: 1.5,
-              }}
-            >
-              Grafana without Prometheus: the bundled dashboards will
-              have no data source. Enable Prometheus too, or wire
-              Grafana to an external scrape source manually after
-              bring-up.
-            </div>
-          )}
-        </div>
-      </label>
-
-      {(prometheus || grafana) && (
-        <Field
-          label="Sidecar stack"
-          hint="auto skips the per-instance overlay when the host-shared stack is reachable"
-        >
-          <select
-            value={observabilityMode}
-            onChange={(e) => setObservabilityMode(e.target.value)}
-            style={inputStyle}
-          >
-            <option value="auto">auto — shared when reachable (recommended)</option>
-            <option value="shared">shared — always the host-shared stack</option>
-            <option value="per-instance">
-              per-instance — dedicated Prometheus + Grafana
-            </option>
-          </select>
-        </Field>
-      )}
+      <ObservabilityOptions
+        prometheus={prometheus}
+        setPrometheus={setPrometheus}
+        grafana={grafana}
+        setGrafana={setGrafana}
+        observabilityMode={observabilityMode}
+        setObservabilityMode={setObservabilityMode}
+      />
 
       {v2Capable && (
         <div
@@ -722,26 +680,13 @@ function FormBody({
         </label>
       </details>
 
-      <div
-        style={{
-          fontSize: fs.label,
-          color: W.dim,
-          marginTop: 4,
-          padding: "8px 10px",
-          background: W.surface2,
-          borderRadius: 2,
-          fontFamily: wMono,
-        }}
-      >
-        CLI equivalent:{" "}
-        <span style={{ color: W.brand }}>
-          dpm localnet up --name {name || "<name>"} --version{" "}
-          {version || "latest"}
-          {prometheus ? " --profile prometheus" : ""}
-          {grafana ? " --profile grafana" : ""}
-          {portBase.trim() ? ` --port-base ${portBase.trim()}` : ""}
-        </span>
-      </div>
+      <CliEquivalent>
+        dpm localnet up --name {name || "<name>"} --version{" "}
+        {version || "latest"}
+        {prometheus ? " --profile prometheus" : ""}
+        {grafana ? " --profile grafana" : ""}
+        {portBase.trim() ? ` --port-base ${portBase.trim()}` : ""}
+      </CliEquivalent>
     </form>
   );
 }
@@ -1404,40 +1349,6 @@ function PreflightPanel({ state }: { state: PreflightState }) {
   );
 }
 
-function Field({
-  label,
-  hint,
-  error,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label style={{ display: "block" }}>
-      <div
-        style={{
-          color: W.dim,
-          fontSize: fs.meta,
-          fontWeight: 500,
-          marginBottom: 4,
-        }}
-      >
-        {label}
-      </div>
-      {children}
-      {error && (
-        <div style={{ color: W.err, fontSize: fs.label, marginTop: 4 }}>{error}</div>
-      )}
-      {hint && !error && (
-        <div style={{ color: W.dim, fontSize: fs.label, marginTop: 4 }}>{hint}</div>
-      )}
-    </label>
-  );
-}
-
 const overlayStyle: React.CSSProperties = {
   position: "fixed",
   inset: 0,
@@ -1457,17 +1368,4 @@ const modalStyle: React.CSSProperties = {
   borderRadius: R.dialog,
   boxShadow: "0 10px 32px rgba(0,0,0,0.24)",
   overflow: "hidden",
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  background: W.bg,
-  color: W.text,
-  border: `1px solid ${W.border}`,
-  borderRadius: R.control,
-  padding: "7px 10px",
-  fontSize: fs.data,
-  fontFamily: wMono,
-  fontVariantNumeric: "tabular-nums",
-  outline: "none",
 };
