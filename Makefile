@@ -3,7 +3,7 @@ VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 
-.PHONY: build clean docker-build feature lint lint-boundaries test frontend frontend-install frontend-test ui e2e-dpm skills
+.PHONY: build clean docker-build feature lint lint-boundaries surface test frontend frontend-install frontend-test ui e2e-dpm skills
 
 # frontend-install: sync frontend/node_modules with the lockfile.
 # Separate target so CI runners with pre-cached deps can build only.
@@ -52,6 +52,9 @@ lint-boundaries:
 
 feature:
 	go run ./scripts/dune/scaffold $(ARGS) $(NAME)
+
+surface:
+	go run ./scripts/dune/surface
 
 # e2e-dpm: run the `dpm localnet` bats e2e suite. bats-core and its
 # helper libs are vendored as git submodules under e2e-tests/; this
