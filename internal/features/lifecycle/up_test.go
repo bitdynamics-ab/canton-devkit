@@ -20,6 +20,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
 func TestRunUp_RejectsConcurrentSameNameOp(t *testing.T) {
@@ -302,6 +303,21 @@ func TestRunUp_StaleRunningEntryIsReconciledAgainstDocker(t *testing.T) {
 	}
 }
 
+func busyPortBase(t *testing.T) int {
+	t.Helper()
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	busy := taken.Addr().(*net.TCPAddr).Port
+	base := busy - len(uiports.EnvVars()) + 1
+	if base < uiports.MinBase || busy == 65535 {
+		t.Skipf("ephemeral port %d leaves no room for a port base", busy)
+	}
+	return base
+}
+
 func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
 	recorded := map[string]int{
 		"app_user_ui": 21000, "app_provider_ui": 21001, "sv_ui": 21002, "swagger_ui": 21003, "postgres": 21004,
@@ -323,18 +339,13 @@ func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			taken, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = taken.Close() }()
 
 			projectDir := fakeSpliceProject(t)
 			var out bytes.Buffer
 			code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
 				Name:          "busy",
 				Version:       "0.6.4",
-				PortBase:      taken.Addr().(*net.TCPAddr).Port,
+				PortBase:      busyPortBase(t),
 				SkipPreflight: true,
 				FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
 					return projectDir, nil
