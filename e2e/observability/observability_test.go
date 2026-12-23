@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,11 +19,10 @@ const (
 )
 
 type status struct {
-	Prometheus     bool `json:"prometheus"`
-	Grafana        bool `json:"grafana"`
-	PrometheusPort int  `json:"prometheus_ui"`
-	GrafanaPort    int  `json:"grafana_ui"`
-	Shared         bool `json:"shared"`
+	OwnPrometheus bool   `json:"prometheus"`
+	OwnGrafana    bool   `json:"grafana"`
+	Shared        bool   `json:"shared"`
+	GrafanaURL    string `json:"grafana_url"`
 }
 
 func TestObservabilityShared(t *testing.T) {
@@ -42,6 +42,7 @@ func TestObservabilityShared(t *testing.T) {
 	})
 
 	var up *harness.Result
+	var prometheus string
 	h.Step("up starts the shared stack and no per-instance one", func() {
 		up = h.CLI("localnet", "up", name, "--version", h.Version,
 			"--profile", "observability", "--observability-mode", "shared")
@@ -51,25 +52,31 @@ func TestObservabilityShared(t *testing.T) {
 				h.Fatalf("shared mode also started a per-instance %s", sidecar)
 			}
 		}
-		if got := shared.RequireAll("running"); len(got) != 2 {
-			h.Fatalf("shared stack runs %d containers, want Prometheus and Grafana", len(got))
+		stack := shared.RequireAll("running")
+		if len(stack) != 2 || stack["grafana"].ID == "" {
+			h.Fatalf("shared stack runs %v, want Prometheus and Grafana", stack)
 		}
+		published := h.Docker("port", stack["prometheus"].ID, "9090/tcp")
+		prometheus, _, _ = strings.Cut(strings.TrimSpace(published), "\n")
 	})
 
-	var observed status
 	h.Step("status reports the shared stack", func() {
 		call := h.CLI("localnet", "observability", "status", "--name", name, "--format", "json")
-		call.Decode(h, &observed)
-		if !observed.Shared || !observed.Prometheus || !observed.Grafana {
-			h.Fatalf("observability status: %+v", observed)
+		var got status
+		call.Decode(h, &got)
+		if !got.Shared || got.OwnPrometheus || got.OwnGrafana {
+			h.Fatalf("observability status: %+v", got)
 		}
-		h.Must(harness.ProbeHTTP(fmt.Sprintf("http://localhost:%d/api/health", observed.GrafanaPort)))
+		grafana, err := url.Parse(got.GrafanaURL)
+		h.Must(err)
+		h.Must(harness.ProbeHTTP(got.GrafanaURL))
+		h.Must(harness.ProbeHTTP("http://" + grafana.Host + "/api/health"))
 		call.Verified("reports the shared stack and a Grafana that answers")
 	})
 
 	h.Step("Prometheus scrapes this LocalNet", func() {
 		query := url.QueryEscape(fmt.Sprintf("up{instance=%q}", name))
-		target := fmt.Sprintf("http://localhost:%d/api/v1/query?query=%s", observed.PrometheusPort, query)
+		target := fmt.Sprintf("http://%s/api/v1/query?query=%s", prometheus, query)
 		h.Eventually(scrapeTimeout, "every scrape target is up", func() error {
 			body, err := harness.GetHTTP(target)
 			if err != nil {
