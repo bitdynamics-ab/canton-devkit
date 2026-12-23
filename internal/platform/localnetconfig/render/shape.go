@@ -19,5 +19,5 @@ func ShapeFor(major string) (Shape, error) {
 			return s, nil
 		}
 	}
-	return Shape{}, fmt.Errorf("topology files render for Splice 0.9.x and 0.10.x, not Splice %s", major)
+	return Shape{}, fmt.Errorf("LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice %s", major)
 }

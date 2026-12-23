@@ -13,7 +13,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 )
 
-const goldenRoot = "/devkit/data/lab/topology"
+const goldenRoot = "/devkit/data/lab/localnetconfig"
 
 var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2"}
 
@@ -203,7 +203,7 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 	}
 	plan.Instance = "lab"
 	plan.SpliceVersion = "0.8.4"
-	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "topology files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
+	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
 		t.Errorf("0.8: err = %v", err)
 	}
 }

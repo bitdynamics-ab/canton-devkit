@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	topologyInclude = `include required(file("/app/devkit/topology.conf"))`
-	devkitMount     = "/app/devkit"
+	configInclude = `include required(file("/app/devkit/localnet.conf"))`
+	devkitMount   = "/app/devkit"
 )
 
 type mount struct {
@@ -101,7 +101,7 @@ func composeOverlay(p *types.LocalNetConfigPlan, v view, dir string, console boo
 
 	canton := service{name: "canton"}
 	if len(v.Validators) > 0 || len(v.Generated) > 0 {
-		canton.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
+		canton.setenv("ADDITIONAL_CONFIG_DEVKIT_LOCALNET", configInclude)
 		canton.mounts = append(canton.mounts, mount{hostPath(dir, "canton"), devkitMount})
 	}
 	canton.scale(res)
@@ -110,7 +110,7 @@ func composeOverlay(p *types.LocalNetConfigPlan, v view, dir string, console boo
 	nginx := service{name: "nginx"}
 	if len(v.Validators) > 0 {
 		canton.health = healthTest()
-		splice.setenv("ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY", topologyInclude)
+		splice.setenv("ADDITIONAL_CONFIG_DEVKIT_LOCALNET", configInclude)
 		for _, val := range v.Validators {
 			splice.setenv(onboardingSecretEnv(val), val.Name+"-validator-onboarding-secret")
 			splice.setenv(partyHintEnv(val), val.PartyHintPrefix+"_${PARTY_HINT}")

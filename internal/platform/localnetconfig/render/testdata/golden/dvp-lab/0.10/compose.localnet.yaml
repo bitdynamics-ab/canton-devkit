@@ -10,11 +10,11 @@ services:
     mem_limit: "2944m"
   canton:
     environment:
-      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
       _JAVA_OPTIONS: "-Xms512m -Xmx3712m"
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/canton"
+        source: "/devkit/data/lab/localnetconfig/canton"
         target: "/app/devkit"
         read_only: true
     healthcheck:
@@ -22,7 +22,7 @@ services:
     mem_limit: "5632m"
   splice:
     environment:
-      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
       DEVKIT_TRADER_ONBOARDING_SECRET: "trader-validator-onboarding-secret"
       DEVKIT_TRADER_PARTY_HINT: "trader_${PARTY_HINT}"
       DEVKIT_ISSUER_ONBOARDING_SECRET: "issuer-validator-onboarding-secret"
@@ -30,7 +30,7 @@ services:
       _JAVA_OPTIONS: "-Xms512m -Xmx2816m"
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/splice"
+        source: "/devkit/data/lab/localnetconfig/splice"
         target: "/app/devkit"
         read_only: true
     healthcheck:
@@ -39,7 +39,7 @@ services:
   nginx:
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/nginx/devkit-validators.conf"
+        source: "/devkit/data/lab/localnetconfig/nginx/devkit-validators.conf"
         target: "/etc/nginx/templates/devkit-validators.conf.template"
         read_only: true
   multi-sync-startup:
@@ -47,7 +47,7 @@ services:
       CANTON_PROTOCOL_VERSION: null
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/console/app.conf"
+        source: "/devkit/data/lab/localnetconfig/console/app.conf"
         target: "/app/app.conf"
         read_only: true
       - type: bind
@@ -55,10 +55,10 @@ services:
         target: "/app/devkit/upstream-console.conf"
         read_only: true
       - type: bind
-        source: "/devkit/data/lab/topology/console/synchronizers.sc"
+        source: "/devkit/data/lab/localnetconfig/console/synchronizers.sc"
         target: "/app/app-synchronizer.sc"
         read_only: true
       - type: bind
-        source: "/devkit/data/lab/topology/console/devkit-tokens.sh"
+        source: "/devkit/data/lab/localnetconfig/console/devkit-tokens.sh"
         target: "/app/pre-startup/on/devkit-tokens.sh"
         read_only: true

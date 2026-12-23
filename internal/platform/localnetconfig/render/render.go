@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	DirName           = "topology"
-	ComposeFile       = "compose.topology.yaml"
-	CantonConf        = "canton/topology.conf"
+	DirName           = "localnetconfig"
+	ComposeFile       = "compose.localnet.yaml"
+	CantonConf        = "canton/localnet.conf"
 	CantonHealthCheck = "canton/health-check.sh"
-	SpliceConf        = "splice/topology.conf"
+	SpliceConf        = "splice/localnet.conf"
 	SpliceHealthCheck = "splice/health-check.sh"
 	NginxConf         = "nginx/devkit-validators.conf"
 	ConsoleConf       = "console/app.conf"
@@ -83,7 +83,7 @@ func execute(name string, v view) []byte {
 
 func Render(plan *types.LocalNetConfigPlan, dir string, up Upstream) (*Rendered, error) {
 	if plan.Instance == "" {
-		return nil, errors.New("rendering a topology needs an instance name")
+		return nil, errors.New("rendering a LocalNet config needs an instance name")
 	}
 	shape, err := ShapeFor(localnetconfig.SpliceMajor(plan.SpliceVersion))
 	if err != nil {

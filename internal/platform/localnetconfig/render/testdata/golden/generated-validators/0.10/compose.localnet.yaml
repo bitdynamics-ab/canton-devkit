@@ -7,24 +7,24 @@ services:
       CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
   canton:
     environment:
-      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/canton"
+        source: "/devkit/data/lab/localnetconfig/canton"
         target: "/app/devkit"
         read_only: true
     healthcheck:
       test: ["CMD", "bash", "/app/devkit/health-check.sh"]
   splice:
     environment:
-      ADDITIONAL_CONFIG_DEVKIT_TOPOLOGY: "include required(file(\"/app/devkit/topology.conf\"))"
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
       DEVKIT_TRADER_ONBOARDING_SECRET: "trader-validator-onboarding-secret"
       DEVKIT_TRADER_PARTY_HINT: "trader_${PARTY_HINT}"
       DEVKIT_BANK_A_ONBOARDING_SECRET: "bank-a-validator-onboarding-secret"
       DEVKIT_BANK_A_PARTY_HINT: "bank_a_${PARTY_HINT}"
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/splice"
+        source: "/devkit/data/lab/localnetconfig/splice"
         target: "/app/devkit"
         read_only: true
     healthcheck:
@@ -32,6 +32,6 @@ services:
   nginx:
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/nginx/devkit-validators.conf"
+        source: "/devkit/data/lab/localnetconfig/nginx/devkit-validators.conf"
         target: "/etc/nginx/templates/devkit-validators.conf.template"
         read_only: true

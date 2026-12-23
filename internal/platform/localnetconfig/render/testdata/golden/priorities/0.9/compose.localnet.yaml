@@ -4,7 +4,7 @@ services:
       CANTON_PROTOCOL_VERSION: null
     volumes:
       - type: bind
-        source: "/devkit/data/lab/topology/console/app.conf"
+        source: "/devkit/data/lab/localnetconfig/console/app.conf"
         target: "/app/app.conf"
         read_only: true
       - type: bind
@@ -12,10 +12,10 @@ services:
         target: "/app/devkit/upstream-console.conf"
         read_only: true
       - type: bind
-        source: "/devkit/data/lab/topology/console/synchronizers.sc"
+        source: "/devkit/data/lab/localnetconfig/console/synchronizers.sc"
         target: "/app/app-synchronizer.sc"
         read_only: true
       - type: bind
-        source: "/devkit/data/lab/topology/console/devkit-tokens.sh"
+        source: "/devkit/data/lab/localnetconfig/console/devkit-tokens.sh"
         target: "/app/pre-startup/on/devkit-tokens.sh"
         read_only: true

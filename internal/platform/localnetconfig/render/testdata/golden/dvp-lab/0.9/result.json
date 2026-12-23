@@ -2,17 +2,17 @@
   "files": {
     "alpha-protocol-version.env": "-rw-r--r--",
     "canton/health-check.sh": "-rwxr-xr-x",
-    "canton/topology.conf": "-rw-r--r--",
-    "compose.topology.yaml": "-rw-r--r--",
+    "canton/localnet.conf": "-rw-r--r--",
+    "compose.localnet.yaml": "-rw-r--r--",
     "console/app.conf": "-rw-r--r--",
     "console/devkit-tokens.sh": "-rwxr-xr-x",
     "console/synchronizers.sc": "-rw-r--r--",
     "nginx/devkit-validators.conf": "-rw-r--r--",
     "splice/health-check.sh": "-rwxr-xr-x",
-    "splice/topology.conf": "-rw-r--r--"
+    "splice/localnet.conf": "-rw-r--r--"
   },
   "overlay_env": {
-    "ALPHA_PROTOCOL_VERSION_ENV": "/devkit/data/lab/topology/alpha-protocol-version.env"
+    "ALPHA_PROTOCOL_VERSION_ENV": "/devkit/data/lab/localnetconfig/alpha-protocol-version.env"
   },
   "profiles": [
     "sv",
