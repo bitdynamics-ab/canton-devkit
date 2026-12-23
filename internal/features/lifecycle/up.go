@@ -498,15 +498,10 @@ func markFailed(state *registry.State, errw io.Writer) {
 func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.State, elapsed time.Duration) {
 	endpoints := []term.Endpoint{}
 	for _, e := range orderedEndpointKeys() {
-		port, ok := state.Ports[e.key]
-		if !ok {
+		if _, ok := state.Ports[e.key]; !ok {
 			continue
 		}
-		host := "localhost"
-		if vh := walletVHostForKey(e.key, name); vh != "" {
-			host = vh
-		}
-		url := fmt.Sprintf("%s://%s:%d", e.scheme, host, port)
+		_, url := endpointURL(e.key, e.scheme, name, state.Ports)
 		endpoints = append(endpoints, term.Endpoint{
 			Category: e.category,
 			Label:    e.label,

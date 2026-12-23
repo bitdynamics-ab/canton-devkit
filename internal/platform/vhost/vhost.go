@@ -7,6 +7,7 @@ const (
 	ServiceSV         = "sv"
 	ServiceJSONLedger = "json-ledger-api"
 	ServiceGRPCLedger = "grpc-ledger-api"
+	ServiceSwagger    = "swagger"
 )
 
 func Host(service, instance string) string {
