@@ -91,6 +91,7 @@ func TestValidateDedicatedSynchronizers(t *testing.T) {
 		{"20 characters", "dedicatedSynchronizers: {" + strings.Repeat("s", 20) + ": {}}\nvalidators: [{name: v1, synchronizers: [{name: " + strings.Repeat("s", 20) + "}]}]\n", nil},
 		{"alias", "dedicatedSynchronizers: {s1: {alias: private}}\n" + member, nil},
 		{"alias global", "dedicatedSynchronizers: {s1: {alias: global}}\n" + member, []string{"error dedicatedSynchronizers.s1.alias: reserved name"}},
+		{"alias app", "dedicatedSynchronizers: {s1: {alias: app}}\n" + member, []string{"error dedicatedSynchronizers.s1.alias: reserved name"}},
 		{"bad alias", "dedicatedSynchronizers: {s1: {alias: Private}}\n" + member, []string{"error dedicatedSynchronizers.s1.alias: aliases follow the same rule as synchronizer names"}},
 		{"duplicate alias", "dedicatedSynchronizers: {s1: {}, s2: {alias: s1}}\nvalidators: [{name: v1, synchronizers: [{name: s1}, {name: s2}]}]\n",
 			[]string{`error dedicatedSynchronizers.s2: duplicate synchronizer alias "s1" (also used by s1)`}},
@@ -118,6 +119,16 @@ func TestValidateValidators(t *testing.T) {
 		{"sv", "validators: [{name: sv}, {name: SV}]\n", []string{
 			`error validators[0].name: "sv" is reserved for the Super Validator`,
 			`error validators[1].name: "sv" is reserved for the Super Validator`,
+		}},
+		{"Splice's Canton nodes", "validators: [{name: sequencer}, {name: mediator}, {name: app-sequencer}, {name: app-mediator}]\n", []string{
+			`error validators[0].name: "sequencer" is reserved for a Canton node that Splice LocalNet runs`,
+			`error validators[1].name: "mediator" is reserved for a Canton node that Splice LocalNet runs`,
+			`error validators[2].name: "app-sequencer" is reserved for a Canton node that Splice LocalNet runs`,
+			`error validators[3].name: "app-mediator" is reserved for a Canton node that Splice LocalNet runs`,
+		}},
+		{"a synchronizer's Canton nodes", "dedicatedSynchronizers: {s1: {}, long: {alias: s2}}\nvalidators: [{name: s1-sequencer, synchronizers: [{name: s1}, {name: long}]}, {name: s2-mediator}, {name: s3-mediator}]\n", []string{
+			`error validators[0].name: "s1-sequencer" is the name of a Canton node that synchronizer "s1" runs`,
+			`error validators[1].name: "s2-mediator" is the name of a Canton node that synchronizer "long" runs`,
 		}},
 		{"uppercase", "validators: [{name: App}]\n", []string{`error validators[0].name: "App" must be lowercase; use "app"`}},
 		{"pattern", "validators: [{name: 1abc}, {name: a_b}, {name: a.b}]\n", []string{
@@ -230,8 +241,11 @@ func TestValidatePackages(t *testing.T) {
 		{"dar and project", syncs + "packages: [{dar: a.dar}, {project: .}, {name: c, dar: c.dar, uploadTo: [sv, trader], vet: {global: [sv, trader]}}]\n", nil},
 		{"both", syncs + "packages: [{dar: a.dar, project: .}]\n", []string{"error packages[0]: set exactly one of dar, project"}},
 		{"neither", syncs + "packages: [{name: a}]\n", []string{"error packages[0]: set exactly one of dar, project"}},
-		{"duplicate name", syncs + "packages: [{name: app, project: .}, {name: app, project: other}]\n", []string{`error packages[1].name: package name "app" is already used by packages[0]`}},
-		{"duplicate file name", syncs + "packages: [{dar: a/token.dar}, {dar: b/token.dar}]\n", []string{`error packages[1].dar: package name "token" is already used by packages[0]`}},
+		{"duplicate name", syncs + "packages: [{name: app, project: .}, {name: app, project: other}]\n", []string{`error packages[1].name: package name "app" is already used by packages[0]; set a different name`}},
+		{"duplicate project folder", syncs + "packages: [{project: a/daml}, {project: b/daml}]\n", []string{`error packages[1].project: package name "daml" is already used by packages[0]; set a different name`}},
+		{"project folder and file name", syncs + "packages: [{dar: a/daml.dar}, {project: b/daml}]\n", []string{`error packages[1].project: package name "daml" is already used by packages[0]; set a different name`}},
+		{"same project folder, named apart", syncs + "packages: [{project: a/daml}, {name: b, project: b/daml}]\n", nil},
+		{"duplicate file name", syncs + "packages: [{dar: a/token.dar}, {dar: b/token.dar}]\n", []string{`error packages[1].dar: package name "token" is already used by packages[0]; set a different name`}},
 		{"empty uploadTo", syncs + "packages: [{dar: a.dar, uploadTo: []}]\n", []string{"error packages[0].uploadTo: must not be empty; omit uploadTo to upload to every validator"}},
 		{"unknown target", syncs + "packages: [{dar: a.dar, uploadTo: [sv, nope]}]\n", []string{`error packages[0].uploadTo[1]: unknown upload target "nope" (expected sv or a validator: provider, trader)`}},
 		{"target twice", syncs + "packages: [{dar: a.dar, uploadTo: [trader, trader]}]\n", []string{`error packages[0].uploadTo[1]: "trader" is listed twice`}},

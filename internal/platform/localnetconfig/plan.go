@@ -21,6 +21,8 @@ const (
 	NodeKindValidator = "validator"
 	PackageSourceDAR  = "dar"
 	PackageSourceDaml = "project"
+	appSequencer      = "app-sequencer"
+	appMediator       = "app-mediator"
 )
 
 var upstreamValidators = []string{AppProvider, AppUser}
@@ -171,6 +173,10 @@ func (p *planner) members(sync string) []string {
 	return out
 }
 
+func sequencerNode(alias string) string { return alias + "-sequencer" }
+
+func mediatorNode(alias string) string { return alias + "-mediator" }
+
 func (p *planner) addSynchronizers() {
 	p.plan.Synchronizers = []types.LocalNetConfigSynchronizer{{
 		Name: GlobalSynchronizer, Alias: GlobalSynchronizer, Origin: OriginUpstream, Members: p.members(GlobalSynchronizer),
@@ -192,15 +198,15 @@ func (p *planner) addSynchronizers() {
 			ports := SyncPortsFor(slot)
 			sync.Origin = OriginGenerated
 			sync.Slot = slot
-			sync.Sequencer = s.Alias + "-sequencer"
-			sync.Mediator = s.Alias + "-mediator"
+			sync.Sequencer = sequencerNode(s.Alias)
+			sync.Mediator = mediatorNode(s.Alias)
 			sync.Databases = []string{"devkit-sequencer-" + s.Alias, "devkit-mediator-" + s.Alias}
 			sync.Ports = &ports
 			p.plan.Databases = append(p.plan.Databases, sync.Databases...)
 		} else {
 			sync.Origin = OriginUpstream
-			sync.Sequencer = "app-sequencer"
-			sync.Mediator = "app-mediator"
+			sync.Sequencer = appSequencer
+			sync.Mediator = appMediator
 		}
 		p.plan.Synchronizers = append(p.plan.Synchronizers, sync)
 	}
@@ -239,11 +245,11 @@ func (p *planner) addPartiesAndUsers() {
 	}
 }
 
-func (p *planner) resolve(rel string) string {
+func resolvePath(dirs []string, rel string) string {
 	if filepath.IsAbs(rel) {
 		return rel
 	}
-	for _, dir := range p.in.Dirs {
+	for _, dir := range dirs {
 		candidate := filepath.Join(dir, rel)
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
@@ -262,15 +268,14 @@ func (p *planner) syncOrder() []string {
 
 func (p *planner) addPackages() {
 	for i, pkg := range p.f.Packages.List {
-		plan := types.LocalNetConfigPackagePlan{Name: pkg.Name, UploadTo: pkg.UploadTo, DARs: []types.LocalNetConfigDAR{}}
+		plan := types.LocalNetConfigPackagePlan{Name: packageName(pkg, p.in.Dirs), UploadTo: pkg.UploadTo, DARs: []types.LocalNetConfigDAR{}}
 		if pkg.DAR != "" {
 			plan.Source = PackageSourceDAR
-			plan.Path = p.resolve(pkg.DAR)
+			plan.Path = resolvePath(p.in.Dirs, pkg.DAR)
 			plan.DARs = append(plan.DARs, types.LocalNetConfigDAR{Name: darStem(pkg.DAR), Path: plan.Path, Exists: fileExists(plan.Path)})
 		} else {
 			plan.Source = PackageSourceDaml
-			plan.Path = p.resolve(pkg.Project)
-			plan.Name = cmp.Or(plan.Name, filepath.Base(plan.Path))
+			plan.Path = resolvePath(p.in.Dirs, pkg.Project)
 			if len(p.in.Dirs) > 0 {
 				dars, err := DiscoverDARs(plan.Path)
 				if err != nil {

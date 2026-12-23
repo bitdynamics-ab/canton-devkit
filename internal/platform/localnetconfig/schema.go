@@ -105,8 +105,8 @@ var fieldRules = map[string]schema{
 	"File.basePort":               {"minimum": minBasePort, "maximum": maxBasePort},
 	"Auth.mode":                   {"enum": []string{AuthUnsafeHS256}},
 	"Auth.keycloak":               {"description": "Ignored, because DevKit runs Splice LocalNet's HS256 auth."},
-	"DedicatedSynchronizer.alias": {"pattern": synchronizerNamePattern.String(), "not": enumOf(GlobalSynchronizer)},
-	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(SVName)},
+	"DedicatedSynchronizer.alias": {"pattern": synchronizerNamePattern.String(), "not": enumOf(reservedSynchronizers...)},
+	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(append([]string{SVName}, spliceCantonNodes...)...)},
 	"Connection.name":             {"pattern": synchronizerNamePattern.String(), "not": enumOf(GlobalSynchronizer)},
 	"Connection.priority":         {"minimum": 0, "maximum": maxPriority},
 	"Party.hint":                  partyHintSchema(),
@@ -118,6 +118,8 @@ var fieldRules = map[string]schema{
 	"UserParty.rights":            {"items": schema{"enum": PartyRights}},
 	"Package.uploadTo":            {"minItems": 1, "uniqueItems": true},
 	"Package.vet":                 {"propertyNames": schema{"pattern": synchronizerNamePattern.String()}, "additionalProperties": schema{"type": "array", "items": schema{"type": "string"}, "uniqueItems": true}},
+	"Remote.host":                 {"minLength": 1},
+	"Remote.user":                 {"minLength": 1},
 	"Remote.port":                 {"minimum": 1, "maximum": 65535},
 }
 

@@ -83,6 +83,11 @@ var schemaParityCases = []struct {
 	{"uppercase validator", "version: 1\nvalidators: [{name: App}]\n", false},
 	{"long validator name", "version: 1\nvalidators: [{name: abcdefghijklm}]\n", false},
 	{"validator named sv", "version: 1\nvalidators: [{name: sv}]\n", false},
+	{"empty validator name", "version: 1\nvalidators: [{name: }]\n", false},
+	{"empty validator item", "version: 1\nvalidators: [~]\n", false},
+	{"empty remote host", "version: 1\nremote: {host: '', user: ubuntu}\n", false},
+	{"validator named after a Splice node", "version: 1\nvalidators: [{name: mediator}]\n", false},
+	{"alias app", "version: 1\ndedicatedSynchronizers: {s1: {alias: app}}\n", false},
 	{"dar and project", "version: 1\npackages: [{dar: a.dar, project: .}]\n", false},
 	{"neither dar nor project", "version: 1\npackages: [{name: a}]\n", false},
 	{"misspelt packages keyword", "version: 1\npackages: projects\n", false},
@@ -101,6 +106,8 @@ var loaderOnlyCases = []struct {
 	src  string
 }{
 	{"duplicate validator", "version: 1\nvalidators: [{name: a}, {name: a}]\n"},
+	{"validator named after a synchronizer's node", "version: 1\ndedicatedSynchronizers: {s1: {}}\nvalidators: [{name: s1-sequencer}]\n"},
+	{"duplicate project folder", "version: 1\npackages: [{project: a/daml}, {project: b/daml}]\n"},
 	{"unknown synchronizer", "version: 1\nvalidators: [{name: a, synchronizers: [{name: s1}]}]\n"},
 	{"unsupported Splice line", "version: 1\nspliceVersion: 0.8.4\n"},
 	{"unknown upload target", "version: 1\npackages: [{dar: a.dar, uploadTo: [nobody]}]\n"},

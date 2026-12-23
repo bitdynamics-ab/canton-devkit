@@ -1,7 +1,10 @@
 package localnetconfig
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"regexp"
@@ -22,18 +25,44 @@ func Load(path string) (*File, []Issue, error) {
 
 func Parse(data []byte) (*File, []Issue) {
 	d := &decoder{collector: collector{positions: map[string]Position{}}}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+	documents := yaml.NewDecoder(bytes.NewReader(data))
+	root, err := nextDocument(documents)
+	if err != nil && !errors.Is(err, io.EOF) {
 		d.issues = append(d.issues, syntaxIssue(err))
 		return nil, d.issues
 	}
-	if len(doc.Content) == 0 {
+	if root == nil || isNull(root) {
 		d.errorf("", CodeSyntax, "the file is empty")
 		return nil, d.issues
 	}
 	f := &File{positions: d.positions}
-	d.decode(doc.Content[0], reflect.ValueOf(f).Elem(), "")
+	d.decode(root, reflect.ValueOf(f).Elem(), "")
+	d.rejectMoreDocuments(documents)
 	return f, d.sorted()
+}
+
+func nextDocument(documents *yaml.Decoder) (*yaml.Node, error) {
+	var doc yaml.Node
+	if err := documents.Decode(&doc); err != nil {
+		return nil, err
+	}
+	return doc.Content[0], nil
+}
+
+func (d *decoder) rejectMoreDocuments(documents *yaml.Decoder) {
+	for {
+		extra, err := nextDocument(documents)
+		switch {
+		case errors.Is(err, io.EOF):
+			return
+		case err != nil:
+			d.issues = append(d.issues, syntaxIssue(err))
+			return
+		case !isNull(extra):
+			d.errorAt(extra, "", CodeUnsupported, "a LocalNet config file holds one YAML document, and another one starts here")
+			return
+		}
+	}
 }
 
 var yamlErrorLine = regexp.MustCompile(`^yaml: line (\d+): (.*)$`)
@@ -208,7 +237,19 @@ func (d *decoder) decodeStruct(n *yaml.Node, v reflect.Value, path string) {
 		set[f.name] = key
 		d.mark(childPath(path, f.name), e.key)
 		d.decode(e.value, v.Field(f.index), childPath(path, f.name))
+		if f.required && v.Field(f.index).Kind() == reflect.String && isEmptyText(e.value) {
+			d.errorf(childPath(path, f.name), CodeRequired, "must not be empty")
+		}
 	}
+	d.requireFields(fields, set, path)
+}
+
+func isEmptyText(n *yaml.Node) bool {
+	n = resolve(n)
+	return n.Kind == yaml.ScalarNode && (isNull(n) || n.Value == "")
+}
+
+func (d *decoder) requireFields(fields []field, set map[string]string, path string) {
 	for _, f := range fields {
 		if _, ok := set[f.name]; f.required && !ok {
 			d.errorf(childPath(path, f.name), CodeRequired, "required")
@@ -267,6 +308,9 @@ func (d *decoder) decodeSlice(n *yaml.Node, v reflect.Value, path string) {
 	out := reflect.MakeSlice(v.Type(), len(n.Content), len(n.Content))
 	for i, item := range n.Content {
 		d.decode(item, out.Index(i), itemPath(path, i))
+		if elem := out.Index(i); elem.Kind() == reflect.Struct && isNull(resolve(item)) {
+			d.requireFields(structFields(elem.Type()), nil, itemPath(path, i))
+		}
 	}
 	v.Set(out)
 }

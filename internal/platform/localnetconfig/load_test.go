@@ -176,6 +176,47 @@ func TestParseReportsMissingRequiredFields(t *testing.T) {
 	)
 }
 
+func TestParseReportsEmptyRequiredFields(t *testing.T) {
+	_, issues := Parse([]byte(`version: 1
+dedicatedSynchronizers: {s1: {}}
+validators:
+  - name:
+    synchronizers: [{name: }]
+    parties: [{hint: ""}]
+    users: [{id: ~, parties: [{hint: }]}]
+  -
+remote: {host: , user: ""}
+`))
+	assertIssues(t, issues,
+		"error 4:5: validators[0].name: must not be empty",
+		"error 5:22: validators[0].synchronizers[0].name: must not be empty",
+		"error 6:16: validators[0].parties[0].hint: must not be empty",
+		"error 7:14: validators[0].users[0].id: must not be empty",
+		"error 7:32: validators[0].users[0].parties[0].hint: must not be empty",
+		"error 8:4: validators[1].name: required",
+		"error 9:10: remote.host: must not be empty",
+		"error 9:18: remote.user: must not be empty",
+	)
+}
+
+func TestParseReadsOneDocument(t *testing.T) {
+	for _, src := range []string{"---\nversion: 1\n", "version: 1\n---\n", "version: 1\n...\n"} {
+		parseOK(t, src)
+	}
+	extra := "a LocalNet config file holds one YAML document, and another one starts here"
+	for src, want := range map[string]string{
+		"version: 1\n---\nvalidators: 2\n":      "error 3:1: " + extra,
+		"version: 1\n---\n---\nvalidators: 2\n": "error 4:1: " + extra,
+	} {
+		_, issues := Parse([]byte(src))
+		assertIssues(t, issues, want)
+	}
+	_, issues := Parse([]byte("version: 1\n---\nvalidators: [a\n"))
+	if len(issues) != 1 || issues[0].Code != CodeSyntax {
+		t.Errorf("syntax error in a second document: %v", issues)
+	}
+}
+
 func TestParseVersionForms(t *testing.T) {
 	cases := []struct {
 		src  string
@@ -256,7 +297,7 @@ func TestParseReportsSyntaxErrorsAndEmptyFiles(t *testing.T) {
 	if f != nil || len(issues) != 1 || issues[0].Code != CodeSyntax || issues[0].Line == 0 {
 		t.Errorf("syntax: %v %v", f, issues)
 	}
-	for _, src := range []string{"", "# only a comment\n"} {
+	for _, src := range []string{"", "# only a comment\n", "---\n"} {
 		_, issues = Parse([]byte(src))
 		assertIssues(t, issues, "error the file is empty")
 	}

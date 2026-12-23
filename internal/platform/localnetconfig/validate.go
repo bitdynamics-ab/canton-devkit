@@ -45,6 +45,7 @@ var (
 	hostLabel               = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 	maxAmulets              = big.NewRat(maxAmuletAmount, 1)
 	reservedSynchronizers   = []string{GlobalSynchronizer, "app"}
+	spliceCantonNodes       = []string{"sequencer", "mediator", appSequencer, appMediator}
 )
 
 type validation struct {
@@ -52,6 +53,7 @@ type validation struct {
 	f        *File
 	env      ValidateEnv
 	declared map[string]bool
+	nodes    map[string]string
 	names    []string
 	joined   map[string]map[string]bool
 }
@@ -62,6 +64,7 @@ func Validate(f *File, env ValidateEnv) []Issue {
 		f:         f,
 		env:       env,
 		declared:  map[string]bool{},
+		nodes:     map[string]string{},
 		joined:    map[string]map[string]bool{},
 	}
 	v.spliceVersion()
@@ -196,7 +199,7 @@ func (v *validation) dedicatedSynchronizers() {
 			switch {
 			case s.Name == AppSynchronizer && s.Alias != AppSynchronizer:
 				v.errorf(ap, CodeReserved, "the upstream app-synchronizer keeps its alias")
-			case s.Alias == GlobalSynchronizer:
+			case slices.Contains(reservedSynchronizers, s.Alias):
 				v.errorf(ap, CodeReserved, "reserved name")
 			case !synchronizerNamePattern.MatchString(s.Alias):
 				v.errorf(ap, CodeInvalid, "aliases follow the same rule as synchronizer names")
@@ -206,6 +209,8 @@ func (v *validation) dedicatedSynchronizers() {
 			v.errorf(p, CodeDuplicate, "duplicate synchronizer alias %q (also used by %s)", alias, other)
 		}
 		aliases[alias] = s.Name
+		v.nodes[sequencerNode(alias)] = s.Name
+		v.nodes[mediatorNode(alias)] = s.Name
 	}
 }
 
@@ -264,6 +269,10 @@ func (v *validation) validatorName(path, name string) {
 		v.errorf(path, CodeReserved, `"sv" is reserved for the Super Validator`)
 	case name != lower:
 		v.errorf(path, CodeInvalid, "%q must be lowercase; use %q", name, lower)
+	case slices.Contains(spliceCantonNodes, name):
+		v.errorf(path, CodeReserved, "%q is reserved for a Canton node that Splice LocalNet runs", name)
+	case v.nodes[name] != "":
+		v.errorf(path, CodeReserved, "%q is the name of a Canton node that synchronizer %q runs", name, v.nodes[name])
 	case !validatorNamePattern.MatchString(name):
 		v.errorf(path, CodeInvalid, "validator names start with a letter and use only lowercase letters, digits and hyphens")
 	case len(name) > maxValidatorName:
@@ -439,16 +448,32 @@ func (v *validation) packages() {
 		default:
 			v.projectDir(p+".project", pkg.Project)
 		}
-		name, namePath := pkg.Name, p+".name"
-		if name == "" && pkg.DAR != "" {
-			name, namePath = darStem(pkg.DAR), p+".dar"
+		name, namePath := packageName(pkg, v.env.Dirs), p+".name"
+		switch {
+		case pkg.Name != "":
+		case pkg.DAR != "":
+			namePath = p + ".dar"
+		default:
+			namePath = p + ".project"
 		}
 		if prev, dup := names[name]; dup && name != "" {
-			v.errorf(namePath, CodeDuplicate, "package name %q is already used by packages[%d]", name, prev)
+			v.errorf(namePath, CodeDuplicate, "package name %q is already used by packages[%d]; set a different name", name, prev)
 		}
 		names[name] = i
 		v.vet(p+".vet", pkg.Vet, v.uploadTargets(p+".uploadTo", pkg.UploadTo))
 	}
+}
+
+func packageName(pkg Package, dirs []string) string {
+	switch {
+	case pkg.Name != "":
+		return pkg.Name
+	case pkg.DAR != "":
+		return darStem(pkg.DAR)
+	case pkg.Project != "":
+		return filepath.Base(resolvePath(dirs, pkg.Project))
+	}
+	return ""
 }
 
 func darStem(path string) string {
