@@ -114,10 +114,13 @@ Notes:
 - When you run `up` with a different set of profiles, it removes the
   containers of the services you left out. Their data volumes stay until
   `localnet remove`.
-- `localnet remove` (alias: `clean`, below) is the only command that
-  removes **data volumes and registry state**, along with the images
-  Docker Compose built for the instance — it is not part of the
-  reversible set.
+- `localnet remove` (alias: `clean`, below) removes **data volumes and
+  registry state**, along with the images Docker Compose built for the
+  instance — it is not part of the reversible set.
+- `localnet up --recreate` also deletes the **data volumes**, ledger data
+  included, and then creates the instance again from its LocalNet config.
+  **Delete data and start over** in the Config tab of the Web UI does the
+  same.
 
 **Most common choices:**
 
