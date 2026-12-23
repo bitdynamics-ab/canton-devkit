@@ -82,9 +82,9 @@ func nodePath(name string) string {
 	return childPath("validators", name)
 }
 
-func (d *differ) nodes(prev, next []types.TopologyNode) {
-	before := index(prev, func(n types.TopologyNode) string { return n.Name })
-	after := index(next, func(n types.TopologyNode) string { return n.Name })
+func (d *differ) nodes(prev, next []types.LocalNetConfigNode) {
+	before := index(prev, func(n types.LocalNetConfigNode) string { return n.Name })
+	after := index(next, func(n types.LocalNetConfigNode) string { return n.Name })
 	for _, n := range prev {
 		if _, ok := after[n.Name]; !ok {
 			d.add(ChangeRecreate, nodePath(n.Name), n.Name, "", "removes validator "+n.Name)
@@ -96,8 +96,8 @@ func (d *differ) nodes(prev, next []types.TopologyNode) {
 			d.add(ChangeRestart, nodePath(n.Name), "", n.Name, "adds validator "+n.Name)
 			continue
 		}
-		was := index(old.Synchronizers, func(c types.TopologyConnection) string { return c.Synchronizer })
-		now := index(n.Synchronizers, func(c types.TopologyConnection) string { return c.Synchronizer })
+		was := index(old.Synchronizers, func(c types.LocalNetConfigConnection) string { return c.Synchronizer })
+		now := index(n.Synchronizers, func(c types.LocalNetConfigConnection) string { return c.Synchronizer })
 		for _, c := range old.Synchronizers {
 			if _, ok := now[c.Synchronizer]; !ok {
 				d.add(ChangeRecreate, nodePath(n.Name)+".synchronizers."+c.Synchronizer, c.Synchronizer, "", "disconnects "+n.Name+" from "+c.Synchronizer+"; apply does not disconnect, so this needs an explicit recreate")
@@ -115,9 +115,9 @@ func (d *differ) nodes(prev, next []types.TopologyNode) {
 	}
 }
 
-func (d *differ) synchronizers(prev, next []types.TopologySynchronizer) {
-	before := index(prev, func(s types.TopologySynchronizer) string { return s.Name })
-	after := index(next, func(s types.TopologySynchronizer) string { return s.Name })
+func (d *differ) synchronizers(prev, next []types.LocalNetConfigSynchronizer) {
+	before := index(prev, func(s types.LocalNetConfigSynchronizer) string { return s.Name })
+	after := index(next, func(s types.LocalNetConfigSynchronizer) string { return s.Name })
 	for _, s := range prev {
 		if _, ok := after[s.Name]; !ok {
 			d.add(ChangeRecreate, childPath("dedicatedSynchronizers", s.Name), s.Name, "", "removes synchronizer "+s.Name)

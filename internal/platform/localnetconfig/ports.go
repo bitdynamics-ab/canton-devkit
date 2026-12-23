@@ -21,9 +21,9 @@ const (
 
 var upstreamHostSlots = map[string]int{SVName: 0, AppProvider: 1, AppUser: 2}
 
-func ValidatorPorts(slot int) types.TopologyNodePorts {
+func ValidatorPorts(slot int) types.LocalNetConfigNodePorts {
 	b := ValidatorPortBase + portBlock*slot
-	return types.TopologyNodePorts{
+	return types.LocalNetConfigNodePorts{
 		HTTPHealth:     b,
 		Ledger:         b + ledgerSuffix,
 		Admin:          b + adminSuffix,
@@ -33,12 +33,12 @@ func ValidatorPorts(slot int) types.TopologyNodePorts {
 	}
 }
 
-func ValidatorHostPorts(basePort, slot int) types.TopologyNodePorts {
+func ValidatorHostPorts(basePort, slot int) types.LocalNetConfigNodePorts {
 	if basePort == 0 {
-		return types.TopologyNodePorts{}
+		return types.LocalNetConfigNodePorts{}
 	}
 	b := basePort + portBlock*slot
-	return types.TopologyNodePorts{
+	return types.LocalNetConfigNodePorts{
 		Ledger:         b + ledgerSuffix,
 		Admin:          b + adminSuffix,
 		ValidatorAdmin: b + validatorAdminSuffix,
@@ -46,9 +46,9 @@ func ValidatorHostPorts(basePort, slot int) types.TopologyNodePorts {
 	}
 }
 
-func UpstreamPorts(name string) types.TopologyNodePorts {
+func UpstreamPorts(name string) types.LocalNetConfigNodePorts {
 	p := registry.BuiltinInternalPorts(name)
-	return types.TopologyNodePorts{
+	return types.LocalNetConfigNodePorts{
 		Ledger:         p[registry.PortLedger],
 		Admin:          p[registry.PortAdmin],
 		JSON:           p[registry.PortJSON],
@@ -56,21 +56,21 @@ func UpstreamPorts(name string) types.TopologyNodePorts {
 	}
 }
 
-func UpstreamHostPorts(basePort int, name string) types.TopologyNodePorts {
+func UpstreamHostPorts(basePort int, name string) types.LocalNetConfigNodePorts {
 	if basePort == 0 {
-		return types.TopologyNodePorts{}
+		return types.LocalNetConfigNodePorts{}
 	}
 	b := basePort + upstreamHostPortOffset + upstreamHostPortBlock*upstreamHostSlots[name]
-	return types.TopologyNodePorts{
+	return types.LocalNetConfigNodePorts{
 		Ledger: b + ledgerSuffix,
 		Admin:  b + adminSuffix,
 		JSON:   b + upstreamHostJSONSuffix,
 	}
 }
 
-func SyncPortsFor(slot int) types.TopologySyncPorts {
+func SyncPortsFor(slot int) types.LocalNetConfigSyncPorts {
 	b := DedicatedSyncPortBase + portBlock*slot
-	return types.TopologySyncPorts{
+	return types.LocalNetConfigSyncPorts{
 		MediatorAdmin:   b + 7,
 		SequencerPublic: b + 8,
 		SequencerAdmin:  b + 9,
@@ -105,11 +105,11 @@ func assignSlots(names []string, prior map[string]int) map[string]int {
 
 const maxPort = 65535
 
-func nodePortList(p types.TopologyNodePorts) []int {
+func nodePortList(p types.LocalNetConfigNodePorts) []int {
 	return []int{p.HTTPHealth, p.Ledger, p.Admin, p.ValidatorAdmin, p.GRPCHealth, p.JSON}
 }
 
-func syncPortList(p types.TopologySyncPorts) []int {
+func syncPortList(p types.LocalNetConfigSyncPorts) []int {
 	return []int{p.MediatorAdmin, p.SequencerPublic, p.SequencerAdmin, p.BFTPeer, p.SequencerHealth, p.MediatorHealth}
 }
 

@@ -36,7 +36,7 @@ type planner struct {
 	f     *File
 	in    PlanInput
 	plan  *types.LocalNetConfigPlan
-	nodes map[string]*types.TopologyNode
+	nodes map[string]*types.LocalNetConfigNode
 }
 
 func NewPlan(f *File, in PlanInput) (*types.LocalNetConfigPlan, []Issue) {
@@ -46,7 +46,7 @@ func NewPlan(f *File, in PlanInput) (*types.LocalNetConfigPlan, []Issue) {
 		collector: collector{positions: f.positions},
 		f:         n,
 		in:        in,
-		nodes:     map[string]*types.TopologyNode{},
+		nodes:     map[string]*types.LocalNetConfigNode{},
 		plan: &types.LocalNetConfigPlan{
 			Instance:      cmp.Or(in.Instance, n.Name),
 			SpliceVersion: cmp.Or(n.SpliceVersion, defaultVersion),
@@ -94,9 +94,9 @@ func (p *planner) validatorNames() []string {
 
 func (p *planner) upstreamRoles() {
 	names := p.validatorNames()
-	p.plan.UpstreamRoles = []types.TopologyUpstreamRole{{Name: SVName, On: true}}
+	p.plan.UpstreamRoles = []types.LocalNetConfigUpstreamRole{{Name: SVName, On: true}}
 	for _, role := range upstreamValidators {
-		p.plan.UpstreamRoles = append(p.plan.UpstreamRoles, types.TopologyUpstreamRole{Name: role, On: slices.Contains(names, role)})
+		p.plan.UpstreamRoles = append(p.plan.UpstreamRoles, types.LocalNetConfigUpstreamRole{Name: role, On: slices.Contains(names, role)})
 	}
 }
 
@@ -108,10 +108,10 @@ func priorSlots[T any](items []T, name func(T) string, slot func(T) int) map[str
 	return out
 }
 
-func connections(conns []Connection) []types.TopologyConnection {
-	out := []types.TopologyConnection{{Synchronizer: GlobalSynchronizer, Priority: 0}}
+func connections(conns []Connection) []types.LocalNetConfigConnection {
+	out := []types.LocalNetConfigConnection{{Synchronizer: GlobalSynchronizer, Priority: 0}}
 	for _, c := range conns {
-		out = append(out, types.TopologyConnection{Synchronizer: c.Name, Priority: *c.Priority})
+		out = append(out, types.LocalNetConfigConnection{Synchronizer: c.Name, Priority: *c.Priority})
 	}
 	return out
 }
@@ -121,7 +121,7 @@ func (p *planner) addNodes() {
 	if p.f.SV != nil {
 		svConns = p.f.SV.Synchronizers
 	}
-	p.plan.Nodes = append(p.plan.Nodes, types.TopologyNode{
+	p.plan.Nodes = append(p.plan.Nodes, types.LocalNetConfigNode{
 		Name:          SVName,
 		Kind:          NodeKindSV,
 		Origin:        OriginUpstream,
@@ -137,11 +137,11 @@ func (p *planner) addNodes() {
 	}
 	var prior map[string]int
 	if p.in.Prior != nil {
-		prior = priorSlots(p.in.Prior.Nodes, func(n types.TopologyNode) string { return n.Name }, func(n types.TopologyNode) int { return n.Slot })
+		prior = priorSlots(p.in.Prior.Nodes, func(n types.LocalNetConfigNode) string { return n.Name }, func(n types.LocalNetConfigNode) int { return n.Slot })
 	}
 	slots := assignSlots(generated, prior)
 	for _, v := range p.f.Validators.List {
-		node := types.TopologyNode{Name: v.Name, Kind: NodeKindValidator, Synchronizers: connections(v.Synchronizers)}
+		node := types.LocalNetConfigNode{Name: v.Name, Kind: NodeKindValidator, Synchronizers: connections(v.Synchronizers)}
 		if slot, ok := slots[v.Name]; ok {
 			node.Origin = OriginGenerated
 			node.Slot = slot
@@ -164,7 +164,7 @@ func (p *planner) addNodes() {
 func (p *planner) members(sync string) []string {
 	out := []string{}
 	for _, n := range p.plan.Nodes {
-		if slices.ContainsFunc(n.Synchronizers, func(c types.TopologyConnection) bool { return c.Synchronizer == sync }) {
+		if slices.ContainsFunc(n.Synchronizers, func(c types.LocalNetConfigConnection) bool { return c.Synchronizer == sync }) {
 			out = append(out, n.Name)
 		}
 	}
@@ -172,7 +172,7 @@ func (p *planner) members(sync string) []string {
 }
 
 func (p *planner) addSynchronizers() {
-	p.plan.Synchronizers = []types.TopologySynchronizer{{
+	p.plan.Synchronizers = []types.LocalNetConfigSynchronizer{{
 		Name: GlobalSynchronizer, Alias: GlobalSynchronizer, Origin: OriginUpstream, Members: p.members(GlobalSynchronizer),
 	}}
 	var generated []string
@@ -183,11 +183,11 @@ func (p *planner) addSynchronizers() {
 	}
 	var prior map[string]int
 	if p.in.Prior != nil {
-		prior = priorSlots(p.in.Prior.Synchronizers, func(s types.TopologySynchronizer) string { return s.Name }, func(s types.TopologySynchronizer) int { return s.Slot })
+		prior = priorSlots(p.in.Prior.Synchronizers, func(s types.LocalNetConfigSynchronizer) string { return s.Name }, func(s types.LocalNetConfigSynchronizer) int { return s.Slot })
 	}
 	slots := assignSlots(generated, prior)
 	for _, s := range p.f.DedicatedSynchronizers {
-		sync := types.TopologySynchronizer{Name: s.Name, Alias: s.Alias, Members: p.members(s.Name)}
+		sync := types.LocalNetConfigSynchronizer{Name: s.Name, Alias: s.Alias, Members: p.members(s.Name)}
 		if slot, ok := slots[s.Name]; ok {
 			ports := SyncPortsFor(slot)
 			sync.Origin = OriginGenerated

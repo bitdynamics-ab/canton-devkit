@@ -49,20 +49,20 @@ type LocalNetConfigPlanResponse struct {
 }
 
 type LocalNetConfigPlan struct {
-	Instance           string                      `json:"instance,omitempty"`
-	SpliceVersion      string                      `json:"splice_version"`
-	BasePort           int                         `json:"base_port,omitempty"`
-	Digest             string                      `json:"digest"`
-	UpstreamRoles      []TopologyUpstreamRole      `json:"upstream_roles"`
-	UpstreamEquivalent bool                        `json:"upstream_equivalent"`
-	Nodes              []TopologyNode              `json:"nodes"`
-	Synchronizers      []TopologySynchronizer      `json:"synchronizers"`
-	Parties            []LocalNetConfigPartyPlan   `json:"parties"`
-	Users              []LocalNetConfigUserPlan    `json:"users"`
-	Packages           []LocalNetConfigPackagePlan `json:"packages"`
-	Vetting            []LocalNetConfigVetCell     `json:"vetting"`
-	Databases          []string                    `json:"databases"`
-	Memory             LocalNetConfigMemory        `json:"memory"`
+	Instance           string                       `json:"instance,omitempty"`
+	SpliceVersion      string                       `json:"splice_version"`
+	BasePort           int                          `json:"base_port,omitempty"`
+	Digest             string                       `json:"digest"`
+	UpstreamRoles      []LocalNetConfigUpstreamRole `json:"upstream_roles"`
+	UpstreamEquivalent bool                         `json:"upstream_equivalent"`
+	Nodes              []LocalNetConfigNode         `json:"nodes"`
+	Synchronizers      []LocalNetConfigSynchronizer `json:"synchronizers"`
+	Parties            []LocalNetConfigPartyPlan    `json:"parties"`
+	Users              []LocalNetConfigUserPlan     `json:"users"`
+	Packages           []LocalNetConfigPackagePlan  `json:"packages"`
+	Vetting            []LocalNetConfigVetCell      `json:"vetting"`
+	Databases          []string                     `json:"databases"`
+	Memory             LocalNetConfigMemory         `json:"memory"`
 }
 
 type LocalNetConfigPartyPlan struct {
@@ -129,4 +129,55 @@ type LocalNetConfigChange struct {
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
 	Reason string `json:"reason"`
+}
+
+type LocalNetConfigUpstreamRole struct {
+	Name string `json:"name"`
+	On   bool   `json:"on"`
+}
+
+type LocalNetConfigNode struct {
+	Name          string                     `json:"name"`
+	Kind          string                     `json:"kind"`
+	Origin        string                     `json:"origin"`
+	Slot          int                        `json:"slot,omitempty"`
+	Synchronizers []LocalNetConfigConnection `json:"synchronizers"`
+	Ports         LocalNetConfigNodePorts    `json:"ports"`
+	HostPorts     LocalNetConfigNodePorts    `json:"host_ports"`
+	Databases     []string                   `json:"databases,omitempty"`
+}
+
+type LocalNetConfigNodePorts struct {
+	Ledger         int `json:"ledger,omitempty"`
+	Admin          int `json:"admin,omitempty"`
+	JSON           int `json:"json,omitempty"`
+	ValidatorAdmin int `json:"validator_admin,omitempty"`
+	HTTPHealth     int `json:"http_health,omitempty"`
+	GRPCHealth     int `json:"grpc_health,omitempty"`
+}
+
+type LocalNetConfigConnection struct {
+	Synchronizer string `json:"synchronizer"`
+	Priority     int    `json:"priority"`
+}
+
+type LocalNetConfigSynchronizer struct {
+	Name      string                   `json:"name"`
+	Alias     string                   `json:"alias"`
+	Origin    string                   `json:"origin"`
+	Slot      int                      `json:"slot,omitempty"`
+	Sequencer string                   `json:"sequencer,omitempty"`
+	Mediator  string                   `json:"mediator,omitempty"`
+	Databases []string                 `json:"databases,omitempty"`
+	Ports     *LocalNetConfigSyncPorts `json:"ports,omitempty"`
+	Members   []string                 `json:"members"`
+}
+
+type LocalNetConfigSyncPorts struct {
+	MediatorAdmin   int `json:"mediator_admin"`
+	SequencerPublic int `json:"sequencer_public"`
+	SequencerAdmin  int `json:"sequencer_admin"`
+	BFTPeer         int `json:"bft_peer"`
+	SequencerHealth int `json:"sequencer_health"`
+	MediatorHealth  int `json:"mediator_health"`
 }

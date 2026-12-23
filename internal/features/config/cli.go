@@ -262,7 +262,7 @@ func listOr(items []string) string {
 	return strings.Join(items, ", ")
 }
 
-func nodeRows(nodes []types.TopologyNode) [][]string {
+func nodeRows(nodes []types.LocalNetConfigNode) [][]string {
 	rows := make([][]string, 0, len(nodes))
 	for _, n := range nodes {
 		conns := make([]string, 0, len(n.Synchronizers))
@@ -278,7 +278,7 @@ func nodeRows(nodes []types.TopologyNode) [][]string {
 	return rows
 }
 
-func syncRows(syncs []types.TopologySynchronizer) [][]string {
+func syncRows(syncs []types.LocalNetConfigSynchronizer) [][]string {
 	rows := make([][]string, 0, len(syncs))
 	for _, s := range syncs {
 		rows = append(rows, []string{s.Name, s.Origin, slotOf(s.Origin, s.Slot), cmp.Or(s.Sequencer, "-"), cmp.Or(s.Mediator, "-"), listOr(s.Members)})

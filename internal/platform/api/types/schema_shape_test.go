@@ -426,6 +426,11 @@ types.LocalNetConfigChanges {
   items []types.LocalNetConfigChange
 }
 
+types.LocalNetConfigConnection {
+  synchronizer string
+  priority int
+}
+
 types.LocalNetConfigDAR {
   name string
   version string
@@ -452,6 +457,26 @@ types.LocalNetConfigMemory {
   upstream_roles_off int
 }
 
+types.LocalNetConfigNode {
+  name string
+  kind string
+  origin string
+  slot int
+  synchronizers []types.LocalNetConfigConnection
+  ports types.LocalNetConfigNodePorts
+  host_ports types.LocalNetConfigNodePorts
+  databases []string
+}
+
+types.LocalNetConfigNodePorts {
+  ledger int
+  admin int
+  json int
+  validator_admin int
+  http_health int
+  grpc_health int
+}
+
 types.LocalNetConfigPackagePlan {
   name string
   source string
@@ -472,10 +497,10 @@ types.LocalNetConfigPlan {
   splice_version string
   base_port int
   digest string
-  upstream_roles []types.TopologyUpstreamRole
+  upstream_roles []types.LocalNetConfigUpstreamRole
   upstream_equivalent bool
-  nodes []types.TopologyNode
-  synchronizers []types.TopologySynchronizer
+  nodes []types.LocalNetConfigNode
+  synchronizers []types.LocalNetConfigSynchronizer
   parties []types.LocalNetConfigPartyPlan
   users []types.LocalNetConfigUserPlan
   packages []types.LocalNetConfigPackagePlan
@@ -496,6 +521,32 @@ types.LocalNetConfigPlanResponse {
   issues []types.LocalNetConfigIssue
   plan *types.LocalNetConfigPlan
   changes *types.LocalNetConfigChanges
+}
+
+types.LocalNetConfigSyncPorts {
+  mediator_admin int
+  sequencer_public int
+  sequencer_admin int
+  bft_peer int
+  sequencer_health int
+  mediator_health int
+}
+
+types.LocalNetConfigSynchronizer {
+  name string
+  alias string
+  origin string
+  slot int
+  sequencer string
+  mediator string
+  databases []string
+  ports *types.LocalNetConfigSyncPorts
+  members []string
+}
+
+types.LocalNetConfigUpstreamRole {
+  name string
+  on bool
 }
 
 types.LocalNetConfigUserPartyPlan {
@@ -731,57 +782,6 @@ types.Topology {
   default_participant string
   synchronizers []types.SynchronizerRef
   fingerprint string
-}
-
-types.TopologyConnection {
-  synchronizer string
-  priority int
-}
-
-types.TopologyNode {
-  name string
-  kind string
-  origin string
-  slot int
-  synchronizers []types.TopologyConnection
-  ports types.TopologyNodePorts
-  host_ports types.TopologyNodePorts
-  databases []string
-}
-
-types.TopologyNodePorts {
-  ledger int
-  admin int
-  json int
-  validator_admin int
-  http_health int
-  grpc_health int
-}
-
-types.TopologySyncPorts {
-  mediator_admin int
-  sequencer_public int
-  sequencer_admin int
-  bft_peer int
-  sequencer_health int
-  mediator_health int
-}
-
-types.TopologySynchronizer {
-  name string
-  alias string
-  origin string
-  slot int
-  sequencer string
-  mediator string
-  databases []string
-  ports *types.TopologySyncPorts
-  members []string
-}
-
-types.TopologyUpstreamRole {
-  name string
-  on bool
 }
 
 types.TransactionEvent {

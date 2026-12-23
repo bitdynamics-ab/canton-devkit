@@ -48,7 +48,7 @@ func TestPlanForGeneratedValidators(t *testing.T) {
 	if plan.Instance != "dvp-lab" || plan.SpliceVersion != "0.10.2" || plan.BasePort != 6000 || plan.UpstreamEquivalent {
 		t.Errorf("header = %+v", plan)
 	}
-	if got := plan.UpstreamRoles; !reflect.DeepEqual(got, []types.TopologyUpstreamRole{{Name: "sv", On: true}, {Name: AppProvider}, {Name: AppUser}}) {
+	if got := plan.UpstreamRoles; !reflect.DeepEqual(got, []types.LocalNetConfigUpstreamRole{{Name: "sv", On: true}, {Name: AppProvider}, {Name: AppUser}}) {
 		t.Errorf("upstream roles = %+v", got)
 	}
 	sv, provider, trader := plan.Nodes[0], plan.Nodes[1], plan.Nodes[2]
@@ -61,7 +61,7 @@ func TestPlanForGeneratedValidators(t *testing.T) {
 	if trader.Slot != 2 || trader.Ports.Ledger != 20201 || !reflect.DeepEqual(trader.Databases, []string{"participant-trader", "validator-trader"}) {
 		t.Errorf("trader = %+v", trader)
 	}
-	if got := provider.Synchronizers; !reflect.DeepEqual(got, []types.TopologyConnection{{Synchronizer: "global"}, {Synchronizer: "private-sync-1", Priority: 10}}) {
+	if got := provider.Synchronizers; !reflect.DeepEqual(got, []types.LocalNetConfigConnection{{Synchronizer: "global"}, {Synchronizer: "private-sync-1", Priority: 10}}) {
 		t.Errorf("provider connections = %+v", got)
 	}
 	global, private := plan.Synchronizers[0], plan.Synchronizers[1]
@@ -104,7 +104,7 @@ func TestPlanBuiltinsAreUpstreamEquivalent(t *testing.T) {
 		if len(issues) != 0 || !plan.UpstreamEquivalent || plan.SpliceVersion != "0.10.2" || len(plan.Databases) != 0 {
 			t.Errorf("%s: %+v %v", name, plan, issues)
 		}
-		if plan.Nodes[1].HostPorts != (types.TopologyNodePorts{}) || plan.Nodes[1].Ports.Ledger != 3901 {
+		if plan.Nodes[1].HostPorts != (types.LocalNetConfigNodePorts{}) || plan.Nodes[1].Ports.Ledger != 3901 {
 			t.Errorf("%s: app-provider = %+v", name, plan.Nodes[1])
 		}
 	}
@@ -163,13 +163,13 @@ func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
 		want  string
 	}{
 		{"container", "version: 1\nvalidators: [{name: trader}]\n",
-			types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 460}}},
+			types.LocalNetConfigPlan{Nodes: []types.LocalNetConfigNode{{Name: "trader", Slot: 460}}},
 			"error 2:14: validators[0]: container port 66000 for trader is above 65535"},
 		{"host", "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n",
-			types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 60}}},
+			types.LocalNetConfigPlan{Nodes: []types.LocalNetConfigNode{{Name: "trader", Slot: 60}}},
 			"error 3:14: validators[0]: host port 66001 for trader is above 65535"},
 		{"synchronizer", "version: 1\ndedicatedSynchronizers: {s1: {}}\n",
-			types.LocalNetConfigPlan{Synchronizers: []types.TopologySynchronizer{{Name: "s1", Slot: 506}}},
+			types.LocalNetConfigPlan{Synchronizers: []types.LocalNetConfigSynchronizer{{Name: "s1", Slot: 506}}},
 			"error 2:26: dedicatedSynchronizers.s1: container port 65607 for s1 is above 65535"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestPlanRejectsRetainedSlotsThatOverflowThePortRange(t *testing.T) {
 			}
 		})
 	}
-	edge := planOK(t, "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n", PlanInput{Prior: &types.LocalNetConfigPlan{Nodes: []types.TopologyNode{{Name: "trader", Slot: 54}}}})
+	edge := planOK(t, "version: 1\nbasePort: 60000\nvalidators: [{name: trader}]\n", PlanInput{Prior: &types.LocalNetConfigPlan{Nodes: []types.LocalNetConfigNode{{Name: "trader", Slot: 54}}}})
 	if edge.Nodes[1].HostPorts.JSON != 65475 {
 		t.Errorf("slot 54 host ports = %+v", edge.Nodes[1].HostPorts)
 	}
@@ -190,11 +190,11 @@ func TestCheckPortsRejectsPortsTwoNodesShare(t *testing.T) {
 	p := &planner{
 		f: &File{Validators: Validators{List: []Validator{{Name: "a"}, {Name: "b"}}}},
 		plan: &types.LocalNetConfigPlan{
-			Nodes: []types.TopologyNode{
+			Nodes: []types.LocalNetConfigNode{
 				{Name: "a", Ports: ValidatorPorts(1), HostPorts: ValidatorHostPorts(6000, 1)},
 				{Name: "b", Ports: ValidatorPorts(2), HostPorts: ValidatorHostPorts(6000, 1)},
 			},
-			Synchronizers: []types.TopologySynchronizer{{Name: "s1", Ports: &types.TopologySyncPorts{MediatorAdmin: 20201}}},
+			Synchronizers: []types.LocalNetConfigSynchronizer{{Name: "s1", Ports: &types.LocalNetConfigSyncPorts{MediatorAdmin: 20201}}},
 		},
 	}
 	p.checkPorts()
@@ -208,19 +208,19 @@ func TestCheckPortsRejectsPortsTwoNodesShare(t *testing.T) {
 }
 
 func TestPortsFollowTheBlocks(t *testing.T) {
-	if got := ValidatorPorts(3); got != (types.TopologyNodePorts{HTTPHealth: 20300, Ledger: 20301, Admin: 20302, ValidatorAdmin: 20303, GRPCHealth: 20361, JSON: 20375}) {
+	if got := ValidatorPorts(3); got != (types.LocalNetConfigNodePorts{HTTPHealth: 20300, Ledger: 20301, Admin: 20302, ValidatorAdmin: 20303, GRPCHealth: 20361, JSON: 20375}) {
 		t.Errorf("validator ports = %+v", got)
 	}
-	if got := ValidatorHostPorts(0, 3); got != (types.TopologyNodePorts{}) {
+	if got := ValidatorHostPorts(0, 3); got != (types.LocalNetConfigNodePorts{}) {
 		t.Errorf("host ports without basePort = %+v", got)
 	}
 	if got := ValidatorHostPorts(60000, MaxValidators); got.JSON != 61075 {
 		t.Errorf("highest host port = %d", got.JSON)
 	}
-	if got := UpstreamHostPorts(5000, AppUser); got != (types.TopologyNodePorts{Ledger: 5031, Admin: 5032, JSON: 5035}) {
+	if got := UpstreamHostPorts(5000, AppUser); got != (types.LocalNetConfigNodePorts{Ledger: 5031, Admin: 5032, JSON: 5035}) {
 		t.Errorf("app-user host ports = %+v", got)
 	}
-	if got := SyncPortsFor(MaxDedicatedSynchronizers); got != (types.TopologySyncPorts{MediatorAdmin: 15407, SequencerPublic: 15408, SequencerAdmin: 15409, BFTPeer: 15410, SequencerHealth: 15462, MediatorHealth: 15463}) {
+	if got := SyncPortsFor(MaxDedicatedSynchronizers); got != (types.LocalNetConfigSyncPorts{MediatorAdmin: 15407, SequencerPublic: 15408, SequencerAdmin: 15409, BFTPeer: 15410, SequencerHealth: 15462, MediatorHealth: 15463}) {
 		t.Errorf("sync ports = %+v", got)
 	}
 }
