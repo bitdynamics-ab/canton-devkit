@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -249,6 +250,24 @@ func TestDefaultSpliceVersionIsTheNewestCataloguedQualifiedRelease(t *testing.T)
 	}
 }
 
+func TestShippedVersionsAreCataloguedOnASupportedLineWithMemoryValues(t *testing.T) {
+	fallback := splice.MinMemoryFor(splice.Version{})
+	for _, tag := range qualificationTargets {
+		v, err := splice.Resolve(tag)
+		if err != nil || !slices.Contains(supportedLines, v.Major) || splice.MinMemoryFor(v) <= fallback {
+			t.Errorf("%s: line %q, minimum memory %d, %v", tag, v.Major, splice.MinMemoryFor(v), err)
+		}
+	}
+	for _, tag := range shippedQualifiedVersions {
+		if !slices.Contains(qualificationTargets, tag) {
+			t.Errorf("%s is qualified but not a target", tag)
+		}
+	}
+	if _, ok := newestIn(splice.Supported(), shippedQualifiedVersions); !ok {
+		t.Error("a file without spliceVersion has no default")
+	}
+}
+
 func TestNoDefaultSpliceVersionBeforeAReleaseQualifies(t *testing.T) {
 	withQualified(t)
 	if got, ok := DefaultSpliceVersion(); got != "" || ok {
@@ -275,6 +294,10 @@ func TestMemoryScalesWithTheTopology(t *testing.T) {
 	}
 	if m.MinBytes != 8_000_000_000+1_400_000_000+500_000_000-1_300_000_000 || m.RecommendedBytes != m.BaseRecommendedBytes+600_000_000 {
 		t.Errorf("memory = %+v", m)
+	}
+	plan.SpliceVersion = "0.11.0"
+	if got := EstimateMemory(plan); got != m {
+		t.Errorf("0.11.0 memory = %+v, 0.10.2 memory = %+v", got, m)
 	}
 	uncatalogued := planOK(t, "version: 1\nspliceVersion: 0.10.9\nvalidators: 1\n", PlanInput{})
 	if uncatalogued.Memory.BaseMinBytes != splice.MinMemoryFor(splice.Version{Major: "0.10"}) {

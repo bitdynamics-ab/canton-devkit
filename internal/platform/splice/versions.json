@@ -59,7 +59,9 @@
       "commit": "c73201833f52b48d72a4e5daa8250818755f6dea",
       "content_sha": "6e8bc9fbfb83909399e523764f0e19fa163b2be3a4a95c4af64e39ce2202b190",
       "size": 247674775,
-      "major": "0.11"
+      "major": "0.11",
+      "min_memory_bytes": 8000000000,
+      "recommended_memory_bytes": 12000000000
     },
     {
       "tag": "0.5.18",

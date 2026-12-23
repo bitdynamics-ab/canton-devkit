@@ -222,17 +222,21 @@
       "examples": [
         "0.10.2",
         "0.10.3",
-        "0.10.4"
+        "0.10.4",
+        "0.10.6",
+        "0.11.0"
       ],
       "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
       "type": "string"
     },
     "spliceVersion": {
-      "description": "Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice 0.9 and 0.10.",
+      "description": "Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice 0.9, 0.10 and 0.11.",
       "examples": [
         "0.10.2",
         "0.10.3",
-        "0.10.4"
+        "0.10.4",
+        "0.10.6",
+        "0.11.0"
       ],
       "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
       "type": "string"

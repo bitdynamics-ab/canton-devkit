@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+var shippedQualifiedVersions = qualifiedVersions
+
 func TestMain(m *testing.M) {
 	qualifiedVersions = []string{"0.10.2"}
 	os.Exit(m.Run())

@@ -1,6 +1,7 @@
 package localnetconfig
 
 import (
+	"cmp"
 	"math/big"
 	"net"
 	"os"
@@ -18,8 +19,8 @@ type ValidateEnv struct {
 }
 
 var (
-	supportedLines       = []string{"0.9", "0.10"}
-	qualificationTargets = []string{"0.10.2", "0.10.3", "0.10.4"}
+	supportedLines       = []string{"0.9", "0.10", "0.11"}
+	qualificationTargets = []string{"0.10.2", "0.10.3", "0.10.4", "0.10.6", "0.11.0"}
 	qualifiedVersions    = []string{"0.10.2", "0.10.3", "0.10.4"}
 )
 
@@ -92,14 +93,15 @@ func (v *validation) spliceVersion() {
 	}
 	m := releaseTag.FindStringSubmatch(tag)
 	if m == nil {
-		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s", tag, qualificationTargets[len(qualificationTargets)-1])
+		defaultVersion, _ := DefaultSpliceVersion()
+		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s", tag, cmp.Or(defaultVersion, qualificationTargets[len(qualificationTargets)-1]))
 		return
 	}
 	major, _ := strconv.Atoi(m[1])
 	minor, _ := strconv.Atoi(m[2])
 	if !slices.Contains(supportedLines, strconv.Itoa(major)+"."+strconv.Itoa(minor)) {
 		v.errorf("spliceVersion", CodeUnsupported, "%s cannot be used with LocalNet config files (supported: Splice %s; qualification targets: %s)",
-			tag, strings.Join(supportedLines, " and "), strings.Join(qualificationTargets, ", "))
+			tag, listed(supportedLines), strings.Join(qualificationTargets, ", "))
 		return
 	}
 	switch {
@@ -109,6 +111,11 @@ func (v *validation) spliceVersion() {
 	default:
 		v.warnf("spliceVersion", CodeUnqualified, "%s is selectable but not a qualification target (targets: %s; qualified: %s)", tag, strings.Join(qualificationTargets, ", "), qualifiedList())
 	}
+}
+
+func listed(items []string) string {
+	last := len(items) - 1
+	return strings.Join(items[:last], ", ") + " and " + items[last]
 }
 
 func qualifiedList() string {

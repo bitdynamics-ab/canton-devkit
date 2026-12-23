@@ -15,7 +15,7 @@ import (
 
 const goldenRoot = "/devkit/data/lab/localnetconfig"
 
-var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2"}
+var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2", "0.11": "0.11.0"}
 
 var goldenCases = []struct {
 	name string
@@ -194,13 +194,15 @@ func TestRenderGolden(t *testing.T) {
 func TestRenderedConfigIsReplayable(t *testing.T) {
 	up := upstreamFixture(t)
 	for _, tc := range goldenCases {
-		r, err := Render(planFor(t, "0.10.2", tc.src), goldenRoot, up)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range r.Files {
-			if strings.Contains(string(f.Data), "+=") {
-				t.Errorf("%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, f.Path)
+		for _, tag := range majorTags {
+			r, err := Render(planFor(t, tag, tc.src), goldenRoot, up)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range r.Files {
+				if strings.Contains(string(f.Data), "+=") {
+					t.Errorf("%s/%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, tag, f.Path)
+				}
 			}
 		}
 	}
@@ -213,9 +215,12 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 		t.Errorf("no instance: err = %v", err)
 	}
 	plan.Instance = "lab"
-	plan.SpliceVersion = "0.8.4"
-	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
-		t.Errorf("0.8: err = %v", err)
+	for major, tag := range map[string]string{"0.8": "0.8.4", "0.12": "0.12.0"} {
+		plan.SpliceVersion = tag
+		want := "LocalNet config files cannot be rendered for Splice " + major + " (supported: 0.9, 0.10, 0.11)"
+		if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v", major, err)
+		}
 	}
 }
 

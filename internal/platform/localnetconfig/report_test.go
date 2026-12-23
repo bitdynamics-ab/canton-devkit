@@ -29,7 +29,7 @@ validators:
     synchronizers: [{name: nope}]
 `), CheckOptions{})
 	want := []string{
-		"2:1: spliceVersion: warning 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)",
+		"2:1: spliceVersion: warning 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4, 0.10.6, 0.11.0; qualified: 0.10.2)",
 		`5:5: validators[0].partys: error unknown key (did you mean "parties"?)`,
 		`6:22: validators[0].synchronizers[0].name: error unknown synchronizer "nope" (no dedicatedSynchronizers are declared)`,
 	}
@@ -169,7 +169,7 @@ func TestPlanReportComparesWithTheRegisteredInstance(t *testing.T) {
 
 func TestPlanReportKeepsTheVersionOfTheRegisteredInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	withQualified(t, "0.10.2", "0.10.3")
+	withQualified(t, "0.10.2", "0.11.0")
 	if err := registry.Write(registry.NewState("lab", "0.10.2")); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestPlanReportKeepsTheVersionOfTheRegisteredInstance(t *testing.T) {
 		t.Errorf("registered: plan %+v, changes %+v", r.Plan, r.Changes)
 	}
 	r = PlanReport(src, PlanOptions{Instance: "fresh", Baseline: InstanceBaseline})
-	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.10.3" {
+	if !r.Valid || r.Plan == nil || r.Plan.SpliceVersion != "0.11.0" {
 		t.Errorf("not registered: plan %+v", r.Plan)
 	}
 }

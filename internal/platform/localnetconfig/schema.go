@@ -7,7 +7,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -100,7 +99,7 @@ var fieldRules = map[string]schema{
 	"File.name": {"pattern": registry.InstanceNamePattern.String()},
 	"File.spliceVersion": {
 		"pattern":     releaseTag.String(),
-		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", strings.Join(supportedLines, " and ")),
+		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", listed(supportedLines)),
 		"examples":    qualificationTargets,
 	},
 	"File.basePort":               {"minimum": minBasePort, "maximum": maxBasePort},
