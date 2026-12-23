@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/features/config"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/dar"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/doctor"
 	"github.com/bitdynamics-ab/canton-devkit/internal/features/env"
@@ -18,6 +19,7 @@ import (
 
 func features() []feature.Feature {
 	return []feature.Feature{
+		config.Feature(),
 		dar.Feature(),
 		doctor.Feature(doctor.Deps{
 			UIReachabilityCheck: lifecycle.UIReachabilityCheck,

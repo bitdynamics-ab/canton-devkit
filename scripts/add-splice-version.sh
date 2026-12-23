@@ -1,27 +1,6 @@
 #!/usr/bin/env bash
-# Add a new Splice version to internal/platform/splice/versions.json.
-#
-# Usage:
-#   scripts/add-splice-version.sh <tag>
-#
-# Example:
-#   scripts/add-splice-version.sh 0.6.5
-#
-# What it does:
-#   1. Resolves <tag> → commit SHA via the GitHub REST API (peels
-#      annotated tags the same way internal/platform/splice/resolver.go does).
-#   2. Downloads the source archive at that commit.
-#   3. Extracts the cluster/compose/localnet/ subtree to a scratch dir.
-#   4. Computes the deterministic ContentSHA via scripts/compute-tree-sha.sh.
-#   5. Inserts a new entry into internal/platform/splice/versions.json.
-#   6. Prints the diff. Does NOT git-add or git-commit — that's deliberate
-#      so a maintainer reviews the change before it lands.
-#
-# Auth: set GITHUB_TOKEN or GH_TOKEN to raise the GitHub API rate limit
-# (required in CI; optional locally).
-#
-# Output: the suggested commit message line and a reminder to bump
-# `latest_alias` if the new tag is the newest.
+# Usage: scripts/add-splice-version.sh <tag>
+# Set GITHUB_TOKEN or GH_TOKEN to raise the GitHub API rate limit.
 
 set -euo pipefail
 
@@ -40,8 +19,6 @@ curl_auth=()
 if [[ -n "$token" ]]; then
   curl_auth=(-H "Authorization: Bearer ${token}")
 fi
-# Same Accept/User-Agent on every API call so rate-limit and auth failures
-# surface consistently whether or not a token is set.
 curl_api=(curl -sSf "${curl_auth[@]}"
   -H "Accept: application/vnd.github+json"
   -H "User-Agent: canton-devkit-add-splice-version")
@@ -51,16 +28,12 @@ if [[ ! -f "$versions_json" ]]; then
   exit 1
 fi
 
-# Pre-flight: refuse if the tag is already catalogued — the insert
-# below would silently append a duplicate entry.
 if python3 -c "import json,sys;[sys.exit(0) for v in json.load(open('$versions_json'))['versions'] if v['tag']=='$tag'];sys.exit(1)" 2>/dev/null; then
   echo "error: tag $tag is already in $versions_json. Remove the entry first if you want to update it." >&2
   exit 1
 fi
 
 echo "Resolving $tag → commit SHA via api.github.com..."
-# Lightweight tags have object.type=commit; annotated tags need a
-# second hop via object.url so we pin the peeled commit, not the tag object.
 ref_json=$("${curl_api[@]}" "$api/repos/$repo/git/refs/tags/$tag")
 commit=$(printf '%s' "$ref_json" | python3 -c '
 import json,sys
@@ -98,8 +71,6 @@ if [[ -z "$commit" ]]; then
 fi
 echo "  commit = $commit"
 
-# Auto-detect major from the tag (e.g. 0.6.5 → 0.6, 1.2.3 → 1.2). If
-# the tag doesn't match N.N.N the maintainer fills it manually.
 major=""
 if [[ "$tag" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+ ]]; then
   major="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
@@ -116,8 +87,6 @@ echo "  size   = $size bytes"
 
 echo "Extracting cluster/compose/localnet/ subtree..."
 mkdir "$scratch/tree" "$scratch/full"
-# Full extract then copy the subtree — avoids GNU-tar wildcard /
-# directory-member edge cases that left compose.yaml missing in CI.
 tar -xzf "$scratch/source.tar.gz" -C "$scratch/full"
 top=$(python3 -c "
 import os
@@ -144,7 +113,7 @@ echo "  content_sha = $content_sha"
 
 echo "Inserting entry into $versions_json..."
 python3 <<PY
-import json
+import json, re
 path = "$versions_json"
 with open(path) as f:
     data = json.load(f)
@@ -156,8 +125,11 @@ entry = {
     "major": "${major}",
 }
 data["versions"].append(entry)
-# Keep versions sorted ascending by tag (string-sort works for N.N.N).
 data["versions"].sort(key=lambda v: v["tag"])
+stable = [v["tag"] for v in data["versions"]
+          if v.get("channel", "") in ("", "stable") and re.fullmatch(r"\d+\.\d+\.\d+", v["tag"])]
+data["latest_alias"] = max(stable, key=lambda t: tuple(map(int, t.split("."))))
+print("  default = " + data["latest_alias"])
 with open(path, "w") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
     f.write("\n")
@@ -169,7 +141,6 @@ git --no-pager diff "$versions_json" || true
 echo
 echo "Next steps:"
 echo "  1. Review the diff above."
-echo "  2. If $tag is now the newest version, bump \"latest_alias\" in $versions_json."
-echo "  3. Commit:"
+echo "  2. Commit:"
 echo "       git add $versions_json"
 echo "       git commit -m 'chore: catalogue Splice $tag (commit ${commit:0:12})'"

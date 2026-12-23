@@ -1,0 +1,3 @@
+remote.yaml:5:3: error: remote.host: "bad host" is not a hostname or IP address
+remote.yaml:7:3: error: remote.port: must be between 1 and 65535
+2 errors, 0 warnings

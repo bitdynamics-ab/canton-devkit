@@ -1,0 +1,5 @@
+references.yaml:5:3: warning: dedicatedSynchronizers.private-sync: no validator connects to it
+references.yaml:8:22: error: validators[0].synchronizers[0].name: unknown synchronizer "privat-sync" (declared: private-sync)
+references.yaml:9:5: error: validators[1].name: duplicate validator name "alpha" (same as validators[0])
+references.yaml:12:16: error: packages[0].uploadTo[0]: unknown upload target "beta" (expected sv or a validator: alpha, alpha)
+3 errors, 1 warning

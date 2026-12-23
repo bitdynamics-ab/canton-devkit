@@ -1,0 +1,20 @@
+version: 1
+name: dvp-lab
+spliceVersion: 0.10.2
+basePort: 6000
+dedicatedSynchronizers:
+  private-sync-1: {}
+validators:
+  - name: provider
+    synchronizers: [{name: private-sync-1, priority: 10}]
+    parties: [{hint: issuer, amulets: 1000}]
+    users: [{id: issuer-app, primaryParty: issuer, rights: [CanActAs, CanReadAs]}]
+  - name: trader
+    synchronizers: [{name: private-sync-1}]
+    parties: [{hint: alice, amulets: 500}]
+packages:
+  - project: .
+    vet: {private-sync-1: [provider]}
+  - dar: deps/token-standard.dar
+    uploadTo: [provider, trader]
+remote: {host: 203.0.113.10, user: ubuntu}

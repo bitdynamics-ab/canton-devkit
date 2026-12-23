@@ -104,9 +104,9 @@ Each instance's record lives in `~/.canton-devkit/localnet/<name>/state.json`. T
     16 GB Mac). Bump via Settings → Resources before running
     multi-instance scenarios.
 
-  The preflight check uses code defaults of 4 GB minimum and 6 GB
+  The preflight check uses code defaults of 8 GB minimum and 12 GB
   recommended. Catalogue entries may override those per release line
-  (today 8 GB min / 12 GB recommended for the 0.6+ lines); tags with
+  (today 4 GB min / 6 GB recommended for the 0.5 line); tags with
   no override of their own inherit the largest same-major override,
   otherwise the code defaults. Below the recommended threshold
   preflight WARNs but does not refuse.

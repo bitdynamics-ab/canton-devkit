@@ -187,8 +187,6 @@ jobs:
             **Reviewer checklist:**
             - [ ] Confirm each new tag corresponds to a release we want
                   to support (not a pre-release artifact).
-            - [ ] Bump `latest_alias` in `versions.json` if the newest
-                  catalogued tag should be the default `latest`.
-            - [ ] Consider scheduling an integration run against the
-                  newest entry before merging.
+            - [ ] Confirm the newest entry boots. `latest_alias` now points
+                  at it, so new LocalNets use it by default.
           delete-branch: true

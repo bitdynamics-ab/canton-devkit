@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 2,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "remote.host",
+      "line": 5,
+      "column": 3,
+      "severity": "error",
+      "code": "invalid",
+      "message": "\"bad host\" is not a hostname or IP address"
+    },
+    {
+      "path": "remote.port",
+      "line": 7,
+      "column": 3,
+      "severity": "error",
+      "code": "invalid",
+      "message": "must be between 1 and 65535"
+    }
+  ]
+}

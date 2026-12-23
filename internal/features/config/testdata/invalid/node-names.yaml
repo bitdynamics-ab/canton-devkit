@@ -1,0 +1,13 @@
+version: 1
+name: lab
+spliceVersion: 0.10.2
+dedicatedSynchronizers:
+  s1: {}
+  s2: {alias: app}
+validators:
+  - name: s1-sequencer
+    synchronizers: [{name: s1}, {name: s2}]
+  - name: mediator
+  - name:
+---
+validators: 2
