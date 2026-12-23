@@ -85,3 +85,20 @@ func TestRunUp_WithoutPackagesOutsideDpmPlansNone(t *testing.T) {
 		t.Errorf("planned %v, want no packages", got)
 	}
 }
+
+func TestRunUp_KeepsTheDamlProjectWhenItsFolderIsGone(t *testing.T) {
+	u := newConfigUp(t)
+	dir := damlProjectDir(t)
+	in := labInput(labConfig + "packages: project\n")
+	in.Project = localnetconfig.DamlProject{Dir: dir}
+	u.mustRun(&UpOptions{Name: "proj", Config: in})
+	moveAway(t, dir)
+	markStopped(t, "proj")
+	rec := u.mustRun(&UpOptions{Name: "proj"})
+	if !rec.warnedOf("package settlement stays as the last up left it") {
+		t.Errorf("warnings %q", rec.warnings)
+	}
+	if got := savedPlanFor(t, "proj").Packages; len(got) != 1 || got[0].Name != "settlement" || got[0].Path != dir {
+		t.Errorf("planned %+v", got)
+	}
+}

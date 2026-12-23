@@ -40,7 +40,7 @@ func (f *File) UseProject(p DamlProject) {
 	if p.Dir == "" || !wanted {
 		return
 	}
-	f.Packages = Packages{List: []Package{{Name: projectName(p.Dir), Project: p.Dir}}, set: true}
+	f.Packages = Packages{List: []Package{{Project: p.Dir}}, set: true}
 }
 
 func projectName(dir string) string {
