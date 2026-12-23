@@ -780,7 +780,6 @@ export interface DARVettingRow {
   role: Role;
   participant: ParticipantName;
   vetted: boolean;
-  declared?: boolean;
   error?: string;
 }
 export interface DARVettingResponse {
