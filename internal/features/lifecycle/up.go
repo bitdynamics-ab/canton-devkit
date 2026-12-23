@@ -382,7 +382,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		return exitcode.ExitRuntimeFailure
 	}
 	if state.RemovalPending {
-		if code := opts.removeFirst(ctx, prog, state, priorPorts); code != exitcode.ExitSuccess {
+		if code := opts.removeFirst(ctx, prog, state); code != exitcode.ExitSuccess {
 			return code
 		}
 	}

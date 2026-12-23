@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,7 +99,7 @@ func (o *UpOptions) stopFirst(ctx context.Context, prog progress.Progress, prior
 	return exitcode.ExitSuccess
 }
 
-func (o *UpOptions) removeFirst(ctx context.Context, prog progress.Progress, state *registry.State, ports map[string]int) int {
+func (o *UpOptions) removeFirst(ctx context.Context, prog progress.Progress, state *registry.State) int {
 	reason := "--recreate removes"
 	if !o.Recreate {
 		reason = "the last --recreate did not finish; removing"
@@ -111,8 +110,6 @@ func (o *UpOptions) removeFirst(ctx context.Context, prog progress.Progress, sta
 		err = removeProject(ctx, state.ComposeProject)
 	}
 	if err != nil {
-		state.Ports = map[string]int{}
-		maps.Copy(state.Ports, ports)
 		markDown(ctx, state, prog.Err())
 		return failTakeDown(ctx, prog, fmt.Sprintf("Failed to remove the containers and volumes of %q", o.Name), err)
 	}

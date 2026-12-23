@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -80,5 +81,21 @@ func TestRunUp_RefusesTheFixedPortsOfAnInstanceThatIsStarting(t *testing.T) {
 			t.Fatalf("up %d waited for nothing", try)
 		}
 		markStopped(t, "one")
+	}
+}
+
+func TestRunUp_RecreateKeepsThePortsOfTheInstanceWhileItRemovesIt(t *testing.T) {
+	u := newConfigUp(t)
+	before := u.mustUp("lab", labConfig).Ports
+	calls := recordProjectCalls(t)
+	calls.during = func() error {
+		if ports := readState(t, "lab").Ports; !maps.Equal(ports, before) {
+			t.Errorf("recorded ports %v, want %v", ports, before)
+		}
+		return nil
+	}
+	u.mustRun(&UpOptions{Name: "lab", Recreate: true, Config: labInput(labConfig)})
+	if len(calls.removed) != 1 {
+		t.Errorf("removed %v", calls.removed)
 	}
 }
