@@ -48,6 +48,7 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/instances/demo/participants":     "participants",
 		"/api/instances/demo/check":            "health",
 		"/api/instances/demo/config":           "config",
+		"/api/instances/demo/config/apply":     "config",
 		"/api/instances/demo/config/export":    "config",
 		"/api/instances/demo/config/verify":    "config",
 		// Genuine instance-lifecycle endpoints stay "instances".

@@ -269,7 +269,7 @@ func TestPlan_PrintsTheNodesPortsAndPackages(t *testing.T) {
 		"empty    project  empty       -                             app-provider, provider, trader",
 		"settle   private-sync-1  provider, trader",
 		"Databases: devkit-mediator-private-sync-1, devkit-sequencer-private-sync-1, participant-provider, participant-trader, validator-provider, validator-trader",
-		"Not compared: no instance named dvp-lab is registered.",
+		"Not compared: there is no saved plan of an instance named dvp-lab.",
 	)
 	hasLines(t, out, "Memory: Docker needs at least 9.3 GB, 13.3 GB recommended.")
 }
@@ -304,6 +304,16 @@ func TestPlan_ComparesWithTheRegisteredInstance(t *testing.T) {
 	hasLines(t, out, "Changes against instance lab (restart):", "restart  validators.trader  adds validator trader")
 	_, out, _ = runCLI(t, "plan", grown)
 	hasLines(t, out, "unnamed LocalNet · Splice 0.10.2 · upstream roles: sv on, app-provider on, app-user on", "Not compared with an instance: set name in the file or pass --name.")
+}
+
+func TestPlan_DoesNotDenyAnInstanceWhoseFirstUpDidNotFinish(t *testing.T) {
+	isolate(t)
+	seedInstance(t, "lab", &registry.Topology{Digest: "sha256:lab"})
+	code, out, errw := runCLI(t, "plan", writeConfigFile(t, t.TempDir(), "version: 1\nname: lab\nvalidators: 1\n"))
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out, errw)
+	}
+	hasLines(t, out, "Not compared: there is no saved plan of an instance named lab.")
 }
 
 func TestPlan_JSONMatchesTheAPIReport(t *testing.T) {

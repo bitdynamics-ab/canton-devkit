@@ -562,3 +562,23 @@ func TestChecks_KeepTokensOutOfTheReport(t *testing.T) {
 		}
 	}
 }
+
+func TestRepairedByProvisioning_NotForANodeThatIsNotReady(t *testing.T) {
+	for id, failing := range map[string]bool{
+		"declared.validator.alpha":            false,
+		"declared.connection.alpha.app":       false,
+		"declared.party.alpha.issuer":         true,
+		"declared.user.alpha.issuer-app":      true,
+		"declared.wallet.alpha.issuer-app":    true,
+		"declared.balance.alpha.issuer":       true,
+		"declared.package.token.alpha":        true,
+		"declared.vetting.token.alpha.global": true,
+	} {
+		if got := RepairedByProvisioning(id, check.Fail("missing")); got != failing {
+			t.Errorf("%s: %v, want %v", id, got, failing)
+		}
+		if RepairedByProvisioning(id, unreachable("alpha", errors.New("refused"))) || RepairedByProvisioning(id, check.Warn("holds 40")) {
+			t.Errorf("%s: provisioning repairs neither an unreachable node nor a warning", id)
+		}
+	}
+}

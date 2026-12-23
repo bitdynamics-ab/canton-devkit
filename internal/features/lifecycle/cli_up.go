@@ -17,6 +17,8 @@ func UpCommand(knownProfiles []string) *cobra.Command {
 	var (
 		req          types.CreateInstanceRequest
 		progressMode string
+		applyRestart bool
+		recreate     bool
 		file         string
 	)
 	configVersion, _ := localnetconfig.DefaultSpliceVersion()
@@ -46,14 +48,21 @@ The instance keeps a copy of the file. A later up without --file uses that
 copy, and so does start when it has to run up again, for example because the
 containers were removed. restart keeps the containers as they are and does
 not read the copy. On an existing instance, up compares a changed file with
-what it applied before, lists the changes it cannot apply and refuses them.
+what it applied before. New parties, users, packages and vetting need no
+flag, and localnet config apply adds them to an instance while it runs.
+--apply-restart also applies changes that replace the containers, such as a
+new validator or synchronizer, and keeps the ledger data. --recreate removes
+the containers and volumes first, for changes that need a new ledger, such as
+a removed validator or another spliceVersion. Both take a running instance
+down themselves; without the flag, up lists such changes and refuses them.
+
 A file with a remote block is refused unless --ignore-remote starts it on
 this machine; a later up without --file then needs no flag.
 
 Exit codes:
   0  Success
   1  Invalid arguments / unsupported version / a LocalNet config that is not
-     valid or that changes what up cannot apply
+     valid or that needs --apply-restart or --recreate
   2  Docker preflight failure, or a port the instance needs is in use
   3  Timeout / interrupted
   4  Runtime failure (fetch, compose-up, health check, provisioning)
@@ -82,7 +91,7 @@ a new instance on %s, the newest version qualified for LocalNet configs.`,
 			}
 			req.Name = name
 			opts := upOptionsFromRequest(req, knownProfiles)
-			opts.Config = in
+			opts.Config, opts.ApplyRestart, opts.Recreate = in, applyRestart, recreate
 			if err := instancename.ValidateName(opts.Name); err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -135,6 +144,11 @@ a new instance on %s, the newest version qualified for LocalNet configs.`,
 			"with --port-base.")
 	cmd.Flags().BoolVar(&req.IgnoreRemote, "ignore-remote", false,
 		"Start a LocalNet config that has a remote block on this machine. Use it on the remote host itself.")
+	cmd.Flags().BoolVar(&applyRestart, "apply-restart", false,
+		"Apply changes of the LocalNet config that replace the containers of the instance, such as a new validator or synchronizer. "+
+			"Keeps the ledger data.")
+	cmd.Flags().BoolVar(&recreate, "recreate", false,
+		"Remove the containers and volumes of the instance first, including its ledger data, then create it again from its LocalNet config.")
 	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
 		"Start the nodes of the LocalNet config without creating its parties, users, wallets, Amulet balances and packages. "+
 			"A later up without this flag creates them.")

@@ -36,6 +36,19 @@ describe("applyOperationEvent", () => {
     expect(isInFlight(s)).toBe(false);
   });
 
+  it("labels the steps of an apply", () => {
+    const labels = (["acquire_lock", "load_config", "plan", "provision", "verify"] as const).map(
+      (step) => applyOperationEvent(IDLE_OPERATION, "apply", { operation: "apply", kind: "step.started", step }).label,
+    );
+    expect(labels).toEqual([
+      "Acquiring instance lock",
+      "Loading the LocalNet config",
+      "Planning the LocalNet",
+      "Provisioning parties, users, wallets and packages",
+      "Verifying the instance against its LocalNet config",
+    ]);
+  });
+
   it("marks the operation done", () => {
     const s = applyOperationEvent(
       { ...IDLE_OPERATION, label: "Writing archive" },

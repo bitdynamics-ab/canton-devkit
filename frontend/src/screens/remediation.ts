@@ -108,7 +108,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         title: "The plan of the LocalNet config was not saved",
         steps: [
           "Check that the instance's folder under ~/.canton-devkit/localnet is writable and that its disk has free space.",
-          "Then run `dpm localnet up <inst>` again. The instance keeps its data and starts from the same file.",
+          "Then run `dpm localnet up <inst>` again, or `dpm localnet config apply <inst>` when the instance is running, with `--file <file>` if you changed the file. The instance keeps its data.",
         ],
       };
     case "PROVISION_FAILED":
@@ -117,7 +117,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         steps: [
           "The message names the party, user, wallet or package that failed. `localnetconfig/provision.json` in the instance's folder under ~/.canton-devkit/localnet lists what was done before it.",
           "For a package, check its project or DAR under `packages` in the file. Building a project needs `dpm` or `daml` on the PATH of DevKit.",
-          "Then run `dpm localnet up <inst>` again, with `--file <file>` if you changed the file. It keeps the ledger data and creates only what is missing.",
+          "Then run `dpm localnet up <inst>` again, or `dpm localnet config apply <inst>` when the instance is running, with `--file <file>` if you changed the file. Both keep the ledger data and create only what is missing.",
         ],
       };
     case "VERIFY_FAILED":
@@ -125,7 +125,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         title: "The LocalNet is up, but it does not match what its config declares",
         steps: [
           "Run `dpm localnet config verify <inst>`. It checks the instance again and lists each failed check with the commands that repair it.",
-          "If something is missing, run `dpm localnet down <inst>`, then `dpm localnet up <inst>`. It keeps the ledger data and creates only what is missing.",
+          "If something is missing, run `dpm localnet config apply <inst>`. It creates only what is missing, and the instance keeps running.",
         ],
       };
     case "PREFLIGHT_FAILED":
@@ -137,7 +137,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
 }
 
 export function withExistingInstance(name: string, command: string): string {
-  return `To use the file with ${name} instead, run \`dpm localnet down ${name}\` if it is running, then ${command}. That keeps the ledger data and refuses the changes it cannot apply.`;
+  return `To use the file with ${name} instead, run \`dpm localnet config apply ${name} --file <file>\` if it is running, or ${command} if it is not. Both keep the ledger data, and name the command for a change they refuse.`;
 }
 
 export function remediationForRefusedConfig(refusal: unknown, name: string, command: string): Remediation {

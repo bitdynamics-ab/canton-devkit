@@ -46,6 +46,7 @@ type upRecorder struct {
 	cause    string
 	code     ErrorCode
 	warnings []string
+	done     string
 	out      strings.Builder
 }
 
@@ -66,6 +67,8 @@ func (r *upRecorder) FailStep(s progress.Step, summary string, cause error) {
 		r.cause = cause.Error()
 	}
 }
+
+func (r *upRecorder) Done(detail string) { r.done = detail }
 
 func (r *upRecorder) Warn(m string) { r.warnings = append(r.warnings, m) }
 
@@ -384,14 +387,14 @@ func TestRunUp_RefusesChangesUpCannotApply(t *testing.T) {
 		name, yaml string
 		says       []string
 	}{
-		{"restart", labConfig + "  - name: gamma\n", []string{"restart  validators.gamma"}},
-		{"recreate", strings.Replace(labConfig, "  - name: beta\n", "", 1), []string{"recreate  validators.beta"}},
+		{"restart", labConfig + "  - name: gamma\n", []string{"restart  validators.gamma", "only with --apply-restart, which keeps the ledger data"}},
+		{"recreate", strings.Replace(labConfig, "  - name: beta\n", "", 1), []string{"recreate  validators.beta", "only with --recreate, which deletes the ledger data"}},
 	} {
 		code, rec := u.up("grow", tc.yaml)
 		if code != exitcode.ExitUserError || rec.failed != progress.StepPlan {
 			t.Fatalf("%s: RunUp = %d at %s, want a refusal in the plan step", tc.name, code, rec.failed)
 		}
-		for _, want := range append(tc.says, "up does not apply these changes", "`localnet remove grow`") {
+		for _, want := range append(tc.says, "To keep the instance as it is, undo them in the file.") {
 			if !strings.Contains(rec.cause, want) {
 				t.Errorf("%s: refusal %q lacks %q", tc.name, rec.cause, want)
 			}
@@ -420,7 +423,7 @@ func TestRunUp_RefusesToDropWhatTheFileDeclared(t *testing.T) {
 		{"user", "    users: [{id: bobby}]\n", "", "recreate  validators.beta.users.bobby: removes user bobby"},
 	} {
 		code, rec := u.up("drop", strings.Replace(declared, tc.old, tc.new, 1))
-		if code != exitcode.ExitUserError || rec.failed != progress.StepPlan || !strings.Contains(rec.cause, tc.says) || !strings.Contains(rec.cause, "To keep the instance, undo them in the file.") {
+		if code != exitcode.ExitUserError || rec.failed != progress.StepPlan || !strings.Contains(rec.cause, tc.says) || !strings.Contains(rec.cause, "To keep the instance as it is, undo them in the file.") {
 			t.Errorf("%s: RunUp = %d at %s: %s", tc.name, code, rec.failed, rec.cause)
 		}
 	}
@@ -447,7 +450,7 @@ func TestRunUp_RefusesToChangeAnInstanceWithoutASavedPlan(t *testing.T) {
 	if code != exitcode.ExitUserError || rec.failed != progress.StepPlan {
 		t.Fatalf("RunUp = %d at %s", code, rec.failed)
 	}
-	if !strings.Contains(rec.cause, "instance plain was not created from a LocalNet config") || !strings.Contains(rec.cause, "To keep the instance, run up without --file.") {
+	if !strings.Contains(rec.cause, "instance plain was not created from a LocalNet config") || !strings.Contains(rec.cause, "To keep the instance as it is, run up without --file.") {
 		t.Errorf("refusal = %q", rec.cause)
 	}
 	if _, err := os.Stat(configDir("plain")); !errors.Is(err, os.ErrNotExist) {
@@ -625,6 +628,8 @@ func TestUpOptions_CommandNamesTheConfig(t *testing.T) {
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: localnetconfig.BuiltinSource + "multi-sync"}}, "localnet up lab --file multi-sync"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab files/localnet.yaml"}}, "localnet up lab --file " + shellArgument(runtime.GOOS, "/lab files/localnet.yaml")},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, SkipProvision: true}, "localnet up lab --file /lab/localnet.yaml --skip-provision"},
+		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, ApplyRestart: true}, "localnet up lab --file /lab/localnet.yaml --apply-restart"},
+		{UpOptions{Name: "lab", Recreate: true, SkipVerify: true}, "localnet up lab --recreate --skip-verify"},
 	} {
 		if got := tc.opts.command(); got != tc.want {
 			t.Errorf("command = %q, want %q", got, tc.want)

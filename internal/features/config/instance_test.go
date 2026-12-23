@@ -111,7 +111,7 @@ func verifying(report types.CheckReport, err error) (Deps, *verifyCall) {
 func request(t *testing.T, deps Deps, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux, deps)
+	Mount(mux, nil, deps)
 	rec := httptest.NewRecorder()
 	var reader io.Reader
 	if body != "" {

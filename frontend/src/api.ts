@@ -991,6 +991,16 @@ export interface LocalNetConfigExportResponse {
   yaml: string;
 }
 
+export type ProvisionPhase = "parties" | "users" | "wallets" | "funding" | "packages" | "vetting";
+
+export interface LocalNetConfigApplyRequest {
+  yaml?: string;
+  base_dir?: string;
+  phase?: ProvisionPhase;
+  apply_restart?: boolean;
+  recreate?: boolean;
+}
+
 const instanceConfigPath = (name: string) => `/api/instances/${encodeURIComponent(name)}/config`;
 
 export const fetchConfigStatus = (name: string) =>
@@ -1007,6 +1017,12 @@ export const verifyConfigJUnit = (name: string, req: LocalNetConfigVerifyRequest
 
 export const exportConfig = (name: string) =>
   apiFetch<LocalNetConfigExportResponse>(`${instanceConfigPath(name)}/export`);
+
+export const applyConfig = (name: string, req: LocalNetConfigApplyRequest = {}) =>
+  apiFetch<CreateInstanceAcceptedResponse>(`${instanceConfigPath(name)}/apply`, {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
 
 export interface ContractStreamEvent {
   event: "created" | "archived" | "truncated";
@@ -1289,7 +1305,7 @@ export async function cancelInstanceUp(name: string): Promise<void> {
   }
 }
 
-export type ProgressOperation = "up" | "down" | "snapshot" | "restore";
+export type ProgressOperation = "up" | "down" | "snapshot" | "restore" | "apply";
 
 interface ProgressEnvelope {
   schema_version?: number;
@@ -1373,7 +1389,12 @@ export type OperationStepName =
   | "dump_database"
   | "write_archive"
   | "validate_archive"
-  | "restore_database";
+  | "restore_database"
+  | "acquire_lock"
+  | "load_config"
+  | "plan"
+  | "provision"
+  | "verify";
 
 export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = {
   preflight: "Running preflight checks",
@@ -1383,6 +1404,11 @@ export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = {
   write_archive: "Writing archive",
   validate_archive: "Validating archive",
   restore_database: "Restoring database",
+  acquire_lock: "Acquiring instance lock",
+  load_config: "Loading the LocalNet config",
+  plan: "Planning the LocalNet",
+  provision: "Provisioning parties, users, wallets and packages",
+  verify: "Verifying the instance against its LocalNet config",
 };
 
 export type OperationProgressEvent = ProgressEnvelope & {

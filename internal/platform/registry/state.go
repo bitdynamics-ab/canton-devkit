@@ -61,6 +61,8 @@ type State struct {
 
 	SynchronizersBootstrapped bool `json:"synchronizers_bootstrapped,omitempty"`
 
+	RemovalPending bool `json:"removal_pending,omitempty"`
+
 	Topology       *Topology       `json:"topology,omitempty"`
 	HostBinding    *HostBinding    `json:"host_binding,omitempty"`
 	Host           *Host           `json:"host,omitempty"`

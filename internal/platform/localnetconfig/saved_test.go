@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -92,19 +93,19 @@ func TestInstanceBaselinePrefersTheSavedPlan(t *testing.T) {
 
 	plan := filepath.Join(s.DataDir, DirName, PlanFile)
 	writeFile(t, plan, `{"schema_version":2,"plan":{}}`)
-	for _, want := range []string{plan, "schema version 2", "use the DevKit version that saved it", "localnet remove lab"} {
+	for _, want := range []string{plan, "schema version 2", "use the DevKit version that saved it", "localnet up lab --recreate"} {
 		if _, err := InstanceBaseline("lab"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("newer plan: %v, want %q", err, want)
 		}
 	}
 	writeFile(t, plan, "")
-	if _, err := InstanceBaseline("lab"); err == nil || !strings.Contains(err.Error(), plan) || !strings.Contains(err.Error(), "localnet remove lab") {
+	if _, err := InstanceBaseline("lab"); err == nil || !strings.Contains(err.Error(), plan) || !strings.Contains(err.Error(), "localnet up lab --recreate") {
 		t.Errorf("damaged plan: %v", err)
 	}
 	if err := os.Remove(plan); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InstanceBaseline("lab"); !errors.Is(err, ErrLostBaseline) || !strings.Contains(err.Error(), "localnet remove lab") {
+	if _, err := InstanceBaseline("lab"); !errors.Is(err, ErrLostBaseline) || !strings.Contains(err.Error(), "localnet up lab --recreate") {
 		t.Errorf("lost plan: %v", err)
 	}
 
@@ -175,5 +176,62 @@ func TestLastVerifyReadsTheSavedReport(t *testing.T) {
 	writeFile(t, path, "{")
 	if _, err := LastVerify(s); err == nil || !strings.Contains(err.Error(), VerifyFile) {
 		t.Errorf("damaged report: %v", err)
+	}
+}
+
+func TestEncodeUnfinishedKeepsTheAppliedPlan(t *testing.T) {
+	s := fileInstance(t, savedLab)
+	applied, err := SavedPlan(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, grown := *applied, *applied
+	grown.Digest = "sha256:grown"
+	for _, plan := range []*types.LocalNetConfigPlan{&grown, &grown, &same} {
+		data, err := EncodeUnfinished(s, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data != nil {
+			writeFile(t, planPath(s), string(data))
+		}
+	}
+	unfinished, err := UnfinishedPlans(s)
+	if err != nil || len(unfinished) != 1 || unfinished[0].Digest != grown.Digest {
+		t.Errorf("unfinished plans %+v, %v; want the new one once", unfinished, err)
+	}
+	if saved, err := SavedPlan(s); err != nil || saved.Digest != applied.Digest {
+		t.Errorf("applied plan %+v, %v", saved, err)
+	}
+	if base, err := InstanceBaseline("lab"); err != nil || len(base.Unfinished) != 1 {
+		t.Errorf("baseline %+v, %v", base, err)
+	}
+
+	if err := os.Remove(planPath(s)); err != nil {
+		t.Fatal(err)
+	}
+	s.Topology.Applied = ""
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	data, err := EncodeUnfinished(s, &grown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, planPath(s), string(data))
+	if base, err := InstanceBaseline("lab"); err != nil || base.Plan != nil || len(base.Unfinished) != 1 || base.Unfinished[0].Digest != grown.Digest {
+		t.Errorf("baseline of a first up that did not finish %+v, %v", base, err)
+	}
+	if packages, err := ProvisionedPackages(s); len(packages) != 0 || err != nil {
+		t.Errorf("provisioned packages %+v, %v", packages, err)
+	}
+	if plan, err := ParseSavedPlan(data); plan != nil || err == nil {
+		t.Errorf("a snapshot takes the plan of an up that did not finish: %+v, %v", plan, err)
+	}
+	if data, err := EncodeUnfinished(s, &grown); data != nil || err != nil {
+		t.Errorf("the same plan again: %s, %v", data, err)
+	}
+	if data, err := EncodeUnfinished(registry.NewState("plain", "0.10.2"), &grown); data != nil || err != nil {
+		t.Errorf("an instance without a LocalNet config: %s, %v", data, err)
 	}
 }

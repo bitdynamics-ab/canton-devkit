@@ -7,6 +7,7 @@ const (
 	OperationDown     Operation = "down"
 	OperationSnapshot Operation = "snapshot"
 	OperationRestore  Operation = "restore"
+	OperationApply    Operation = "apply"
 )
 
 type ProgressKind string

@@ -241,8 +241,15 @@ var errNotYet = provision.Pending("the ledger does not show it yet")
 
 func reason(err error) string { return ledger.RedactJWTs(err.Error()) }
 
+const cannotReach = "cannot reach "
+
+func RepairedByProvisioning(id string, out check.Outcome) bool {
+	ofNode := strings.HasPrefix(id, Prefix+"validator.") || strings.HasPrefix(id, Prefix+"connection.")
+	return out.Status == types.CheckFail && !ofNode && !strings.HasPrefix(out.Message, cannotReach)
+}
+
 func unreachable(node string, err error) check.Outcome {
-	return check.Fail("cannot reach %s", node).WithDetail(reason(err))
+	return check.Fail(cannotReach+"%s", node).WithDetail(reason(err))
 }
 
 func (p *Provider) validator(ctx context.Context, node string) check.Outcome {
@@ -529,9 +536,9 @@ func (d darSet) failure() check.Outcome {
 
 func (d darSet) repair() []string {
 	if d.gone != "" {
-		return []string{"Put " + d.gone + " back, so that up can upload it again."}
+		return []string{"Put " + d.gone + " back, so that it can be uploaded again."}
 	}
-	return []string{"Build the project, or run up again to build and upload it."}
+	return []string{"Build the project, or apply the LocalNet config again to build and upload it."}
 }
 
 func (d darSet) incomplete(format string, args ...any) check.Outcome {

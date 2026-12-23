@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/render"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -178,6 +179,50 @@ func TestRestoreState_KeepsTheConfigOfTheInstance(t *testing.T) {
 	}
 	if got := restored.Topology; got.Source != "/own/localnet.yaml" || got.Applied != "sha256:plan" || !slices.Equal(got.Dirs, []string{"/own"}) {
 		t.Errorf("topology after the restore = %+v", got)
+	}
+}
+
+func TestUpCommand_EachFlagAppliesItsOwnChanges(t *testing.T) {
+	u := newConfigUp(t)
+	u.mustUp("lab", labConfig)
+	calls := recordProjectCalls(t)
+	prev := runDockerPreflight
+	t.Cleanup(func() { runDockerPreflight = prev })
+	reached := false
+	runDockerPreflight = func(context.Context, docker.Options) *docker.Report {
+		reached = true
+		return &docker.Report{Results: []docker.CheckResult{{Status: docker.StatusFail}}}
+	}
+	file := filepath.Join(t.TempDir(), "localnet.yaml")
+	for _, tc := range []struct {
+		yaml, flag, want string
+		code             int
+	}{
+		{grownLab, "", "only with --apply-restart, which keeps the ledger data", exitcode.ExitUserError},
+		{grownLab, "--apply-restart", "Preflight failed", exitcode.ExitPreflightFail},
+		{shrunkLab, "--apply-restart", "only with --recreate, which deletes the ledger data", exitcode.ExitUserError},
+		{shrunkLab, "--recreate", "Preflight failed", exitcode.ExitPreflightFail},
+	} {
+		if err := os.WriteFile(file, []byte(tc.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"lab", "--file", file}
+		if tc.flag != "" {
+			args = append(args, tc.flag)
+		}
+		reached = false
+		cmd := UpCommand(Feature().Profiles)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs(args)
+		var code exitcode.ExitCodeError
+		if err := cmd.Execute(); !errors.As(err, &code) || int(code) != tc.code || !strings.Contains(out.String(), tc.want) || reached != (tc.code == exitcode.ExitPreflightFail) {
+			t.Errorf("up %q = %v, reached Docker %v, want %d and %q:\n%s", tc.flag, err, reached, tc.code, tc.want, out.String())
+		}
+	}
+	if s := readState(t, "lab"); s.Status != registry.StatusRunning || calls.stopped != nil || calls.removed != nil {
+		t.Errorf("status %s, stopped %v, removed %v", s.Status, calls.stopped, calls.removed)
 	}
 }
 

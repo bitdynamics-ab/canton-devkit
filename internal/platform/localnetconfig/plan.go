@@ -35,7 +35,15 @@ type PlanInput struct {
 	Dirs     []string
 	Prior    *types.LocalNetConfigPlan
 
+	Unfinished  []*types.LocalNetConfigPlan
 	Provisioned []types.LocalNetConfigPackagePlan
+}
+
+func (in PlanInput) earlier() []*types.LocalNetConfigPlan {
+	if in.Prior == nil {
+		return slices.Clone(in.Unfinished)
+	}
+	return append([]*types.LocalNetConfigPlan{in.Prior}, in.Unfinished...)
 }
 
 type planner struct {
@@ -107,10 +115,15 @@ func (p *planner) upstreamRoles() {
 	}
 }
 
-func priorSlots[T any](items []T, name func(T) string, slot func(T) int) map[string]int {
+func priorSlots[T any](plans []*types.LocalNetConfigPlan, items func(*types.LocalNetConfigPlan) []T, slot func(T) (string, int)) map[string]int {
 	out := map[string]int{}
-	for _, it := range items {
-		out[name(it)] = slot(it)
+	for _, plan := range plans {
+		for _, it := range items(plan) {
+			name, n := slot(it)
+			if _, ok := out[name]; !ok {
+				out[name] = n
+			}
+		}
 	}
 	return out
 }
@@ -142,11 +155,9 @@ func (p *planner) addNodes() {
 			generated = append(generated, name)
 		}
 	}
-	var prior map[string]int
-	if p.in.Prior != nil {
-		prior = priorSlots(p.in.Prior.Nodes, func(n types.LocalNetConfigNode) string { return n.Name }, func(n types.LocalNetConfigNode) int { return n.Slot })
-	}
-	slots := assignSlots(generated, prior)
+	slots := assignSlots(generated, priorSlots(p.in.earlier(),
+		func(plan *types.LocalNetConfigPlan) []types.LocalNetConfigNode { return plan.Nodes },
+		func(n types.LocalNetConfigNode) (string, int) { return n.Name, n.Slot }))
 	for _, v := range p.f.Validators.List {
 		node := types.LocalNetConfigNode{Name: v.Name, Kind: NodeKindValidator, Synchronizers: connections(v.Synchronizers)}
 		if slot, ok := slots[v.Name]; ok {
@@ -192,11 +203,9 @@ func (p *planner) addSynchronizers() {
 			generated = append(generated, s.Name)
 		}
 	}
-	var prior map[string]int
-	if p.in.Prior != nil {
-		prior = priorSlots(p.in.Prior.Synchronizers, func(s types.LocalNetConfigSynchronizer) string { return s.Name }, func(s types.LocalNetConfigSynchronizer) int { return s.Slot })
-	}
-	slots := assignSlots(generated, prior)
+	slots := assignSlots(generated, priorSlots(p.in.earlier(),
+		func(plan *types.LocalNetConfigPlan) []types.LocalNetConfigSynchronizer { return plan.Synchronizers },
+		func(s types.LocalNetConfigSynchronizer) (string, int) { return s.Name, s.Slot }))
 	for _, s := range p.f.DedicatedSynchronizers {
 		sync := types.LocalNetConfigSynchronizer{Name: s.Name, Alias: s.Alias, Members: p.members(s.Name)}
 		if slot, ok := slots[s.Name]; ok {
@@ -328,8 +337,10 @@ func (p *planner) keepPackage(path string, was, now types.LocalNetConfigPackageP
 }
 
 func (p *planner) upstreamEquivalent() bool {
-	if hasPriority(p.plan.Nodes) || (p.in.Prior != nil && hasPriority(p.in.Prior.Nodes)) {
-		return false
+	for _, plan := range append(p.in.earlier(), p.plan) {
+		if hasPriority(plan.Nodes) {
+			return false
+		}
 	}
 	for _, n := range p.plan.Nodes {
 		if n.Origin == OriginGenerated || (n.Kind == NodeKindSV && len(n.Synchronizers) > 1) {

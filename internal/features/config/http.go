@@ -10,11 +10,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 const bodyMax = 256 << 10
 
-func Mount(mux *http.ServeMux, deps Deps) {
+func Mount(mux *http.ServeMux, hub *stream.Hub, deps Deps) {
 	mux.HandleFunc("GET /api/config/builtins", handleBuiltins)
 	mux.HandleFunc("GET /api/config/schema", handleSchema)
 	mux.HandleFunc("POST /api/config/validate", handleValidate)
@@ -22,6 +23,7 @@ func Mount(mux *http.ServeMux, deps Deps) {
 	mux.HandleFunc("GET /api/instances/{name}/config", handleStatus)
 	mux.HandleFunc("GET /api/instances/{name}/config/export", handleExport)
 	mux.HandleFunc("POST /api/instances/{name}/config/verify", handleVerify(deps))
+	mux.HandleFunc("POST /api/instances/{name}/config/apply", handleApply(hub, deps))
 }
 
 func handleBuiltins(w http.ResponseWriter, _ *http.Request) {

@@ -32,6 +32,8 @@ func TestCheckRemedies_NameCommandsOfOtherFeatures(t *testing.T) {
 	for _, line := range []string{
 		"check lab --wait 10m",
 		"doctor",
+		"config apply lab",
+		"config apply lab --file localnet.yaml",
 		"logs lab --service canton",
 		"refresh --name lab",
 	} {

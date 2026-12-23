@@ -128,8 +128,8 @@ func Provision(ctx context.Context, plan *types.LocalNetConfigPlan, c Clients, o
 	for _, s := range plan.Synchronizers {
 		r.aliases[s.Name] = s.Alias
 	}
-	if o.Only != "" && !slices.Contains(Phases(), o.Only) {
-		return r.report, fmt.Errorf("unknown provisioning phase %q; use one of %s", o.Only, PhaseNames())
+	if err := CheckPhase(string(o.Only)); err != nil {
+		return r.report, err
 	}
 	for p, n := range map[Phase]int{PhaseParties: len(plan.Parties), PhaseUsers: len(plan.Users), PhaseWallets: len(walletUsers(plan)), PhaseFunding: len(fundedParties(plan)), PhasePackages: packageSteps(plan)} {
 		if o.runs(p) {
@@ -218,6 +218,13 @@ func (r *run) aliasesOf(n *types.LocalNetConfigNode) []string {
 		out = append(out, r.aliases[c.Synchronizer])
 	}
 	return out
+}
+
+func CheckPhase(name string) error {
+	if name != "" && !slices.Contains(Phases(), Phase(name)) {
+		return fmt.Errorf("unknown provisioning phase %q; use one of %s", name, PhaseNames())
+	}
+	return nil
 }
 
 func PhaseNames() string {

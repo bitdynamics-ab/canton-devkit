@@ -681,7 +681,7 @@ describe("CreateLocalNetModal from a config file", () => {
     expect(nameInput()).toHaveValue("lab");
     expect(screen.getByRole("alert")).toHaveTextContent("instance lab already exists, pick another name");
     expect(screen.queryByText(/0\.8\.1/)).toBeNull();
-    expect(screen.getByText(/^To use the file with lab instead, run `dpm localnet down lab`/)).toBeInTheDocument();
+    expect(screen.getByText(/^To use the file with lab instead, run `dpm localnet config apply lab --file <file>`/)).toBeInTheDocument();
     expect(createButton()).toBeDisabled();
     fireEvent.submit(nameInput().form!);
 
@@ -948,7 +948,7 @@ describe("CreateLocalNetModal from a config file", () => {
   it.each([
     [
       () => ({ status: 409, body: { code: "INSTANCE_EXISTS", error: "instance lab already exists", remediation: ["dpm localnet down lab"] } }),
-      /^instance lab already exists.*pick another name.*run `dpm localnet down lab` if it is running, then `dpm localnet up lab --file \.\/lab\.yaml`/i,
+      /^instance lab already exists.*pick another name.*run `dpm localnet config apply lab --file <file>` if it is running, or `dpm localnet up lab --file \.\/lab\.yaml` if it is not/i,
     ],
     [
       () => ({ status: 409, body: { code: "INSTANCE_CREATING", error: "instance lab is already being created", remediation: ["open /api/instances/lab/events"] } }),

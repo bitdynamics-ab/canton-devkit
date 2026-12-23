@@ -53,11 +53,12 @@ func (r *refusal) FailStep(_ progress.Step, _ string, cause error) { r.cause = c
 
 func refusedByUp(in *localnetconfig.Input, s *registry.State) error {
 	prog := &refusal{}
-	run, _ := loadConfig(prog, &UpOptions{Name: s.Name, Config: in, IgnoreRemote: true}, s)
+	opts := &UpOptions{Name: s.Name, Config: in, IgnoreRemote: true}
+	run, _ := loadConfig(prog, opts, s)
 	if _, _, err := localnetconfig.PlanOf(s); run == nil || err != nil {
 		return prog.cause
 	}
-	run.planFor(prog, s.Name, s)
+	run.planFor(prog, s.Name, s, opts.refuseChanges)
 	return prog.cause
 }
 
@@ -94,25 +95,43 @@ func (c *instanceCheck) live(ctx context.Context) bool {
 	})
 }
 
-func (c *instanceCheck) up(ctx context.Context) []string {
-	switch {
-	case c.planErr != nil:
-		return c.replace(ctx)
-	case c.inputErr == nil:
-		return []string{c.command("up")}
+func (c *instanceCheck) up() string {
+	up := c.command("up")
+	if c.inputErr != nil {
+		up += " --file <file>"
+		if source := c.source(); source != "" {
+			up = c.upWithFile(source)
+		}
 	}
-	if source := c.source(); source != "" {
-		return []string{c.upWithFile(source, source)}
+	if c.planErr != nil {
+		up += " --recreate"
 	}
-	return []string{c.command("up") + " --file <file>"}
+	return up
 }
 
 func (c *instanceCheck) bringUp(ctx context.Context) []string {
-	steps := c.up(ctx)
 	if c.planErr == nil && c.live(ctx) {
-		steps = append([]string{c.command("down")}, steps...)
+		return []string{c.command("down"), c.up()}
 	}
-	return steps
+	return []string{c.up()}
+}
+
+func (c *instanceCheck) applyAgain(ctx context.Context) []string {
+	if c.planErr != nil || c.state.Status != registry.StatusRunning || c.problem(ctx) != nil || !c.live(ctx) {
+		return c.bringUp(ctx)
+	}
+	apply := c.command("config apply")
+	if c.inputErr == nil {
+		return []string{apply}
+	}
+	source := c.source()
+	if source == "" {
+		return []string{apply + " --file <file>"}
+	}
+	if f := configAt(source); f != nil && f.Remote != nil {
+		return c.bringUp(ctx)
+	}
+	return []string{apply + " --file " + shellPath(source)}
 }
 
 func (c *instanceCheck) goesWithTheInstance(path string) bool {
@@ -131,51 +150,17 @@ func (c *instanceCheck) source() string {
 	return source
 }
 
-func (c *instanceCheck) copyOfInput() string {
-	file, other := c.name+"."+localnetconfig.InputFile, c.name+".saved."+localnetconfig.InputFile
-	if dirs := c.state.Topology.Dirs; len(dirs) > 0 && !c.goesWithTheInstance(dirs[0]) {
-		if info, err := os.Stat(dirs[0]); err == nil && info.IsDir() {
-			file, other = filepath.Join(dirs[0], file), filepath.Join(dirs[0], other)
-		}
-	}
-	if _, err := os.Lstat(file); err == nil {
-		return other
-	}
-	return file
-}
-
-func (c *instanceCheck) replace(ctx context.Context) []string {
-	saved := filepath.Join(c.state.DataDir, localnetconfig.DirName, localnetconfig.InputFile)
-	file := c.source()
-	var steps []string
-	content := file
-	switch {
-	case file == "" && c.inputErr == nil:
-		file, content = c.copyOfInput(), saved
-		steps = append(steps, "cp "+shellPath(saved)+" "+shellPath(file))
-	case file == "":
-		file = "<file>"
-	}
-	if c.state.Status == registry.StatusRunning || c.live(ctx) {
-		steps = append(steps, c.command("down"))
-	}
-	return append(steps, c.command("remove"), c.createWithFile(file, content, c.state.SpliceVersion))
-}
-
-func (c *instanceCheck) upWithFile(file, content string) string {
+func (c *instanceCheck) upWithFile(file string) string {
 	up := c.command("up") + " --file " + shellPath(file)
-	if f := configAt(content); f != nil && f.Remote != nil {
+	if f := configAt(file); f != nil && f.Remote != nil {
 		up += " --ignore-remote"
 	}
 	return up
 }
 
-func (c *instanceCheck) createWithFile(file, content, version string) string {
-	if file == "<file>" {
-		return c.command("up") + " --file <file>"
-	}
-	up := c.upWithFile(file, content)
-	if f := configAt(content); f != nil && f.SpliceVersion != "" {
+func (c *instanceCheck) createWithFile(file, version string) string {
+	up := c.upWithFile(file)
+	if f := configAt(file); f != nil && f.SpliceVersion != "" {
 		return up + uncurated(f.SpliceVersion)
 	}
 	return up + versionFlags(version)
@@ -218,14 +203,16 @@ func (c *instanceCheck) problem(ctx context.Context) *recordProblem {
 		}
 	case s.Status == registry.StatusPaused:
 		return c.paused(ctx)
+	case localnetconfig.Unapplied(s) && s.Status == registry.StatusRunning:
+		return c.withContainers(ctx, notUpWithConfig(s.Name), c.bringUp(ctx)...)
 	case localnetconfig.Unapplied(s):
-		return c.withContainers(ctx, notUpWithConfig(s.Name), c.up(ctx)...)
+		return c.withContainers(ctx, notUpWithConfig(s.Name), c.up())
 	case s.Status == registry.StatusRunning || c.observed(ctx) == registry.StatusRunning:
 		return nil
 	case s.Status == registry.StatusStopped:
 		return c.stopped(ctx)
 	}
-	return c.withContainers(ctx, fmt.Sprintf("the instance is %s", s.Status), c.startAgain(ctx)...)
+	return c.withContainers(ctx, fmt.Sprintf("the instance is %s", s.Status), c.startAgain(ctx))
 }
 
 func (c *instanceCheck) observed(ctx context.Context) registry.Status {
@@ -265,7 +252,7 @@ func (c *instanceCheck) unreadable() *recordProblem {
 	up := c.command("up") + versionFlags(version)
 	saved := filepath.Join(registry.DataDirFor(c.name), localnetconfig.DirName, localnetconfig.InputFile)
 	if _, err := os.Stat(saved); err == nil {
-		up = c.createWithFile(saved, saved, version)
+		up = c.createWithFile(saved, version)
 		p.detail += "\nPass the original LocalNet config instead of the saved copy when it names files with relative paths."
 	} else {
 		p.detail += "\nThe record also held the profiles of the instance; pass them to up again with --profile."
@@ -294,11 +281,11 @@ func (c *instanceCheck) stopped(ctx context.Context) *recordProblem {
 	return p
 }
 
-func (c *instanceCheck) startAgain(ctx context.Context) []string {
+func (c *instanceCheck) startAgain(ctx context.Context) string {
 	if health, err := c.containers(ctx); c.planErr != nil && err == nil && len(health) > 0 {
-		return []string{c.command("restart")}
+		return c.command("restart")
 	}
-	return c.up(ctx)
+	return c.up()
 }
 
 func (c *instanceCheck) record(ctx context.Context) check.Outcome {
@@ -322,11 +309,11 @@ func (c *instanceCheck) config(ctx context.Context) check.Outcome {
 	case c.planErr != nil:
 		return check.Fail("the saved plan of the LocalNet config cannot be used, so up refuses this instance").
 			WithDetail(c.planErr.Error()).
-			WithRemediation(c.unlessBusy(c.replace(ctx)...)...)
+			WithRemediation(c.unlessBusy(c.up())...)
 	case c.inputErr != nil:
 		return check.Fail("the saved copy of the LocalNet config cannot be used, so up needs the file").
 			WithDetail(c.inputErr.Error()).
-			WithRemediation(c.unlessBusy(c.bringUp(ctx)...)...)
+			WithRemediation(c.unlessBusy(c.applyAgain(ctx)...)...)
 	case localnetconfig.Unapplied(c.state):
 		return check.Skip("no up has finished with the config yet")
 	}

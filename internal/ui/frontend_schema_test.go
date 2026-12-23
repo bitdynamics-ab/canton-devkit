@@ -11,6 +11,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 )
 
 // TestFrontend_SchemaVersionMatchesTypes is the cross-language parity
@@ -136,7 +137,7 @@ func TestFrontend_OperationStepsMatch(t *testing.T) {
 	}
 	var want []string
 	seen := map[progress.Step]bool{}
-	for _, steps := range [][]progress.Step{progress.DownSteps(), progress.SnapshotSteps(), progress.RestoreSteps()} {
+	for _, steps := range [][]progress.Step{progress.DownSteps(), progress.SnapshotSteps(), progress.RestoreSteps(), progress.ApplySteps()} {
 		for _, s := range steps {
 			if !seen[s] {
 				seen[s] = true
@@ -169,5 +170,19 @@ func TestFrontend_OperationStepsMatch(t *testing.T) {
 		if wantLabel := progress.StepLabel(progress.Step(step)); gotLabels[step] != wantLabel {
 			t.Errorf("OPERATION_STEP_LABELS[%s] = %q, want %q", step, gotLabels[step], wantLabel)
 		}
+	}
+}
+
+func TestFrontend_ProvisionPhasesMatch(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
+	if err != nil {
+		t.Fatalf("frontend/src/api.ts: %v", err)
+	}
+	var want []string
+	for _, phase := range provision.Phases() {
+		want = append(want, `"`+string(phase)+`"`)
+	}
+	if union := "export type ProvisionPhase = " + strings.Join(want, " | ") + ";"; !strings.Contains(string(src), union) {
+		t.Errorf("frontend/src/api.ts lacks %q", union)
 	}
 }

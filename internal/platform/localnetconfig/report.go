@@ -59,6 +59,7 @@ type PlanOptions struct {
 type Baseline struct {
 	Plan          *types.LocalNetConfigPlan
 	Basis         string
+	Unfinished    []*types.LocalNetConfigPlan
 	SpliceVersion string
 	RunsHere      bool
 	Project       DamlProject
@@ -104,16 +105,13 @@ func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse 
 		f.SpliceVersion = pin
 	}
 	f.UseProject(project)
-	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: base.Plan})
+	plan, issues := NewPlan(f, PlanInput{Instance: instance, Dirs: opts.Dirs, Prior: base.Plan, Unfinished: base.Unfinished})
 	for _, i := range issues {
 		resp.Issues = append(resp.Issues, apiIssue(i))
 	}
 	resp.Valid = !HasErrors(issues)
 	resp.Plan = plan
-	if base.Plan != nil {
-		changes := Diff(instance, base.Basis, base.Plan, plan)
-		resp.Changes = &changes
-	}
+	resp.Changes = Changes(instance, base.Basis, base.Plan, base.Unfinished, plan)
 	return resp
 }
 

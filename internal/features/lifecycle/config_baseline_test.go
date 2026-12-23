@@ -56,7 +56,7 @@ func TestRunUp_RefusesWhenTheSavedPlanIsLost(t *testing.T) {
 	}
 	for _, yaml := range []string{labConfig, labConfig + "  - name: gamma\n"} {
 		code, rec := u.up("lab", yaml)
-		if code != exitcode.ExitUserError || rec.failed != progress.StepPlan || !strings.Contains(rec.cause, "its saved plan is missing") || !strings.Contains(rec.cause, "localnet remove lab") {
+		if code != exitcode.ExitUserError || rec.failed != progress.StepPlan || !strings.Contains(rec.cause, "its saved plan is missing") || !strings.Contains(rec.cause, "localnet up lab --recreate") {
 			t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 		}
 	}

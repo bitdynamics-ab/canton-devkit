@@ -43,6 +43,10 @@ func SnapshotSteps() []Step {
 
 func RestoreSteps() []Step { return []Step{StepPreflight, StepValidateArchive, StepRestoreDatabase} }
 
+func ApplySteps() []Step {
+	return []Step{StepAcquireLock, StepLoadConfig, StepPlan, StepProvision, StepVerify}
+}
+
 func UpSteps() []Step {
 	return []Step{
 		StepLoadConfig,

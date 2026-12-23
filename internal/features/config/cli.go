@@ -31,9 +31,9 @@ func Command(deps Deps) *cobra.Command {
 topology of validators and dedicated synchronizers, and its parties, balances,
 users, packages, vetting and remote host. validate, plan, schema and init work
 on a file: they check it, show what it plans, print the JSON Schema that
-editors use and write a starter file. verify, status and export work on an
-instance: they check it against the file it was created from, show what the
-file declares and write the file out.`,
+editors use and write a starter file. apply, verify, status and export work on
+an instance: they apply a changed file to it, check it against the file it was
+created from, show what the file declares and write the file out.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -48,6 +48,7 @@ file declares and write the file out.`,
 	cmd.AddCommand(planCommand())
 	cmd.AddCommand(schemaCommand())
 	cmd.AddCommand(initCommand())
+	cmd.AddCommand(applyCommand(deps))
 	cmd.AddCommand(verifyCommand(deps))
 	cmd.AddCommand(statusCommand())
 	cmd.AddCommand(exportCommand())
@@ -125,8 +126,10 @@ needs.
 Generated validators take slots in file order and keep them across plans;
 published ports follow basePort, or are chosen when the LocalNet starts.
 When the instance (--name, or the file's name) is registered, the plan is
-compared with it and each change is classed as provision, restart or
-recreate.
+compared with it and each change is classed as provision, which config apply
+makes while the instance runs, as restart, which needs localnet up
+--apply-restart, or as recreate, which needs localnet up --recreate and
+deletes the ledger data.
 
 Exits 0 when the plan has no errors and 1 otherwise. The Web UI runs the
 same plan through POST /api/config/plan.`,
@@ -216,7 +219,7 @@ func printPlan(out io.Writer, base string, plan *types.LocalNetConfigPlan, chang
 	case plan.Instance == "":
 		_, _ = fmt.Fprintln(out, "Not compared with an instance: set name in the file or pass --name.")
 	default:
-		_, _ = fmt.Fprintf(out, "Not compared: no instance named %s is registered.\n", plan.Instance)
+		_, _ = fmt.Fprintf(out, "Not compared: there is no saved plan of an instance named %s.\n", plan.Instance)
 	}
 }
 

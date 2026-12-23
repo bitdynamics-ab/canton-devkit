@@ -29,6 +29,9 @@ type configRun struct {
 	changes *types.LocalNetConfigChanges
 	output  *render.Output
 
+	fromScratch bool
+	inferred    *types.LocalNetConfigPlan
+
 	provisioned []string
 	dars        map[string][]localnetconfig.ProvisionedDAR
 	keep        []string
@@ -50,6 +53,12 @@ func (o *UpOptions) command() string {
 	}
 	if o.IgnoreRemote {
 		command += " --ignore-remote"
+	}
+	if o.ApplyRestart {
+		command += " --apply-restart"
+	}
+	if o.Recreate {
+		command += " --recreate"
 	}
 	if o.SkipProvision {
 		command += " --skip-provision"
@@ -79,6 +88,11 @@ func shellArgument(goos, path string) string {
 
 func loadConfig(prog progress.Progress, opts *UpOptions, existing *registry.State) (*configRun, int) {
 	in := opts.Config
+	if err := opts.restartConflicts(in != nil || localnetconfig.FromFile(existing)); err != nil {
+		prog.StartStep(progress.StepLoadConfig, "")
+		prog.FailStep(progress.StepLoadConfig, "Invalid up request", err)
+		return nil, exitcode.ExitUserError
+	}
 	if in == nil {
 		saved, err := localnetconfig.SavedInput(existing)
 		if err != nil {
@@ -91,6 +105,10 @@ func loadConfig(prog progress.Progress, opts *UpOptions, existing *registry.Stat
 		}
 		in = saved
 	}
+	fromScratch := opts.startsOver(existing)
+	if fromScratch {
+		in.Provisioned = nil
+	}
 	prog.StartStep(progress.StepLoadConfig, in.Source)
 	if err := configConflicts(opts); err != nil {
 		prog.FailStep(progress.StepLoadConfig, "Invalid up request", err)
@@ -102,7 +120,7 @@ func loadConfig(prog progress.Progress, opts *UpOptions, existing *registry.Stat
 		return nil, exitcode.ExitUserError
 	}
 	if f != nil && !localnetconfig.HasErrors(issues) && f.Name != "" && f.Name != opts.Name {
-		prog.Warn(fmt.Sprintf("%s names instance %s; starting it as %s", in.Label(), f.Name, opts.Name))
+		prog.Warn(fmt.Sprintf("%s names instance %s; using it for %s", in.Label(), f.Name, opts.Name))
 	}
 	if failed := reportIssues(prog, in, issues); failed != nil {
 		prog.FailStep(progress.StepLoadConfig, fmt.Sprintf("%s is not valid", in.Label()), failed)
@@ -114,13 +132,13 @@ func loadConfig(prog progress.Progress, opts *UpOptions, existing *registry.Stat
 			prog.Warn(fmt.Sprintf("ignoring the remote block for %s: starting the LocalNet on this machine (--ignore-remote)", f.Remote.Host))
 		case !localnetconfig.RunsHere(existing):
 			prog.FailStep(progress.StepLoadConfig, fmt.Sprintf("%s targets a remote host", in.Label()), progress.WithCode(
-				fmt.Errorf("%s runs on this machine, and the remote block names %s@%s; pass --ignore-remote to use the file here", opts.Name, f.Remote.User, f.Remote.Host),
+				fmt.Errorf("%s runs on this machine, and the remote block names %s@%s; remove the block, or pass --ignore-remote to localnet up to use the file here", opts.Name, f.Remote.User, f.Remote.Host),
 				ErrCodeRemoteConfig))
 			return nil, exitcode.ExitUserError
 		}
 	}
 	version, _ := localnetconfig.DefaultSpliceVersion()
-	run := &configRun{in: in, file: f, version: cmp.Or(f.SpliceVersion, version)}
+	run := &configRun{in: in, file: f, version: cmp.Or(f.SpliceVersion, version), fromScratch: fromScratch}
 	prog.FinishStep(progress.StepLoadConfig, "splice "+run.version)
 	return run, exitcode.ExitSuccess
 }
@@ -130,24 +148,11 @@ func configConflicts(opts *UpOptions) error {
 		return errors.New("a LocalNet config sets its ports with basePort; drop the port base from the request")
 	}
 	if opts.Config != nil && len(opts.Config.Dirs) == 0 {
-		if path := relativePackagePath(opts.Config.YAML); path != "" {
+		if path := localnetconfig.RelativePackagePath(opts.Config.YAML); path != "" {
 			return fmt.Errorf("packages: %s is relative, and the request names no folder that it starts from; send the folder of the file as config_base_dir, or use an absolute path", path)
 		}
 	}
 	return nil
-}
-
-func relativePackagePath(yaml []byte) string {
-	f, _ := localnetconfig.Parse(yaml)
-	if f == nil {
-		return ""
-	}
-	for _, pkg := range f.Packages.List {
-		if path := cmp.Or(pkg.DAR, pkg.Project); path != "" && !filepath.IsAbs(path) {
-			return path
-		}
-	}
-	return ""
 }
 
 func parseConfig(in *localnetconfig.Input, version string, existing *registry.State) (*localnetconfig.File, []localnetconfig.Issue, error) {
@@ -229,12 +234,19 @@ func (r *configRun) versionRequest(opts *UpOptions, existing *registry.State) ve
 	return req
 }
 
-func (r *configRun) planFor(prog progress.Progress, name string, existing *registry.State) int {
+func (r *configRun) planFor(prog progress.Progress, name string, existing *registry.State, refuse func(*configRun, *registry.State) error) int {
 	if r == nil {
 		return exitcode.ExitSuccess
 	}
 	prog.StartStep(progress.StepPlan, "")
 	prior, basis, err := localnetconfig.PlanOf(existing)
+	var unfinished []*types.LocalNetConfigPlan
+	if err == nil {
+		unfinished, err = localnetconfig.UnfinishedPlans(existing)
+	}
+	if r.fromScratch && err != nil {
+		prior, err = nil, nil
+	}
 	if errors.Is(err, localnetconfig.ErrLostBaseline) {
 		prog.FailStep(progress.StepPlan, "The changes of the LocalNet config cannot be checked", err)
 		return exitcode.ExitUserError
@@ -243,20 +255,27 @@ func (r *configRun) planFor(prog progress.Progress, name string, existing *regis
 		prog.FailStep(progress.StepPlan, "Cannot read the saved plan of the instance", err)
 		return exitcode.ExitRuntimeFailure
 	}
-	plan, issues := localnetconfig.NewPlan(r.file, localnetconfig.PlanInput{Instance: name, Dirs: r.in.Dirs, Prior: prior, Provisioned: r.in.Provisioned})
+	input := localnetconfig.PlanInput{Instance: name, Dirs: r.in.Dirs, Prior: prior, Unfinished: unfinished, Provisioned: r.in.Provisioned}
+	if r.fromScratch {
+		input.Prior, input.Unfinished = nil, nil
+	}
+	plan, issues := localnetconfig.NewPlan(r.file, input)
 	if failed := reportIssues(prog, r.in, issues); failed != nil {
 		prog.FailStep(progress.StepPlan, fmt.Sprintf("%s cannot be planned", r.in.Label()), failed)
 		return exitcode.ExitUserError
 	}
 	r.plan = plan
-	if err := r.trackPackages(existing, prior); err != nil {
-		prog.FailStep(progress.StepPlan, "Cannot read the saved plan of the instance", err)
-		return exitcode.ExitRuntimeFailure
+	if !r.fromScratch {
+		if err := r.trackPackages(existing, prior); err != nil {
+			prog.FailStep(progress.StepPlan, "Cannot read the saved plan of the instance", err)
+			return exitcode.ExitRuntimeFailure
+		}
+		if basis == localnetconfig.BasisInferred {
+			r.inferred = prior
+		}
 	}
-	if prior != nil {
-		changes := localnetconfig.Diff(name, basis, prior, plan)
-		r.changes = &changes
-		if err := refuseChanges(name, changes); err != nil {
+	if r.changes = localnetconfig.Changes(name, basis, prior, unfinished, plan); r.changes != nil {
+		if err := refuse(r, existing); err != nil {
 			prog.FailStep(progress.StepPlan, "The changes of the LocalNet config cannot be applied", err)
 			return exitcode.ExitUserError
 		}
@@ -292,25 +311,6 @@ func darsOf(recorded map[string][]localnetconfig.ProvisionedDAR, packages []stri
 		}
 	}
 	return out
-}
-
-func refuseChanges(name string, c types.LocalNetConfigChanges) error {
-	var why string
-	keep := "undo them in the file"
-	switch {
-	case c.Class == localnetconfig.ChangeNone:
-		return nil
-	case c.Basis == localnetconfig.BasisInferred:
-		why = fmt.Sprintf("instance %s was not created from a LocalNet config, and up does not change it into another LocalNet", name)
-		keep = "run up without --file"
-	case c.Class == localnetconfig.ChangeProvision:
-		return nil
-	default:
-		why = "up does not apply these changes to an instance that exists"
-	}
-	lines := append([]string{why + ":"}, changeLines(c)...)
-	lines = append(lines, fmt.Sprintf("To keep the instance, %s. To apply them, remove the instance with `localnet remove %s`, which deletes its ledger data, then create it again from the file.", keep, name))
-	return errors.New(strings.Join(lines, "\n"))
 }
 
 func changeLines(c types.LocalNetConfigChanges) []string {
@@ -367,14 +367,10 @@ func (r *configRun) materialize(dataDir, projectDir string) error {
 		return fmt.Errorf("copy the LocalNet config: %w", err)
 	}
 	r.output = out
-	if r.matchesPlainInstance() {
-		return r.savePlan()
+	if r.inferred != nil {
+		return r.writePlan(r.inferred, nil, nil)
 	}
 	return nil
-}
-
-func (r *configRun) matchesPlainInstance() bool {
-	return r.changes != nil && r.changes.Basis == localnetconfig.BasisInferred
 }
 
 func (r *configRun) profiles(optIns []string) []string {
@@ -382,24 +378,15 @@ func (r *configRun) profiles(optIns []string) []string {
 }
 
 func (r *configRun) registryTopology(profiles []string, prior *registry.State) *registry.Topology {
-	profile := registry.TopologyProfileCustom
-	if name, ok := strings.CutPrefix(r.in.Source, localnetconfig.BuiltinSource); ok {
-		profile = name
-	}
 	t := &registry.Topology{
-		Profile:            profile,
 		Participants:       render.Participants(r.plan),
 		DefaultParticipant: defaultParticipant(r.plan),
-		Source:             r.in.Source,
-		Dirs:               r.in.Dirs,
-		DamlProject:        r.in.Project.Dir,
-		DamlProjectDefault: r.in.Project.Default,
-		Digest:             r.plan.Digest,
 		ApplyPending:       true,
 	}
+	r.describe(t)
 	switch {
-	case r.matchesPlainInstance():
-		t.Applied = r.plan.Digest
+	case r.inferred != nil:
+		t.Applied = r.inferred.Digest
 	case prior != nil && prior.Topology != nil:
 		t.Applied = prior.Topology.Applied
 	}
@@ -412,6 +399,16 @@ func (r *configRun) registryTopology(profiles []string, prior *registry.State) *
 	}
 	t.Fingerprint = registry.TopologyFingerprint(r.plan.SpliceVersion, profiles, t)
 	return t
+}
+
+func (r *configRun) describe(t *registry.Topology) {
+	t.Profile = registry.TopologyProfileCustom
+	if name, ok := strings.CutPrefix(r.in.Source, localnetconfig.BuiltinSource); ok {
+		t.Profile = name
+	}
+	t.Source, t.Dirs = r.in.Source, r.in.Dirs
+	t.DamlProject, t.DamlProjectDefault = r.in.Project.Dir, r.in.Project.Default
+	t.Digest = r.plan.Digest
 }
 
 func defaultParticipant(plan *types.LocalNetConfigPlan) string {
@@ -447,8 +444,10 @@ func failSavedPlan(prog progress.Progress, step progress.Step, state *registry.S
 	return exitcode.ExitRuntimeFailure
 }
 
-func (r *configRun) savePlan() error {
-	data, err := localnetconfig.EncodeSavedPlan(r.plan, r.provisioned, r.dars)
+func (r *configRun) savePlan() error { return r.writePlan(r.plan, r.provisioned, r.dars) }
+
+func (r *configRun) writePlan(plan *types.LocalNetConfigPlan, provisioned []string, dars map[string][]localnetconfig.ProvisionedDAR) error {
+	data, err := localnetconfig.EncodeSavedPlan(plan, provisioned, dars)
 	if err != nil {
 		return err
 	}

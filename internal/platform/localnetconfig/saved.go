@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -28,6 +29,7 @@ type savedPlan struct {
 	Plan          *types.LocalNetConfigPlan   `json:"plan"`
 	Provisioned   []string                    `json:"provisioned,omitempty"`
 	DARs          map[string][]ProvisionedDAR `json:"dars,omitempty"`
+	Unfinished    []*types.LocalNetConfigPlan `json:"unfinished,omitempty"`
 }
 
 var (
@@ -77,17 +79,61 @@ func RunsHere(s *registry.State) bool {
 }
 
 func EncodeSavedPlan(plan *types.LocalNetConfigPlan, provisioned []string, dars map[string][]ProvisionedDAR) ([]byte, error) {
-	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan, Provisioned: provisioned, DARs: dars}, "", "  ")
+	return encodeSavedPlan(&savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan, Provisioned: provisioned, DARs: dars})
+}
+
+func encodeSavedPlan(saved *savedPlan) ([]byte, error) {
+	data, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	return append(data, '\n'), nil
 }
 
+func UnfinishedPlans(s *registry.State) ([]*types.LocalNetConfigPlan, error) {
+	saved, err := readSavedPlan(s)
+	if saved == nil || err != nil {
+		return nil, err
+	}
+	return saved.Unfinished, nil
+}
+
+func EncodeUnfinished(s *registry.State, plan *types.LocalNetConfigPlan) ([]byte, error) {
+	saved, err := readSavedPlan(s)
+	if err != nil || !FromFile(s) {
+		return nil, err
+	}
+	if saved == nil {
+		saved = &savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version()}
+	}
+	for _, known := range append([]*types.LocalNetConfigPlan{saved.Plan}, saved.Unfinished...) {
+		if known != nil && known.Digest == plan.Digest {
+			return nil, nil
+		}
+	}
+	saved.Unfinished = append(saved.Unfinished, plan)
+	return encodeSavedPlan(saved)
+}
+
+func EncodeProvisionedDARs(s *registry.State, dars map[string][]ProvisionedDAR) ([]byte, error) {
+	saved, err := readSavedPlan(s)
+	if saved == nil || err != nil {
+		return nil, err
+	}
+	if saved.DARs == nil {
+		saved.DARs = map[string][]ProvisionedDAR{}
+	}
+	maps.Copy(saved.DARs, dars)
+	return encodeSavedPlan(saved)
+}
+
 func ParseSavedPlan(data []byte) (*types.LocalNetConfigPlan, error) {
 	saved, err := parseSavedPlan(data)
 	if err != nil {
 		return nil, err
+	}
+	if saved.Plan == nil {
+		return nil, fmt.Errorf("%s holds no plan that an up finished", PlanFile)
 	}
 	return saved.Plan, nil
 }
@@ -97,7 +143,7 @@ func parseSavedPlan(data []byte) (*savedPlan, error) {
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, fmt.Errorf("read %s: %w", PlanFile, err)
 	}
-	if saved.SchemaVersion != savedPlanSchema || saved.Plan == nil {
+	if saved.SchemaVersion != savedPlanSchema || saved.Plan == nil && len(saved.Unfinished) == 0 {
 		return nil, fmt.Errorf("%s has schema version %d; this DevKit reads version %d", PlanFile, saved.SchemaVersion, savedPlanSchema)
 	}
 	return &saved, nil
@@ -135,7 +181,7 @@ func planPath(s *registry.State) string {
 }
 
 func unreadablePlan(s *registry.State, err error) error {
-	return fmt.Errorf("the saved plan of instance %s cannot be read (%w); use the DevKit version that saved it, or remove the instance with `localnet remove %s`, which deletes its ledger data, and create it again", s.Name, err, s.Name)
+	return fmt.Errorf("the saved plan of instance %s cannot be read (%w); use the DevKit version that saved it, or start over with `localnet up %s --recreate`, which deletes its ledger data", s.Name, err, s.Name)
 }
 
 func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, string, error) {
@@ -152,7 +198,7 @@ func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, string, error) {
 	case saved != nil:
 		return saved, BasisSaved, nil
 	case s.Topology.Applied != "":
-		return nil, "", fmt.Errorf("instance %s was created from a LocalNet config, but %w (%s), so DevKit cannot tell what a changed file would change; remove the instance with `localnet remove %s` and create it again", s.Name, ErrLostBaseline, planPath(s), s.Name)
+		return nil, "", fmt.Errorf("instance %s was created from a LocalNet config, but %w (%s), so DevKit cannot tell what a changed file would change; start over with `localnet up %s --recreate`, which deletes its ledger data", s.Name, ErrLostBaseline, planPath(s), s.Name)
 	default:
 		return nil, "", nil
 	}
@@ -196,5 +242,9 @@ func InstanceBaseline(name string) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, err
 	}
-	return Baseline{Plan: plan, Basis: basis, SpliceVersion: existing.SpliceVersion, RunsHere: RunsHere(existing), Project: SavedProject(existing)}, nil
+	unfinished, err := UnfinishedPlans(existing)
+	if err != nil {
+		return Baseline{}, err
+	}
+	return Baseline{Plan: plan, Basis: basis, Unfinished: unfinished, SpliceVersion: existing.SpliceVersion, RunsHere: RunsHere(existing), Project: SavedProject(existing)}, nil
 }

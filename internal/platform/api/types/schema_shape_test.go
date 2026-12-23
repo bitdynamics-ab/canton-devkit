@@ -62,6 +62,7 @@ func schemaShapeRoots() []any {
 		TokenIdentityResponse{},
 		TokenListResponse{},
 		TokenRef{},
+		LocalNetConfigApplyRequest{},
 		LocalNetConfigBuiltinsResponse{},
 		LocalNetConfigExportResponse{},
 		LocalNetConfigPlanRequest{},
@@ -454,6 +455,14 @@ types.ListResponse {
   schema_version int
   instances []types.InstanceSummary
   warning string
+}
+
+types.LocalNetConfigApplyRequest {
+  yaml string
+  base_dir string
+  phase string
+  apply_restart bool
+  recreate bool
 }
 
 types.LocalNetConfigBuiltin {

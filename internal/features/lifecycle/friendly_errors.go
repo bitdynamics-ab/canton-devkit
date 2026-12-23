@@ -16,6 +16,7 @@ type ErrorCode = string
 const (
 	ErrCodeComposeFail  ErrorCode = "COMPOSE_FAILED"
 	ErrCodeInstanceBusy ErrorCode = "INSTANCE_BUSY"
+	ErrCodeNotRunning   ErrorCode = "INSTANCE_NOT_RUNNING"
 	ErrCodeNotFound     ErrorCode = "INSTANCE_NOT_FOUND"
 	ErrCodeFetchFail    ErrorCode = "SPLICE_FETCH_FAILED"
 

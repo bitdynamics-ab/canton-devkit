@@ -47,7 +47,7 @@ func TestRunUp_AFailedVerifyKeepsTheInstanceRunning(t *testing.T) {
 			t.Errorf("cause %q lacks %q", rec.cause, want)
 		}
 	}
-	for _, want := range []string{issuerApp, "2 declared rights are missing", "→ canton-devkit localnet down prov", "→ canton-devkit localnet up prov"} {
+	for _, want := range []string{issuerApp, "2 declared rights are missing", "→ canton-devkit localnet config apply prov"} {
 		if !strings.Contains(rec.out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, rec.out.String())
 		}
@@ -131,7 +131,7 @@ func TestRunUp_ABalanceBelowTheDeclaredAmuletsFailsTheVerify(t *testing.T) {
 		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 	}
 	requireResult(t, *lastVerify(t, "lab"), "declared.balance.beta.bank", types.CheckFail, "holds 40, declared at least 100",
-		"canton-devkit localnet down lab", "canton-devkit localnet up lab")
+		applyLab)
 
 	report, err := VerifyConfig(context.Background(), "lab", check.Request{})
 	if err != nil {
@@ -177,8 +177,7 @@ func TestRunStart_VerifyWaitsForConnectionsAndWallets(t *testing.T) {
 	}
 	requireResult(t, report, "declared.connection.beta.global", types.CheckFail, "not connected to global",
 		"canton-devkit localnet down lab", "canton-devkit localnet up lab")
-	requireResult(t, report, "declared.balance.beta.bank", types.CheckFail, "the wallet has not started yet",
-		"canton-devkit localnet down lab", "canton-devkit localnet up lab")
+	requireResult(t, report, "declared.balance.beta.bank", types.CheckFail, "the wallet has not started yet", applyLab)
 }
 
 func TestRunUp_SkipVerify(t *testing.T) {
@@ -244,7 +243,7 @@ func TestVerifyConfig_WaitsUntilTheLedgerShowsAParty(t *testing.T) {
 	requireResult(t, report, party, types.CheckPass, "issuer::beta on global")
 
 	u.prov.node("beta").unseen = 1
-	requireResult(t, collectCheck(t, "lab"), party, types.CheckFail, "issuer is not hosted on beta", downLab, upLab)
+	requireResult(t, collectCheck(t, "lab"), party, types.CheckFail, "issuer is not hosted on beta", applyLab)
 }
 
 func TestVerifyConfig_NeedsAnInstanceFromAFileThatWasApplied(t *testing.T) {
@@ -290,7 +289,7 @@ func TestVerifyConfig_ChecksAPackageWhoseFolderIsGone(t *testing.T) {
 	beta, ids := u.prov.node("beta"), provisionedIDs(t, "pkgs")
 	beta.vetted["global::1"] = slices.DeleteFunc(beta.vetted["global::1"], func(id string) bool { return id == ids["app"] })
 	r := verified()
-	putBack := []string{"Put " + filepath.Join(dir, "app") + " back, so that up can upload it again.", "canton-devkit localnet down pkgs", "canton-devkit localnet up pkgs"}
+	putBack := []string{"Put " + filepath.Join(dir, "app") + " back, so that it can be uploaded again.", "canton-devkit localnet config apply pkgs"}
 	requireResult(t, r, "declared.vetting.app.beta.global", types.CheckFail, "1 of 2 packages are not vetted on global", putBack...)
 	requireResult(t, r, "declared.package.app.beta", types.CheckPass, "1 DAR uploaded")
 	delete(beta.stored, ids["app"])
@@ -302,7 +301,7 @@ func TestCollectCheck_IncludesWhatTheConfigDeclares(t *testing.T) {
 	requireResult(t, collectCheck(t, "lab"), issuerApp, types.CheckPass, "2 rights")
 
 	u.prov.node("beta").forget = true
-	requireResult(t, collectCheck(t, "lab"), issuerApp, types.CheckFail, "declared rights are missing", downLab, upLab)
+	requireResult(t, collectCheck(t, "lab"), issuerApp, types.CheckFail, "declared rights are missing", applyLab)
 
 	closed := u.prov.closed
 	collectCheck(t, "lab", "registry")
@@ -423,4 +422,23 @@ func TestSaveVerifyReport_RunsAtTheSameTimeDoNotMix(t *testing.T) {
 	if err != nil || len(files) > 0 {
 		t.Errorf("left behind: %v, %v", files, err)
 	}
+}
+
+func TestVerifyConfig_AnUnusableCopyIsNotAppliedAgain(t *testing.T) {
+	u := newConfigUp(t)
+	u.mustUp("lab", provisionedLab)
+	u.prov.node("beta").forget = true
+	verified := func() types.CheckReport {
+		t.Helper()
+		report, err := VerifyConfig(context.Background(), "lab", check.Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	requireResult(t, verified(), issuerApp, types.CheckFail, "declared rights are missing", applyLab)
+	if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.InputFile)); err != nil {
+		t.Fatal(err)
+	}
+	requireResult(t, verified(), issuerApp, types.CheckFail, "declared rights are missing", applyLab+" --file <file>")
 }

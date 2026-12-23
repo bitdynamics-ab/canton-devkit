@@ -47,20 +47,24 @@ func (c *instanceCheck) declaredProviders(req check.Request, run checkRun) ([]ch
 	return []check.Provider{check.ProviderFunc(func(ctx context.Context) ([]check.Check, error) {
 		checks, err := declared.Checks(ctx)
 		for i := range checks {
-			checks[i].Run = c.repairedByUp(checks[i].Run)
+			checks[i].Run = c.repairDeclared(checks[i].ID, checks[i].Run)
 		}
 		return checks, err
 	})}, func() { _ = clients.Close() }
 }
 
-func (c *instanceCheck) repairedByUp(run func(context.Context) check.Outcome) func(context.Context) check.Outcome {
+func (c *instanceCheck) repairDeclared(id string, run func(context.Context) check.Outcome) func(context.Context) check.Outcome {
 	return func(ctx context.Context) check.Outcome {
 		out := run(ctx)
 		named := slices.ContainsFunc(out.Remediation, func(step string) bool { return strings.HasPrefix(step, localnetCommand) })
 		if out.Status != types.CheckFail || named {
 			return out
 		}
-		return out.WithRemediation(c.repair(ctx, c.bringUp(ctx)...)...)
+		steps := c.bringUp(ctx)
+		if verify.RepairedByProvisioning(id, out) {
+			steps = c.applyAgain(ctx)
+		}
+		return out.WithRemediation(c.repair(ctx, steps...)...)
 	}
 }
 

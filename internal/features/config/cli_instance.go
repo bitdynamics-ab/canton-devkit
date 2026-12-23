@@ -145,10 +145,10 @@ func statusCommand() *cobra.Command {
 		Use:   "status [name]",
 		Short: "Show the LocalNet config an instance runs and the last verify",
 		Long: `Show the plan of the LocalNet config an instance was created from, as the
-last localnet up that finished applied it: the validators, their planned
-ports, the synchronizers, parties, users, packages and vetting. The output
-ends with the result of the last verify, whether localnet config verify,
-localnet up or localnet start --verify ran it.
+last localnet up or config apply that finished applied it: the validators,
+their planned ports, the synchronizers, parties, users, packages and vetting.
+The output ends with the result of the last verify, whether localnet config
+verify, config apply, localnet up or localnet start --verify ran it.
 
 It reads the files DevKit saved for the instance and does not contact the
 instance; localnet config verify checks the instance itself.

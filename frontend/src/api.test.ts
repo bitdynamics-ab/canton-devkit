@@ -4,6 +4,7 @@ import {
   SCHEMA_VERSION,
   acceptTransfer,
   apiFetch,
+  applyConfig,
   burnToken,
   createToken,
   downloadSnapshot,
@@ -287,6 +288,23 @@ describe("the LocalNet config of an instance", () => {
       ["/api/instances/lab/config/verify", "POST", "{}"],
       ["/api/instances/lab/config/verify", "POST", '{"strict_balances":true,"strict_vetting":true}'],
     ]);
+  });
+
+  it("applies the saved file, a changed file or one phase with POST", async () => {
+    const spy = stubFetch('{"schema_version":2,"instance":"lab","events_url":"/api/instances/lab/events"}', 202);
+    expect((await applyConfig("lab")).events_url).toBe("/api/instances/lab/events");
+    await applyConfig("lab", { yaml: "version: 1\n", base_dir: "/lab", apply_restart: true });
+    await applyConfig("lab", { phase: "funding" });
+    expect(spy.mock.calls.map(([path, init]) => [path, init.method, init.body])).toEqual([
+      ["/api/instances/lab/config/apply", "POST", "{}"],
+      ["/api/instances/lab/config/apply", "POST", '{"yaml":"version: 1\\n","base_dir":"/lab","apply_restart":true}'],
+      ["/api/instances/lab/config/apply", "POST", '{"phase":"funding"}'],
+    ]);
+  });
+
+  it("returns a refused apply with its code", async () => {
+    stubFetch('{"code":"INSTANCE_NOT_RUNNING","error":"lab is stopped"}', 409);
+    await expect(applyConfig("lab")).rejects.toMatchObject({ status: 409, code: "INSTANCE_NOT_RUNNING" });
   });
 
   it("returns the JUnit report as text and an error as ApiError", async () => {

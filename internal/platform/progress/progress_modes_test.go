@@ -26,6 +26,9 @@ func TestNewProgress_SelectsRendererByModeAndOperation(t *testing.T) {
 	if _, ok := NewProgress(ProgressModeText, types.OperationUp, "x", &out, &errw).(*TextProgress); !ok {
 		t.Error("text up must keep TextProgress")
 	}
+	if _, ok := NewProgress(ProgressModeText, types.OperationApply, "x", &out, &errw).(*TextProgress); !ok {
+		t.Error("text apply must use TextProgress, which prints its warnings and failures")
+	}
 	if _, ok := NewProgress(ProgressModeText, types.OperationDown, "x", &out, &errw).(OperationTextProgress); !ok {
 		t.Error("text down must use OperationTextProgress")
 	}

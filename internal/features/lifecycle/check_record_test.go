@@ -23,6 +23,7 @@ const (
 	upLab     = "canton-devkit localnet up lab"
 	downLab   = "canton-devkit localnet down lab"
 	removeLab = "canton-devkit localnet remove lab"
+	applyLab  = "canton-devkit localnet config apply lab"
 	waitLab   = "canton-devkit localnet check lab --wait 10m"
 )
 
@@ -198,10 +199,8 @@ func TestCollectCheck_AnUnfinishedFirstUpNeedsAnotherUp(t *testing.T) {
 	requireResult(t, r, "registry.config", types.CheckPass, "")
 }
 
-func TestCollectCheck_ALostPlanNeedsANewInstance(t *testing.T) {
-	saved := func() string { return filepath.Join(configDir("lab"), localnetconfig.InputFile) }
+func TestCollectCheck_ALostPlanNeedsANewLedger(t *testing.T) {
 	plan := func() string { return filepath.Join(configDir("lab"), localnetconfig.PlanFile) }
-	create := "canton-devkit localnet up lab --file lab.localnet.yaml"
 
 	u := checkConfigInstance(t, labConfig, readyCanton, readySplice, doneConsole)
 	if err := os.Remove(plan()); err != nil {
@@ -209,14 +208,14 @@ func TestCollectCheck_ALostPlanNeedsANewInstance(t *testing.T) {
 	}
 	r := collectCheck(t, "lab", "registry", "containers")
 	requireResult(t, r, "registry.state", types.CheckPass, "running")
-	requireResult(t, r, "registry.config", types.CheckFail, "its saved plan is missing", "cp "+saved()+" lab.localnet.yaml", downLab, removeLab, create)
+	requireResult(t, r, "registry.config", types.CheckFail, "its saved plan is missing", upLab+" --recreate")
 
 	checkProbes.containers = labContainers()
-	requireResult(t, collectCheck(t, "lab", "containers"), "containers.present", types.CheckFail, "3 of 3", "cp "+saved()+" lab.localnet.yaml", downLab, removeLab, create)
+	requireResult(t, collectCheck(t, "lab", "containers"), "containers.present", types.CheckFail, "3 of 3", upLab+" --recreate")
 	markStopped(t, "lab")
-	requireResult(t, collectCheck(t, "lab"), "registry.state", types.CheckFail, "the instance is stopped", "cp "+saved()+" lab.localnet.yaml", removeLab, create)
+	requireResult(t, collectCheck(t, "lab"), "registry.state", types.CheckFail, "the instance is stopped", upLab+" --recreate")
 	if code := u.run(&upRecorder{}, &UpOptions{Name: "lab"}); code != exitcode.ExitUserError {
-		t.Errorf("up without its plan = %d; the check may name up instead of remove", code)
+		t.Errorf("up without its plan = %d; the check may leave --recreate out", code)
 	}
 
 	checkProbes.containers = labContainers(exitedCanton, doneConsole)
@@ -236,62 +235,40 @@ func TestCollectCheck_ALostPlanNeedsANewInstance(t *testing.T) {
 	if err := os.WriteFile(plan(), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "use the DevKit version that saved it", "cp "+saved()+" lab.localnet.yaml", downLab, removeLab, create)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "use the DevKit version that saved it", upLab+" --recreate")
 }
 
-func TestCollectCheck_TheStepsForALostPlanMakeTheInstanceAgain(t *testing.T) {
-	u := checkConfigInstance(t, labConfig)
-	folder := t.TempDir()
-	s := readState(t, "lab")
-	s.Topology.Dirs = []string{folder}
-	writeState(t, s)
-	if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.PlanFile)); err != nil {
-		t.Fatal(err)
+func TestCollectCheck_TheStepForALostPlanMakesTheInstanceAgain(t *testing.T) {
+	u := checkConfigInstance(t, labConfig, readyCanton, readySplice, doneConsole)
+	calls := recordProjectCalls(t)
+	lose := func(files ...string) {
+		t.Helper()
+		for _, file := range files {
+			if err := os.Remove(filepath.Join(configDir("lab"), file)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	saved, file := filepath.Join(configDir("lab"), localnetconfig.InputFile), filepath.Join(folder, "lab.localnet.yaml")
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its saved plan is missing",
-		"cp "+saved+" "+file, downLab, removeLab, upLab+" --file "+file)
-
-	config, err := os.ReadFile(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, config, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	remove := func() (int, string) {
-		var out bytes.Buffer
-		return RunRemove(context.Background(), &out, &out, &RemoveOptions{Name: "lab", NewRunner: nilDowner(), ConfirmStop: confirmStopPrompt(strings.NewReader(""), &out)}), out.String()
-	}
-	if code, out := remove(); code != exitcode.ExitUserError {
-		t.Fatalf("remove without down = %d; the check may leave down out: %s", code, out)
-	}
-	var out bytes.Buffer
-	if code := RunDown(context.Background(), &out, &out, &DownOptions{Name: "lab", NewRunner: nilDowner()}); code != exitcode.ExitSuccess {
-		t.Fatalf("down = %d: %s", code, out.String())
-	}
-	if code, out := remove(); code != exitcode.ExitSuccess {
-		t.Fatalf("remove after down = %d: %s", code, out)
-	}
-	in, err := localnetconfig.ReadInput(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := &upRecorder{}
-	if code := u.run(rec, &UpOptions{Name: "lab", Config: in}); code != exitcode.ExitSuccess {
-		t.Fatalf("up failed at %s: %s", rec.failed, rec.cause)
+	lose(localnetconfig.PlanFile)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its saved plan is missing", upLab+" --recreate")
+	u.mustRun(&UpOptions{Name: "lab", Recreate: true})
+	if len(calls.removed) != 1 {
+		t.Errorf("removed %v", calls.removed)
 	}
 	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckPass, "")
 
-	s = readState(t, "lab")
-	s.Topology.Source = "/lab/localnet.yaml"
-	writeState(t, s)
-	if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.PlanFile)); err != nil {
+	lose(localnetconfig.PlanFile, localnetconfig.InputFile)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its saved plan is missing", upLab+" --file <file> --recreate")
+	source := filepath.Join(t.TempDir(), "localnet.yaml")
+	if err := os.WriteFile(source, []byte(labConfig+"remote:\n  host: build-1\n  user: ci\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(folder, "lab.saved.localnet.yaml")
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its saved plan is missing",
-		"cp "+saved+" "+other, downLab, removeLab, upLab+" --file "+other)
+	s := readState(t, "lab")
+	s.Topology.Source = source
+	writeState(t, s)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its saved plan is missing", upLab+" --file "+source+" --ignore-remote --recreate")
+	u.mustRun(&UpOptions{Name: "lab", Recreate: true, IgnoreRemote: true, Config: readFileInput(t, source)})
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckPass, "")
 }
 
 func TestCollectCheck_AMovedPackageFolderNeedsTheFile(t *testing.T) {
@@ -317,9 +294,10 @@ func TestCollectCheck_AMovedPackageFolderNeedsTheFile(t *testing.T) {
 	}
 	const missing = "packages[0].dar: deps/a.dar not found"
 	withFile := upLab + " --file <file>"
+	applyFile := applyLab + " --file <file>"
 	r := collectCheck(t, "lab")
 	requireResult(t, r, "registry.state", types.CheckPass, "running")
-	requireResult(t, r, "registry.config", types.CheckFail, missing, downLab, withFile)
+	requireResult(t, r, "registry.config", types.CheckFail, missing, applyFile)
 
 	markStopped(t, "lab")
 	checkProbes.containers = labContainers(exitedCanton, doneConsole)
@@ -370,8 +348,8 @@ func TestCollectCheck_AnEditedConfigCopyNeedsTheFile(t *testing.T) {
 	if err := os.WriteFile(saved, []byte(labConfig+"  - name: gamma\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const why = "up does not apply these changes to an instance that exists"
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, why, downLab, upLab+" --file <file>")
+	const why = "up applies them only with --apply-restart"
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, why, applyLab+" --file <file>")
 	rec := &upRecorder{}
 	if code := u.run(rec, &UpOptions{Name: "lab"}); code != exitcode.ExitUserError || !strings.Contains(rec.cause, why) {
 		t.Errorf("up = %d: %s", code, rec.cause)
@@ -384,7 +362,7 @@ func TestCollectCheck_AnEditedConfigCopyNeedsTheFile(t *testing.T) {
 	s := readState(t, "lab")
 	s.Topology.Source = source
 	writeState(t, s)
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, why, downLab, upLab+" --file "+source)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, why, applyLab+" --file "+source)
 }
 
 func TestCollectCheck_ALostCopyOfABuiltinConfigNamesIt(t *testing.T) {
@@ -401,7 +379,7 @@ func TestCollectCheck_ALostCopyOfABuiltinConfigNamesIt(t *testing.T) {
 	if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.InputFile)); err != nil {
 		t.Fatal(err)
 	}
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its copy cannot be read", downLab, upLab+" --file "+registry.TopologyProfileDefault)
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its copy cannot be read", applyLab+" --file "+registry.TopologyProfileDefault)
 }
 
 func TestCollectCheck_ALostConfigCopyNeedsTheFile(t *testing.T) {
@@ -409,7 +387,7 @@ func TestCollectCheck_ALostConfigCopyNeedsTheFile(t *testing.T) {
 	if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.InputFile)); err != nil {
 		t.Fatal(err)
 	}
-	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its copy cannot be read", downLab, upLab+" --file <file>")
+	requireResult(t, collectCheck(t, "lab"), "registry.config", types.CheckFail, "its copy cannot be read", applyLab+" --file <file>")
 
 	source := filepath.Join(t.TempDir(), "other.yaml")
 	if err := os.WriteFile(source, []byte(labConfig+"remote:\n  host: build-1\n  user: ci\n"), 0o600); err != nil {
@@ -454,7 +432,12 @@ func TestCollectCheck_AnUnreadableRecordOfAFileUsesTheSavedCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireResult(t, collectCheck(t, "lab", "registry"), "registry.config", types.CheckFail, "its saved plan is missing",
-		"cp "+saved+" lab.localnet.yaml", downLab, removeLab, upLab+" --file lab.localnet.yaml --version "+version)
+		upLab+" --recreate")
+	recordProjectCalls(t)
+	u.mustRun(&UpOptions{Name: "lab", Recreate: true})
+	if got := readState(t, "lab").SpliceVersion; got != version {
+		t.Errorf("--recreate moved the instance from Splice %s to %s", version, got)
+	}
 }
 
 func TestCreateWithFile_KeepsTheVersionOfTheInstance(t *testing.T) {
@@ -471,9 +454,8 @@ func TestCreateWithFile_KeepsTheVersionOfTheInstance(t *testing.T) {
 		{pinned, "0.10.4", " --file " + pinned},
 		{open, "0.10.4", " --file " + open + " --version 0.10.4"},
 		{open, "0.10.99", " --file " + open + " --version 0.10.99 --allow-uncurated"},
-		{"<file>", "0.10.4", " --file <file>"},
 	} {
-		if got := c.createWithFile(tt.file, tt.file, tt.version); got != upLab+tt.want {
+		if got := c.createWithFile(tt.file, tt.version); got != upLab+tt.want {
 			t.Errorf("createWithFile(%s, %s) = %q", tt.file, tt.version, got)
 		}
 	}

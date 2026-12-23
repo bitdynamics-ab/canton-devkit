@@ -139,3 +139,78 @@ func TestDiffAgainstTheSV(t *testing.T) {
 		t.Errorf("amount = %v", got)
 	}
 }
+
+func TestDiffUnfinishedCountsTheNetworkOfEveryUpThatDidNotFinish(t *testing.T) {
+	const applied = "version: 1\ndedicatedSynchronizers: {s1: {}}\nvalidators: [{name: a, synchronizers: [{name: s1}]}]\n"
+	const tried = "version: 1\ndedicatedSynchronizers: {s1: {}, s2: {}}\nvalidators: [{name: a, synchronizers: [{name: s1, priority: 5}, {name: s2}], parties: [{hint: typo}]}, {name: b}]\n"
+	prev := planOK(t, applied, PlanInput{})
+	unfinished := []*types.LocalNetConfigPlan{planOK(t, tried, PlanInput{Prior: prev})}
+	for _, tc := range []struct {
+		name, src, class string
+		want             []string
+	}{
+		{"the same file again", tried, ChangeRestart, []string{
+			`restart validators.a.synchronizers.s1.priority "0"->"5" changes a connection priority`,
+			`restart validators.a.synchronizers.s2 ""->"s2" connects a to s2`,
+			`restart validators.b ""->"b" adds validator b`,
+			`restart dedicatedSynchronizers.s2 ""->"s2" adds synchronizer s2`,
+			`provision validators.a.parties.typo ""->"typo" adds party typo`,
+		}},
+		{"the applied file", applied, ChangeRecreate, []string{
+			`recreate validators.b "b"->"" removes validator b, which an up that did not finish declared`,
+			`recreate validators.a.synchronizers.s2 "s2"->"" disconnects a from s2, which an up that did not finish declared`,
+			`restart validators.a.synchronizers.s1.priority "5"->"0" changes a connection priority, which an up that did not finish declared`,
+			`recreate dedicatedSynchronizers.s2 "s2"->"" removes synchronizer s2, which an up that did not finish declared`,
+		}},
+		{"another party", strings.Replace(tried, "typo", "alice", 1), ChangeRestart, []string{
+			`restart validators.a.synchronizers.s1.priority "0"->"5" changes a connection priority`,
+			`restart validators.a.synchronizers.s2 ""->"s2" connects a to s2`,
+			`restart validators.b ""->"b" adds validator b`,
+			`restart dedicatedSynchronizers.s2 ""->"s2" adds synchronizer s2`,
+			`provision validators.a.parties.alice ""->"alice" adds party alice`,
+		}},
+		{"another connection and validator", strings.Replace(tried, "{name: b}", "{name: b, synchronizers: [{name: s2}]}, {name: c}", 1), ChangeRestart, []string{
+			`restart validators.a.synchronizers.s1.priority "0"->"5" changes a connection priority`,
+			`restart validators.a.synchronizers.s2 ""->"s2" connects a to s2`,
+			`restart validators.b ""->"b" adds validator b`,
+			`restart validators.c ""->"c" adds validator c`,
+			`restart dedicatedSynchronizers.s2 ""->"s2" adds synchronizer s2`,
+			`provision validators.a.parties.typo ""->"typo" adds party typo`,
+			`restart validators.b.synchronizers.s2 ""->"s2" connects b to s2`,
+		}},
+	} {
+		got := DiffUnfinished("x", BasisSaved, prev, unfinished, planOK(t, tc.src, PlanInput{Prior: prev, Unfinished: unfinished}))
+		if got.Class != tc.class || strings.Join(changeLines(got), "\n") != strings.Join(tc.want, "\n") {
+			t.Errorf("%s: class %s, changes:\n  %s\nwant %s:\n  %s", tc.name, got.Class, strings.Join(changeLines(got), "\n  "), tc.class, strings.Join(tc.want, "\n  "))
+		}
+	}
+	if got := DiffUnfinished("x", BasisSaved, prev, nil, prev); got.Class != ChangeNone || got.Items == nil {
+		t.Errorf("without an unfinished up: %+v", got)
+	}
+}
+
+func TestChangesOfAFirstUpThatDidNotFinishAreThoseItsDatabasesRuleOut(t *testing.T) {
+	const tried = "version: 1\nspliceVersion: 0.10.2\ndedicatedSynchronizers: {s1: {}}\nvalidators: [{name: a, synchronizers: [{name: s1}]}, {name: b}]\n"
+	unfinished := []*types.LocalNetConfigPlan{planOK(t, tried, PlanInput{})}
+	for _, tc := range []struct{ name, was, is, want string }{
+		{"the same file", "", "", ""},
+		{"an added validator", "{name: b}", "{name: b}, {name: c}", ""},
+		{"an added connection", "{name: b}", "{name: b, synchronizers: [{name: s1}]}", ""},
+		{"an added synchronizer", "{s1: {}}", "{s1: {}, s2: {}}", ""},
+		{"another priority", "{name: s1}]", "{name: s1, priority: 5}]", ""},
+		{"a renamed validator", "{name: b}", "{name: c}", `recreate validators.b "b"->"" removes validator b, which an up that did not finish declared`},
+		{"another Splice version", "0.10.2", "0.10.4", `recreate spliceVersion "0.10.2"->"0.10.4" changes the Splice version, which an up that did not finish declared`},
+	} {
+		next := planOK(t, strings.Replace(tried, tc.was, tc.is, 1), PlanInput{Unfinished: unfinished})
+		var got []string
+		if c := Changes("x", "", nil, unfinished, next); c != nil {
+			got = changeLines(*c)
+			if c.Class != ChangeRecreate || c.Basis != BasisSaved {
+				t.Errorf("%s: class %s, basis %s", tc.name, c.Class, c.Basis)
+			}
+		}
+		if strings.Join(got, "\n") != tc.want {
+			t.Errorf("%s: changes %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

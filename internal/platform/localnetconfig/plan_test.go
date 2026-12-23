@@ -146,6 +146,36 @@ func TestPlanResetsARaisedPriorityItself(t *testing.T) {
 	}
 }
 
+func TestPlanResetsAPriorityThatAnUnfinishedUpRaised(t *testing.T) {
+	const layout = "version: 1\ndedicatedSynchronizers: {app-synchronizer: {}}\nvalidators: [{name: app-provider, synchronizers: [{name: app-synchronizer%s}]}, {name: app-user, synchronizers: [{name: app-synchronizer}]}]\n"
+	applied := planOK(t, strings.Replace(layout, "%s", "", 1), PlanInput{})
+	raised := planOK(t, strings.Replace(layout, "%s", ", priority: 5", 1), PlanInput{Prior: applied})
+	back := planOK(t, strings.Replace(layout, "%s", "", 1), PlanInput{Prior: applied, Unfinished: []*types.LocalNetConfigPlan{raised}})
+	if !applied.UpstreamEquivalent || back.UpstreamEquivalent {
+		t.Errorf("upstream equivalent before %v and after %v, so nothing resets the priority", applied.UpstreamEquivalent, back.UpstreamEquivalent)
+	}
+	if again := planOK(t, strings.Replace(layout, "%s", "", 1), PlanInput{Prior: applied, Unfinished: []*types.LocalNetConfigPlan{raised, back}}); again.Digest != back.Digest {
+		t.Error("the retry of the reset is another plan")
+	}
+}
+
+func TestPlanKeepsTheSlotsOfAnUnfinishedUp(t *testing.T) {
+	applied := planOK(t, "version: 1\ndedicatedSynchronizers: {a: {}}\nvalidators: [{name: x}]\n", PlanInput{})
+	tried := planOK(t, "version: 1\ndedicatedSynchronizers: {a: {}, b: {}}\nvalidators: [{name: x}, {name: y}]\n", PlanInput{Prior: applied})
+	next := planOK(t, "version: 1\ndedicatedSynchronizers: {c: {}, b: {}, a: {}}\nvalidators: [{name: z}, {name: y}, {name: x}]\n", PlanInput{Prior: applied, Unfinished: []*types.LocalNetConfigPlan{tried}})
+	slots := map[string]int{}
+	for _, n := range next.Nodes {
+		slots[n.Name] = n.Slot
+	}
+	for _, s := range next.Synchronizers {
+		slots["sync/"+s.Name] = s.Slot
+	}
+	want := map[string]int{"sv": 0, "x": 1, "y": 2, "z": 3, "sync/global": 0, "sync/a": 1, "sync/b": 2, "sync/c": 3}
+	if !reflect.DeepEqual(slots, want) {
+		t.Errorf("slots = %v, want %v", slots, want)
+	}
+}
+
 func TestPlanKeepsPriorSlots(t *testing.T) {
 	first := planOK(t, "version: 1\ndedicatedSynchronizers: {a: {}, b: {}}\nvalidators: [{name: x}, {name: y}]\n", PlanInput{})
 	next := planOK(t, "version: 1\ndedicatedSynchronizers: {c: {}, b: {}}\nvalidators: [{name: z}, {name: y}, {name: x}]\n", PlanInput{Prior: first})

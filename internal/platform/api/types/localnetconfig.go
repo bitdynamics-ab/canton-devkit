@@ -202,3 +202,11 @@ type LocalNetConfigExportResponse struct {
 	Basis         string `json:"basis"`
 	YAML          string `json:"yaml"`
 }
+
+type LocalNetConfigApplyRequest struct {
+	YAML         string `json:"yaml,omitempty"`
+	BaseDir      string `json:"base_dir,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	ApplyRestart bool   `json:"apply_restart,omitempty"`
+	Recreate     bool   `json:"recreate,omitempty"`
+}

@@ -132,12 +132,19 @@ describe("remediationForCode", () => {
     const steps = remediationForCode("PROVISION_FAILED")!.steps.join(" ");
     expect(steps).toContain("localnetconfig/provision.json");
     expect(steps).toContain("`dpm localnet up <inst>`");
+    expect(steps).toContain("`dpm localnet config apply <inst>` when the instance is running");
   });
 
-  it("VERIFY_FAILED names the command that checks again and the ones that create what is missing", () => {
+  it("CONFIG_SAVE_FAILED names a command for a running and for a failed instance", () => {
+    const steps = remediationForCode("CONFIG_SAVE_FAILED")!.steps.join(" ");
+    expect(steps).toContain("`dpm localnet up <inst>`");
+    expect(steps).toContain("`dpm localnet config apply <inst>` when the instance is running");
+  });
+
+  it("VERIFY_FAILED names the command that checks again and the one that creates what is missing", () => {
     const steps = remediationForCode("VERIFY_FAILED")!.steps.join(" ");
     expect(steps).toContain("`dpm localnet config verify <inst>`");
-    expect(steps).toContain("`dpm localnet down <inst>`, then `dpm localnet up <inst>`");
+    expect(steps).toContain("`dpm localnet config apply <inst>`");
   });
 
   it("every known code is handled — guards against the silent-default regression", () => {

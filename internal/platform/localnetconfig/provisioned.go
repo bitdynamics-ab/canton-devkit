@@ -10,7 +10,7 @@ import (
 
 func ProvisionedPackages(s *registry.State) ([]types.LocalNetConfigPackagePlan, error) {
 	saved, err := readSavedPlan(s)
-	if saved == nil || err != nil {
+	if saved == nil || saved.Plan == nil || err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(saved.Plan.Packages), func(p types.LocalNetConfigPackagePlan) bool {

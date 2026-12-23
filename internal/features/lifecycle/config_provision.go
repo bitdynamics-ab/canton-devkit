@@ -38,7 +38,7 @@ func (r *configRun) provisions(opts *UpOptions) bool {
 
 func (r *configRun) provisionStep(ctx context.Context, prog progress.Progress, state *registry.State) int {
 	prog.StartStep(progress.StepProvision, "")
-	report, err := r.provision(ctx, prog, state)
+	report, err := r.provision(ctx, prog, state, "")
 	if err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
@@ -49,11 +49,7 @@ func (r *configRun) provisionStep(ctx context.Context, prog progress.Progress, s
 			progress.WithCode(fmt.Errorf("%w; the services are up, so fix this and run up again, with --file if you change the file, to create what is missing", err), ErrCodeProvision))
 		return exitcode.ExitRuntimeFailure
 	}
-	r.provisioned, r.dars = nil, darsOf(r.dars, r.keep)
-	maps.Copy(r.dars, report.DARs)
-	for _, p := range r.plan.Packages {
-		r.provisioned = append(r.provisioned, p.Name)
-	}
+	r.recordPackages(report)
 	if err := r.markRunning(state); err != nil {
 		return failSavedPlan(prog, progress.StepProvision, state, err)
 	}
@@ -62,7 +58,15 @@ func (r *configRun) provisionStep(ctx context.Context, prog progress.Progress, s
 	return exitcode.ExitSuccess
 }
 
-func (r *configRun) provision(ctx context.Context, prog progress.Progress, state *registry.State) (*provision.Report, error) {
+func (r *configRun) recordPackages(report *provision.Report) {
+	r.provisioned, r.dars = nil, darsOf(r.dars, r.keep)
+	maps.Copy(r.dars, report.DARs)
+	for _, p := range r.plan.Packages {
+		r.provisioned = append(r.provisioned, p.Name)
+	}
+}
+
+func (r *configRun) provision(ctx context.Context, prog progress.Progress, state *registry.State, only provision.Phase) (*provision.Report, error) {
 	runID := provisionRunID(r.reportPath())
 	if err := writeProvisionReport(r.reportPath(), &provision.Report{Instance: state.Name, RunID: runID, Phases: []provision.PhaseReport{}}); err != nil {
 		return nil, fmt.Errorf("record the provisioning run: %w", err)
@@ -74,6 +78,7 @@ func (r *configRun) provision(ctx context.Context, prog progress.Progress, state
 		RunID:    runID,
 		Retry:    provisionRetry,
 		Keep:     r.keep,
+		Only:     only,
 		Update:   func(detail string, pct int) { prog.UpdateStep(progress.StepProvision, detail, pct) },
 	})
 	if werr := writeProvisionReport(r.reportPath(), report); werr != nil {

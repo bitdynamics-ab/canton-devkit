@@ -52,6 +52,8 @@ type UpOptions struct {
 
 	Config       *localnetconfig.Input
 	IgnoreRemote bool
+	ApplyRestart bool
+	Recreate     bool
 
 	SkipProvision bool
 	SkipVerify    bool
@@ -75,13 +77,7 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		SkipVerify:        req.SkipVerify,
 	}
 	if req.ConfigYAML != "" {
-		opts.Config = &localnetconfig.Input{YAML: []byte(req.ConfigYAML), Project: localnetconfig.CurrentProject()}
-		if req.ConfigBaseDir != "" {
-			opts.Config.Dirs = []string{req.ConfigBaseDir}
-		}
-		if name, ok := localnetconfig.BuiltinNamed(opts.Config.YAML); ok {
-			opts.Config.Source = localnetconfig.BuiltinSource + name
-		}
+		opts.Config = localnetconfig.RequestInput(req.ConfigYAML, req.ConfigBaseDir)
 	}
 	return opts
 }
@@ -185,7 +181,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 
-	if code := run.planFor(prog, opts.Name, prior); code != exitcode.ExitSuccess {
+	if code := run.planFor(prog, opts.Name, prior, opts.refuseChanges); code != exitcode.ExitSuccess {
 		return code
 	}
 
@@ -237,7 +233,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorParties map[string]registry.PartyRef
 	var priorTokens map[string]registry.TokenRef
 	if prior != nil {
-		if prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior) {
+		if !opts.ApplyRestart && !opts.startsOver(prior) && (prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior)) {
 			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
 			if probeErr != nil || live {
 				prog.FailStep(progress.StepPersistState, fmt.Sprintf(
@@ -251,16 +247,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 					"for project %s; treating it as stopped",
 				opts.Name, prior.ComposeProject))
 		}
-		if unfinished(prior.Status) {
-			if live, _ := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers); live {
-				prog.Warn(fmt.Sprintf(
-					"the last operation on %q did not finish; stopping its containers before starting again (volumes are kept)",
-					opts.Name))
-				if err := stopProjectContainers(ctx, prior.ComposeProject); err != nil {
-					prog.FailStep(progress.StepPersistState,
-						fmt.Sprintf("Failed to stop the containers left by the last operation on %q", opts.Name), err)
-					return exitcode.ExitRuntimeFailure
-				}
+		if opts.startsOver(prior) {
+			forgetLedger(prior)
+		} else if opts.ApplyRestart || unfinished(prior.Status) {
+			if code := opts.stopFirst(ctx, prog, prior); code != exitcode.ExitSuccess {
+				return code
 			}
 		}
 		priorPorts = prior.Ports
@@ -384,10 +375,16 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.Topology = topology
 	state.HostBinding = hostBinding
 	state.DevKitVersion = buildinfo.Version()
+	state.RemovalPending = prior != nil && opts.startsOver(prior)
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
 		prog.FailStep(progress.StepPersistState, "Failed to write registry state", err)
 		return exitcode.ExitRuntimeFailure
+	}
+	if state.RemovalPending {
+		if code := opts.removeFirst(ctx, prog, state, priorPorts); code != exitcode.ExitSuccess {
+			return code
+		}
 	}
 
 	portEnvVars := uiPortEnvVars(wantPrometheus, wantGrafana)
@@ -481,6 +478,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		startServices = func(ctx context.Context) error { return runner.UpExcept(ctx, bootstrapOnly...) }
 	}
 	prog.StartStep(progress.StepStartServices, "")
+	if code := run.recordStart(prog, state); code != exitcode.ExitSuccess {
+		return code
+	}
 	if err := startServices(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {

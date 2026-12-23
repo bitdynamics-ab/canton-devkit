@@ -312,8 +312,8 @@ func TestRunUp_ProvisionsTheConfigAfterTheEndpoints(t *testing.T) {
 	u.prov.node("beta").seen = func() {
 		during, _ = registry.Read("prov")
 		stub = readProvisionReport(t, "prov")
-		_, err := os.Stat(filepath.Join(configDir("prov"), localnetconfig.PlanFile))
-		planned = err == nil
+		plan, err := localnetconfig.SavedPlan(readState(t, "prov"))
+		planned = plan != nil || err != nil
 	}
 	code, rec := u.up("prov", provisionedLab)
 	if code != exitcode.ExitSuccess {

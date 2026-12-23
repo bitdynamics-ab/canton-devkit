@@ -26,6 +26,10 @@ func features() []feature.Feature {
 		}),
 		config.Feature(config.Deps{
 			VerifyConfig: lifecycle.VerifyConfig,
+			ApplyConfig:  lifecycle.ApplyConfig,
+			RefuseApply:  lifecycle.RefuseApply,
+			StartJob:     lifecycle.StartJob,
+			JobActive:    lifecycle.JobActive,
 		}),
 		dar.Feature(),
 		doctor.Feature(doctor.Deps{

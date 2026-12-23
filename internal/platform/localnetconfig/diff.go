@@ -45,15 +45,59 @@ func Diff(instance, basis string, prev, next *types.LocalNetConfigPlan) types.Lo
 		d.users(prev.Users, next.Users)
 		d.packages(prev, next)
 	}
-	out := types.LocalNetConfigChanges{Instance: instance, Basis: basis, Class: ChangeNone, Items: d.items}
+	out := types.LocalNetConfigChanges{Instance: instance, Basis: basis, Items: d.items}
 	if out.Items == nil {
 		out.Items = []types.LocalNetConfigChange{}
 	}
-	for _, it := range out.Items {
-		if slices.Index(changeClasses, it.Class) > slices.Index(changeClasses, out.Class) {
-			out.Class = it.Class
+	out.Class = strictest(out.Items)
+	return out
+}
+
+func strictest(items []types.LocalNetConfigChange) string {
+	class := ChangeNone
+	for _, it := range items {
+		if slices.Index(changeClasses, it.Class) > slices.Index(changeClasses, class) {
+			class = it.Class
 		}
 	}
+	return class
+}
+
+func Changes(instance, basis string, prev *types.LocalNetConfigPlan, unfinished []*types.LocalNetConfigPlan, next *types.LocalNetConfigPlan) *types.LocalNetConfigChanges {
+	neverApplied := prev == nil
+	if neverApplied {
+		basis, prev = BasisSaved, next
+	}
+	out := DiffUnfinished(instance, basis, prev, unfinished, next)
+	if neverApplied {
+		out.Items = slices.DeleteFunc(out.Items, func(c types.LocalNetConfigChange) bool { return c.Class != ChangeRecreate })
+		if len(out.Items) == 0 {
+			return nil
+		}
+	}
+	return &out
+}
+
+func DiffUnfinished(instance, basis string, prev *types.LocalNetConfigPlan, unfinished []*types.LocalNetConfigPlan, next *types.LocalNetConfigPlan) types.LocalNetConfigChanges {
+	out := Diff(instance, basis, prev, next)
+	for _, u := range unfinished {
+		d := &differ{}
+		if u.SpliceVersion != next.SpliceVersion {
+			d.add(ChangeRecreate, "spliceVersion", u.SpliceVersion, next.SpliceVersion, "changes the Splice version")
+		}
+		d.nodes(u.Nodes, next.Nodes)
+		d.synchronizers(u.Synchronizers, next.Synchronizers)
+		for _, it := range d.items {
+			if slices.ContainsFunc(out.Items, func(c types.LocalNetConfigChange) bool { return c.Path == it.Path }) {
+				continue
+			}
+			if it.Before != "" {
+				it.Reason += ", which an up that did not finish declared"
+			}
+			out.Items = append(out.Items, it)
+		}
+	}
+	out.Class = strictest(out.Items)
 	return out
 }
 
