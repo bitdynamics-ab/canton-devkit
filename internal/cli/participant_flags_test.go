@@ -13,27 +13,21 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestParticipantFlags_AliasesStayHiddenEverywhere(t *testing.T) {
+func TestParticipantFlags_AliasStaysHiddenEverywhere(t *testing.T) {
 	root := New(io.Discard, io.Discard, "test", "").buildRoot()
 	seen := 0
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		local := c.LocalNonPersistentFlags()
-		for _, alias := range participantflag.Aliases {
-			f := local.Lookup(alias)
-			if f == nil {
-				continue
-			}
+		if f := local.Lookup(participantflag.Alias); f != nil {
 			if !f.Hidden {
-				t.Errorf("%s: --%s is visible", c.CommandPath(), alias)
+				t.Errorf("%s: --%s is visible", c.CommandPath(), participantflag.Alias)
 			}
 			p := local.Lookup(participantflag.Name)
 			if p == nil {
-				t.Errorf("%s: --%s without --%s", c.CommandPath(), alias, participantflag.Name)
-				continue
-			}
-			if p.DefValue != f.DefValue {
-				t.Errorf("%s: --%s default %q differs from --%s default %q", c.CommandPath(), alias, f.DefValue, participantflag.Name, p.DefValue)
+				t.Errorf("%s: --%s without --%s", c.CommandPath(), participantflag.Alias, participantflag.Name)
+			} else if p.DefValue != f.DefValue {
+				t.Errorf("%s: --%s default %q differs from --%s default %q", c.CommandPath(), participantflag.Alias, f.DefValue, participantflag.Name, p.DefValue)
 			}
 		}
 		if local.Lookup(participantflag.Name) != nil {
