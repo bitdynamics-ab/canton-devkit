@@ -182,7 +182,7 @@ func assertAliasesKept(t *testing.T, name string) {
 }
 
 func TestRunUp_KeepsPartyAndTokenAliases(t *testing.T) {
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	isolateWithoutDocker(t)
 	const name = "aliases"
 	seedStoppedWithAliases(t, name)
 	results := runRealUpWithFakes(t)
@@ -445,8 +445,7 @@ func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			isolateWithoutDocker(t)
 			const name = "unfinished"
 			seedStaleRunning(t, name, tc.live, tc.probeErr)
 			state, err := registry.Read(name)

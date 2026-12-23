@@ -59,8 +59,7 @@ func (r *stepRecorder) FailStep(step progress.Step, summary string, cause error)
 
 func runMultiSyncUp(t *testing.T, version string, profiles []string, stub *composeRunnerStub) (int, *stepRecorder) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	isolateWithoutDocker(t)
 	projectDir := fakeSpliceProject(t)
 	rec := &stepRecorder{}
 	code := RunUp(context.Background(), rec, &UpOptions{
@@ -201,6 +200,7 @@ func TestRerunBootstrapMarksPartialOnFailure(t *testing.T) {
 
 func seedMultiSyncInstance(t *testing.T, name string, status registry.Status) {
 	t.Helper()
+	isolateWithoutDocker(t)
 	seedRunningInstance(t, name)
 	s, _ := registry.Read(name)
 	s.SpliceVersion = "0.10.2"
