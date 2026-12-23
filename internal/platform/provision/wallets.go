@@ -73,37 +73,44 @@ func (r *run) walletParty(ctx context.Context, u types.LocalNetConfigUserPlan) (
 	if err != nil {
 		return "", r.fail(it, err)
 	}
-	primary, exists, err := r.primaryParty(ctx, n, u.ID)
+	party, err := WalletParty(ctx, u.ID, declared, r.primaryParties(n))
 	if err != nil {
 		return "", r.fail(it, err)
 	}
-	if exists {
-		return primary, nil
+	return party, nil
+}
+
+type PrimaryParty func(ctx context.Context, user string) (party string, exists bool, err error)
+
+func WalletParty(ctx context.Context, user, declared string, primary PrimaryParty) (string, error) {
+	party, exists, err := primary(ctx, user)
+	if err != nil || exists {
+		return party, err
 	}
 	return declared, nil
 }
 
-func (r *run) walletHolder(ctx context.Context, n *node, hint, party string) (user string, implicit bool, err error) {
-	for _, u := range walletUsers(r.plan) {
-		if u.Node != n.name {
+func WalletHolder(ctx context.Context, plan *types.LocalNetConfigPlan, ref PartyRef, party string, primary PrimaryParty) (user string, implicit bool, err error) {
+	for _, u := range walletUsers(plan) {
+		if u.Node != ref.Node {
 			continue
 		}
-		primary, exists, err := r.primaryParty(ctx, n, u.ID)
+		held, exists, err := primary(ctx, u.ID)
 		if err != nil {
 			return "", false, err
 		}
-		if primary == party || !exists && u.PrimaryParty == hint {
+		if held == party || !exists && u.PrimaryParty == ref.Hint {
 			return u.ID, false, nil
 		}
 	}
-	primary, exists, err := r.primaryParty(ctx, n, hint)
+	held, exists, err := primary(ctx, ref.Hint)
 	if err != nil {
 		return "", false, err
 	}
-	if exists && primary != party {
-		return "", false, fmt.Errorf("user %s exists with primary party %s, so it cannot hold the wallet of %s; declare a new user with primaryParty: %s", hint, cmp.Or(primary, "(none)"), party, hint)
+	if exists && held != party {
+		return "", false, fmt.Errorf("user %s exists with primary party %s, so it cannot hold the wallet of %s; declare a new user with primaryParty: %s", ref.Hint, cmp.Or(held, "(none)"), party, ref.Hint)
 	}
-	return hint, true, nil
+	return ref.Hint, true, nil
 }
 
 func (r *run) ensureWallet(ctx context.Context, nodeName, user, party string) error {

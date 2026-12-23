@@ -7,13 +7,19 @@ canton-devkit localnet
 canton-devkit localnet check
   flags: --format, --junit-file, --name, --only, --skip, --strict, --wait
 canton-devkit localnet config
+canton-devkit localnet config export
+  flags: --force, --name, -o, --out
 canton-devkit localnet config init
   flags: --force, --out, --profile
 canton-devkit localnet config plan
   flags: --format, --name
 canton-devkit localnet config schema
+canton-devkit localnet config status
+  flags: --format, --name
 canton-devkit localnet config validate
   flags: --format, --splice, --strict
+canton-devkit localnet config verify
+  flags: --format, --junit-file, --name, --strict-balances, --strict-vetting
 canton-devkit localnet container
 canton-devkit localnet container list [aliases: ls, ps]
   flags: --format
@@ -85,7 +91,7 @@ canton-devkit localnet skills list
 canton-devkit localnet snapshot
   flags: --name, --progress, --to
 canton-devkit localnet start
-  flags: --name, --no-wait
+  flags: --name, --no-wait, --verify
 canton-devkit localnet status
   flags: --format, --name, --no-live
 canton-devkit localnet stop
@@ -142,7 +148,7 @@ canton-devkit localnet tx replay
 canton-devkit localnet ui
   flags: --allow-non-loopback, --host, --insecure-skip-origin-check, --port
 canton-devkit localnet up
-  flags: --allow-uncurated, -f, --file, --ignore-remote, --name, --observability-mode, --port-base, --profile, --progress, --skip-provision, --version
+  flags: --allow-uncurated, -f, --file, --ignore-remote, --name, --observability-mode, --port-base, --profile, --progress, --skip-provision, --skip-verify, --version
 canton-devkit localnet versions
   flags: --format, --offline
 canton-devkit telemetry
@@ -179,6 +185,9 @@ DELETE /api/instances/{name}
 GET /api/instances/{name}
 GET /api/instances/{name}/app-config
 GET /api/instances/{name}/check
+GET /api/instances/{name}/config
+GET /api/instances/{name}/config/export
+POST /api/instances/{name}/config/verify
 GET /api/instances/{name}/containers
 GET /api/instances/{name}/containers/{container}/logs
 POST /api/instances/{name}/containers/{container}/restart

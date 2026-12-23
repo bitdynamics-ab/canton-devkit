@@ -23,14 +23,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func Command() *cobra.Command {
+func Command(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Validate, scaffold and describe LocalNet config files",
+		Short: "Work with LocalNet config files and the instances created from them",
 		Long: `A LocalNet config file (localnet.yaml) declares a LocalNet in YAML: its
 topology of validators and dedicated synchronizers, and its parties, balances,
-users, packages, vetting and remote host. These commands check a file, show
-what it plans, write a starter file and print the JSON Schema that editors use.`,
+users, packages, vetting and remote host. validate, plan, schema and init work
+on a file: they check it, show what it plans, print the JSON Schema that
+editors use and write a starter file. verify, status and export work on an
+instance: they check it against the file it was created from, show what the
+file declares and write the file out.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -45,6 +48,9 @@ what it plans, write a starter file and print the JSON Schema that editors use.`
 	cmd.AddCommand(planCommand())
 	cmd.AddCommand(schemaCommand())
 	cmd.AddCommand(initCommand())
+	cmd.AddCommand(verifyCommand(deps))
+	cmd.AddCommand(statusCommand())
+	cmd.AddCommand(exportCommand())
 	return cmd
 }
 
@@ -185,12 +191,7 @@ func printPlan(out io.Writer, base string, plan *types.LocalNetConfigPlan, chang
 		roles = append(roles, r.Name+" "+state)
 	}
 	_, _ = fmt.Fprintf(out, "%s · Splice %s · upstream roles: %s\n\n", cmp.Or(plan.Instance, "unnamed LocalNet"), plan.SpliceVersion, strings.Join(roles, ", "))
-	printTable(out, []string{"validator", "origin", "slot", "ledger", "admin", "json", "synchronizers"}, nodeRows(plan.Nodes))
-	printTable(out, []string{"synchronizer", "origin", "slot", "sequencer", "mediator", "members"}, syncRows(plan.Synchronizers))
-	printTable(out, []string{"party", "validator", "amulets", "synchronizers"}, partyRows(plan.Parties))
-	printTable(out, []string{"user", "validator", "primary party", "rights"}, userRows(plan.Users))
-	printTable(out, []string{"package", "source", "path", "dars", "upload to"}, packageRows(base, plan.Packages))
-	printTable(out, []string{"package", "synchronizer", "vetted by"}, vetRows(plan.Vetting))
+	printDeclared(out, base, plan)
 	if len(plan.Databases) > 0 {
 		_, _ = fmt.Fprintf(out, "Databases: %s\n", strings.Join(plan.Databases, ", "))
 	}
@@ -217,6 +218,15 @@ func printPlan(out io.Writer, base string, plan *types.LocalNetConfigPlan, chang
 	default:
 		_, _ = fmt.Fprintf(out, "Not compared: no instance named %s is registered.\n", plan.Instance)
 	}
+}
+
+func printDeclared(out io.Writer, base string, plan *types.LocalNetConfigPlan) {
+	printTable(out, []string{"validator", "origin", "slot", "ledger", "admin", "json", "synchronizers"}, nodeRows(plan.Nodes))
+	printTable(out, []string{"synchronizer", "origin", "slot", "sequencer", "mediator", "members"}, syncRows(plan.Synchronizers))
+	printTable(out, []string{"party", "validator", "amulets", "synchronizers"}, partyRows(plan.Parties))
+	printTable(out, []string{"user", "validator", "primary party", "rights"}, userRows(plan.Users))
+	printTable(out, []string{"package", "source", "path", "dars", "upload to"}, packageRows(base, plan.Packages))
+	printTable(out, []string{"package", "synchronizer", "vetted by"}, vetRows(plan.Vetting))
 }
 
 func printChanges(out io.Writer, items []types.LocalNetConfigChange) {
@@ -320,7 +330,11 @@ func packageRows(base string, pkgs []types.LocalNetConfigPackagePlan) [][]string
 		dars := make([]string, 0, len(p.DARs))
 		for _, d := range p.DARs {
 			label := filepath.Base(d.Path)
-			if !d.Exists {
+			switch {
+			case d.Exists:
+			case localnetconfig.SourceGone(p):
+				label += " (source is gone)"
+			default:
 				label += " (not built)"
 			}
 			dars = append(dars, label)

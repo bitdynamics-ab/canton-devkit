@@ -11,6 +11,7 @@ type CreateInstanceRequest struct {
 	ConfigBaseDir     string   `json:"config_base_dir,omitempty"`
 	IgnoreRemote      bool     `json:"ignore_remote,omitempty"`
 	SkipProvision     bool     `json:"skip_provision,omitempty"`
+	SkipVerify        bool     `json:"skip_verify,omitempty"`
 }
 
 type ResumeInstanceRequest struct {

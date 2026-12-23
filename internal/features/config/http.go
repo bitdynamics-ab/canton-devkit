@@ -14,11 +14,14 @@ import (
 
 const bodyMax = 256 << 10
 
-func Mount(mux *http.ServeMux) {
+func Mount(mux *http.ServeMux, deps Deps) {
 	mux.HandleFunc("GET /api/config/builtins", handleBuiltins)
 	mux.HandleFunc("GET /api/config/schema", handleSchema)
 	mux.HandleFunc("POST /api/config/validate", handleValidate)
 	mux.HandleFunc("POST /api/config/plan", handlePlan)
+	mux.HandleFunc("GET /api/instances/{name}/config", handleStatus)
+	mux.HandleFunc("GET /api/instances/{name}/config/export", handleExport)
+	mux.HandleFunc("POST /api/instances/{name}/config/verify", handleVerify(deps))
 }
 
 func handleBuiltins(w http.ResponseWriter, _ *http.Request) {

@@ -6,9 +6,9 @@ import type { ProgressState } from "./useCreateProgress";
 function problemOf(name: string, { banner }: ProgressState): string {
   if (banner.kind !== "failed") return `Creating ${name} was cancelled.`;
   const reason = banner.cause ?? banner.summary ?? "the bring-up failed";
-  return banner.step === "provision"
-    ? `${name} is up, but applying its LocalNet config failed: ${reason}`
-    : `Could not create ${name}: ${reason}`;
+  if (banner.step === "provision") return `${name} is up, but applying its LocalNet config failed: ${reason}`;
+  if (banner.step === "verify") return `${name} is up, but it did not pass the check against its LocalNet config: ${reason}`;
+  return `Could not create ${name}: ${reason}`;
 }
 
 function RunAdvice({ banner }: ProgressState) {

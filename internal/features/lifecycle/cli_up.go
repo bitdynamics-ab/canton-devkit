@@ -36,6 +36,12 @@ provisioning fails, the services stay up, and running up again creates what
 is missing. If you change the file to fix the cause, pass it again with
 --file.
 
+Then up verifies the instance against the file, as localnet config verify
+does, and fails when a declared item is missing or a party holds less than
+its declared amulets. The instance keeps running so you can look at it.
+--skip-verify leaves this out, and so does --skip-provision when the file
+declares parties, users or packages.
+
 The instance keeps a copy of the file. A later up without --file uses that
 copy, and so does start when it has to run up again, for example because the
 containers were removed. restart keeps the containers as they are and does
@@ -51,6 +57,7 @@ Exit codes:
   2  Docker preflight failure, or a port the instance needs is in use
   3  Timeout / interrupted
   4  Runtime failure (fetch, compose-up, health check, provisioning)
+  5  The instance does not match its LocalNet config
 
 Supported Splice versions: %s
 "latest" resolves to %s. A LocalNet config without a spliceVersion creates
@@ -131,6 +138,8 @@ a new instance on %s, the newest version qualified for LocalNet configs.`,
 	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
 		"Start the nodes of the LocalNet config without creating its parties, users, wallets, Amulet balances and packages. "+
 			"A later up without this flag creates them.")
+	cmd.Flags().BoolVar(&req.SkipVerify, "skip-verify", false,
+		"Do not verify the instance against its LocalNet config after up.")
 	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }

@@ -63,10 +63,13 @@ func schemaShapeRoots() []any {
 		TokenListResponse{},
 		TokenRef{},
 		LocalNetConfigBuiltinsResponse{},
+		LocalNetConfigExportResponse{},
 		LocalNetConfigPlanRequest{},
 		LocalNetConfigPlanResponse{},
+		LocalNetConfigStatusResponse{},
 		LocalNetConfigValidateRequest{},
 		LocalNetConfigValidateResponse{},
+		LocalNetConfigVerifyRequest{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -318,6 +321,7 @@ types.CreateInstanceRequest {
   config_base_dir string
   ignore_remote bool
   skip_provision bool
+  skip_verify bool
 }
 
 types.Credential {
@@ -489,6 +493,13 @@ types.LocalNetConfigDAR {
   exists bool
 }
 
+types.LocalNetConfigExportResponse {
+  schema_version int
+  instance string
+  basis string
+  yaml string
+}
+
 types.LocalNetConfigIssue {
   path string
   line int
@@ -574,6 +585,15 @@ types.LocalNetConfigPlanResponse {
   changes *types.LocalNetConfigChanges
 }
 
+types.LocalNetConfigStatusResponse {
+  schema_version int
+  instance string
+  status string
+  source string
+  plan *types.LocalNetConfigPlan
+  last_verify *types.CheckReport
+}
+
 types.LocalNetConfigSyncPorts {
   mediator_admin int
   sequencer_public int
@@ -626,6 +646,11 @@ types.LocalNetConfigValidateResponse {
   errors int
   warnings int
   issues []types.LocalNetConfigIssue
+}
+
+types.LocalNetConfigVerifyRequest {
+  strict_balances bool
+  strict_vetting bool
 }
 
 types.LocalNetConfigVetCell {

@@ -33,7 +33,7 @@ func TestWriteReportAppendsTheJobSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(body), "earlier step\n### canton-devkit check · lab") || !strings.Contains(string(body), "| fail | `host.docker` |") {
+	if !strings.HasPrefix(string(body), "earlier step\n### canton-devkit check · lab") || !strings.Contains(string(body), "| fail | <code>host.docker</code> |") {
 		t.Fatalf("job summary:\n%s", body)
 	}
 	if !strings.Contains(out.String(), "::error title=host.docker::Docker is not running") || strings.Contains(out.String(), "| Result |") {

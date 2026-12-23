@@ -48,6 +48,21 @@ func TestWriteAndRead(t *testing.T) {
 	}
 }
 
+func TestReadWithDataDir_NamesTheFolderWhereTheRecordIs(t *testing.T) {
+	useTmpRoot(t)
+	in := NewState("moved", "0.10.2")
+	in.DataDir = "/before/moved"
+	if err := Write(in); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadWithDataDir("moved"); err != nil || got.DataDir != DataDirFor("moved") {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := ReadWithDataDir("gone"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a missing record: %v", err)
+	}
+}
+
 func TestReadMissing(t *testing.T) {
 	useTmpRoot(t)
 	_, err := Read("ghost")

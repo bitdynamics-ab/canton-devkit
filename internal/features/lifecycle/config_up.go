@@ -30,6 +30,7 @@ type configRun struct {
 	output  *render.Output
 
 	provisioned []string
+	dars        map[string][]localnetconfig.ProvisionedDAR
 	keep        []string
 }
 
@@ -52,6 +53,9 @@ func (o *UpOptions) command() string {
 	}
 	if o.SkipProvision {
 		command += " --skip-provision"
+	}
+	if o.SkipVerify {
+		command += " --skip-verify"
 	}
 	return command
 }
@@ -266,13 +270,28 @@ func (r *configRun) trackPackages(existing *registry.State, prior *types.LocalNe
 	if err != nil || len(provisioned) == 0 {
 		return err
 	}
+	recorded, err := localnetconfig.ProvisionedDARs(existing)
+	if err != nil {
+		return err
+	}
 	r.provisioned = localnetconfig.StillProvisioned(provisioned, prior, r.plan)
+	r.dars = darsOf(recorded, r.provisioned)
 	for _, p := range r.plan.Packages {
 		if len(r.in.Provisioned) > 0 && slices.Contains(r.provisioned, p.Name) && localnetconfig.SourceGone(p) {
 			r.keep = append(r.keep, p.Name)
 		}
 	}
 	return nil
+}
+
+func darsOf(recorded map[string][]localnetconfig.ProvisionedDAR, packages []string) map[string][]localnetconfig.ProvisionedDAR {
+	out := map[string][]localnetconfig.ProvisionedDAR{}
+	for _, name := range packages {
+		if dars, ok := recorded[name]; ok {
+			out[name] = dars
+		}
+	}
+	return out
 }
 
 func refuseChanges(name string, c types.LocalNetConfigChanges) error {
@@ -429,7 +448,7 @@ func failSavedPlan(prog progress.Progress, step progress.Step, state *registry.S
 }
 
 func (r *configRun) savePlan() error {
-	data, err := localnetconfig.EncodeSavedPlan(r.plan, r.provisioned)
+	data, err := localnetconfig.EncodeSavedPlan(r.plan, r.provisioned, r.dars)
 	if err != nil {
 		return err
 	}
@@ -437,11 +456,18 @@ func (r *configRun) savePlan() error {
 }
 
 func replaceFile(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
+	return replaceFileVia(path+".tmp", path, data)
+}
+
+func replaceFileVia(tmp, path string, data []byte) error {
+	err := os.WriteFile(tmp, data, 0o644)
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	return os.Rename(tmp, path)
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 func hostPortConflicts(ps []registry.Participant) error {

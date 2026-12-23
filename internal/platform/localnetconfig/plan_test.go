@@ -1,6 +1,7 @@
 package localnetconfig
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -378,5 +379,35 @@ func TestImplicitPlanFollowsTheInstanceProfile(t *testing.T) {
 	multi := ImplicitPlan(&registry.State{Name: "ms", SpliceVersion: "0.10.2", Topology: &registry.Topology{Profile: registry.TopologyProfileMultiSync}})
 	if len(multi.Synchronizers) != 2 || multi.Synchronizers[1].Name != AppSynchronizer {
 		t.Errorf("multi-sync = %+v", multi.Synchronizers)
+	}
+}
+
+func TestImplicitYAMLPlansLikeTheImplicitPlan(t *testing.T) {
+	for _, s := range []*registry.State{
+		{Name: "demo", SpliceVersion: "0.10.2"},
+		{Name: "ms", SpliceVersion: "0.10.4", Topology: &registry.Topology{Profile: registry.TopologyProfileMultiSync}},
+		{Name: "older", SpliceVersion: "0.9.4"},
+		{Name: "newer", SpliceVersion: "0.11.0"},
+	} {
+		data, err := ImplicitYAML(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, issues := Parse(data)
+		if f == nil || HasErrors(issues) || f.Name != s.Name || f.SpliceVersion != s.SpliceVersion {
+			t.Fatalf("%s: %q parses to %+v, %v", s.Name, data, f, issues)
+		}
+		f.UseProject(DamlProject{Dir: t.TempDir(), Default: true})
+		plan, issues := NewPlan(f, PlanInput{Instance: s.Name})
+		if HasErrors(issues) || plan.Digest != ImplicitPlan(s).Digest {
+			t.Errorf("%s: exported YAML plans to %s, implicit plan is %s", s.Name, plan.Digest, ImplicitPlan(s).Digest)
+		}
+	}
+}
+
+func TestImplicitYAMLRefusesASpliceVersionThatFilesDoNotSupport(t *testing.T) {
+	data, err := ImplicitYAML(&registry.State{Name: "old", SpliceVersion: "0.8.4"})
+	if data != nil || !errors.Is(err, ErrNoImplicit) || !strings.Contains(err.Error(), "spliceVersion: 0.8.4 cannot be used with LocalNet config files") {
+		t.Errorf("%q, %v", data, err)
 	}
 }

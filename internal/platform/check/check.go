@@ -65,8 +65,10 @@ type Check struct {
 }
 
 type Request struct {
-	Only []string
-	Skip []string
+	Only           []string
+	Skip           []string
+	StrictBalances bool
+	StrictVetting  bool
 }
 
 type Options struct {

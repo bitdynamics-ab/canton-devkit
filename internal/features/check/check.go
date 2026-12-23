@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -13,7 +12,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 const (
@@ -72,7 +70,7 @@ func finish(out, errw io.Writer, report types.CheckReport, opts options, failed 
 		_, _ = fmt.Fprintln(errw, err)
 		return exitcode.ExitRuntimeFailure
 	}
-	recordFailures(report)
+	check.RecordFailures(report)
 	switch {
 	case !failed:
 		return exitcode.ExitSuccess
@@ -87,23 +85,4 @@ func notPassed(r types.CheckReport, strict bool) int {
 		return r.Summary.Failed + r.Summary.Warned
 	}
 	return r.Summary.Failed
-}
-
-func recordFailures(r types.CheckReport) {
-	for _, res := range r.Results {
-		if res.Status == types.CheckFail {
-			telemetry.Inc("dpm/check_fail", telemetryID(res.ID))
-		}
-	}
-}
-
-func telemetryID(id string) string {
-	parts := strings.Split(id, ".")
-	switch {
-	case len(parts) <= 2:
-		return id
-	case parts[0] == "participant" || parts[0] == "validator":
-		return parts[0] + "." + parts[len(parts)-1]
-	}
-	return parts[0] + "." + parts[1]
 }

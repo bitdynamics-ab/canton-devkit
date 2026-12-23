@@ -41,7 +41,7 @@ type pendingError struct{ reason string }
 
 func (e *pendingError) Error() string { return e.reason }
 
-func pending(format string, args ...any) error {
+func Pending(format string, args ...any) error {
 	return &pendingError{reason: fmt.Sprintf(format, args...)}
 }
 

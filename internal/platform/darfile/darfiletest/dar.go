@@ -14,7 +14,12 @@ import (
 
 func Write(t testing.TB, path string) (mainID, depID string) {
 	t.Helper()
-	mainRaw, mainID := dalf("main")
+	return WriteMain(t, path, "main")
+}
+
+func WriteMain(t testing.TB, path, main string) (mainID, depID string) {
+	t.Helper()
+	mainRaw, mainID := dalf(main)
 	depRaw, depID := dalf("dep")
 	mainDalf, depDalf := "assets-1.0.0-"+mainID+".dalf", "daml-prim-"+depID+".dalf"
 	var buf bytes.Buffer

@@ -18,7 +18,12 @@ import (
 
 func runCLI(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
-	cmd := Command()
+	return runWith(t, Deps{}, args...)
+}
+
+func runWith(t *testing.T, deps Deps, args ...string) (int, string, string) {
+	t.Helper()
+	cmd := Command(deps)
 	var out, errw bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errw)

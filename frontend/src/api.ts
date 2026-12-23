@@ -290,6 +290,7 @@ export interface CreateInstanceRequest {
   config_base_dir?: string;
   ignore_remote?: boolean;
   skip_provision?: boolean;
+  skip_verify?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -338,7 +339,8 @@ export type ErrorCode =
   | "SYNCHRONIZER_BOOTSTRAP_FAILED"
   | "REMOTE_CONFIG_UNSUPPORTED"
   | "CONFIG_SAVE_FAILED"
-  | "PROVISION_FAILED";
+  | "PROVISION_FAILED"
+  | "VERIFY_FAILED";
 
 export interface PreflightSection {
   title: string;
@@ -778,6 +780,7 @@ export interface DARVettingRow {
   role: Role;
   participant: ParticipantName;
   vetted: boolean;
+  declared?: boolean;
   error?: string;
 }
 export interface DARVettingResponse {
@@ -941,8 +944,14 @@ export const fetchCheck = (name: string, only: string[] = []) => {
   return apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/check${query}`);
 };
 
-async function fetchJUnit(path: string): Promise<string> {
-  const resp = await fetch(path, { headers: { Accept: "application/xml" } });
+async function fetchJUnit(path: string, body?: unknown): Promise<string> {
+  const headers = { Accept: "application/xml" };
+  const resp = await fetch(
+    path,
+    body === undefined
+      ? { headers }
+      : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
   const text = await resp.text();
   if (!resp.ok) {
     let body: ApiErrorBody | undefined;
@@ -960,6 +969,44 @@ export const fetchCheckJUnit = (name: string, only: string[] = []) => {
   const query = only.length > 0 ? `&only=${encodeURIComponent(only.join(","))}` : "";
   return fetchJUnit(`/api/instances/${encodeURIComponent(name)}/check?format=junit${query}`);
 };
+
+export interface LocalNetConfigStatusResponse {
+  schema_version: number;
+  instance: string;
+  status: string;
+  source?: string;
+  plan: LocalNetConfigPlan;
+  last_verify?: CheckReport;
+}
+
+export interface LocalNetConfigVerifyRequest {
+  strict_balances?: boolean;
+  strict_vetting?: boolean;
+}
+
+export interface LocalNetConfigExportResponse {
+  schema_version: number;
+  instance: string;
+  basis: "inferred" | "saved";
+  yaml: string;
+}
+
+const instanceConfigPath = (name: string) => `/api/instances/${encodeURIComponent(name)}/config`;
+
+export const fetchConfigStatus = (name: string) =>
+  apiFetch<LocalNetConfigStatusResponse>(instanceConfigPath(name));
+
+export const verifyConfig = (name: string, req: LocalNetConfigVerifyRequest = {}) =>
+  apiFetch<CheckReport>(`${instanceConfigPath(name)}/verify`, {
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+
+export const verifyConfigJUnit = (name: string, req: LocalNetConfigVerifyRequest = {}) =>
+  fetchJUnit(`${instanceConfigPath(name)}/verify?format=junit`, req);
+
+export const exportConfig = (name: string) =>
+  apiFetch<LocalNetConfigExportResponse>(`${instanceConfigPath(name)}/export`);
 
 export interface ContractStreamEvent {
   event: "created" | "archived" | "truncated";
@@ -1276,7 +1323,8 @@ export type StepName =
   | "wait_healthy"
   | "bootstrap_synchronizers"
   | "capture_jwts"
-  | "provision";
+  | "provision"
+  | "verify";
 
 export const STEP_ORDER: StepName[] = [
   "load_config",
@@ -1291,6 +1339,7 @@ export const STEP_ORDER: StepName[] = [
   "bootstrap_synchronizers",
   "capture_jwts",
   "provision",
+  "verify",
 ];
 
 export const OPTIONAL_STEPS: StepName[] = [
@@ -1298,6 +1347,7 @@ export const OPTIONAL_STEPS: StepName[] = [
   "plan",
   "bootstrap_synchronizers",
   "provision",
+  "verify",
 ];
 
 export const STEP_LABELS: Record<StepName, string> = {
@@ -1313,6 +1363,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
   provision: "Provision parties, users, wallets and packages",
+  verify: "Verify the instance against its LocalNet config",
 };
 
 export type OperationStepName =

@@ -18,17 +18,24 @@ const (
 	InputFile       = "localnet.yaml"
 	PlanFile        = "plan.json"
 	ProvisionFile   = "provision.json"
+	VerifyFile      = "verify.json"
 	savedPlanSchema = 1
 )
 
 type savedPlan struct {
-	SchemaVersion int                       `json:"schema_version"`
-	DevKitVersion string                    `json:"devkit_version"`
-	Plan          *types.LocalNetConfigPlan `json:"plan"`
-	Provisioned   []string                  `json:"provisioned,omitempty"`
+	SchemaVersion int                         `json:"schema_version"`
+	DevKitVersion string                      `json:"devkit_version"`
+	Plan          *types.LocalNetConfigPlan   `json:"plan"`
+	Provisioned   []string                    `json:"provisioned,omitempty"`
+	DARs          map[string][]ProvisionedDAR `json:"dars,omitempty"`
 }
 
-var ErrLostBaseline = errors.New("its saved plan is missing")
+var (
+	ErrLostBaseline = errors.New("its saved plan is missing")
+	ErrNotFromFile  = errors.New("the instance was not created from a LocalNet config")
+	ErrNotApplied   = errors.New("no up has finished with the LocalNet config of the instance yet")
+	ErrNoImplicit   = errors.New("no LocalNet config can describe the instance")
+)
 
 func FromFile(s *registry.State) bool {
 	return s != nil && s.Topology != nil && s.Topology.Digest != ""
@@ -69,8 +76,8 @@ func RunsHere(s *registry.State) bool {
 	return f != nil && f.Remote != nil
 }
 
-func EncodeSavedPlan(plan *types.LocalNetConfigPlan, provisioned []string) ([]byte, error) {
-	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan, Provisioned: provisioned}, "", "  ")
+func EncodeSavedPlan(plan *types.LocalNetConfigPlan, provisioned []string, dars map[string][]ProvisionedDAR) ([]byte, error) {
+	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan, Provisioned: provisioned, DARs: dars}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +158,34 @@ func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, string, error) {
 	}
 }
 
+func DeclaredPlan(s *registry.State) (*types.LocalNetConfigPlan, error) {
+	if !FromFile(s) {
+		return nil, ErrNotFromFile
+	}
+	plan, _, err := PlanOf(s)
+	if err == nil && plan == nil {
+		err = ErrNotApplied
+	}
+	return plan, err
+}
+
+func LastVerify(s *registry.State) (*types.CheckReport, error) {
+	data, err := os.ReadFile(filepath.Join(s.DataDir, DirName, VerifyFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r types.CheckReport
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("read %s: %w", VerifyFile, err)
+	}
+	return &r, nil
+}
+
 func InstanceBaseline(name string) (Baseline, error) {
-	existing, err := registry.Read(name)
+	existing, err := registry.ReadWithDataDir(name)
 	if errors.Is(err, registry.ErrNotFound) {
 		return Baseline{}, nil
 	}

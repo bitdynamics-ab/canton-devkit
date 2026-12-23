@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,9 +19,11 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile/darfiletest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -31,18 +34,25 @@ import (
 )
 
 type fakeNode struct {
-	name    string
-	parties map[string]bool
-	users   map[string]bool
-	primary map[string]string
-	rights  map[string][]string
-	wallets []string
-	userErr error
-	trying  func()
-	seen    func()
-	balance string
-	uploads int
-	vetted  map[string][]string
+	name     string
+	parties  map[string]bool
+	users    map[string]bool
+	primary  map[string]string
+	rights   map[string][]string
+	wallets  []string
+	userErr  error
+	trying   func()
+	seen     func()
+	balances map[string]string
+	uploads  int
+	stored   map[string]bool
+	vetted   map[string][]string
+	syncs    []string
+	forget   bool
+	apart    int
+	pending  int
+	unseen   int
+	reading  func()
 }
 
 func (n *fakeNode) GetParticipantId(context.Context) (*adminv2.GetParticipantIdResponse, error) {
@@ -50,7 +60,17 @@ func (n *fakeNode) GetParticipantId(context.Context) (*adminv2.GetParticipantIdR
 }
 
 func (n *fakeNode) ConnectedSynchronizersAll(context.Context) ([]ledger.ConnectedSynchronizer, error) {
-	return []ledger.ConnectedSynchronizer{{Alias: "global", ID: "global::1"}}, nil
+	if n.apart > 0 {
+		n.apart--
+		return nil, nil
+	}
+	out := []ledger.ConnectedSynchronizer{{Alias: "global", ID: "global::1"}}
+	for _, alias := range n.syncs {
+		if alias != "global" {
+			out = append(out, ledger.ConnectedSynchronizer{Alias: alias, ID: alias + "::1"})
+		}
+	}
+	return out, nil
 }
 
 func (n *fakeNode) ConnectedSynchronizersFor(_ context.Context, party string) ([]ledger.ConnectedSynchronizer, error) {
@@ -61,6 +81,10 @@ func (n *fakeNode) ConnectedSynchronizersFor(_ context.Context, party string) ([
 }
 
 func (n *fakeNode) GetParties(_ context.Context, ids []string) ([]*adminv2.PartyDetails, error) {
+	if n.unseen > 0 {
+		n.unseen--
+		return nil, nil
+	}
 	var out []*adminv2.PartyDetails
 	for _, id := range ids {
 		if n.parties[id] {
@@ -123,6 +147,9 @@ func (n *fakeNode) GrantActAsAnyParty(_ context.Context, user string) error {
 }
 
 func (n *fakeNode) UserRights(_ context.Context, user string) ([]string, error) {
+	if n.forget {
+		return nil, nil
+	}
 	out := slices.Clone(n.rights[user])
 	slices.Sort(out)
 	return slices.Compact(out), nil
@@ -141,25 +168,57 @@ func (n *fakeNode) OpenRounds(context.Context) ([]provision.MiningRound, error) 
 	return []provision.MiningRound{{Number: 1, AmuletPrice: "1", OpensAt: time.Now().Add(-time.Minute)}}, nil
 }
 
-func (n *fakeNode) Balance(context.Context) (string, error) { return cmp.Or(n.balance, "0"), nil }
+type fakeWallet struct {
+	node *fakeNode
+	user string
+}
 
-func (n *fakeNode) Tap(_ context.Context, amount, _ string) error {
-	n.balance = amount
+func (w fakeWallet) Balance(context.Context) (string, error) {
+	if w.node.reading != nil {
+		w.node.reading()
+	}
+	if w.node.pending > 0 {
+		w.node.pending--
+		return "", provision.Pending("the wallet has not started yet")
+	}
+	return cmp.Or(w.node.balances[w.user], "0"), nil
+}
+
+func (w fakeWallet) Tap(_ context.Context, amount, _ string) error {
+	if w.node.balances == nil {
+		w.node.balances = map[string]string{}
+	}
+	w.node.balances[w.user] = amount
 	return nil
 }
 
-func (n *fakeNode) GetPackageStatus(context.Context, string) (*lapiv2.GetPackageStatusResponse, error) {
-	return &lapiv2.GetPackageStatusResponse{}, nil
+func (n *fakeNode) GetPackageStatus(_ context.Context, id string) (*lapiv2.GetPackageStatusResponse, error) {
+	if !n.stored[id] {
+		return &lapiv2.GetPackageStatusResponse{}, nil
+	}
+	return &lapiv2.GetPackageStatusResponse{PackageStatus: lapiv2.PackageStatus_PACKAGE_STATUS_REGISTERED}, nil
 }
 
-func (n *fakeNode) UploadDarFile(context.Context, *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error) {
+func (n *fakeNode) UploadDarFile(_ context.Context, req *adminv2.UploadDarFileRequest) (*adminv2.UploadDarFileResponse, error) {
+	info, err := darfile.OpenBytes(req.GetDarFile())
+	if err != nil {
+		return nil, err
+	}
+	if n.stored == nil {
+		n.stored = map[string]bool{}
+	}
+	n.stored[info.MainPackageID] = true
 	n.uploads++
 	return &adminv2.UploadDarFileResponse{}, nil
 }
 
 func (n *fakeNode) ListVettedPackages(_ context.Context, filter ledger.VettedPackagesFilter) ([]*lapiv2.VettedPackages, error) {
 	var out []*lapiv2.VettedPackages
-	for _, sync := range filter.SynchronizerIDs {
+	syncs := filter.SynchronizerIDs
+	if len(syncs) == 0 {
+		syncs = slices.Sorted(maps.Keys(n.vetted))
+	}
+	for _, sync := range syncs {
 		row := &lapiv2.VettedPackages{ParticipantId: "participant::" + n.name, SynchronizerId: sync}
 		for _, id := range n.vetted[sync] {
 			row.Packages = append(row.Packages, &lapiv2.VettedPackage{PackageId: id})
@@ -198,8 +257,8 @@ func (f *fakeProvisionClients) Validator(node string) (provision.Validator, erro
 	return f.node(node), nil
 }
 
-func (f *fakeProvisionClients) Wallet(node, _ string) (provision.Wallet, error) {
-	return f.node(node), nil
+func (f *fakeProvisionClients) Wallet(node, user string) (provision.Wallet, error) {
+	return fakeWallet{f.node(node), user}, nil
 }
 
 func (f *fakeProvisionClients) Close() error {
@@ -210,13 +269,17 @@ func (f *fakeProvisionClients) Close() error {
 func fakeProvisioning(t *testing.T) *fakeProvisionClients {
 	t.Helper()
 	f := &fakeProvisionClients{nodes: map[string]*fakeNode{}}
-	prevClients, prevRetry := newProvisionClients, provisionRetry
-	t.Cleanup(func() { newProvisionClients, provisionRetry = prevClients, prevRetry })
+	prevClients, prevRetry, prevSettle := newProvisionClients, provisionRetry, verifySettle
+	t.Cleanup(func() { newProvisionClients, provisionRetry, verifySettle = prevClients, prevRetry, prevSettle })
 	newProvisionClients = func(state *registry.State) provisionClients {
 		f.states = append(f.states, state)
+		for _, p := range participants.List(state) {
+			f.node(p.Name).syncs = p.Synchronizers
+		}
 		return f
 	}
 	provisionRetry = provision.RetryPolicy{Initial: time.Millisecond, Max: time.Millisecond, Budget: 50 * time.Millisecond, Call: time.Second}
+	verifySettle = provisionRetry
 	return f
 }
 
@@ -256,8 +319,14 @@ func TestRunUp_ProvisionsTheConfigAfterTheEndpoints(t *testing.T) {
 	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 	}
-	if !slices.Equal(rec.started[len(rec.started)-2:], []progress.Step{progress.StepCaptureJWTs, progress.StepProvision}) {
-		t.Fatalf("steps %v: provision must follow capture_jwts", rec.started)
+	if !slices.Equal(rec.started[len(rec.started)-3:], []progress.Step{progress.StepCaptureJWTs, progress.StepProvision, progress.StepVerify}) {
+		t.Fatalf("steps %v: provision must follow capture_jwts and precede verify", rec.started)
+	}
+	if got := rec.finished[progress.StepVerify]; got != "9 declared checks met" {
+		t.Errorf("verify detail %q", got)
+	}
+	if want := "Verified the LocalNet config: 9 declared checks met.\n"; !strings.Contains(rec.out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, rec.out.String())
 	}
 	if got := rec.finished[progress.StepProvision]; got != "3 created" {
 		t.Fatalf("provision detail %q", got)
@@ -278,7 +347,7 @@ func TestRunUp_ProvisionsTheConfigAfterTheEndpoints(t *testing.T) {
 	if during.Ports["participant_ledger_beta"] == 0 || during.Credentials["beta"].JWT == "" {
 		t.Errorf("the record lacks the endpoints of beta while provisioning: ports %v", during.Ports)
 	}
-	if u.prov.closed != 1 || len(u.prov.states) != 1 || u.prov.states[0].Credentials["beta"].JWT == "" {
+	if u.prov.closed != 2 || len(u.prov.states) != 2 || u.prov.states[0].Credentials["beta"].JWT == "" {
 		t.Fatalf("clients: closed %d, states %d", u.prov.closed, len(u.prov.states))
 	}
 	state := readState(t, "prov")
@@ -505,7 +574,7 @@ func packagedLabDir(t *testing.T) (dir, file string) {
 	if err := os.WriteFile(filepath.Join(dir, "app", "daml.yaml"), []byte("name: app\nversion: 1.0.0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	darfiletest.Write(t, filepath.Join(dir, "app", ".daml", "dist", "app-1.0.0.dar"))
+	darfiletest.WriteMain(t, filepath.Join(dir, "app", ".daml", "dist", "app-1.0.0.dar"), "app")
 	file = filepath.Join(dir, "localnet.yaml")
 	if err := os.WriteFile(file, []byte(packagedLab), 0o644); err != nil {
 		t.Fatal(err)
@@ -528,7 +597,7 @@ func TestRunUp_FindsThePackagesNextToTheFile(t *testing.T) {
 			t.Fatalf("%s = %d at %s: %s", what, code, rec.failed, rec.cause)
 		}
 		beta := u.prov.node("beta")
-		if beta.uploads != 2 || len(beta.vetted["global::1"]) != 2 {
+		if beta.uploads != 2 || len(beta.stored) != 2 || len(beta.vetted["global::1"]) != 3 {
 			t.Errorf("%s uploaded %d DARs and vetted %v", what, beta.uploads, beta.vetted)
 		}
 		if got := plannedProjects(t, "pkgs"); !slices.Equal(got, want) {
@@ -566,6 +635,19 @@ func readFileInput(t *testing.T, file string) *localnetconfig.Input {
 	return in
 }
 
+func provisionedIDs(t *testing.T, name string) map[string]string {
+	t.Helper()
+	dars, err := localnetconfig.ProvisionedDARs(readState(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for pkg, d := range dars {
+		out[pkg] = d[0].MainPackageID
+	}
+	return out
+}
+
 func TestRunUp_KeepsTheProvisionedPackagesWhenTheirFolderIsGone(t *testing.T) {
 	u := newConfigUp(t)
 	dir, file := packagedLabDir(t)
@@ -575,6 +657,7 @@ func TestRunUp_KeepsTheProvisionedPackagesWhenTheirFolderIsGone(t *testing.T) {
 		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 	}
 	digest, projects := readState(t, "pkgs").Topology.Applied, plannedProjects(t, "pkgs")
+	ids := provisionedIDs(t, "pkgs")
 	moveAway(t, dir)
 
 	check := func(what string, code int, rec *upRecorder) {
@@ -593,10 +676,12 @@ func TestRunUp_KeepsTheProvisionedPackagesWhenTheirFolderIsGone(t *testing.T) {
 		if got := readState(t, "pkgs").Topology.Applied; got != digest || !slices.Equal(plannedProjects(t, "pkgs"), projects) {
 			t.Errorf("%s changed the plan: %s with %v, was %s with %v", what, got, plannedProjects(t, "pkgs"), digest, projects)
 		}
-		u.prov.nodes = map[string]*fakeNode{}
+		if got := provisionedIDs(t, "pkgs"); !maps.Equal(got, ids) {
+			t.Errorf("%s forgot the package IDs: %v, were %v", what, got, ids)
+		}
 		markStopped(t, "pkgs")
 	}
-	u.prov.nodes = map[string]*fakeNode{}
+	u.prov.node("beta").uploads = 0
 	markStopped(t, "pkgs")
 	for range 2 {
 		rec = &upRecorder{}
@@ -623,7 +708,8 @@ func TestRunUp_UploadsThePackageThatIsStillThere(t *testing.T) {
 		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
 	}
 	moveAway(t, filepath.Join(dir, "app"))
-	u.prov.nodes = map[string]*fakeNode{}
+	u.prov.node("beta").uploads = 0
+	delete(u.prov.node("beta").stored, provisionedIDs(t, "pkgs")["assets"])
 	markStopped(t, "pkgs")
 	rec = &upRecorder{}
 	if code := u.run(rec, &UpOptions{Name: "pkgs"}); code != exitcode.ExitSuccess || u.prov.node("beta").uploads != 1 {

@@ -23,7 +23,8 @@ instance record, its containers and published ports, each participant's JSON
 Ledger API, authentication and synchronizer connections, and each wallet UI.
 
 An instance created from a LocalNet config also has the saved copy of its
-config and each validator app checked.
+config, each validator app and what the file declares checked. The
+declared.* checks are the ones localnet config verify runs.
 
 Every check has a stable ID, such as containers.healthy or
 participant.app-provider.synchronizers. --only and --skip take IDs or

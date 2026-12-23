@@ -35,6 +35,7 @@ describe("remediationForCode", () => {
     "REMOTE_CONFIG_UNSUPPORTED",
     "CONFIG_SAVE_FAILED",
     "PROVISION_FAILED",
+    "VERIFY_FAILED",
   ];
 
   // 7 codes that MUST render a panel — the remaining 2
@@ -53,6 +54,7 @@ describe("remediationForCode", () => {
     "REMOTE_CONFIG_UNSUPPORTED",
     "CONFIG_SAVE_FAILED",
     "PROVISION_FAILED",
+    "VERIFY_FAILED",
   ];
 
   it("undefined code returns null (no panel rendered)", () => {
@@ -130,6 +132,12 @@ describe("remediationForCode", () => {
     const steps = remediationForCode("PROVISION_FAILED")!.steps.join(" ");
     expect(steps).toContain("localnetconfig/provision.json");
     expect(steps).toContain("`dpm localnet up <inst>`");
+  });
+
+  it("VERIFY_FAILED names the command that checks again and the ones that create what is missing", () => {
+    const steps = remediationForCode("VERIFY_FAILED")!.steps.join(" ");
+    expect(steps).toContain("`dpm localnet config verify <inst>`");
+    expect(steps).toContain("`dpm localnet down <inst>`, then `dpm localnet up <inst>`");
   });
 
   it("every known code is handled — guards against the silent-default regression", () => {

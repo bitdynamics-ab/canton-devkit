@@ -7,8 +7,10 @@ import {
   burnToken,
   createToken,
   downloadSnapshot,
+  exportConfig,
   faucetToken,
   fetchConfigBuiltins,
+  fetchConfigStatus,
   fetchContractDetail,
   fetchPreflight,
   issueJwt,
@@ -19,6 +21,8 @@ import {
   removeInstance,
   setObservability,
   transferToken,
+  verifyConfig,
+  verifyConfigJUnit,
 } from "./api";
 
 // apiFetch is the single chokepoint for every backend call.
@@ -253,6 +257,45 @@ describe("removeInstance", () => {
 
     const [url] = fetchSpy.mock.calls[0];
     expect(url).toBe("/api/instances/demo?force=true");
+  });
+});
+
+describe("the LocalNet config of an instance", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubFetch(body: string, status = 200) {
+    const spy = vi.fn().mockImplementation(async () => new Response(body, { status }));
+    vi.stubGlobal("fetch", spy);
+    return spy;
+  }
+
+  it("reads the status and the file with GET", async () => {
+    const spy = stubFetch('{"schema_version":2}');
+    await fetchConfigStatus("lab/1");
+    await exportConfig("lab");
+    expect(spy.mock.calls.map(([path, init]) => [path, init?.method])).toEqual([
+      ["/api/instances/lab%2F1/config", undefined],
+      ["/api/instances/lab/config/export", undefined],
+    ]);
+  });
+
+  it("verifies with POST and sends what makes it stricter", async () => {
+    const spy = stubFetch('{"overall":"healthy"}');
+    expect((await verifyConfig("lab")).overall).toBe("healthy");
+    await verifyConfig("lab", { strict_balances: true, strict_vetting: true });
+    expect(spy.mock.calls.map(([path, init]) => [path, init.method, init.body])).toEqual([
+      ["/api/instances/lab/config/verify", "POST", "{}"],
+      ["/api/instances/lab/config/verify", "POST", '{"strict_balances":true,"strict_vetting":true}'],
+    ]);
+  });
+
+  it("returns the JUnit report as text and an error as ApiError", async () => {
+    const spy = stubFetch("<testsuites/>");
+    expect(await verifyConfigJUnit("lab", { strict_vetting: true })).toBe("<testsuites/>");
+    expect(spy.mock.calls[0][0]).toBe("/api/instances/lab/config/verify?format=junit");
+    expect(spy.mock.calls[0][1]).toMatchObject({ method: "POST", body: '{"strict_vetting":true}' });
+    stubFetch('{"code":"CONFLICT","error":"lab: the instance was not created from a LocalNet config"}', 409);
+    await expect(verifyConfigJUnit("lab")).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
   });
 });
 

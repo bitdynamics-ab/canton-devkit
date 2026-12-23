@@ -126,19 +126,34 @@ func (r *run) lookupUser(ctx context.Context, n *node, id string) (*adminv2.User
 	return user, nil
 }
 
-func (r *run) primaryParty(ctx context.Context, n *node, user string) (string, bool, error) {
-	if party, known := n.primaries[user]; known {
-		return party, true, nil
+func (r *run) primaryParties(n *node) PrimaryParty {
+	return func(ctx context.Context, user string) (string, bool, error) {
+		if party, known := n.primaries[user]; known {
+			return party, true, nil
+		}
+		u, err := r.lookupUser(ctx, n, user)
+		if err != nil {
+			return "", false, fmt.Errorf("user %s: %w", user, err)
+		}
+		if u == nil {
+			return "", false, nil
+		}
+		n.primaries[user] = u.GetPrimaryParty()
+		return u.GetPrimaryParty(), true, nil
 	}
-	u, err := r.lookupUser(ctx, n, user)
-	if err != nil {
-		return "", false, fmt.Errorf("user %s: %w", user, err)
+}
+
+func PrimaryParties(l Ledger) PrimaryParty {
+	return func(ctx context.Context, user string) (string, bool, error) {
+		u, err := l.GetUser(ctx, user)
+		if status.Code(err) == codes.NotFound {
+			return "", false, nil
+		}
+		if err != nil {
+			return "", false, fmt.Errorf("user %s: look up: %w", user, err)
+		}
+		return u.GetPrimaryParty(), true, nil
 	}
-	if u == nil {
-		return "", false, nil
-	}
-	n.primaries[user] = u.GetPrimaryParty()
-	return u.GetPrimaryParty(), true, nil
 }
 
 func keptPrimary(party string) string {

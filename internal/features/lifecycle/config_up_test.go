@@ -250,7 +250,7 @@ func TestRunUp_AConfigEmitsItsStepsInOrder(t *testing.T) {
 		t.Fatalf("RunUp = %d: %s: %s", code, rec.summary, rec.cause)
 	}
 	want := []progress.Step{progress.StepLoadConfig, progress.StepResolveVersion, progress.StepAcquireLock, progress.StepPlan,
-		progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy, progress.StepCaptureJWTs}
+		progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy, progress.StepCaptureJWTs, progress.StepVerify}
 	if !slices.Equal(rec.started, want) {
 		t.Errorf("steps = %v, want %v", rec.started, want)
 	}
@@ -472,6 +472,28 @@ func TestRunUp_AcceptsAnInferredBaselineWithNoChanges(t *testing.T) {
 		t.Errorf("topology = %+v on Splice %s", state.Topology, state.SpliceVersion)
 	}
 	savedPlanFor(t, "same")
+}
+
+func TestRunUp_AcceptsTheExportOfAPlainInstanceInsideADamlProject(t *testing.T) {
+	u := newConfigUp(t)
+	seedPlainInstance(t, "same")
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, "daml.yaml"), []byte("name: my-app\nversion: 1.0.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := localnetconfig.ImplicitYAML(readState(t, "same"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := labInput(string(data))
+	in.Project = localnetconfig.DamlProject{Dir: project, Default: true}
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "same", Config: in}); code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d at %s: %s", code, rec.failed, rec.cause)
+	}
+	if plan := savedPlanFor(t, "same"); len(plan.Packages) != 0 {
+		t.Errorf("packages %+v", plan.Packages)
+	}
 }
 
 func TestRunUp_RetriesAFirstUpThatNeverFinished(t *testing.T) {

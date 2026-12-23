@@ -23,6 +23,7 @@ const (
 	StepLoadConfig             Step = "load_config"
 	StepPlan                   Step = "plan"
 	StepProvision              Step = "provision"
+	StepVerify                 Step = "verify"
 )
 
 const (
@@ -56,6 +57,7 @@ func UpSteps() []Step {
 		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 		StepProvision,
+		StepVerify,
 	}
 }
 
@@ -98,6 +100,7 @@ var stepLabel = map[Step]string{
 	StepLoadConfig:             "Loading the LocalNet config",
 	StepPlan:                   "Planning the LocalNet",
 	StepProvision:              "Provisioning parties, users, wallets and packages",
+	StepVerify:                 "Verifying the instance against its LocalNet config",
 
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",
@@ -114,6 +117,7 @@ var textVisibleSteps = map[Step]bool{
 
 	StepBootstrapSynchronizers: true,
 	StepProvision:              true,
+	StepVerify:                 true,
 }
 
 func (t *TextProgress) StartStep(step Step, detail string) {

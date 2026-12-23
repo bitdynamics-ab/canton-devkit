@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -48,7 +49,8 @@ func (r *configRun) provisionStep(ctx context.Context, prog progress.Progress, s
 			progress.WithCode(fmt.Errorf("%w; the services are up, so fix this and run up again, with --file if you change the file, to create what is missing", err), ErrCodeProvision))
 		return exitcode.ExitRuntimeFailure
 	}
-	r.provisioned = nil
+	r.provisioned, r.dars = nil, darsOf(r.dars, r.keep)
+	maps.Copy(r.dars, report.DARs)
 	for _, p := range r.plan.Packages {
 		r.provisioned = append(r.provisioned, p.Name)
 	}

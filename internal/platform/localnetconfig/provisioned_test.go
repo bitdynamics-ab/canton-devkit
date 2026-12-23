@@ -27,7 +27,7 @@ func provisionedInstance(t *testing.T, packages string) (*registry.State, string
 	for _, p := range plan.Packages {
 		names = append(names, p.Name)
 	}
-	data, err := EncodeSavedPlan(plan, names)
+	data, err := EncodeSavedPlan(plan, names, map[string][]ProvisionedDAR{"app": {{Name: "app-1.0.0", MainPackageID: "main", PackageIDs: []string{"main", "dep"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,5 +104,19 @@ func TestProvisionedPackagesOfAPlanSavedWithoutThem(t *testing.T) {
 	}
 	if got, err := ProvisionedPackages(nil); got != nil || err != nil {
 		t.Errorf("provisioned %v, %v", got, err)
+	}
+	if got, err := ProvisionedDARs(s); len(got) != 0 || err != nil {
+		t.Errorf("DARs %v, %v", got, err)
+	}
+}
+
+func TestProvisionedDARsKeepTheirPackageIDs(t *testing.T) {
+	s, _ := provisionedInstance(t, "packages: [{project: app, uploadTo: [beta]}]\n")
+	got, err := ProvisionedDARs(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dars := got["app"]; len(dars) != 1 || dars[0].MainPackageID != "main" || !slices.Equal(dars[0].PackageIDs, []string{"main", "dep"}) {
+		t.Errorf("DARs %+v", got)
 	}
 }

@@ -18,6 +18,20 @@ func ProvisionedPackages(s *registry.State) ([]types.LocalNetConfigPackagePlan, 
 	}), nil
 }
 
+type ProvisionedDAR struct {
+	Name          string   `json:"name"`
+	MainPackageID string   `json:"main_package_id"`
+	PackageIDs    []string `json:"package_ids"`
+}
+
+func ProvisionedDARs(s *registry.State) (map[string][]ProvisionedDAR, error) {
+	saved, err := readSavedPlan(s)
+	if saved == nil || err != nil {
+		return nil, err
+	}
+	return saved.DARs, nil
+}
+
 func SourceGone(p types.LocalNetConfigPackagePlan) bool {
 	if p.Source == PackageSourceDAR {
 		return !fileExists(p.Path)

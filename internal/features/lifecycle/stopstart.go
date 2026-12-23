@@ -36,6 +36,7 @@ type StopOptions struct {
 type StartOptions struct {
 	Name     string
 	SkipWait bool
+	Verify   bool
 
 	NewRunner func(projectName, workDir string, logw io.Writer) composeStarter
 
@@ -137,6 +138,10 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 	}
 
 	state, err := registry.Read(opts.Name)
+	if err := opts.refuseVerify(state, err); err != nil {
+		_, _ = fmt.Fprintln(errw, err)
+		return exitcode.ExitUserError
+	}
 	if err == registry.ErrNotFound {
 		_, _ = fmt.Fprintf(out,
 			"No instance named %q yet — running localnet up...\n", opts.Name)
@@ -149,7 +154,7 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 
 	if state.Status == registry.StatusRunning {
 		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already running.\n", state.Name)
-		return exitcode.ExitSuccess
+		return opts.verify(ctx, prog)
 	}
 	if state.Status == registry.StatusPaused {
 		_, _ = fmt.Fprintf(errw,
@@ -160,7 +165,7 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 
 	bringUp := func(reason string) int {
 		_, _ = fmt.Fprintf(out, "%s — running localnet up to create or replace its containers...\n", reason)
-		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion})
+		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion, SkipVerify: !opts.Verify})
 	}
 	if localnetconfig.Unapplied(state) {
 		return bringUp(notUpWithConfig(state.Name))
@@ -175,7 +180,10 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		return bringUp(fmt.Sprintf("Containers for %q were removed", state.Name))
 	}
 
-	return fastStart(ctx, out, errw, opts, state, existing)
+	if code := fastStart(ctx, out, errw, opts, state, existing); code != exitcode.ExitSuccess {
+		return code
+	}
+	return opts.verify(ctx, prog)
 }
 
 func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State, existing []containers.Info) int {

@@ -79,6 +79,7 @@ func (r *run) packages(ctx context.Context) error {
 			return err
 		}
 		r.dars[p.Name] = dars
+		r.report.DARs[p.Name] = provisionedDARs(dars)
 		for _, target := range p.UploadTo {
 			r.step(target + "/" + p.Name)
 			for _, d := range dars {
@@ -89,6 +90,14 @@ func (r *run) packages(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func provisionedDARs(dars []DAR) []localnetconfig.ProvisionedDAR {
+	out := make([]localnetconfig.ProvisionedDAR, 0, len(dars))
+	for _, d := range dars {
+		out = append(out, localnetconfig.ProvisionedDAR{Name: d.Name, MainPackageID: d.Main, PackageIDs: d.Packages})
+	}
+	return out
 }
 
 func (r *run) keepPackage(p types.LocalNetConfigPackagePlan) {
@@ -250,7 +259,7 @@ func (r *run) vet(ctx context.Context, cell types.LocalNetConfigVetCell, d DAR) 
 			return err
 		}
 		if len(left) > 0 {
-			return pending("%d of %d packages are not vetted yet", len(left), len(d.Packages))
+			return Pending("%d of %d packages are not vetted yet", len(left), len(d.Packages))
 		}
 		return nil
 	}); err != nil {

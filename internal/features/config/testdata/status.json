@@ -1,0 +1,485 @@
+{
+  "schema_version": 2,
+  "instance": "localnet-1",
+  "status": "running",
+  "source": "/work/project-and-dar/localnet.yaml",
+  "plan": {
+    "instance": "localnet-1",
+    "splice_version": "0.10.4",
+    "base_port": 6000,
+    "digest": "sha256:cce3adf3e0a0eae1c793e7041415451e8c5bb1b577c86534dbfb008c8d30a08a",
+    "upstream_roles": [
+      {
+        "name": "sv",
+        "on": true
+      },
+      {
+        "name": "app-provider",
+        "on": false
+      },
+      {
+        "name": "app-user",
+        "on": false
+      }
+    ],
+    "upstream_equivalent": false,
+    "nodes": [
+      {
+        "name": "sv",
+        "kind": "sv",
+        "origin": "upstream",
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          }
+        ],
+        "ports": {
+          "ledger": 4901,
+          "admin": 4902,
+          "json": 4975,
+          "validator_admin": 4903
+        },
+        "host_ports": {
+          "ledger": 6011,
+          "admin": 6012,
+          "json": 6015
+        }
+      },
+      {
+        "name": "validator-1",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 1,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          },
+          {
+            "synchronizer": "private-sync-1",
+            "priority": 10
+          }
+        ],
+        "ports": {
+          "ledger": 20101,
+          "admin": 20102,
+          "json": 20175,
+          "validator_admin": 20103,
+          "http_health": 20100,
+          "grpc_health": 20161
+        },
+        "host_ports": {
+          "ledger": 6101,
+          "admin": 6102,
+          "json": 6175,
+          "validator_admin": 6103
+        },
+        "databases": [
+          "participant-validator-1",
+          "validator-validator-1"
+        ]
+      },
+      {
+        "name": "validator-2",
+        "kind": "validator",
+        "origin": "generated",
+        "slot": 2,
+        "synchronizers": [
+          {
+            "synchronizer": "global",
+            "priority": 0
+          },
+          {
+            "synchronizer": "private-sync-1",
+            "priority": 10
+          }
+        ],
+        "ports": {
+          "ledger": 20201,
+          "admin": 20202,
+          "json": 20275,
+          "validator_admin": 20203,
+          "http_health": 20200,
+          "grpc_health": 20261
+        },
+        "host_ports": {
+          "ledger": 6201,
+          "admin": 6202,
+          "json": 6275,
+          "validator_admin": 6203
+        },
+        "databases": [
+          "participant-validator-2",
+          "validator-validator-2"
+        ]
+      }
+    ],
+    "synchronizers": [
+      {
+        "name": "global",
+        "alias": "global",
+        "origin": "upstream",
+        "members": [
+          "sv",
+          "validator-1",
+          "validator-2"
+        ]
+      },
+      {
+        "name": "private-sync-1",
+        "alias": "private-sync-1",
+        "origin": "generated",
+        "slot": 1,
+        "sequencer": "private-sync-1-sequencer",
+        "mediator": "private-sync-1-mediator",
+        "databases": [
+          "devkit-sequencer-private-sync-1",
+          "devkit-mediator-private-sync-1"
+        ],
+        "ports": {
+          "mediator_admin": 15107,
+          "sequencer_public": 15108,
+          "sequencer_admin": 15109,
+          "bft_peer": 15110,
+          "sequencer_health": 15162,
+          "mediator_health": 15163
+        },
+        "members": [
+          "validator-1",
+          "validator-2"
+        ]
+      }
+    ],
+    "parties": [
+      {
+        "node": "validator-1",
+        "hint": "alice",
+        "amulets": "1000",
+        "synchronizers": [
+          "global",
+          "private-sync-1"
+        ]
+      },
+      {
+        "node": "validator-1",
+        "hint": "bob",
+        "synchronizers": [
+          "global",
+          "private-sync-1"
+        ]
+      },
+      {
+        "node": "validator-2",
+        "hint": "charlie",
+        "synchronizers": [
+          "global",
+          "private-sync-1"
+        ]
+      }
+    ],
+    "users": [],
+    "packages": [
+      {
+        "name": "project-and-dar",
+        "source": "project",
+        "path": "/work/project-and-dar",
+        "dars": [
+          {
+            "name": "assets",
+            "version": "1.0.0",
+            "path": "/work/project-and-dar/.daml/dist/assets-1.0.0.dar",
+            "exists": true
+          }
+        ],
+        "upload_to": [
+          "validator-1"
+        ]
+      },
+      {
+        "name": "token-standard",
+        "source": "dar",
+        "path": "/work/project-and-dar/deps/token-standard.dar",
+        "dars": [
+          {
+            "name": "token-standard",
+            "path": "/work/project-and-dar/deps/token-standard.dar",
+            "exists": true
+          }
+        ],
+        "upload_to": [
+          "validator-1",
+          "validator-2"
+        ]
+      }
+    ],
+    "vetting": [
+      {
+        "package": "project-and-dar",
+        "node": "validator-1",
+        "synchronizer": "global"
+      },
+      {
+        "package": "project-and-dar",
+        "node": "validator-1",
+        "synchronizer": "private-sync-1"
+      },
+      {
+        "package": "token-standard",
+        "node": "validator-1",
+        "synchronizer": "global"
+      },
+      {
+        "package": "token-standard",
+        "node": "validator-2",
+        "synchronizer": "global"
+      },
+      {
+        "package": "token-standard",
+        "node": "validator-1",
+        "synchronizer": "private-sync-1"
+      },
+      {
+        "package": "token-standard",
+        "node": "validator-2",
+        "synchronizer": "private-sync-1"
+      }
+    ],
+    "databases": [
+      "devkit-mediator-private-sync-1",
+      "devkit-sequencer-private-sync-1",
+      "participant-validator-1",
+      "participant-validator-2",
+      "validator-validator-1",
+      "validator-validator-2"
+    ],
+    "memory": {
+      "min_bytes": 8600000000,
+      "recommended_bytes": 12600000000,
+      "base_min_bytes": 8000000000,
+      "base_recommended_bytes": 12000000000,
+      "generated_validators": 2,
+      "dedicated_synchronizers": 1,
+      "upstream_roles_off": 2
+    }
+  },
+  "last_verify": {
+    "schema_version": 2,
+    "target": {
+      "kind": "local",
+      "name": "localnet-1"
+    },
+    "devkit_version": "dev",
+    "splice_version": "0.10.4",
+    "fingerprint": "sha256:0f98446aba2f751a88cf4b8a2bc37f2ee04709e210d3dbda63d7e70a003e9859",
+    "started_at": "2026-12-07T03:48:30Z",
+    "duration_ms": 148,
+    "overall": "healthy",
+    "summary": {
+      "passed": 21,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0
+    },
+    "results": [
+      {
+        "id": "registry.state",
+        "suite": "registry",
+        "name": "Instance record",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "running, schema 2"
+      },
+      {
+        "id": "declared.validator.validator-1",
+        "suite": "declared",
+        "name": "validator-1 validator",
+        "status": "pass",
+        "duration_ms": 37,
+        "message": "ready, participant participant::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55",
+        "evidence": {
+          "participant_id": "participant::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55"
+        }
+      },
+      {
+        "id": "declared.connection.validator-1.global",
+        "suite": "declared",
+        "name": "validator-1 on global",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to global",
+        "evidence": {
+          "synchronizer_id": "global-domain::122056220c8244da2488951d3468586d5fc35ca450b837591e646dd83227f2e77da6"
+        }
+      },
+      {
+        "id": "declared.connection.validator-1.private-sync-1",
+        "suite": "declared",
+        "name": "validator-1 on private-sync-1",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to private-sync-1",
+        "evidence": {
+          "synchronizer_id": "private-sync-1::1220477d82c690aa3bfb7c8a8d520273c0f735dd0f4cfc99914cc95999c8cc6ac078"
+        }
+      },
+      {
+        "id": "declared.validator.validator-2",
+        "suite": "declared",
+        "name": "validator-2 validator",
+        "status": "pass",
+        "duration_ms": 32,
+        "message": "ready, participant participant::1220408d5378359d269e94f61bef823f734876718d7a7d889e9b91e40d1803ea4104",
+        "evidence": {
+          "participant_id": "participant::1220408d5378359d269e94f61bef823f734876718d7a7d889e9b91e40d1803ea4104"
+        }
+      },
+      {
+        "id": "declared.connection.validator-2.global",
+        "suite": "declared",
+        "name": "validator-2 on global",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to global",
+        "evidence": {
+          "synchronizer_id": "global-domain::122056220c8244da2488951d3468586d5fc35ca450b837591e646dd83227f2e77da6"
+        }
+      },
+      {
+        "id": "declared.connection.validator-2.private-sync-1",
+        "suite": "declared",
+        "name": "validator-2 on private-sync-1",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "connected to private-sync-1",
+        "evidence": {
+          "synchronizer_id": "private-sync-1::1220477d82c690aa3bfb7c8a8d520273c0f735dd0f4cfc99914cc95999c8cc6ac078"
+        }
+      },
+      {
+        "id": "declared.party.validator-1.alice",
+        "suite": "declared",
+        "name": "alice on validator-1",
+        "status": "pass",
+        "duration_ms": 6,
+        "message": "alice::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55 on global, private-sync-1",
+        "evidence": {
+          "party": "alice::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55"
+        }
+      },
+      {
+        "id": "declared.party.validator-1.bob",
+        "suite": "declared",
+        "name": "bob on validator-1",
+        "status": "pass",
+        "duration_ms": 5,
+        "message": "bob::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55 on global, private-sync-1",
+        "evidence": {
+          "party": "bob::12208c7c36584a79a1cccd05707fab164ff75af9b361a75f44f96173a23ecb950b55"
+        }
+      },
+      {
+        "id": "declared.party.validator-2.charlie",
+        "suite": "declared",
+        "name": "charlie on validator-2",
+        "status": "pass",
+        "duration_ms": 6,
+        "message": "charlie::1220408d5378359d269e94f61bef823f734876718d7a7d889e9b91e40d1803ea4104 on global, private-sync-1",
+        "evidence": {
+          "party": "charlie::1220408d5378359d269e94f61bef823f734876718d7a7d889e9b91e40d1803ea4104"
+        }
+      },
+      {
+        "id": "declared.wallet.validator-1.alice",
+        "suite": "declared",
+        "name": "alice wallet on validator-1",
+        "status": "pass",
+        "duration_ms": 7,
+        "message": "onboarded for alice"
+      },
+      {
+        "id": "declared.balance.validator-1.alice",
+        "suite": "declared",
+        "name": "alice balance on validator-1",
+        "status": "pass",
+        "duration_ms": 8,
+        "message": "holds 1000, at least 1000",
+        "evidence": {
+          "balance": "1000"
+        }
+      },
+      {
+        "id": "declared.package.project-and-dar.validator-1",
+        "suite": "declared",
+        "name": "project-and-dar on validator-1",
+        "status": "pass",
+        "duration_ms": 15,
+        "message": "1 DAR uploaded"
+      },
+      {
+        "id": "declared.package.token-standard.validator-1",
+        "suite": "declared",
+        "name": "token-standard on validator-1",
+        "status": "pass",
+        "duration_ms": 10,
+        "message": "1 DAR uploaded"
+      },
+      {
+        "id": "declared.package.token-standard.validator-2",
+        "suite": "declared",
+        "name": "token-standard on validator-2",
+        "status": "pass",
+        "duration_ms": 1,
+        "message": "1 DAR uploaded"
+      },
+      {
+        "id": "declared.vetting.project-and-dar.validator-1.global",
+        "suite": "declared",
+        "name": "project-and-dar vetted by validator-1 on global",
+        "status": "pass",
+        "duration_ms": 5,
+        "message": "30 packages vetted on global"
+      },
+      {
+        "id": "declared.vetting.project-and-dar.validator-1.private-sync-1",
+        "suite": "declared",
+        "name": "project-and-dar vetted by validator-1 on private-sync-1",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "30 packages vetted on private-sync-1"
+      },
+      {
+        "id": "declared.vetting.token-standard.validator-1.global",
+        "suite": "declared",
+        "name": "token-standard vetted by validator-1 on global",
+        "status": "pass",
+        "duration_ms": 4,
+        "message": "30 packages vetted on global"
+      },
+      {
+        "id": "declared.vetting.token-standard.validator-2.global",
+        "suite": "declared",
+        "name": "token-standard vetted by validator-2 on global",
+        "status": "pass",
+        "duration_ms": 4,
+        "message": "30 packages vetted on global"
+      },
+      {
+        "id": "declared.vetting.token-standard.validator-1.private-sync-1",
+        "suite": "declared",
+        "name": "token-standard vetted by validator-1 on private-sync-1",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "30 packages vetted on private-sync-1"
+      },
+      {
+        "id": "declared.vetting.token-standard.validator-2.private-sync-1",
+        "suite": "declared",
+        "name": "token-standard vetted by validator-2 on private-sync-1",
+        "status": "pass",
+        "duration_ms": 0,
+        "message": "30 packages vetted on private-sync-1"
+      }
+    ]
+  }
+}

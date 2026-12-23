@@ -168,6 +168,7 @@ describe("CreateLocalNetModal run that failed", () => {
   it.each([
     ["wait_healthy", "CONTAINER_UNHEALTHY", "Failed to bring up demo"],
     ["provision", "PROVISION_FAILED", "demo is up, but not fully set up"],
+    ["verify", "VERIFY_FAILED", "demo is up, but does not match its file"],
   ])("names what failed in %s", async (step, code, title) => {
     const sources: { onmessage: ((ev: MessageEvent) => void) | null }[] = [];
     vi.stubGlobal(

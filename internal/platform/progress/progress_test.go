@@ -34,6 +34,12 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 			want:   "Provisioning parties, users, wallets and packages...\n",
 		},
 		{
+			name:   "verify, no detail",
+			step:   StepVerify,
+			detail: "",
+			want:   "Verifying the instance against its LocalNet config...\n",
+		},
+		{
 			name:   "wait_healthy, no detail",
 			step:   StepWaitHealthy,
 			detail: "",
@@ -211,6 +217,7 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 		StepProvision,
+		StepVerify,
 		StepStopServices,
 		StepQuiesce,
 		StepDumpDatabase,

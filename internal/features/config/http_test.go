@@ -20,7 +20,7 @@ import (
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux)
+	Mount(mux, Deps{})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv

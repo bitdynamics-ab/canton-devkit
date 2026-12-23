@@ -121,6 +121,18 @@ func TestWriteGitHub_NothingQuotedIsReadAsACommand(t *testing.T) {
 	}
 }
 
+func TestWriteGitHub_AnIDFromAFileKeepsTheTableWhole(t *testing.T) {
+	r := reportFixture()
+	r.Results = []types.CheckResult{{ID: "declared.user.beta.a|b`c`<d>", Status: types.CheckPass, Message: "2 rights"}}
+	var out, summary bytes.Buffer
+	if err := Write(&out, FormatGitHub, r, Output{Summary: &summary}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "| pass | <code>declared.user.beta.a\\|b&#96;c&#96;&lt;d&gt;</code> | 2 rights |\n"; !strings.Contains(summary.String(), want) {
+		t.Errorf("no row %s in\n%s", want, summary.String())
+	}
+}
+
 func TestWriteGitHubWithoutASummaryFile(t *testing.T) {
 	var out bytes.Buffer
 	if err := Write(&out, FormatGitHub, reportFixture(), Output{Title: "canton-devkit check"}); err != nil {

@@ -59,7 +59,8 @@ func writeMarkdown(w io.Writer, r types.CheckReport, o Output) error {
 		if res.Status != types.CheckPass && res.Status != types.CheckSkip {
 			text = strings.Join(append([]string{text}, explanation(res)...), "\n")
 		}
-		fmt.Fprintf(&b, "| %s | `%s` | %s |\n", status, res.ID, markdownCell.Replace(text))
+		id := strings.ReplaceAll(markdownCell.Replace(res.ID), "`", "&#96;")
+		fmt.Fprintf(&b, "| %s | <code>%s</code> | %s |\n", status, id, markdownCell.Replace(text))
 	}
 	b.WriteString("\n")
 	_, err := io.WriteString(w, b.String())

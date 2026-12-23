@@ -176,17 +176,3 @@ func TestRun_CountsFailuresWithoutNames(t *testing.T) {
 		t.Errorf("recorded %v", recorded)
 	}
 }
-
-func TestTelemetryID_DropsNames(t *testing.T) {
-	for id, want := range map[string]string{
-		"host.docker":                        "host.docker",
-		"participant.trader-1.synchronizers": "participant.synchronizers",
-		"validator.alpha.readyz":             "validator.readyz",
-		"ui.app_provider_ui":                 "ui.app_provider_ui",
-		"config.vetting.assets.alpha.global": "config.vetting",
-	} {
-		if got := telemetryID(id); got != want {
-			t.Errorf("telemetryID(%q) = %q, want %q", id, got, want)
-		}
-	}
-}

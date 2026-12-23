@@ -14,6 +14,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/check"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -53,6 +54,7 @@ type UpOptions struct {
 	IgnoreRemote bool
 
 	SkipProvision bool
+	SkipVerify    bool
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -70,6 +72,7 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 		IgnoreRemote:      req.IgnoreRemote,
 		SkipProvision:     req.SkipProvision,
+		SkipVerify:        req.SkipVerify,
 	}
 	if req.ConfigYAML != "" {
 		opts.Config = &localnetconfig.Input{YAML: []byte(req.ConfigYAML), Project: localnetconfig.CurrentProject()}
@@ -556,7 +559,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 	prog.FinishStep(progress.StepCaptureJWTs, "")
 	if run.declaresItems() && opts.SkipProvision {
-		prog.Warn("skipped provisioning the parties, users, wallets, Amulet balances and packages of the LocalNet config (--skip-provision)")
+		prog.Warn("skipped provisioning and verifying the parties, users, wallets, Amulet balances and packages of the LocalNet config (--skip-provision)")
 	}
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
@@ -577,6 +580,12 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	if hasObservabilityProfile {
 		if _, err := RegisterInstanceAndEnsureStack(ctx, state, prog.Err()); err != nil {
 			prog.Warn("shared observability: " + err.Error())
+		}
+	}
+
+	if run.verifies(opts) {
+		if code := verifyStep(ctx, prog, opts.Name, check.Request{StrictBalances: true}); code != exitcode.ExitSuccess {
+			return code
 		}
 	}
 

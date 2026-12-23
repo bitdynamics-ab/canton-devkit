@@ -1,10 +1,12 @@
 package localnetconfig
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -387,4 +389,20 @@ func ImplicitPlan(state *registry.State) *types.LocalNetConfigPlan {
 	f.SpliceVersion = state.SpliceVersion
 	plan, _ := NewPlan(f, PlanInput{Instance: state.Name})
 	return plan
+}
+
+func ImplicitYAML(state *registry.State) ([]byte, error) {
+	data, _ := BuiltinYAML(implicitProfile(state))
+	head := "version: 1\nname: " + state.Name + "\n"
+	if state.SpliceVersion != "" {
+		head += "spliceVersion: " + state.SpliceVersion + "\n"
+	}
+	data = append(bytes.Replace(data, []byte("version: 1\n"), []byte(head), 1), "packages: []\n"...)
+	f, _ := Parse(data)
+	for _, i := range Validate(f, ValidateEnv{}) {
+		if i.Severity == SeverityError {
+			return nil, fmt.Errorf("%w: %s: %s", ErrNoImplicit, i.Path, i.Message)
+		}
+	}
+	return data, nil
 }

@@ -20,9 +20,9 @@ unhealthy · 2 passed, 1 failed, 1 warned, 1 skipped (2.4s)
 
 | Result | Check | Message |
 | --- | --- | --- |
-| pass | `host.docker` | Docker 29 is running |
-| fail | `containers.healthy` | 1 of 3 containers is not healthy<br>canton: unhealthy<br>splice: starting<br>→ canton-devkit localnet restart lab |
-| skip | `participant.alpha.ledger` | needs containers.healthy |
-| fail | `ui.wallet.alpha` | wallet \| alpha &lt;not reachable&gt;<br>→ canton-devkit localnet logs lab --service nginx |
-| pass | `declared.party.alpha.issuer` | hosted on global, 100% ready |
+| pass | <code>host.docker</code> | Docker 29 is running |
+| fail | <code>containers.healthy</code> | 1 of 3 containers is not healthy<br>canton: unhealthy<br>splice: starting<br>→ canton-devkit localnet restart lab |
+| skip | <code>participant.alpha.ledger</code> | needs containers.healthy |
+| fail | <code>ui.wallet.alpha</code> | wallet \| alpha &lt;not reachable&gt;<br>→ canton-devkit localnet logs lab --service nginx |
+| pass | <code>declared.party.alpha.issuer</code> | hosted on global, 100% ready |
 

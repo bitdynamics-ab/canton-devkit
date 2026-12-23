@@ -28,10 +28,16 @@ func markStopped(t *testing.T, name string) {
 
 func (u *configUp) start(name string, live bool) (int, *upRecorder, string) {
 	u.t.Helper()
+	return u.startAnd(false, name, live)
+}
+
+func (u *configUp) startAnd(verify bool, name string, live bool) (int, *upRecorder, string) {
+	u.t.Helper()
 	rec := &upRecorder{}
 	var out, errw bytes.Buffer
 	code := RunStart(context.Background(), rec, &out, &errw, &StartOptions{
-		Name: name,
+		Name:   name,
+		Verify: verify,
 		listContainers: func(context.Context, string) ([]containers.Info, error) {
 			if !live {
 				return nil, nil
@@ -69,6 +75,9 @@ func TestRunStart_ReplaysTheConfigWhenTheContainersWereRemoved(t *testing.T) {
 	}
 	if rec.finished[progress.StepLoadConfig] == "" || rec.finished[progress.StepPlan] == "" {
 		t.Fatalf("steps %v: start must replay the saved config", rec.started)
+	}
+	if slices.Contains(rec.started, progress.StepVerify) {
+		t.Error("start verified without --verify")
 	}
 	requireReplayed(t, u, "lab", before)
 }

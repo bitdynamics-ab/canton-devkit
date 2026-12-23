@@ -181,3 +181,24 @@ type LocalNetConfigSyncPorts struct {
 	SequencerHealth int `json:"sequencer_health"`
 	MediatorHealth  int `json:"mediator_health"`
 }
+
+type LocalNetConfigStatusResponse struct {
+	SchemaVersion int                 `json:"schema_version"`
+	Instance      string              `json:"instance"`
+	Status        string              `json:"status"`
+	Source        string              `json:"source,omitempty"`
+	Plan          *LocalNetConfigPlan `json:"plan"`
+	LastVerify    *CheckReport        `json:"last_verify,omitempty"`
+}
+
+type LocalNetConfigVerifyRequest struct {
+	StrictBalances bool `json:"strict_balances,omitempty"`
+	StrictVetting  bool `json:"strict_vetting,omitempty"`
+}
+
+type LocalNetConfigExportResponse struct {
+	SchemaVersion int    `json:"schema_version"`
+	Instance      string `json:"instance"`
+	Basis         string `json:"basis"`
+	YAML          string `json:"yaml"`
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 )
 
 type Phase string
@@ -50,6 +51,8 @@ type Report struct {
 	FinishedAt string        `json:"finished_at,omitempty"`
 	Error      string        `json:"error,omitempty"`
 	Phases     []PhaseReport `json:"phases"`
+
+	DARs map[string][]localnetconfig.ProvisionedDAR `json:"-"`
 }
 
 func (r *Report) Summary() string {
@@ -119,7 +122,8 @@ func Provision(ctx context.Context, plan *types.LocalNetConfigPlan, c Clients, o
 		nodes:   map[string]*node{},
 		aliases: map[string]string{},
 		dars:    map[string][]DAR{},
-		report:  &Report{Instance: o.Instance, RunID: o.RunID, StartedAt: o.Now().UTC().Format(time.RFC3339), Phases: []PhaseReport{}},
+		report: &Report{Instance: o.Instance, RunID: o.RunID, StartedAt: o.Now().UTC().Format(time.RFC3339), Phases: []PhaseReport{},
+			DARs: map[string][]localnetconfig.ProvisionedDAR{}},
 	}
 	for _, s := range plan.Synchronizers {
 		r.aliases[s.Name] = s.Alias

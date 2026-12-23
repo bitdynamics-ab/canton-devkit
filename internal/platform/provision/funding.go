@@ -75,7 +75,7 @@ func (r *run) fund(ctx context.Context, p types.LocalNetConfigPartyPlan) error {
 	if err != nil {
 		return r.fail(it, err)
 	}
-	user, implicit, err := r.walletHolder(ctx, n, p.Hint, party)
+	user, implicit, err := WalletHolder(ctx, r.plan, PartyRef{Node: p.Node, Hint: p.Hint}, party, r.primaryParties(n))
 	if err != nil {
 		return r.fail(it, err)
 	}
@@ -166,7 +166,7 @@ func (r *run) awaitTap(ctx context.Context, w Wallet, target, beforeTap *big.Rat
 		}
 		last = b
 		if !reached(b, target) && new(big.Rat).Sub(b, beforeTap).Cmp(balanceSlack) <= 0 {
-			return pending("the tap does not show yet")
+			return Pending("the tap does not show yet")
 		}
 		return nil
 	})

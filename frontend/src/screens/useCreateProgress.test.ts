@@ -209,6 +209,14 @@ describe("visibleSteps", () => {
     const started = reducer(INITIAL_STATE, { kind: "step.started", step: "provision" });
     expect(visibleSteps(started.perStep).slice(-2)).toEqual(["capture_jwts", "provision"]);
   });
+
+  it("shows the check against a LocalNet config last, only when it starts", () => {
+    const provisioned = reducer(INITIAL_STATE, { kind: "step.finished", step: "provision" });
+    expect(visibleSteps(provisioned.perStep)).not.toContain("verify");
+    const verifying = reducer(provisioned, { kind: "step.started", step: "verify" });
+    expect(visibleSteps(verifying.perStep).slice(-2)).toEqual(["provision", "verify"]);
+  });
+
 });
 
 describe("parseEventId", () => {

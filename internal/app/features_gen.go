@@ -24,7 +24,9 @@ func features() []feature.Feature {
 		check.Feature(check.Deps{
 			CollectCheck: lifecycle.CollectCheck,
 		}),
-		config.Feature(),
+		config.Feature(config.Deps{
+			VerifyConfig: lifecycle.VerifyConfig,
+		}),
 		dar.Feature(),
 		doctor.Feature(doctor.Deps{
 			UIReachabilityCheck: lifecycle.UIReachabilityCheck,

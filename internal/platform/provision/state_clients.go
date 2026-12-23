@@ -260,7 +260,7 @@ func (w *walletClient) do(ctx context.Context, method, path string, in, out any)
 	err := w.api.do(ctx, method, w.base+path, in, out)
 	var h *HTTPError
 	if errors.As(err, &h) && h.Status == http.StatusNotFound {
-		return pending("the wallet has not started yet: %s", err)
+		return Pending("the wallet has not started yet: %s", err)
 	}
 	return err
 }

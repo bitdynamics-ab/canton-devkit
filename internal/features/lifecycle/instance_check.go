@@ -24,6 +24,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -143,6 +144,16 @@ func newInstanceCheck(name string, s *registry.State, readErr error, probes inst
 }
 
 func CollectCheck(ctx context.Context, name string, req check.Request) (types.CheckReport, error) {
+	return runInstanceChecks(ctx, name, req, checkRun{busy: instanceBusy})
+}
+
+type checkRun struct {
+	busy   func(name string) bool
+	wait   provision.RetryPolicy
+	settle provision.RetryPolicy
+}
+
+func runInstanceChecks(ctx context.Context, name string, req check.Request, run checkRun) (types.CheckReport, error) {
 	s, err := registry.Read(name)
 	if errors.Is(err, registry.ErrNotFound) {
 		return types.CheckReport{}, err
@@ -158,11 +169,14 @@ func CollectCheck(ctx context.Context, name string, req check.Request) (types.Ch
 		}
 	}
 	c := newInstanceCheck(name, s, err, checkProbes)
-	checks, err := check.Collect(ctx, c.checks())
+	c.busy = sync.OnceValue(func() bool { return run.busy(name) })
+	declared, done := c.declaredProviders(req, run)
+	defer done()
+	checks, err := check.Collect(ctx, c.checks(), declared...)
 	if err != nil {
 		return report, err
 	}
-	checked, err := check.Run(ctx, report, checks, check.Options{Request: req})
+	checked, err := check.Run(ctx, report, checks, check.Options{Request: req, CheckTimeout: check.DefaultCheckTimeout + run.wait.Budget + run.settle.Budget})
 	if s == nil && check.BadSelection(err) {
 		return check.Run(ctx, report, checks, check.Options{})
 	}

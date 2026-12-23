@@ -120,6 +120,14 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
           "Then run `dpm localnet up <inst>` again, with `--file <file>` if you changed the file. It keeps the ledger data and creates only what is missing.",
         ],
       };
+    case "VERIFY_FAILED":
+      return {
+        title: "The LocalNet is up, but it does not match what its config declares",
+        steps: [
+          "Run `dpm localnet config verify <inst>`. It checks the instance again and lists each failed check with the commands that repair it.",
+          "If something is missing, run `dpm localnet down <inst>`, then `dpm localnet up <inst>`. It keeps the ledger data and creates only what is missing.",
+        ],
+      };
     case "PREFLIGHT_FAILED":
     case undefined:
       return null;

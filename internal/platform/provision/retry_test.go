@@ -24,7 +24,7 @@ func TestTransient(t *testing.T) {
 		{&HTTPError{Status: 502}, true},
 		{&HTTPError{Status: 403}, false},
 		{fmt.Errorf("dial: %w", syscall.ECONNREFUSED), true},
-		{pending("not yet"), true},
+		{Pending("not yet"), true},
 		{errors.New("boom"), false},
 	} {
 		if got := transient(tc.err); got != tc.want {

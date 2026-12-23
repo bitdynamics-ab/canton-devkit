@@ -25,6 +25,10 @@ current status:
   - already running: no action
   - paused: use 'localnet resume' instead
 
+--verify then checks an instance created from a LocalNet config against its
+file, as 'localnet config verify' does, or as 'localnet up' does when start has
+to run up again. An instance that is already running is checked too.
+
 Use 'localnet up' directly when you need to choose a version or profiles.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
@@ -43,5 +47,6 @@ Use 'localnet up' directly when you need to choose a version or profiles.`,
 	}
 	cmd.Flags().StringVar(&opts.Name, "name", "", "Name of the instance to start. Can also be passed as a positional argument.")
 	cmd.Flags().BoolVar(&opts.SkipWait, "no-wait", false, "Skip the post-start readiness wait when starting existing services.")
+	cmd.Flags().BoolVar(&opts.Verify, "verify", false, "Verify the instance against its LocalNet config once it is running. Exits 5 when a declared check fails.")
 	return cmd
 }

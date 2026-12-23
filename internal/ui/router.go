@@ -161,6 +161,8 @@ func featureForPath(path string) string {
 			return "skills"
 		case "participants":
 			return "participants"
+		case "config":
+			return "config"
 		case "check":
 			return "health"
 		case "snapshots", "backup":

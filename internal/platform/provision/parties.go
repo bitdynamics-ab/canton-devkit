@@ -59,7 +59,7 @@ func (r *run) node(ctx context.Context, name string) (*node, error) {
 			n.syncs[s.Alias] = s.ID
 		}
 		if missing := n.missingSynchronizers(); len(missing) > 0 {
-			return pending("%s is not connected to %s yet", name, strings.Join(missing, ", "))
+			return Pending("%s is not connected to %s yet", name, strings.Join(missing, ", "))
 		}
 		return nil
 	})

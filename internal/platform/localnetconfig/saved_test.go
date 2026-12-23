@@ -21,7 +21,7 @@ func planOfYAML(t *testing.T, yaml string, project DamlProject) []byte {
 	if HasErrors(issues) {
 		t.Fatal(issues)
 	}
-	data, err := EncodeSavedPlan(plan, nil)
+	data, err := EncodeSavedPlan(plan, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func fileInstance(t *testing.T, yaml string) *registry.State {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	s := registry.NewState("lab", "0.10.2")
-	s.DataDir = t.TempDir()
+	s.DataDir = registry.DataDirFor("lab")
 	project := DamlProject{Dir: filepath.Join(t.TempDir(), "app"), Default: true}
 	writeFile(t, filepath.Join(project.Dir, damlProjectFile), "name: app\nversion: 1.0.0\n")
 	s.Topology = &registry.Topology{Profile: registry.TopologyProfileCustom, Digest: "sha256:lab", Applied: "sha256:lab", Source: "/lab/localnet.yaml", Dirs: []string{"/lab"}, DamlProject: project.Dir, DamlProjectDefault: project.Default}
@@ -139,5 +139,41 @@ func TestUnapplied(t *testing.T) {
 		if got := Unapplied(&registry.State{Topology: tc.topo}); got != tc.wants {
 			t.Errorf("%s: Unapplied = %v, want %v", tc.name, got, tc.wants)
 		}
+	}
+}
+
+func TestDeclaredPlanNeedsAFileAndAFinishedUp(t *testing.T) {
+	s := fileInstance(t, savedLab)
+	if plan, err := DeclaredPlan(s); err != nil || len(plan.Nodes) != 3 {
+		t.Errorf("plan %+v, %v", plan, err)
+	}
+	if err := os.Remove(filepath.Join(s.DataDir, DirName, PlanFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeclaredPlan(s); !errors.Is(err, ErrLostBaseline) {
+		t.Errorf("lost plan: %v", err)
+	}
+	s.Topology.Applied = ""
+	if _, err := DeclaredPlan(s); !errors.Is(err, ErrNotApplied) {
+		t.Errorf("before the first up finished: %v", err)
+	}
+	if _, err := DeclaredPlan(&registry.State{Name: "plain"}); !errors.Is(err, ErrNotFromFile) {
+		t.Errorf("a plain instance: %v", err)
+	}
+}
+
+func TestLastVerifyReadsTheSavedReport(t *testing.T) {
+	s := fileInstance(t, savedLab)
+	if r, err := LastVerify(s); r != nil || err != nil {
+		t.Errorf("before the first verify: %+v, %v", r, err)
+	}
+	path := filepath.Join(s.DataDir, DirName, VerifyFile)
+	writeFile(t, path, `{"schema_version":1,"overall":"unhealthy"}`)
+	if r, err := LastVerify(s); err != nil || r.Overall != "unhealthy" {
+		t.Errorf("saved report: %+v, %v", r, err)
+	}
+	writeFile(t, path, "{")
+	if _, err := LastVerify(s); err == nil || !strings.Contains(err.Error(), VerifyFile) {
+		t.Errorf("damaged report: %v", err)
 	}
 }

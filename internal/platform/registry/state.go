@@ -222,6 +222,15 @@ func Read(name string) (*State, error) {
 	return &s, nil
 }
 
+func ReadWithDataDir(name string) (*State, error) {
+	s, err := Read(name)
+	if err != nil {
+		return nil, err
+	}
+	s.DataDir = DataDirFor(name)
+	return s, nil
+}
+
 func Write(s *State) error {
 	if err := ValidateName(s.Name); err != nil {
 		return err

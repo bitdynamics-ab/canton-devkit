@@ -13,6 +13,7 @@ import {
   type PreflightCheck,
   type PreflightReport,
   type SpliceVersionEntry,
+  type StepName,
 } from "../api";
 import { W, wMono, wSans, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
@@ -466,6 +467,17 @@ export function CreateLocalNetModal({ open, onClose, onCreated, instanceNames = 
   );
 }
 
+function failedTitle(name: string, step?: StepName): string {
+  switch (step) {
+    case "provision":
+      return `${name} is up, but not fully set up`;
+    case "verify":
+      return `${name} is up, but does not match its file`;
+    default:
+      return `Failed to bring up ${name}`;
+  }
+}
+
 function ModalHeader({
   stage,
   progress,
@@ -485,10 +497,7 @@ function ModalHeader({
       title = `${stage.accepted.instance} is ready`;
       subtitle = "";
     } else if (progress.banner.kind === "failed") {
-      title =
-        progress.banner.step === "provision"
-          ? `${stage.accepted.instance} is up, but not fully set up`
-          : `Failed to bring up ${stage.accepted.instance}`;
+      title = failedTitle(stage.accepted.instance, progress.banner.step);
       subtitle = progress.banner.summary ?? "see step detail below";
     } else if (progress.banner.kind === "cancelled") {
       title = `Cancelled · ${stage.accepted.instance}`;
