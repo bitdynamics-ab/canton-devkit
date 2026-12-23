@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InstanceOverview } from "./InstanceOverview";
 import { ConfirmHost } from "../components/ConfirmDialog";
@@ -13,9 +13,10 @@ function setupFetch(
     tx?: { status: number; body: unknown };
     instanceStatus?: string;
     containers?: unknown;
+    participants?: Promise<string[]>;
   } = {},
 ) {
-  const calls: { url: string; method: string }[] = [];
+  const calls: { url: string; method: string; body?: unknown }[] = [];
   const json = (body: unknown, status = 200) =>
     Promise.resolve(
       new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -24,7 +25,7 @@ function setupFetch(
       }),
     );
   const spy = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method ?? "GET" });
+    calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
 
     if (url.endsWith("/containers"))
       return json(cfg.containers ?? {
@@ -96,6 +97,11 @@ function setupFetch(
           result: [{ metric: {}, values: [[1000, "1.2"], [1300, "12.9"]] }],
         },
       });
+
+    if (url.endsWith("/participants") && cfg.participants)
+      return cfg.participants.then((names) =>
+        json({ schema_version: 2, default_participant: names[0], participants: names.map((n) => ({ name: n })) }),
+      );
 
     if (url.endsWith("/jwt"))
       return json({
@@ -320,6 +326,24 @@ describe("InstanceOverview — monitoring gate", () => {
     render(<InstanceOverview name="demo" statusHint="running" />);
     await waitFor(() => expect(screen.getByText("12.9")).toBeInTheDocument());
     expect(screen.queryByText(/metrics not collected/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("InstanceOverview — token", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for a token once it knows the participants of the instance", async () => {
+    let answer: (names: string[]) => void = () => {};
+    const { calls } = setupFetch({ participants: new Promise((resolve) => (answer = resolve)) });
+    render(<InstanceOverview name="demo" statusHint="running" />);
+    const copy = await screen.findByRole("button", { name: "Copy token" });
+    await screen.findByText("provider gRPC");
+    expect(copy).toBeDisabled();
+    await act(async () => answer(["alpha", "beta"]));
+    await waitFor(() => expect(copy).toBeEnabled());
+    expect(calls.filter((c) => c.url.endsWith("/jwt")).map((c) => c.body)).toEqual([
+      { role: "alpha", audience: "https://canton.network.global" },
+    ]);
   });
 });
 

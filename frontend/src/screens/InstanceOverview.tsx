@@ -1326,6 +1326,7 @@ function JwtPanel({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!participants.loaded) return;
     let cancelled = false;
     setBusy(true);
     issueJwt(name, { role, audience })
@@ -1344,7 +1345,7 @@ function JwtPanel({ name }: { name: string }) {
     return () => {
       cancelled = true;
     };
-  }, [name, role, audience]);
+  }, [name, role, audience, participants.loaded]);
 
   const token = jwt?.token ?? null;
   return (
@@ -1386,7 +1387,7 @@ function JwtPanel({ name }: { name: string }) {
             <code style={{ color: W.dim, fontFamily: wMono, fontSize: fs.meta }}>—</code>
           )}
         </FieldRow>
-        <TokenBox token={busy ? "…" : token ?? "—"} revealed={!!token} />
+        <TokenBox token={busy || !participants.loaded ? "…" : token ?? "—"} revealed={!!token} />
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <Button
             variant="secondary"
