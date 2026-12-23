@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 
@@ -115,32 +114,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 }
 
 func startBringUp(w http.ResponseWriter, name, version string, hub *stream.Hub) {
-	jobCtx, cancelJob := context.WithTimeout(context.Background(), upJobTimeout)
-	if !jobs.Register(name, cancelJob) {
-		cancelJob()
-		httpjson.WriteErrorWithCode(w, http.StatusConflict,
-			"INSTANCE_CREATING",
-			"instance "+name+" is already being brought up",
-			"open /api/instances/"+name+"/events to watch the existing run")
-		return
-	}
-
-	topic := progress.TopicFor(name)
-	hub.EnableBuffering(topic, progress.BufferCap)
-
-	opts := &UpOptions{Name: name, Version: version, SkipVerify: true}
-	go func() {
-		defer cancelJob()
-		defer jobs.Unregister(name)
-		defer hub.EndBuffer(topic, progress.EndedBufferTTL)
-		prog := progress.NewSSEProgress(hub, name, types.OperationUp)
-		exitCode := runUp(jobCtx, prog, opts)
-		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)
-	}()
-
-	httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
-		SchemaVersion: types.SchemaVersion,
-		Instance:      name,
-		EventsURL:     "/api/instances/" + name + "/events",
+	StartJob(w, hub, name, types.OperationUp, "start (bring-up)", upJobTimeout, func(ctx context.Context, prog progress.Progress) int {
+		return runUp(ctx, prog, &UpOptions{Name: name, Version: version, SkipVerify: true})
 	})
 }

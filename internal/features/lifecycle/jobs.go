@@ -2,7 +2,15 @@ package lifecycle
 
 import (
 	"context"
+	"log"
+	"net/http"
 	"sync"
+	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 type jobRegistry struct {
@@ -51,6 +59,34 @@ func (r *jobRegistry) Active(name string) bool {
 var jobs = newJobRegistry()
 
 func JobActive(name string) bool { return jobs.Active(name) }
+
+func StartJob(w http.ResponseWriter, hub *stream.Hub, name string, op types.Operation, label string, timeout time.Duration, run func(context.Context, progress.Progress) int) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	if !jobs.Register(name, cancel) {
+		cancel()
+		httpjson.WriteErrorWithCode(w, http.StatusConflict,
+			"INSTANCE_CREATING",
+			"instance "+name+" has another operation running",
+			"open /api/instances/"+name+"/events to watch the existing run")
+		return
+	}
+
+	topic := progress.TopicFor(name)
+	hub.EnableBuffering(topic, progress.BufferCap)
+	go func() {
+		defer cancel()
+		defer jobs.Unregister(name)
+		defer hub.EndBuffer(topic, progress.EndedBufferTTL)
+		exitCode := run(ctx, progress.NewSSEProgress(hub, name, op))
+		log.Printf("%s instance %q: exit_code=%d", label, name, exitCode)
+	}()
+
+	httpjson.WriteJSON(w, http.StatusAccepted, types.CreateInstanceAccepted{
+		SchemaVersion: types.SchemaVersion,
+		Instance:      name,
+		EventsURL:     "/api/instances/" + name + "/events",
+	})
+}
 
 func jobsReset() {
 	jobs = newJobRegistry()
