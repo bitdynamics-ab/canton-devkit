@@ -183,6 +183,8 @@ func featureForPath(path string) string {
 		return "doctor"
 	case strings.HasPrefix(path, "/api/snapshots"):
 		return "backup"
+	case strings.HasPrefix(path, "/api/config/"):
+		return "config"
 	case strings.HasPrefix(path, "/api/instances"):
 		return "instances"
 	}

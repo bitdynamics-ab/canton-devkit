@@ -20,6 +20,10 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/tokens/RTK/mint": "tokens",
 		"/api/skills":          "skills",
 		"/api/snapshots":       "backup",
+		"/api/config/builtins": "config",
+		"/api/config/schema":   "config",
+		"/api/config/validate": "config",
+		"/api/config/plan":     "config",
 		"/api/instances":       "instances",
 		"/api/version":         "", // infra
 		"/api/auth/token":      "", // infra

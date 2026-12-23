@@ -32,7 +32,7 @@ var tokenActions = []string{
 }
 
 var uiFeatures = []string{
-	"instances", "dar", "explorer", "metrics", "tokens", "skills", "backup",
+	"instances", "dar", "explorer", "metrics", "tokens", "skills", "backup", "config",
 }
 
 func set(items ...string) map[string]struct{} {
