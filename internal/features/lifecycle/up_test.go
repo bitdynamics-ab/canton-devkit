@@ -401,21 +401,30 @@ func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
 	healthy := services(containers.Info{Service: "splice", State: "running", Health: "healthy"})
 	degraded := services(containers.Info{Service: "splice", State: "running", Health: "unhealthy"})
 	exited := []containers.Info{{Service: "canton", State: "exited", ExitCode: 137}}
+	withOneShots := append(slices.Clone(healthy),
+		containers.Info{Service: multiSyncStartupService, State: "exited"},
+		containers.Info{Service: multiSyncReadyService, State: "exited"})
+	multiSync := []string{multiSyncProfile}
 
 	cases := []struct {
-		name     string
-		status   registry.Status
-		live     []containers.Info
-		probeErr error
-		stopErr  error
-		want     int
-		stops    bool
+		name         string
+		status       registry.Status
+		profiles     []string
+		bootstrapped bool
+		live         []containers.Info
+		probeErr     error
+		stopErr      error
+		want         int
+		stops        bool
 	}{
 		{name: "creating", status: registry.StatusCreating, live: healthy, want: exitcode.ExitSuccess, stops: true},
 		{name: "failed", status: registry.StatusFailed, live: healthy, want: exitcode.ExitSuccess, stops: true},
 		{name: "stopping", status: registry.StatusStopping, live: healthy, want: exitcode.ExitSuccess, stops: true},
 		{name: "partial", status: registry.StatusPartial, live: degraded, want: exitcode.ExitSuccess, stops: true},
 		{name: "partial but every service is healthy", status: registry.StatusPartial, live: healthy, want: exitcode.ExitUserError},
+		{name: "partial and the synchronizer bootstrap never ran", status: registry.StatusPartial, profiles: multiSync, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "partial but the synchronizer bootstrap finished", status: registry.StatusPartial, profiles: multiSync, live: withOneShots, want: exitcode.ExitUserError},
+		{name: "partial but the one-shots were pruned after the bootstrap", status: registry.StatusPartial, profiles: multiSync, bootstrapped: true, live: healthy, want: exitcode.ExitUserError},
 		{name: "running", status: registry.StatusRunning, live: healthy, want: exitcode.ExitUserError},
 		{name: "running with an unhealthy service", status: registry.StatusRunning, live: degraded, want: exitcode.ExitUserError},
 		{name: "failed with no live container", status: registry.StatusFailed, live: exited, want: exitcode.ExitSuccess},
@@ -434,6 +443,8 @@ func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
 				t.Fatal(err)
 			}
 			state.Parties = map[string]registry.PartyRef{"alice": {}}
+			state.Profiles = tc.profiles
+			state.SynchronizersBootstrapped = tc.bootstrapped
 			if err := MarkStatus(state, tc.status); err != nil {
 				t.Fatal(err)
 			}
@@ -640,6 +651,17 @@ func TestRunUp_UncuratedTagWithoutOptInRejected(t *testing.T) {
 type composeRunnerStub struct {
 	upCalls, waitCalls int
 	firstCall          string
+	excluded           []string
+	bootstrapRecorder
+}
+
+func (s *composeRunnerStub) UpExcept(_ context.Context, excluded ...string) error {
+	s.upCalls++
+	s.excluded = excluded
+	if s.firstCall == "" {
+		s.firstCall = "UpExcept"
+	}
+	return nil
 }
 
 func (s *composeRunnerStub) Up(context.Context) error {

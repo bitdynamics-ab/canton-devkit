@@ -22,6 +22,7 @@ var listProjectContainers = containers.List
 type composeRestarter interface {
 	Restart(ctx context.Context, services ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 type RestartOptions struct {
@@ -95,6 +96,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		_, _ = fmt.Fprintf(errw, "Warning: could not reconstruct compose context: %s\n", ctxErr)
 	}
 
+	bootstrapOnly := bootstrapServices(state.Profiles)
 	var runner composeRestarter
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, state.ComposeFiles, envFiles, env, state.ProjectDir, out)
@@ -108,18 +110,34 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			LogWriter:       out,
 			Profiles:        composeProfiles(state),
 			OneShotServices: oneShotServicesFor(state),
+			NotAwaited:      bootstrapOnly,
 		}
 	}
 
-	if err := runner.Restart(ctx, opts.Services...); err != nil {
-		if ctx.Err() != nil {
-			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
-			return exitcode.ExitTimeout
+	services := opts.Services
+	if len(bootstrapOnly) > 0 {
+		if len(services) == 0 {
+			known, lerr := listProjectContainers(ctx, state.ComposeProject)
+			if lerr != nil {
+				_, _ = fmt.Fprintf(errw, "Failed to list containers for %q: %s\n", state.Name, lerr)
+				return exitcode.ExitRuntimeFailure
+			}
+			services = serviceNames(known)
 		}
-		_, _ = fmt.Fprintf(errw,
-			"%s\nIf containers were removed, run `localnet up %s` instead.\n",
-			err, state.Name)
-		return exitcode.ExitRuntimeFailure
+		services = excludeServices(services, bootstrapOnly)
+	}
+
+	if len(services) > 0 || len(opts.Services) == 0 {
+		if err := runner.Restart(ctx, services...); err != nil {
+			if ctx.Err() != nil {
+				_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
+				return exitcode.ExitTimeout
+			}
+			_, _ = fmt.Fprintf(errw,
+				"%s\nIf containers were removed, run `localnet up %s` instead.\n",
+				err, state.Name)
+			return exitcode.ExitRuntimeFailure
+		}
 	}
 
 	if !opts.SkipWait {
@@ -132,6 +150,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
 			return exitcode.ExitTimeout
+		}
+		if len(bootstrapOnly) > 0 {
+			if code := rerunBootstrap(ctx, errw, runner, state); code != exitcode.ExitSuccess {
+				return code
+			}
 		}
 	}
 

@@ -22,6 +22,8 @@ const (
 	ErrCodePortsInUse         ErrorCode = "PORTS_IN_USE"
 	ErrCodeCantonOOM          ErrorCode = "CANTON_OOM"
 	ErrCodeContainerUnhealthy ErrorCode = "CONTAINER_UNHEALTHY"
+
+	ErrCodeSynchronizerBootstrap ErrorCode = "SYNCHRONIZER_BOOTSTRAP_FAILED"
 )
 
 type FriendlyError struct {

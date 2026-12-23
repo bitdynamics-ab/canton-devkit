@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import {
+  OPTIONAL_STEPS,
   STEP_ORDER,
   type CreateProgressEvent,
   type StepName,
@@ -67,6 +68,12 @@ function freshState(): ProgressState {
 }
 
 export const INITIAL_STATE: ProgressState = freshState();
+
+export function visibleSteps(perStep: Record<StepName, StepState>): StepName[] {
+  return STEP_ORDER.filter(
+    (s) => !OPTIONAL_STEPS.includes(s) || perStep[s].status !== "pending",
+  );
+}
 
 // ProgressAction is the reducer input: SSE events plus an internal
 // reset used when the modal switches to a new instance stream.

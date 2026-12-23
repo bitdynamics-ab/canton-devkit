@@ -75,10 +75,10 @@ func TestUpArgvIncludesProjectFilesAndEnvFiles(t *testing.T) {
 	c := runnerForWiring(t, rec)
 	_ = c.Up(context.Background())
 
-	if len(rec.calls) != 1 {
-		t.Fatalf("expected 1 call, got %d", len(rec.calls))
+	if len(rec.calls) == 0 {
+		t.Fatal("no command ran")
 	}
-	argv := argvOf(rec.calls[0])
+	argv := argvOf(rec.calls[len(rec.calls)-1])
 	assertArgvContains(t, argv, []string{
 		"docker", "compose",
 		"-p", "canton-test",
@@ -109,18 +109,19 @@ func TestEveryMethodPropagatesWorkDirAndEnv(t *testing.T) {
 			c := runnerForWiring(t, rec)
 			tc.run(c)
 
-			if len(rec.calls) != 1 {
-				t.Fatalf("%s: expected 1 call, got %d", tc.name, len(rec.calls))
+			if len(rec.calls) == 0 {
+				t.Fatalf("%s ran no command", tc.name)
 			}
-			cmd := rec.calls[0]
-			if cmd.Dir != c.WorkDir {
-				t.Errorf("%s did not set cmd.Dir to runner WorkDir: got %q want %q",
-					tc.name, cmd.Dir, c.WorkDir)
-			}
-			if !reflect.DeepEqual(cmd.Env, []string{
-				"PARTY_HINT=test-localparty-1", "DOCKER_NETWORK=test",
-			}) {
-				t.Errorf("%s did not set cmd.Env: got %v", tc.name, cmd.Env)
+			for _, cmd := range rec.calls {
+				if cmd.Dir != c.WorkDir {
+					t.Errorf("%s did not set cmd.Dir to runner WorkDir: got %q want %q",
+						tc.name, cmd.Dir, c.WorkDir)
+				}
+				if !reflect.DeepEqual(cmd.Env, []string{
+					"PARTY_HINT=test-localparty-1", "DOCKER_NETWORK=test",
+				}) {
+					t.Errorf("%s did not set cmd.Env: got %v", tc.name, cmd.Env)
+				}
 			}
 		})
 	}
@@ -137,8 +138,51 @@ func TestDownArgvShape(t *testing.T) {
 	assertArgvContains(t, argvOf(rec.calls[0]), []string{
 		"docker", "compose",
 		"-p", "canton-test",
-		"down", "--volumes", "--remove-orphans",
+		"down", "--volumes", "--remove-orphans", "--rmi local",
 	}, "Down")
+}
+
+func TestTeardownRemovesBuiltImagesOnlyOnRemove(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*ComposeRunner) error
+		want []string
+	}{
+		{
+			name: "down keeps volumes and images",
+			run:  func(c *ComposeRunner) error { return c.Stop(context.Background(), false) },
+			want: []string{"docker", "compose", "-p", "canton-test", "down", "--remove-orphans"},
+		},
+		{
+			name: "remove deletes volumes and built images",
+			run:  func(c *ComposeRunner) error { return c.Stop(context.Background(), true) },
+			want: []string{"docker", "compose", "-p", "canton-test", "down", "--remove-orphans", "--volumes", "--rmi", "local"},
+		},
+		{
+			name: "force down keeps volumes and images",
+			run:  func(c *ComposeRunner) error { return c.ForceStop(context.Background(), false) },
+			want: []string{"docker", "compose", "-p", "canton-test", "down", "--remove-orphans", "--timeout", "10"},
+		},
+		{
+			name: "force remove deletes volumes and built images",
+			run:  func(c *ComposeRunner) error { return c.ForceStop(context.Background(), true) },
+			want: []string{"docker", "compose", "-p", "canton-test", "down", "--remove-orphans", "--timeout", "10", "--volumes", "--rmi", "local"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &recorder{}
+			if err := tc.run(runnerForWiring(t, rec)); err != nil {
+				t.Fatalf("teardown: %v", err)
+			}
+			if len(rec.calls) != 1 {
+				t.Fatalf("expected 1 call, got %d", len(rec.calls))
+			}
+			if got := argvOf(rec.calls[0]); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("argv mismatch\n got: %v\nwant: %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // Why this is load-bearing: every Splice LocalNet service is

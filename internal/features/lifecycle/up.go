@@ -29,7 +29,9 @@ import (
 
 type composeOps interface {
 	Up(ctx context.Context) error
+	UpExcept(ctx context.Context, excluded ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 type UpOptions struct {
@@ -395,6 +397,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	envFiles := append(adapter.EnvFiles(), overlayEnvPath)
 
 	state.OneShotServices = oneShotServicesFor(state)
+	bootstrapOnly := bootstrapServices(enabledProfiles)
 	var runner composeOps
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, composeFiles, envFiles, nil, projectDir, prog.Out())
@@ -406,14 +409,19 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			WorkDir:      projectDir,
 			LogWriter:    prog.Out(),
 			Profiles:     enabledProfiles,
+			NotAwaited:   bootstrapOnly,
 		}
 		state.OneShotServices = detectOneShotServices(ctx, cr, state, prog)
 		cr.OneShotServices = state.OneShotServices
 		runner = cr
 	}
 
+	startServices := runner.Up
+	if len(bootstrapOnly) > 0 {
+		startServices = func(ctx context.Context) error { return runner.UpExcept(ctx, bootstrapOnly...) }
+	}
 	prog.StartStep(progress.StepStartServices, "")
-	if err := runner.Up(ctx); err != nil {
+	if err := startServices(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
 			prog.FailStep(progress.StepStartServices, "Interrupted while starting services", nil)
@@ -442,6 +450,25 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		return exitcode.ExitRuntimeFailure
 	}
 	prog.FinishStep(progress.StepWaitHealthy, "")
+
+	if len(bootstrapOnly) > 0 {
+		prog.StartStep(progress.StepBootstrapSynchronizers, "")
+		if err := bootstrapSynchronizers(ctx, runner); err != nil {
+			markFailed(state, prog.Err())
+			if ctx.Err() != nil {
+				prog.FailStep(progress.StepBootstrapSynchronizers, "Interrupted while bootstrapping synchronizers", nil)
+				return exitcode.ExitTimeout
+			}
+			prog.FailStep(progress.StepBootstrapSynchronizers, "The synchronizer bootstrap failed",
+				progress.WithCode(err, ErrCodeSynchronizerBootstrap))
+			if errors.Is(err, context.DeadlineExceeded) {
+				return exitcode.ExitTimeout
+			}
+			return exitcode.ExitRuntimeFailure
+		}
+		state.SynchronizersBootstrapped = true
+		prog.FinishStep(progress.StepBootstrapSynchronizers, "")
+	}
 
 	for key, port := range CaptureCantonPorts(ctx, state.ComposeProject, participants.List(state)) {
 		state.Ports[key] = port
@@ -655,7 +682,7 @@ func runsDespitePartial(ctx context.Context, s *registry.State) bool {
 	}
 	health := containerHealth(infos)
 	annotateOneShots(health, s)
-	return evalStatus(s.Status, health, coreServicesFor(s.SpliceVersion)) == registry.StatusRunning
+	return liveStatus(s, health) == registry.StatusRunning
 }
 
 type versionRequest struct {

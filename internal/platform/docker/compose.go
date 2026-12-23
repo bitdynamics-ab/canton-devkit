@@ -33,6 +33,7 @@ type ComposeRunner struct {
 	Profiles     []string
 
 	OneShotServices []string
+	NotAwaited      []string
 
 	commandFn func(ctx context.Context, name string, arg ...string) *exec.Cmd
 }
@@ -89,14 +90,149 @@ func (c *ComposeRunner) Up(ctx context.Context) error {
 	// --wait is omitted deliberately: compose's --wait surfaces transient
 	// "unhealthy" states as fatal during long Splice onboarding, so
 	// WaitForHealthy does its own polling with a Splice-sized timeout.
-	args := append(c.composeBase(), "up", "-d")
+	services, err := c.Services(ctx)
+	if err != nil {
+		return err
+	}
+	if err := c.removeContainersExcept(ctx, services); err != nil {
+		return err
+	}
+	return c.runLogged(ctx, "docker compose up", "up", "-d")
+}
 
-	cmd := c.command(ctx, args...)
+func (c *ComposeRunner) UpExcept(ctx context.Context, excluded ...string) error {
+	services, err := c.Services(ctx)
+	if err != nil {
+		return err
+	}
+	var selected []string
+	for _, s := range services {
+		if !slices.Contains(excluded, s) {
+			selected = append(selected, s)
+		}
+	}
+	if len(selected) == 0 {
+		return fmt.Errorf("docker compose up: no services left after excluding %s", strings.Join(excluded, ", "))
+	}
+	if err := c.removeContainersExcept(ctx, selected); err != nil {
+		return err
+	}
+	return c.runLogged(ctx, "docker compose up", append([]string{"up", "-d"}, selected...)...)
+}
+
+func (c *ComposeRunner) removeContainersExcept(ctx context.Context, services []string) error {
+	cmd := c.command(ctx, "ps", "-a",
+		"--filter", "label=com.docker.compose.project="+c.ProjectName,
+		"--format", `{{.ID}} {{.Label "com.docker.compose.service"}}`)
+	cmd.Dir = workDirOrFallback(c.WorkDir)
+	existing, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("docker ps for project %q: %w", c.ProjectName, err)
+	}
+	var leftover []string
+	for line := range strings.Lines(string(existing)) {
+		id, service, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if service != "" && !slices.Contains(services, service) {
+			leftover = append(leftover, id)
+		}
+	}
+	if len(leftover) == 0 {
+		return nil
+	}
+	out, err := c.command(ctx, append([]string{"rm", "--force"}, leftover...)...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("remove containers left from an earlier start: %w\n%s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func (c *ComposeRunner) Services(ctx context.Context) ([]string, error) {
+	args := append(c.composeBase(), "config", "--services")
+	out, err := c.command(ctx, args...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker compose config --services: %w", err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
+func (c *ComposeRunner) StartServices(ctx context.Context, services ...string) error {
+	return c.runLogged(ctx, "docker compose start", append([]string{"start"}, services...)...)
+}
+
+func (c *ComposeRunner) StartOneShot(ctx context.Context, service string) error {
+	err := c.runLogged(ctx, "docker compose up "+service, "up", "-d", "--no-recreate", "--build", service)
+	if err != nil {
+		return c.withFailedOneShotLogs(ctx, err)
+	}
+	return nil
+}
+
+func (c *ComposeRunner) WaitForOneShots(ctx context.Context, services ...string) error {
+	for {
+		args := append(c.composeBase(), "ps", "--all", "--format", psRowFormat)
+		out, err := c.command(ctx, args...).Output()
+		if err == nil {
+			done, failure := oneShotProgress(out, services)
+			if failure != nil {
+				return c.withOneShotLogs(ctx, failure)
+			}
+			if done {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("timed out waiting for %s to finish: %w", strings.Join(services, ", "), ctx.Err())
+		case <-time.After(readinessPollWait):
+		}
+	}
+}
+
+func oneShotProgress(raw []byte, services []string) (done bool, failure *OneShotFailure) {
+	rows := map[string]psRow{}
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	for scanner.Scan() {
+		if row, ok := parsePsRow(scanner.Text()); ok && row.Service != "" {
+			rows[row.Service] = row
+		}
+	}
+	done = true
+	for _, s := range services {
+		row, ok := rows[s]
+		if !ok || row.State != "exited" {
+			done = false
+			continue
+		}
+		if row.ExitCode != 0 {
+			return false, &OneShotFailure{Service: s, ExitCode: row.ExitCode}
+		}
+	}
+	return done, nil
+}
+
+func (c *ComposeRunner) withFailedOneShotLogs(ctx context.Context, cause error) error {
+	args := append(c.composeBase(), "ps", "--all", "--format", psRowFormat)
+	out, err := c.command(ctx, args...).Output()
+	if err != nil {
+		return cause
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(out))
+	for scanner.Scan() {
+		row, ok := parsePsRow(scanner.Text())
+		if ok && c.oneShotSet()[row.Service] && row.State == "exited" && row.ExitCode != 0 {
+			return c.withOneShotLogs(ctx, fmt.Errorf("%w: %w", cause, &OneShotFailure{Service: row.Service, ExitCode: row.ExitCode}))
+		}
+	}
+	return cause
+}
+
+func (c *ComposeRunner) runLogged(ctx context.Context, what string, args ...string) error {
+	cmd := c.command(ctx, append(c.composeBase(), args...)...)
 	cmd.Stdout = c.LogWriter
 	cmd.Stderr = c.LogWriter
 
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker compose up failed: %w", err)
+		return fmt.Errorf("%s failed: %w", what, err)
 	}
 	return nil
 }
@@ -255,8 +391,20 @@ func (c *ComposeRunner) healthSnapshotRaw(ctx context.Context) (raw []byte, read
 	if err != nil {
 		return nil, false, nil
 	}
+	out = withoutServices(out, c.NotAwaited)
 	ready, fatal = classifyHealth(out, c.oneShotSet())
 	return out, ready, fatal
+}
+
+func withoutServices(raw []byte, services []string) []byte {
+	var kept []byte
+	for line := range bytes.Lines(raw) {
+		if row, ok := parsePsRow(string(line)); ok && slices.Contains(services, row.Service) {
+			continue
+		}
+		kept = append(kept, line...)
+	}
+	return kept
 }
 
 // Splice's container healthchecks routinely report `unhealthy` for a
@@ -398,7 +546,7 @@ func (c *ComposeRunner) DiscoverPort(ctx context.Context, service string, contai
 func (c *ComposeRunner) Stop(ctx context.Context, removeVolumes bool) error {
 	args := []string{"compose", "-p", c.ProjectName, "down", "--remove-orphans"}
 	if removeVolumes {
-		args = append(args, "--volumes")
+		args = append(args, "--volumes", "--rmi", "local")
 	}
 	cmd := c.command(ctx, args...)
 	cmd.Dir = workDirOrFallback(c.WorkDir)
@@ -426,7 +574,7 @@ func (c *ComposeRunner) forceCommand(ctx context.Context, args ...string) *exec.
 func (c *ComposeRunner) ForceStop(ctx context.Context, removeVolumes bool) error {
 	args := []string{"compose", "-p", c.ProjectName, "down", "--remove-orphans", "--timeout", "10"}
 	if removeVolumes {
-		args = append(args, "--volumes")
+		args = append(args, "--volumes", "--rmi", "local")
 	}
 	out, err := c.forceCommand(ctx, args...).CombinedOutput()
 	if err != nil {

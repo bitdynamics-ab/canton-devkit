@@ -110,8 +110,7 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	}
 
 	annotateOneShots(probed, state)
-	coreServices := coreServicesFor(state.SpliceVersion)
-	newStatus := evalStatus(state.Status, probed, coreServices)
+	newStatus := liveStatus(state, probed)
 
 	var livePorts map[string]int
 	if state.ComposeProject != "" &&
@@ -138,6 +137,7 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 		return fresh.Status, fresh.Status, false
 	}
 
+	newStatus = liveStatus(fresh, probed)
 	oldStatus := fresh.Status
 	portsChanged := applyPortDelta(fresh, livePorts, name)
 	statusChanged := newStatus != fresh.Status
@@ -192,6 +192,14 @@ func applyPortDelta(fresh *registry.State, live map[string]int, name string) boo
 func refreshCantonPorts(ctx context.Context, state *registry.State, name string) bool {
 	live := captureCantonPorts(ctx, state.ComposeProject, participants.List(state))
 	return applyPortDelta(state, live, name)
+}
+
+func liveStatus(s *registry.State, containers []ContainerHealth) registry.Status {
+	status := evalStatus(s.Status, containers, coreServicesFor(s.SpliceVersion))
+	if status == registry.StatusRunning && s.Status != registry.StatusRunning && bootstrapUnfinished(s, containers) {
+		return registry.StatusPartial
+	}
+	return status
 }
 
 func evalStatus(cached registry.Status, containers []ContainerHealth, coreServices []string) registry.Status {

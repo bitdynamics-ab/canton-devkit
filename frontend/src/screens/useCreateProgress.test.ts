@@ -5,6 +5,7 @@ import {
   parseEventId,
   reducer,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 import type { CreateProgressEvent } from "../api";
 
@@ -176,6 +177,19 @@ describe("useCreateProgress reducer", () => {
     // identical times the reducer should preserve the first.
     const t2 = reducer(t1, { kind: "warn", message: "second" });
     expect(t2.startedAt).toBe(firstStamp);
+  });
+});
+
+describe("visibleSteps", () => {
+  it("hides the synchronizer bootstrap until it starts", () => {
+    expect(visibleSteps(INITIAL_STATE.perStep)).not.toContain("bootstrap_synchronizers");
+    const started = reducer(INITIAL_STATE, {
+      kind: "step.started",
+      step: "bootstrap_synchronizers",
+    });
+    const steps = visibleSteps(started.perStep);
+    expect(steps).toContain("bootstrap_synchronizers");
+    expect(steps.indexOf("bootstrap_synchronizers")).toBe(steps.indexOf("wait_healthy") + 1);
   });
 });
 

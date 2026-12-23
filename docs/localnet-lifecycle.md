@@ -111,8 +111,12 @@ Notes:
 - When the last operation on an instance failed or was interrupted, its
   containers can still be running. `up` stops them, says so, and starts
   the instance again with its data volumes.
+- When you run `up` with a different set of profiles, it removes the
+  containers of the services you left out. Their data volumes stay until
+  `localnet remove`.
 - `localnet remove` (alias: `clean`, below) is the only command that
-  removes **data volumes and registry state** — it is not part of the
+  removes **data volumes and registry state**, along with the images
+  Docker Compose built for the instance — it is not part of the
   reversible set.
 
 **Most common choices:**
@@ -169,7 +173,7 @@ current snapshot or restore step and, when a step fails, its cause.
 ## Uninstall / clean up
 
 ```bash
-# stop + remove a single instance's containers, volumes, and state
+# stop + remove a single instance's containers, volumes, built images, and state
 canton-devkit localnet remove demo
 
 # remove every DevKit-managed instance

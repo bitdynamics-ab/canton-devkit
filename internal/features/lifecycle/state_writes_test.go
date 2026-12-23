@@ -239,6 +239,7 @@ func TestStateWriters_KeepSchemaV2Fields(t *testing.T) {
 	seeded.DevKitVersion = "1.4.0"
 	seeded.LastUpTimings = []registry.StepTiming{{Step: "preflight", Ms: 300}}
 	seeded.OneShotServices = []string{"multi-sync-startup"}
+	seeded.SynchronizersBootstrapped = true
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed v2 fields: %v", err)
 	}
@@ -265,7 +266,7 @@ func TestStateWriters_KeepSchemaV2Fields(t *testing.T) {
 	if !reflect.DeepEqual(got.HostBinding, want.HostBinding) || got.DevKitVersion != "1.4.0" ||
 		!reflect.DeepEqual(got.GeneratedFiles, want.GeneratedFiles) ||
 		!reflect.DeepEqual(got.LastUpTimings, want.LastUpTimings) ||
-		!reflect.DeepEqual(got.OneShotServices, want.OneShotServices) {
+		!reflect.DeepEqual(got.OneShotServices, want.OneShotServices) || !got.SynchronizersBootstrapped {
 		t.Errorf("schema v2 fields lost through the engine writers: %+v", got)
 	}
 }

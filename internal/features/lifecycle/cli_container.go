@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
@@ -55,12 +56,13 @@ func buildContainerList() *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 			defer cancel()
-			infos, err := containers.List(ctx, state.ComposeProject)
+			health, err := containersList(ctx, state.ComposeProject)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
 					"docker probe failed: "+err.Error())
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
+			annotateOneShots(health, state)
 			out := cmd.OutOrStdout()
 			if format == "json" {
 				enc := json.NewEncoder(out)
@@ -68,15 +70,15 @@ func buildContainerList() *cobra.Command {
 				return enc.Encode(map[string]any{
 					"instance":   args[0],
 					"project":    state.ComposeProject,
-					"containers": infos,
+					"containers": health,
 				})
 			}
-			if len(infos) == 0 {
+			if len(health) == 0 {
 				_, _ = fmt.Fprintln(out, term.Dimc(
 					"no containers — the compose project may have been torn down"))
 				return nil
 			}
-			renderContainerSection(out, args[0], state.ComposeProject, infos)
+			renderContainerSection(out, args[0], state.ComposeProject, health)
 			return nil
 		},
 	}
@@ -84,13 +86,13 @@ func buildContainerList() *cobra.Command {
 	return cmd
 }
 
-func renderContainerSection(out io.Writer, instance, project string, infos []containers.Info) {
+func renderContainerSection(out io.Writer, instance, project string, health []ContainerHealth) {
 	var body strings.Builder
-	for _, c := range infos {
+	for _, c := range health {
 		body.WriteString(renderContainerRow(c))
 		body.WriteString("\n")
 	}
-	right := fmt.Sprintf("project %s · %d containers", project, len(infos))
+	right := fmt.Sprintf("project %s · %d containers", project, len(health))
 	_, _ = fmt.Fprintln(out, term.Section(
 		"containers · "+instance,
 		right,
@@ -99,7 +101,7 @@ func renderContainerSection(out io.Writer, instance, project string, infos []con
 	))
 }
 
-func renderContainerRow(c containers.Info) string {
+func renderContainerRow(c ContainerHealth) string {
 	glyph := containerGlyph(c)
 	service := c.Service
 	if len(service) > 28 {
@@ -109,11 +111,17 @@ func renderContainerRow(c containers.Info) string {
 	if c.Health != "" {
 		state = c.State + " · " + c.Health
 	}
+	if c.Verdict == docker.VerdictCompleted {
+		state = stateCompleted
+	}
 	return fmt.Sprintf("%s  %-28s  %-22s  %s",
 		glyph, service, state, term.Dimc(c.Status))
 }
 
-func containerGlyph(c containers.Info) string {
+func containerGlyph(c ContainerHealth) string {
+	if c.Verdict == docker.VerdictCompleted {
+		return term.Successc("✓")
+	}
 	switch c.State {
 	case "restarting":
 		return term.Warnc("↻")

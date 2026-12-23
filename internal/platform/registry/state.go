@@ -59,6 +59,8 @@ type State struct {
 
 	OneShotServices []string `json:"one_shot_services,omitempty"`
 
+	SynchronizersBootstrapped bool `json:"synchronizers_bootstrapped,omitempty"`
+
 	Topology       *Topology       `json:"topology,omitempty"`
 	HostBinding    *HostBinding    `json:"host_binding,omitempty"`
 	Host           *Host           `json:"host,omitempty"`

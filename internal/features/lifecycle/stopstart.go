@@ -22,7 +22,9 @@ type composeStopper interface {
 
 type composeStarter interface {
 	Start(ctx context.Context) error
+	StartServices(ctx context.Context, services ...string) error
 	WaitForHealthy(ctx context.Context) error
+	synchronizerBootstrapper
 }
 
 type StopOptions struct {
@@ -171,10 +173,10 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		})
 	}
 
-	return fastStart(ctx, out, errw, opts, state)
+	return fastStart(ctx, out, errw, opts, state, existing)
 }
 
-func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State) int {
+func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State, existing []containers.Info) int {
 	release, err := registry.Lock(opts.Name)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", err)
@@ -188,19 +190,37 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 
 	_, _ = fmt.Fprintf(out, "Starting Canton LocalNet %q...\n", state.Name)
 
+	bootstrapOnly := bootstrapServices(state.Profiles)
 	var runner composeStarter
 	if opts.NewRunner != nil {
 		runner = opts.NewRunner(state.ComposeProject, state.ProjectDir, out)
 	} else {
-		runner = &docker.ComposeRunner{
+		cr := &docker.ComposeRunner{
 			ProjectName:     state.ComposeProject,
 			WorkDir:         state.ProjectDir,
 			LogWriter:       out,
 			OneShotServices: oneShotServicesFor(state),
+			NotAwaited:      bootstrapOnly,
 		}
+		if len(bootstrapOnly) > 0 {
+			env, envFiles, ctxErr := composeContext(state)
+			if ctxErr != nil {
+				_, _ = fmt.Fprintf(errw, "Warning: could not reconstruct compose context: %s\n", ctxErr)
+			}
+			cr.ComposeFiles = state.ComposeFiles
+			cr.EnvFiles = envFiles
+			cr.Env = env
+			cr.Profiles = composeProfiles(state)
+		}
+		runner = cr
 	}
 
-	if err := runner.Start(ctx); err != nil {
+	start := runner.Start
+	if len(bootstrapOnly) > 0 {
+		services := excludeServices(serviceNames(existing), bootstrapOnly)
+		start = func(ctx context.Context) error { return runner.StartServices(ctx, services...) }
+	}
+	if err := start(ctx); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose start — retry once the host is idle")
 			return exitcode.ExitTimeout
@@ -221,6 +241,11 @@ func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, sta
 			state.Status = registry.StatusPartial
 			_ = registry.Write(state)
 			return exitcode.ExitTimeout
+		}
+		if len(bootstrapOnly) > 0 {
+			if code := rerunBootstrap(ctx, errw, runner, state); code != exitcode.ExitSuccess {
+				return code
+			}
 		}
 	}
 

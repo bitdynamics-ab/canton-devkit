@@ -18,6 +18,8 @@ const (
 	StepStartServices  Step = "start_services"
 	StepWaitHealthy    Step = "wait_healthy"
 	StepCaptureJWTs    Step = "capture_jwts"
+
+	StepBootstrapSynchronizers Step = "bootstrap_synchronizers"
 )
 
 const (
@@ -46,6 +48,7 @@ func UpSteps() []Step {
 		StepPersistState,
 		StepStartServices,
 		StepWaitHealthy,
+		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
 	}
 }
@@ -85,6 +88,8 @@ var stepLabel = map[Step]string{
 	StepWaitHealthy:    "Waiting for services to become healthy",
 	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
 
+	StepBootstrapSynchronizers: "Bootstrapping dedicated synchronizers",
+
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",
 	StepDumpDatabase:    "Dumping Postgres",
@@ -97,6 +102,8 @@ var textVisibleSteps = map[Step]bool{
 	StepPreflight:     true,
 	StepStartServices: true,
 	StepWaitHealthy:   true,
+
+	StepBootstrapSynchronizers: true,
 }
 
 func (t *TextProgress) StartStep(step Step, detail string) {

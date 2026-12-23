@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   STEP_LABELS,
-  STEP_ORDER,
   cancelInstanceUp,
   removeInstance,
-  type StepName,
 } from "../api";
 import { W, wMono, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
@@ -14,6 +12,7 @@ import {
   type ProgressState,
   type StepState,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 
 // Shown when the selected instance is status="creating". Renders live SSE
@@ -84,13 +83,10 @@ export function CreatingPanel({ name, splice, ports, onRefresh }: Props) {
     }
   }
 
-  const total = STEP_ORDER.length;
-  const doneCount = STEP_ORDER.filter(
-    (s) => progress.perStep[s as StepName].status === "done",
-  ).length;
-  const hasActive = STEP_ORDER.some(
-    (s) => progress.perStep[s as StepName].status === "active",
-  );
+  const steps = visibleSteps(progress.perStep);
+  const total = steps.length;
+  const doneCount = steps.filter((s) => progress.perStep[s].status === "done").length;
+  const hasActive = steps.some((s) => progress.perStep[s].status === "active");
   const stepNum = Math.min(total, doneCount + (hasActive ? 1 : 0));
   const elapsed =
     progress.startedAt !== null ? fmtElapsed(Date.now() - progress.startedAt) : null;
@@ -175,11 +171,11 @@ function StepsCard({
         </span>
       </div>
       <div style={{ padding: "4px 14px 8px" }}>
-        {STEP_ORDER.map((step) => (
+        {visibleSteps(progress.perStep).map((step) => (
           <StepRow
             key={step}
-            label={STEP_LABELS[step as StepName]}
-            state={progress.perStep[step as StepName]}
+            label={STEP_LABELS[step]}
+            state={progress.perStep[step]}
           />
         ))}
       </div>
