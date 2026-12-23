@@ -157,7 +157,7 @@ func (d webDriver) Restore(path string) *harness.Call {
 }
 
 func (d webDriver) RestoreRefused(path string) *harness.Call {
-	return d.refused(d.upload(path), "is running")
+	return d.refused(d.upload(path), "restore failed")
 }
 
 func (d webDriver) Demo(symbol, supply string) (demoToken, *harness.Call) {
