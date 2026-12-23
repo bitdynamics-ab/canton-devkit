@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import type { ErrorCode } from "../api";
-import { remediationForCode } from "./remediation";
+import { remediationForCode, remediationWhileApplying } from "./remediation";
 
 // Pins the silent-default regression risk: a new code added on the Go
 // side (internal/features/lifecycle/coded_error.go or
@@ -145,6 +145,10 @@ describe("remediationForCode", () => {
     const steps = remediationForCode("VERIFY_FAILED")!.steps.join(" ");
     expect(steps).toContain("`dpm localnet config verify <inst>`");
     expect(steps).toContain("`dpm localnet config apply <inst>`");
+  });
+
+  it.each(codesWithPanel)("%s names no Create button, which the Config tab does not have", (code) => {
+    expect(remediationWhileApplying("demo", code)!.steps!.join(" ")).not.toContain("Create again");
   });
 
   it("every known code is handled — guards against the silent-default regression", () => {

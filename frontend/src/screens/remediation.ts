@@ -23,7 +23,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
           "Find what's using the port: `lsof -i :<port>` (macOS/Linux) or `Get-NetTCPConnection -LocalPort <port>` (Windows).",
           "Either stop the conflicting process, or run `dpm localnet down --name <other-instance>` to free its ports.",
           "If the message says that the ports belong to another instance, stopping it is not enough: pick another port base (`basePort` in a LocalNet config), or remove that instance.",
-          "Then click Create again — the instance will reuse the same ports.",
+          "Then try again — the instance will reuse the same ports.",
         ],
       };
     case "DOCKER_DOWN":
@@ -31,7 +31,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         title: "Docker daemon isn't reachable",
         steps: [
           "Start Docker Desktop (macOS/Windows) or `sudo systemctl start docker` (Linux).",
-          "Wait for the whale icon (Docker Desktop) to stop animating, then click Create again.",
+          "Wait for the whale icon (Docker Desktop) to stop animating, then try again.",
         ],
       };
     case "DOCKER_NOT_INSTALLED":
@@ -57,7 +57,7 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
         steps: [
           "Docker Desktop → Settings → Resources → Memory → raise to the recommended size.",
           "Splice 0.6.x packs ~17 GB of JVM heap into a single container — 4 GB triggers OOM-loops, 8 GB is the minimum, 12 GB has headroom.",
-          "Apply & Restart Docker, then click Create again.",
+          "Apply & Restart Docker, then try again.",
         ],
       };
     case "DISK_LOW":
