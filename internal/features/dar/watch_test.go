@@ -1,10 +1,17 @@
 package dar
 
 import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpsec"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
 func writeFile(t *testing.T, root, rel, content string, mtime time.Time) string {
@@ -100,5 +107,33 @@ func TestIsWatchedSource(t *testing.T) {
 		if got := isWatchedSource(name); got != want {
 			t.Errorf("isWatchedSource(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestWatchPublisher_PassesUIOriginCheck(t *testing.T) {
+	hub := stream.New()
+	events, cancel := hub.Subscribe(WatchTopic("demo", ""))
+	defer cancel()
+
+	publish := handleDARWatchPublish(hub)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := httpsec.CheckOriginAgainstHost(r.Header.Get("Origin"), r.Header.Get("Referer"), r.Host); err != nil {
+			http.Error(w, "forbidden: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		publish(w, r)
+	}))
+	defer srv.Close()
+
+	var errw bytes.Buffer
+	newWatchPublisher(srv.URL+"/", "demo").emit(context.Background(), "watch_started", "", "", &errw)
+
+	if errw.Len() != 0 {
+		t.Fatalf("publish reported an error: %s", errw.String())
+	}
+	select {
+	case <-events:
+	case <-time.After(time.Second):
+		t.Fatal("no watch event reached the hub")
 	}
 }

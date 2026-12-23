@@ -161,6 +161,7 @@ func (p *watchPublisher) emit(ctx context.Context, event, darID, detail string, 
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", req.URL.Scheme+"://"+req.URL.Host)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "watch publish: %s (UI may not be running; events disabled)\n", err)
