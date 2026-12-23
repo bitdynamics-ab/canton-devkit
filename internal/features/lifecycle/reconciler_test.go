@@ -10,9 +10,9 @@ import (
 func TestCachedCaptureCantonPorts_ServesFromCache(t *testing.T) {
 	resetCantonPortsCache()
 	calls := 0
-	origCapture := captureCantonPorts
-	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
+	origCapture := captureInstancePorts
+	t.Cleanup(func() { captureInstancePorts = origCapture })
+	captureInstancePorts = func(context.Context, *registry.State) map[string]int {
 		calls++
 		return map[string]int{"participant_admin_app-user": 61252}
 	}
@@ -23,16 +23,16 @@ func TestCachedCaptureCantonPorts_ServesFromCache(t *testing.T) {
 		}
 	}
 	if calls != 1 {
-		t.Errorf("captureCantonPorts called %d times across 5 cached lookups; want 1", calls)
+		t.Errorf("captureInstancePorts called %d times across 5 cached lookups; want 1", calls)
 	}
 }
 
 func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 	resetCantonPortsCache()
 	calls := 0
-	origCapture := captureCantonPorts
-	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
+	origCapture := captureInstancePorts
+	t.Cleanup(func() { captureInstancePorts = origCapture })
+	captureInstancePorts = func(context.Context, *registry.State) map[string]int {
 		calls++
 		if calls == 1 {
 			return nil
@@ -47,7 +47,7 @@ func TestCachedCaptureCantonPorts_EmptyProbeDoesNotPoisonCache(t *testing.T) {
 		t.Errorf("second call: want fresh probe, got %v", got)
 	}
 	if calls != 2 {
-		t.Errorf("captureCantonPorts called %d times; want 2 (failure must not be cached)", calls)
+		t.Errorf("captureInstancePorts called %d times; want 2 (failure must not be cached)", calls)
 	}
 }
 
@@ -82,9 +82,9 @@ func TestReconcileOne_LockedAgainstConcurrentWrite(t *testing.T) {
 	t.Cleanup(func() { coreServicesFor = origCore })
 	coreServicesFor = func(string) []string { return nil }
 
-	origCapture := captureCantonPorts
-	t.Cleanup(func() { captureCantonPorts = origCapture })
-	captureCantonPorts = func(_ context.Context, project string, _ []registry.Participant) map[string]int {
+	origCapture := captureInstancePorts
+	t.Cleanup(func() { captureInstancePorts = origCapture })
+	captureInstancePorts = func(context.Context, *registry.State) map[string]int {
 		racy, err := registry.Read("inst")
 		if err != nil {
 			t.Errorf("concurrent-writer read: %v", err)
@@ -231,11 +231,11 @@ func TestRefreshCantonPorts(t *testing.T) {
 			},
 		}
 
-		origCapture := captureCantonPorts
-		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(_ context.Context, project string, _ []registry.Participant) map[string]int {
-			if project != "canton-v2" {
-				t.Errorf("captureCantonPorts got project %q, want canton-v2", project)
+		origCapture := captureInstancePorts
+		t.Cleanup(func() { captureInstancePorts = origCapture })
+		captureInstancePorts = func(_ context.Context, state *registry.State) map[string]int {
+			if state.ComposeProject != "canton-v2" {
+				t.Errorf("captureInstancePorts got project %q, want canton-v2", state.ComposeProject)
 			}
 			return map[string]int{
 				"participant_admin_app-user":      61252,
@@ -273,9 +273,9 @@ func TestRefreshCantonPorts(t *testing.T) {
 				"participant_ledger_app-user": 61247,
 			},
 		}
-		origCapture := captureCantonPorts
-		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
+		origCapture := captureInstancePorts
+		t.Cleanup(func() { captureInstancePorts = origCapture })
+		captureInstancePorts = func(context.Context, *registry.State) map[string]int {
 			return map[string]int{
 				"participant_admin_app-user":  61252,
 				"participant_ledger_app-user": 61247,
@@ -293,9 +293,9 @@ func TestRefreshCantonPorts(t *testing.T) {
 				"participant_admin_app-user": 99999,
 			},
 		}
-		origCapture := captureCantonPorts
-		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int { return nil }
+		origCapture := captureInstancePorts
+		t.Cleanup(func() { captureInstancePorts = origCapture })
+		captureInstancePorts = func(context.Context, *registry.State) map[string]int { return nil }
 		if refreshCantonPorts(context.Background(), state, "v2") {
 			t.Error("refreshCantonPorts returned true on empty live capture")
 		}
@@ -312,9 +312,9 @@ func TestRefreshCantonPorts(t *testing.T) {
 				"participant_ledger_app-user": 58955,
 			},
 		}
-		origCapture := captureCantonPorts
-		t.Cleanup(func() { captureCantonPorts = origCapture })
-		captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int {
+		origCapture := captureInstancePorts
+		t.Cleanup(func() { captureInstancePorts = origCapture })
+		captureInstancePorts = func(context.Context, *registry.State) map[string]int {
 			return map[string]int{"participant_admin_app-user": 61252}
 		}
 		if !refreshCantonPorts(context.Background(), state, "v2") {

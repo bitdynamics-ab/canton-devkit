@@ -21,7 +21,7 @@ func RefreshCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "refresh",
 		Short:         "Re-sync registry status from live docker truth",
-		Long:          "Probes `docker compose ps` for one or all registered instances and rewrites each instance's status if it diverges from docker. Useful when an instance's bring-up timed out but the containers actually became healthy later — the dashboard would otherwise stay `failed` forever.",
+		Long:          "Probes `docker compose ps` for one or all registered instances and rewrites each instance's status and host ports if they diverge from docker. Useful when an instance's bring-up timed out but the containers actually became healthy later — the dashboard would otherwise stay `failed` forever.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

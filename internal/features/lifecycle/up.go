@@ -524,12 +524,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FinishStep(progress.StepBootstrapSynchronizers, "")
 	}
 
-	for key, port := range CaptureInstancePorts(ctx, state) {
-		state.Ports[key] = port
-	}
-	for key, port := range CaptureMetricsPorts(ctx, state.ComposeProject) {
-		state.Ports[key] = port
-	}
+	maps.Copy(state.Ports, CaptureInstancePorts(ctx, state))
 
 	if digests := CaptureImageDigests(ctx, state.ComposeProject); len(digests) > 0 {
 		if changed := DiffImageDigests(priorImageDigests, digests); len(changed) > 0 {

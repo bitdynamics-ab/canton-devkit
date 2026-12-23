@@ -42,6 +42,7 @@ func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Parti
 func CaptureInstancePorts(ctx context.Context, state *registry.State) map[string]int {
 	ps := participants.List(state)
 	out := CaptureCantonPorts(ctx, state.ComposeProject, ps)
+	maps.Copy(out, CaptureMetricsPorts(ctx, state.ComposeProject))
 	if localnetconfig.FromFile(state) {
 		maps.Copy(out, captureServicePorts(ctx, state.ComposeProject, "splice", validatorPorts(ps)))
 	}

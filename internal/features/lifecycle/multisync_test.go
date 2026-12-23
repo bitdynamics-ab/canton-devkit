@@ -318,9 +318,9 @@ func TestReconcileOne_MultiSyncRunsOnlyAfterItsBootstrap(t *testing.T) {
 				t.Fatal(err)
 			}
 			resetCantonPortsCache()
-			origList, origCapture := reconcileContainersList, captureCantonPorts
-			t.Cleanup(func() { reconcileContainersList, captureCantonPorts = origList, origCapture })
-			captureCantonPorts = func(context.Context, string, []registry.Participant) map[string]int { return nil }
+			origList, origCapture := reconcileContainersList, captureInstancePorts
+			t.Cleanup(func() { reconcileContainersList, captureInstancePorts = origList, origCapture })
+			captureInstancePorts = func(context.Context, *registry.State) map[string]int { return nil }
 			reconcileContainersList = func(context.Context, string) ([]ContainerHealth, error) {
 				return append(healthyCoreContainers(), tc.oneShots...), nil
 			}

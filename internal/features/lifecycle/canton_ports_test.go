@@ -172,29 +172,23 @@ func TestCaptureCantonPorts_FollowsTheTopology(t *testing.T) {
 	}
 }
 
-func TestCaptureInstancePorts_AddsTheValidatorsOfAConfig(t *testing.T) {
+func TestCaptureInstancePorts_TakesEveryPortThatDockerAssigns(t *testing.T) {
 	stubPublishedPorts(t, func(service string, internal int) (int, bool) {
-		if (service == "splice") != (internal == 5103) {
-			t.Errorf("asked %s for port %d", service, internal)
-		}
-		return 60000 + internal, true
+		base, ok := map[string]int{"canton": 40000, "splice": 45000}[service]
+		return base + internal, ok
 	})
-	state := &registry.State{ComposeProject: "p", Topology: &registry.Topology{
-		Digest: "sha256:plan",
-		Participants: []registry.Participant{
-			{Name: "alpha", InternalPorts: map[string]int{registry.PortLedger: 5101, registry.PortValidatorAdmin: 5103}},
-			{Name: "beta", InternalPorts: map[string]int{registry.PortLedger: 5201}},
-		},
-	}}
-
-	got := CaptureInstancePorts(context.Background(), state)
-	want := map[string]int{"participant_ledger_alpha": 65101, "participant_ledger_beta": 65201, "validator_admin_alpha": 65103}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("CaptureInstancePorts = %v, want %v", got, want)
+	state := registry.NewState("lab", "0.10.4")
+	state.Topology = &registry.Topology{Participants: []registry.Participant{{
+		Name:          "alpha",
+		InternalPorts: map[string]int{registry.PortJSON: 5175, registry.PortValidatorAdmin: 5103},
+	}}}
+	want := map[string]int{"participant_json_alpha": 45175, PortCantonMetrics: 50013, PortSpliceMetrics: 55013}
+	if got := CaptureInstancePorts(context.Background(), state); !reflect.DeepEqual(got, want) {
+		t.Errorf("ports = %v, want %v", got, want)
 	}
-
-	state.Topology.Digest = ""
-	if _, ok := CaptureInstancePorts(context.Background(), state)["validator_admin_alpha"]; ok {
-		t.Error("an instance without a config records validator ports")
+	state.Topology.Digest = "sha256:abc"
+	want["validator_admin_alpha"] = 50103
+	if got := CaptureInstancePorts(context.Background(), state); !reflect.DeepEqual(got, want) {
+		t.Errorf("ports of a LocalNet config = %v, want %v", got, want)
 	}
 }

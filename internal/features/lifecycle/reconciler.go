@@ -9,11 +9,10 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
-var captureCantonPorts = CaptureCantonPorts
+var captureInstancePorts = CaptureInstancePorts
 
 var reconcileContainersList = containersList
 
@@ -39,7 +38,7 @@ func cachedCaptureCantonPorts(ctx context.Context, state *registry.State) map[st
 	if ok && time.Since(entry.at) < cantonPortsCacheTTL {
 		return entry.ports
 	}
-	fresh := captureCantonPorts(ctx, project, participants.List(state))
+	fresh := captureInstancePorts(ctx, state)
 	if len(fresh) == 0 {
 		return fresh
 	}
@@ -186,12 +185,12 @@ func applyPortDelta(fresh *registry.State, live map[string]int, name string) boo
 		return false
 	}
 	sort.Strings(changedKeys)
-	log.Printf("reconciler: %s canton ports drifted: %v", name, changedKeys)
+	log.Printf("reconciler: %s ports drifted: %v", name, changedKeys)
 	return true
 }
 
 func refreshCantonPorts(ctx context.Context, state *registry.State, name string) bool {
-	live := captureCantonPorts(ctx, state.ComposeProject, participants.List(state))
+	live := captureInstancePorts(ctx, state)
 	return applyPortDelta(state, live, name)
 }
 
