@@ -939,10 +939,7 @@ export interface CheckReport {
   results: CheckResult[];
 }
 
-export const fetchCheck = (name: string, only: string[] = []) => {
-  const query = only.length > 0 ? `?only=${encodeURIComponent(only.join(","))}` : "";
-  return apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/check${query}`);
-};
+export const fetchCheck = (name: string) => apiFetch<CheckReport>(`/api/instances/${encodeURIComponent(name)}/check`);
 
 async function fetchJUnit(path: string, body?: unknown): Promise<string> {
   const headers = { Accept: "application/xml" };
@@ -965,10 +962,7 @@ async function fetchJUnit(path: string, body?: unknown): Promise<string> {
   return text;
 }
 
-export const fetchCheckJUnit = (name: string, only: string[] = []) => {
-  const query = only.length > 0 ? `&only=${encodeURIComponent(only.join(","))}` : "";
-  return fetchJUnit(`/api/instances/${encodeURIComponent(name)}/check?format=junit${query}`);
-};
+export const fetchCheckJUnit = (name: string) => fetchJUnit(`/api/instances/${encodeURIComponent(name)}/check?format=junit`);
 
 export interface LocalNetConfigStatusResponse {
   schema_version: number;

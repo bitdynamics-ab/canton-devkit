@@ -63,18 +63,18 @@ describe("HealthPanel", () => {
     expect(screen.getByTestId("check-host.docker")).toHaveTextContent("Docker 29.2.1 is running");
   });
 
-  it("runs again on demand and can be scoped to some checks", async () => {
+  it("runs again on demand", async () => {
     const healthy = report({
       overall: "healthy",
       summary: { passed: 1, failed: 0, warned: 0, skipped: 0 },
       results: [report().results[0]],
     });
     const urls = stubFetch([report(), healthy]);
-    render(<HealthPanel name="lab" only={["participant.alpha", "ui.*"]} title="Participants" />);
+    render(<HealthPanel name="lab" title="Participants" />);
     await screen.findByText("1 of 10 containers are not healthy");
     await userEvent.click(screen.getByRole("button", { name: /Run checks/ }));
     await waitFor(() => expect(screen.getByText("Every check passed.")).toBeInTheDocument());
-    expect(urls).toEqual(["/api/instances/lab/check?only=participant.alpha%2Cui.*", "/api/instances/lab/check?only=participant.alpha%2Cui.*"]);
+    expect(urls).toEqual(["/api/instances/lab/check", "/api/instances/lab/check"]);
     expect(screen.getByRole("region", { name: "Participants" })).toBeInTheDocument();
   });
 
@@ -95,12 +95,12 @@ describe("HealthPanel", () => {
       expect(this.download).toBe("lab-check.xml");
       expect(this.getAttribute("href")).toBe("blob:junit");
     });
-    render(<HealthPanel name="lab" only={["participant.alpha", "ui.*"]} />);
+    render(<HealthPanel name="lab" />);
     await screen.findByText("1 of 10 containers are not healthy");
     await userEvent.click(screen.getByRole("button", { name: /JUnit/ }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     click.mockRestore();
-    expect(urls[1]).toBe("/api/instances/lab/check?format=junit&only=participant.alpha%2Cui.*");
+    expect(urls[1]).toBe("/api/instances/lab/check?format=junit");
     expect(await (created.mock.calls[0][0] as Blob).text()).toBe("<testsuites/>");
   });
 

@@ -31,12 +31,11 @@ const OVERALL: Record<CheckOverall, { color: string; bg: string; border: string 
 export function HealthPanel({
   name,
   title = "Health",
-  only = [],
   command,
   auto = true,
   last,
-  run,
-  junit,
+  run = fetchCheck,
+  junit = fetchCheckJUnit,
   junitFile = "check",
   runLabel = "Run checks",
   disabled = false,
@@ -44,7 +43,6 @@ export function HealthPanel({
 }: {
   name: string;
   title?: string;
-  only?: string[];
   command?: string;
   auto?: boolean;
   last?: CheckReport;
@@ -58,22 +56,21 @@ export function HealthPanel({
   const [state, setState] = useState<State>({ kind: "idle", last });
   const [showPassing, setShowPassing] = useState(false);
   const [download, setDownload] = useState<{ busy: boolean; error?: string }>({ busy: false });
-  const onlyKey = only.join(",");
 
   const downloadJUnit = useCallback(() => {
     setDownload({ busy: true });
-    (junit ? junit(name) : fetchCheckJUnit(name, onlyKey ? onlyKey.split(",") : [])).then(
+    junit(name).then(
       (xml) => {
         saveText(`${name}-${junitFile}.xml`, "application/xml", xml);
         setDownload({ busy: false });
       },
       (e: unknown) => setDownload({ busy: false, error: failure(e) }),
     );
-  }, [name, onlyKey, junit, junitFile]);
+  }, [name, junit, junitFile]);
 
   const refresh = useCallback(() => {
     setState((s) => ({ kind: "loading", last: s.kind === "ok" ? s.report : s.last }));
-    (run ? run(name) : fetchCheck(name, onlyKey ? onlyKey.split(",") : [])).then(
+    run(name).then(
       (report) => setState({ kind: "ok", report }),
       (e: unknown) =>
         setState((s) => ({
@@ -82,7 +79,7 @@ export function HealthPanel({
           last: s.kind === "loading" ? s.last : undefined,
         })),
     );
-  }, [name, onlyKey, run]);
+  }, [name, run]);
 
   useEffect(() => {
     if (auto) refresh();
