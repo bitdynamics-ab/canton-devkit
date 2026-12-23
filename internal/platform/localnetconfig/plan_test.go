@@ -342,9 +342,13 @@ func TestPlanDiscoversProjectDARs(t *testing.T) {
 	if !abs.Packages[0].DARs[0].Exists {
 		t.Errorf("absolute dar = %+v", abs.Packages[0])
 	}
+	absProject := planOK(t, "version: 1\npackages: [{project: '"+filepath.Join(dir, "app")+"'}]\n", PlanInput{})
+	if dars := absProject.Packages[0].DARs; len(dars) != 1 || dars[0].Name != "my-app" {
+		t.Errorf("absolute project without directories = %+v", absProject.Packages[0])
+	}
 	noDirs := planOK(t, "version: 1\npackages: [{project: app}]\n", PlanInput{})
 	if len(noDirs.Packages[0].DARs) != 0 {
-		t.Errorf("discovery ran without directories: %+v", noDirs.Packages[0])
+		t.Errorf("discovery ran for a relative path without directories: %+v", noDirs.Packages[0])
 	}
 }
 

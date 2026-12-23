@@ -13,17 +13,15 @@ import (
 
 const savedLab = "version: 1\nname: lab\nspliceVersion: 0.10.2\nvalidators: [{name: app-provider}, {name: trader}]\n"
 
-var savedLabProject = DamlProject{Dir: "/lab/app", Default: true}
-
-func planOfYAML(t *testing.T, yaml string) []byte {
+func planOfYAML(t *testing.T, yaml string, project DamlProject) []byte {
 	t.Helper()
 	f, _ := Parse([]byte(yaml))
-	f.UseProject(savedLabProject)
+	f.UseProject(project)
 	plan, issues := NewPlan(f, PlanInput{Instance: "lab"})
 	if HasErrors(issues) {
 		t.Fatal(issues)
 	}
-	data, err := EncodeSavedPlan(plan)
+	data, err := EncodeSavedPlan(plan, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,12 +34,14 @@ func fileInstance(t *testing.T, yaml string) *registry.State {
 	t.Setenv("HOME", t.TempDir())
 	s := registry.NewState("lab", "0.10.2")
 	s.DataDir = t.TempDir()
-	s.Topology = &registry.Topology{Profile: registry.TopologyProfileCustom, Digest: "sha256:lab", Applied: "sha256:lab", Source: "/lab/localnet.yaml", Dirs: []string{"/lab"}, DamlProject: savedLabProject.Dir, DamlProjectDefault: savedLabProject.Default}
+	project := DamlProject{Dir: filepath.Join(t.TempDir(), "app"), Default: true}
+	writeFile(t, filepath.Join(project.Dir, damlProjectFile), "name: app\nversion: 1.0.0\n")
+	s.Topology = &registry.Topology{Profile: registry.TopologyProfileCustom, Digest: "sha256:lab", Applied: "sha256:lab", Source: "/lab/localnet.yaml", Dirs: []string{"/lab"}, DamlProject: project.Dir, DamlProjectDefault: project.Default}
 	if err := registry.Write(s); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(s.DataDir, DirName, InputFile), yaml)
-	writeFile(t, filepath.Join(s.DataDir, DirName, PlanFile), string(planOfYAML(t, yaml)))
+	writeFile(t, filepath.Join(s.DataDir, DirName, PlanFile), string(planOfYAML(t, yaml, project)))
 	return s
 }
 
@@ -51,7 +51,7 @@ func TestSavedInputReadsTheCopyOfTheInstance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(in.YAML) != savedLab || in.Source != "/lab/localnet.yaml" || !slices.Equal(in.Dirs, []string{"/lab"}) || in.Project != savedLabProject {
+	if string(in.YAML) != savedLab || in.Source != "/lab/localnet.yaml" || !slices.Equal(in.Dirs, []string{"/lab"}) || in.Project != (DamlProject{Dir: s.Topology.DamlProject, Default: true}) {
 		t.Errorf("saved input = %+v", in)
 	}
 	if err := os.Remove(filepath.Join(s.DataDir, DirName, InputFile)); err != nil {
@@ -82,7 +82,7 @@ func TestInstanceBaselinePrefersTheSavedPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if base.Plan == nil || base.Basis != BasisSaved || base.SpliceVersion != "0.10.2" || base.Project != savedLabProject || base.RunsHere {
+	if base.Plan == nil || base.Basis != BasisSaved || base.SpliceVersion != "0.10.2" || base.Project != (DamlProject{Dir: s.Topology.DamlProject, Default: true}) || base.RunsHere {
 		t.Fatalf("baseline = %+v", base)
 	}
 	r := PlanReport([]byte(savedLab), PlanOptions{Baseline: InstanceBaseline})
@@ -121,6 +121,23 @@ func TestParseSavedPlanRejectsOtherContent(t *testing.T) {
 	for _, data := range []string{"{", `{"schema_version":1}`, `{"plan":{}}`} {
 		if _, err := ParseSavedPlan([]byte(data)); err == nil || !strings.Contains(err.Error(), PlanFile) {
 			t.Errorf("%s: %v", data, err)
+		}
+	}
+}
+
+func TestUnapplied(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		topo  *registry.Topology
+		wants bool
+	}{
+		{"no config", nil, false},
+		{"no up finished", &registry.Topology{Digest: "sha256:a"}, true},
+		{"the last up finished", &registry.Topology{Digest: "sha256:a", Applied: "sha256:a"}, false},
+		{"the last up did not finish", &registry.Topology{Digest: "sha256:a", Applied: "sha256:a", ApplyPending: true}, true},
+	} {
+		if got := Unapplied(&registry.State{Topology: tc.topo}); got != tc.wants {
+			t.Errorf("%s: Unapplied = %v, want %v", tc.name, got, tc.wants)
 		}
 	}
 }

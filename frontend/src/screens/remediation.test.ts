@@ -34,6 +34,7 @@ describe("remediationForCode", () => {
     "SYNCHRONIZER_BOOTSTRAP_FAILED",
     "REMOTE_CONFIG_UNSUPPORTED",
     "CONFIG_SAVE_FAILED",
+    "PROVISION_FAILED",
   ];
 
   // 7 codes that MUST render a panel — the remaining 2
@@ -51,6 +52,7 @@ describe("remediationForCode", () => {
     "SYNCHRONIZER_BOOTSTRAP_FAILED",
     "REMOTE_CONFIG_UNSUPPORTED",
     "CONFIG_SAVE_FAILED",
+    "PROVISION_FAILED",
   ];
 
   it("undefined code returns null (no panel rendered)", () => {
@@ -115,6 +117,12 @@ describe("remediationForCode", () => {
     const steps = remediationForCode("REMOTE_CONFIG_UNSUPPORTED")!.steps.join(" ");
     expect(steps).toContain("--ignore-remote");
     expect(steps).toContain("`remote` block");
+  });
+
+  it("PROVISION_FAILED names the report and the command that creates the rest", () => {
+    const steps = remediationForCode("PROVISION_FAILED")!.steps.join(" ");
+    expect(steps).toContain("localnetconfig/provision.json");
+    expect(steps).toContain("`dpm localnet up <inst>`");
   });
 
   it("every known code is handled — guards against the silent-default regression", () => {

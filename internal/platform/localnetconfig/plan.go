@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -31,6 +32,8 @@ type PlanInput struct {
 	Instance string
 	Dirs     []string
 	Prior    *types.LocalNetConfigPlan
+
+	Provisioned []types.LocalNetConfigPackagePlan
 }
 
 type planner struct {
@@ -269,14 +272,21 @@ func (p *planner) syncOrder() []string {
 func (p *planner) addPackages() {
 	for i, pkg := range p.f.Packages.List {
 		plan := types.LocalNetConfigPackagePlan{Name: packageName(pkg, p.in.Dirs), UploadTo: pkg.UploadTo, DARs: []types.LocalNetConfigDAR{}}
-		if pkg.DAR != "" {
+		was, gone := p.goneSource(pkg)
+		if gone {
+			plan.Name, plan.Source, plan.Path = cmp.Or(pkg.Name, was.Name), was.Source, was.Path
+			for _, d := range was.DARs {
+				d.Exists = false
+				plan.DARs = append(plan.DARs, d)
+			}
+		} else if pkg.DAR != "" {
 			plan.Source = PackageSourceDAR
 			plan.Path = resolvePath(p.in.Dirs, pkg.DAR)
 			plan.DARs = append(plan.DARs, types.LocalNetConfigDAR{Name: darStem(pkg.DAR), Path: plan.Path, Exists: fileExists(plan.Path)})
 		} else {
 			plan.Source = PackageSourceDaml
 			plan.Path = resolvePath(p.in.Dirs, pkg.Project)
-			if len(p.in.Dirs) > 0 {
+			if canLocate(p.in.Dirs, pkg.Project) {
 				dars, err := DiscoverDARs(plan.Path)
 				if err != nil {
 					p.errorf(itemPath("packages", i)+".project", CodeInvalid, "%s", err)
@@ -290,7 +300,29 @@ func (p *planner) addPackages() {
 				p.plan.Vetting = append(p.plan.Vetting, types.LocalNetConfigVetCell{Package: plan.Name, Node: node, Synchronizer: sync})
 			}
 		}
+		if gone {
+			p.keepPackage(itemPath("packages", i), was, plan)
+		}
 	}
+}
+
+func (p *planner) goneSource(pkg Package) (types.LocalNetConfigPackagePlan, bool) {
+	source, path := PackageSourceDAR, pkg.DAR
+	if path == "" {
+		source, path = PackageSourceDaml, pkg.Project
+	}
+	was, ok := provisionedAt(p.in.Provisioned, p.in.Dirs, source, path)
+	return was, ok && p.in.Prior != nil && !slices.ContainsFunc(candidatePaths(p.in.Dirs, path), func(c string) bool {
+		return !SourceGone(types.LocalNetConfigPackagePlan{Source: source, Path: c})
+	})
+}
+
+func (p *planner) keepPackage(path string, was, now types.LocalNetConfigPackagePlan) {
+	if needs := notYetProvisioned(was, p.in.Prior, now, p.plan); len(needs) > 0 {
+		p.errorf(path, CodeNotFound, "%s is gone, and DevKit needs it to %s", was.Path, strings.Join(needs, " and to "))
+		return
+	}
+	p.warnf(path, CodeNotFound, "%s is gone; package %s stays as the last up left it", was.Path, now.Name)
 }
 
 func (p *planner) upstreamEquivalent() bool {

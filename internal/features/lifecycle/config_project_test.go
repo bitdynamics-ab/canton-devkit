@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile/darfiletest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -17,6 +18,7 @@ func damlProjectDir(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, "daml.yaml"), []byte("name: settlement\nversion: 1.0.0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	darfiletest.Write(t, filepath.Join(dir, ".daml", "dist", "settlement-1.0.0.dar"))
 	return dir
 }
 

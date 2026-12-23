@@ -10,9 +10,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const outputTailLines = 30
+
+var outputGrace = 5 * time.Second
 
 func Tool(pref string) (string, error) {
 	switch pref {
@@ -54,7 +57,9 @@ func Build(ctx context.Context, tool, dir string, all bool) error {
 	var out bytes.Buffer
 	c.Stdout = &out
 	c.Stderr = &out
-	if err := c.Run(); err != nil {
+	c.WaitDelay = outputGrace
+	cancelWithChildren(c)
+	if err := c.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return fmt.Errorf("%s %s in %s: %w\n%s", filepath.Base(tool), strings.Join(args, " "), dir, err, tail(out.String(), outputTailLines))
 	}
 	return nil

@@ -27,6 +27,7 @@ const (
 
 	ErrCodeRemoteConfig ErrorCode = "REMOTE_CONFIG_UNSUPPORTED"
 	ErrCodeSaveConfig   ErrorCode = "CONFIG_SAVE_FAILED"
+	ErrCodeProvision    ErrorCode = "PROVISION_FAILED"
 )
 
 type FriendlyError struct {

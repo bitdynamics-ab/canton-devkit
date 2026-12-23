@@ -28,9 +28,13 @@ func UpCommand(knownProfiles []string) *cobra.Command {
 --file (-f) creates the instance from a LocalNet config, a file that declares
 its validators and synchronizers (write one with localnet config init), or
 from a built-in config: default or multi-sync. Without a name argument or
---name, the instance takes the file's name. up starts the declared validators
-and synchronizers; it does not create the parties, users, wallets and
-packages the file declares.
+--name, the instance takes the file's name. After the services are healthy,
+up provisions what the file declares: it creates the parties, users and
+wallets, taps Amulet until each party holds its declared amulets, and builds,
+uploads and vets the packages. --skip-provision leaves all of that out. When
+provisioning fails, the services stay up, and running up again creates what
+is missing. If you change the file to fix the cause, pass it again with
+--file.
 
 The instance keeps a copy of the file. A later up without --file uses that
 copy, and so does start when it has to run up again, for example because the
@@ -46,7 +50,7 @@ Exit codes:
      valid or that changes what up cannot apply
   2  Docker preflight failure, or a port the instance needs is in use
   3  Timeout / interrupted
-  4  Runtime failure (fetch, compose-up, health check)
+  4  Runtime failure (fetch, compose-up, health check, provisioning)
 
 Supported Splice versions: %s
 "latest" resolves to %s. A LocalNet config without a spliceVersion creates
@@ -124,6 +128,9 @@ a new instance on %s, the newest version qualified for LocalNet configs.`,
 			"with --port-base.")
 	cmd.Flags().BoolVar(&req.IgnoreRemote, "ignore-remote", false,
 		"Start a LocalNet config that has a remote block on this machine. Use it on the remote host itself.")
+	cmd.Flags().BoolVar(&req.SkipProvision, "skip-provision", false,
+		"Start the nodes of the LocalNet config without creating its parties, users, wallets, Amulet balances and packages. "+
+			"A later up without this flag creates them.")
 	progress.AddFlag(cmd, &progressMode)
 	return cmd
 }

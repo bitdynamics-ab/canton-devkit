@@ -79,6 +79,8 @@ type configUp struct {
 	composeFiles []string
 	profiles     []string
 	stub         *composeRunnerStub
+	prov         *fakeProvisionClients
+	cancel       context.CancelFunc
 	upErr        error
 	onWait       func()
 	preflight    bool
@@ -117,7 +119,7 @@ func newConfigUp(t *testing.T) *configUp {
 	stubPublishedPorts(t, func(service string, internal int) (int, bool) {
 		return internal + 20000, service == "canton" && internal != 10013
 	})
-	return &configUp{t: t, projectDir: fakeSpliceProject(t)}
+	return &configUp{t: t, projectDir: fakeSpliceProject(t), prov: fakeProvisioning(t)}
 }
 
 func (u *configUp) run(prog progress.Progress, opts *UpOptions) int {
@@ -134,6 +136,7 @@ func (u *configUp) run(prog progress.Progress, opts *UpOptions) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	u.cancel = cancel
 	return RunUp(ctx, prog, opts)
 }
 
@@ -276,17 +279,6 @@ func TestRunUp_WithoutAConfigSkipsItsSteps(t *testing.T) {
 	}
 }
 
-func TestRunUp_SaysWhatItDoesNotCreate(t *testing.T) {
-	const notice = "does not create the parties, users, wallets and packages"
-	u := newConfigUp(t)
-	if _, rec := u.up("bare", labConfig); rec.warnedOf(notice) {
-		t.Errorf("a config without parties, users and packages warns: %q", rec.warnings)
-	}
-	if code, rec := u.up("parties", labConfig+"    parties: [{hint: bob}]\n"); code != exitcode.ExitSuccess || !rec.warnedOf(notice) {
-		t.Errorf("RunUp = %d, warnings %q", code, rec.warnings)
-	}
-}
-
 func TestRunUp_ReplaysTheSavedConfigWhenNoneIsPassed(t *testing.T) {
 	u := newConfigUp(t)
 	first := u.mustUp("replay", labConfig)
@@ -375,6 +367,9 @@ func TestRunUp_TakesPartiesAndPackagesAgainstTheSavedPlan(t *testing.T) {
 	}
 	if got := savedPlanFor(t, "prov").Parties; len(got) != 1 || got[0].Hint != "bob" {
 		t.Errorf("baseline parties = %+v", got)
+	}
+	if !u.prov.node("beta").parties["bob::beta"] {
+		t.Error("up recorded bob in the baseline without allocating him on beta")
 	}
 	if rec.finished[progress.StepPlan] != "2 generated validators · 0 dedicated synchronizers · changes: provision" {
 		t.Errorf("plan detail = %q", rec.finished[progress.StepPlan])
@@ -607,6 +602,7 @@ func TestUpOptions_CommandNamesTheConfig(t *testing.T) {
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, IgnoreRemote: true}, "localnet up lab --file /lab/localnet.yaml --ignore-remote"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: localnetconfig.BuiltinSource + "multi-sync"}}, "localnet up lab --file multi-sync"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab files/localnet.yaml"}}, "localnet up lab --file " + shellArgument(runtime.GOOS, "/lab files/localnet.yaml")},
+		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, SkipProvision: true}, "localnet up lab --file /lab/localnet.yaml --skip-provision"},
 	} {
 		if got := tc.opts.command(); got != tc.want {
 			t.Errorf("command = %q, want %q", got, tc.want)

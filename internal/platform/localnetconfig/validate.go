@@ -11,11 +11,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 type ValidateEnv struct {
-	Dirs []string
+	Dirs        []string
+	Provisioned []types.LocalNetConfigPackagePlan
 }
 
 var (
@@ -480,7 +482,7 @@ func packageName(pkg Package, dirs []string) string {
 		return pkg.Name
 	case pkg.DAR != "":
 		return darStem(pkg.DAR)
-	case pkg.Project != "" && len(dirs) == 0:
+	case pkg.Project != "" && !canLocate(dirs, pkg.Project):
 		return filepath.Clean(pkg.Project)
 	case pkg.Project != "":
 		return projectName(resolvePath(dirs, pkg.Project))
@@ -542,14 +544,7 @@ func (v *validation) vet(path string, vet map[string][]string, targets []string)
 }
 
 func (v *validation) locateFile(rel string) (string, os.FileInfo, bool) {
-	candidates := []string{rel}
-	if !filepath.IsAbs(rel) {
-		candidates = candidates[:0]
-		for _, dir := range v.env.Dirs {
-			candidates = append(candidates, filepath.Join(dir, rel))
-		}
-	}
-	for _, c := range candidates {
+	for _, c := range candidatePaths(v.env.Dirs, rel) {
 		if info, err := os.Stat(c); err == nil {
 			return c, info, true
 		}
@@ -557,26 +552,41 @@ func (v *validation) locateFile(rel string) (string, os.FileInfo, bool) {
 	return "", nil, false
 }
 
+func canLocate(dirs []string, path string) bool {
+	return len(dirs) > 0 || filepath.IsAbs(path)
+}
+
+func (v *validation) lookedIn(path string) string {
+	if filepath.IsAbs(path) {
+		return ""
+	}
+	return " (looked in " + strings.Join(v.env.Dirs, ", ") + ")"
+}
+
 func (v *validation) darFile(path, rel string) {
-	if len(v.env.Dirs) == 0 {
+	if !canLocate(v.env.Dirs, rel) {
 		return
 	}
 	_, info, ok := v.locateFile(rel)
 	switch {
+	case !ok && v.provisioned(PackageSourceDAR, rel):
 	case !ok:
-		v.errorf(path, CodeNotFound, "%s not found (looked in %s)", rel, strings.Join(v.env.Dirs, ", "))
+		v.errorf(path, CodeNotFound, "%s not found%s", rel, v.lookedIn(rel))
 	case info.IsDir():
 		v.errorf(path, CodeInvalid, "%s is a directory; use project for a Daml project", rel)
 	}
 }
 
 func (v *validation) projectDir(path, rel string) {
-	if len(v.env.Dirs) == 0 {
+	if !canLocate(v.env.Dirs, rel) {
 		return
 	}
 	dir, info, ok := v.locateFile(rel)
+	if !ok && v.provisioned(PackageSourceDaml, rel) {
+		return
+	}
 	if !ok || !info.IsDir() {
-		v.errorf(path, CodeNotFound, "project directory %s not found (looked in %s)", rel, strings.Join(v.env.Dirs, ", "))
+		v.errorf(path, CodeNotFound, "project directory %s not found%s", rel, v.lookedIn(rel))
 		return
 	}
 	for _, marker := range []string{"daml.yaml", "multi-package.yaml"} {
@@ -584,5 +594,12 @@ func (v *validation) projectDir(path, rel string) {
 			return
 		}
 	}
-	v.errorf(path, CodeNotFound, "no daml.yaml or multi-package.yaml in %s", dir)
+	if !v.provisioned(PackageSourceDaml, rel) {
+		v.errorf(path, CodeNotFound, "no daml.yaml or multi-package.yaml in %s", dir)
+	}
+}
+
+func (v *validation) provisioned(source, rel string) bool {
+	_, ok := provisionedAt(v.env.Provisioned, v.env.Dirs, source, rel)
+	return ok
 }

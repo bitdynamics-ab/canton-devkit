@@ -17,6 +17,7 @@ const (
 	DirName         = "localnetconfig"
 	InputFile       = "localnet.yaml"
 	PlanFile        = "plan.json"
+	ProvisionFile   = "provision.json"
 	savedPlanSchema = 1
 )
 
@@ -24,6 +25,7 @@ type savedPlan struct {
 	SchemaVersion int                       `json:"schema_version"`
 	DevKitVersion string                    `json:"devkit_version"`
 	Plan          *types.LocalNetConfigPlan `json:"plan"`
+	Provisioned   []string                  `json:"provisioned,omitempty"`
 }
 
 var ErrLostBaseline = errors.New("its saved plan is missing")
@@ -33,7 +35,7 @@ func FromFile(s *registry.State) bool {
 }
 
 func Unapplied(s *registry.State) bool {
-	return FromFile(s) && s.Topology.Applied == ""
+	return FromFile(s) && (s.Topology.Applied == "" || s.Topology.ApplyPending)
 }
 
 func SavedInput(s *registry.State) (*Input, error) {
@@ -44,7 +46,11 @@ func SavedInput(s *registry.State) (*Input, error) {
 	if err != nil {
 		return nil, fmt.Errorf("instance %s was created from a LocalNet config, but its copy cannot be read (%w); pass the file again with --file", s.Name, err)
 	}
-	return &Input{YAML: data, Source: s.Topology.Source, Dirs: s.Topology.Dirs, Project: SavedProject(s)}, nil
+	in := &Input{YAML: data, Source: s.Topology.Source, Dirs: s.Topology.Dirs, Project: SavedProject(s)}
+	if provisioned, err := ProvisionedPackages(s); err == nil {
+		in.Provisioned = provisioned
+	}
+	return in, nil
 }
 
 func SavedProject(s *registry.State) DamlProject {
@@ -63,8 +69,8 @@ func RunsHere(s *registry.State) bool {
 	return f != nil && f.Remote != nil
 }
 
-func EncodeSavedPlan(plan *types.LocalNetConfigPlan) ([]byte, error) {
-	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan}, "", "  ")
+func EncodeSavedPlan(plan *types.LocalNetConfigPlan, provisioned []string) ([]byte, error) {
+	data, err := json.MarshalIndent(savedPlan{SchemaVersion: savedPlanSchema, DevKitVersion: buildinfo.Version(), Plan: plan, Provisioned: provisioned}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +78,14 @@ func EncodeSavedPlan(plan *types.LocalNetConfigPlan) ([]byte, error) {
 }
 
 func ParseSavedPlan(data []byte) (*types.LocalNetConfigPlan, error) {
+	saved, err := parseSavedPlan(data)
+	if err != nil {
+		return nil, err
+	}
+	return saved.Plan, nil
+}
+
+func parseSavedPlan(data []byte) (*savedPlan, error) {
 	var saved savedPlan
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, fmt.Errorf("read %s: %w", PlanFile, err)
@@ -79,10 +93,18 @@ func ParseSavedPlan(data []byte) (*types.LocalNetConfigPlan, error) {
 	if saved.SchemaVersion != savedPlanSchema || saved.Plan == nil {
 		return nil, fmt.Errorf("%s has schema version %d; this DevKit reads version %d", PlanFile, saved.SchemaVersion, savedPlanSchema)
 	}
-	return saved.Plan, nil
+	return &saved, nil
 }
 
 func SavedPlan(s *registry.State) (*types.LocalNetConfigPlan, error) {
+	saved, err := readSavedPlan(s)
+	if saved == nil || err != nil {
+		return nil, err
+	}
+	return saved.Plan, nil
+}
+
+func readSavedPlan(s *registry.State) (*savedPlan, error) {
 	if !FromFile(s) {
 		return nil, nil
 	}
@@ -94,11 +116,11 @@ func SavedPlan(s *registry.State) (*types.LocalNetConfigPlan, error) {
 	if err != nil {
 		return nil, unreadablePlan(s, err)
 	}
-	plan, err := ParseSavedPlan(data)
+	saved, err := parseSavedPlan(data)
 	if err != nil {
 		return nil, unreadablePlan(s, fmt.Errorf("%s: %w", path, err))
 	}
-	return plan, nil
+	return saved, nil
 }
 
 func planPath(s *registry.State) string {

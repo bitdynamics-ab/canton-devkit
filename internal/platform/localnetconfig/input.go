@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -19,6 +20,8 @@ type Input struct {
 	Source  string
 	Dirs    []string
 	Project DamlProject
+
+	Provisioned []types.LocalNetConfigPackagePlan
 }
 
 func ReadInput(arg string) (*Input, error) {

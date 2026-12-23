@@ -278,6 +278,7 @@ types.CreateInstanceRequest {
   config_yaml string
   config_base_dir string
   ignore_remote bool
+  skip_provision bool
 }
 
 types.Credential {

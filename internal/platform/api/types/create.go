@@ -10,6 +10,7 @@ type CreateInstanceRequest struct {
 	ConfigYAML        string   `json:"config_yaml,omitempty"`
 	ConfigBaseDir     string   `json:"config_base_dir,omitempty"`
 	IgnoreRemote      bool     `json:"ignore_remote,omitempty"`
+	SkipProvision     bool     `json:"skip_provision,omitempty"`
 }
 
 type CreateInstanceAccepted struct {

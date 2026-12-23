@@ -110,6 +110,15 @@ export function remediationForCode(code?: ErrorCode): Remediation | null {
           "Then run `dpm localnet up <inst>` again. The instance keeps its data and starts from the same file.",
         ],
       };
+    case "PROVISION_FAILED":
+      return {
+        title: "The LocalNet is up, but not everything the config declares was created",
+        steps: [
+          "The message names the party, user, wallet or package that failed. `localnetconfig/provision.json` in the instance's folder under ~/.canton-devkit/localnet lists what was done before it.",
+          "For a package, check its project or DAR under `packages` in the file. Building a project needs `dpm` or `daml` on the PATH of DevKit.",
+          "Then run `dpm localnet up <inst>` again, with `--file <file>` if you changed the file. It keeps the ledger data and creates only what is missing.",
+        ],
+      };
     case "PREFLIGHT_FAILED":
     case undefined:
       return null;

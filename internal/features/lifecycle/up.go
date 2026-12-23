@@ -53,6 +53,7 @@ type UpOptions struct {
 	Config       *localnetconfig.Input
 	IgnoreRemote bool
 
+	SkipProvision bool
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -69,6 +70,7 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 		IgnoreRemote:      req.IgnoreRemote,
+		SkipProvision:     req.SkipProvision,
 	}
 	if req.ConfigYAML != "" {
 		opts.Config = &localnetconfig.Input{YAML: []byte(req.ConfigYAML), Project: localnetconfig.CurrentProject()}
@@ -548,21 +550,30 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			masker.Mask(c.JWT)
 		}
 	}
-	if err := run.saveBaseline(state); err != nil {
-		markFailed(state, prog.Err())
-		prog.FailStep(progress.StepCaptureJWTs, "Could not save the plan of the LocalNet config",
-			progress.WithCode(fmt.Errorf("%w; the services are up, but run up again so DevKit records what it applied", err), ErrCodeSaveConfig))
-		return exitcode.ExitRuntimeFailure
+	provisioning := run.provisions(opts)
+	if !provisioning {
+		if err := run.markRunning(state); err != nil {
+			return failSavedPlan(prog, progress.StepCaptureJWTs, state, err)
+		}
 	}
 	prog.FinishStep(progress.StepCaptureJWTs, "")
-	if run.declaresUsage() {
-		prog.Warn("up started the validators and synchronizers of the LocalNet config; it does not create the parties, users, wallets and packages that the file declares")
+	if run.declaresItems() && opts.SkipProvision {
+		prog.Warn("skipped provisioning the parties, users, wallets, Amulet balances and packages of the LocalNet config (--skip-provision)")
 	}
-	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
 	if err := registry.Write(state); err != nil {
 		prog.Warn(fmt.Sprintf("services healthy but registry write failed: %s", err))
+	}
+
+	if provisioning {
+		if code := run.provisionStep(ctx, prog, state); code != exitcode.ExitSuccess {
+			return code
+		}
+		state.LastUpTimings = timer.Timings()
+		if err := registry.Write(state); err != nil {
+			prog.Warn(fmt.Sprintf("provisioned but registry write failed: %s", err))
+		}
 	}
 
 	if hasObservabilityProfile {

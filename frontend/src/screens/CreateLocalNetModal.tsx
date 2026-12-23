@@ -301,7 +301,10 @@ function ModalHeader({
       title = `${stage.accepted.instance} is ready`;
       subtitle = "";
     } else if (progress.banner.kind === "failed") {
-      title = `Failed to bring up ${stage.accepted.instance}`;
+      title =
+        progress.banner.step === "provision"
+          ? `${stage.accepted.instance} is up, but not fully set up`
+          : `Failed to bring up ${stage.accepted.instance}`;
       subtitle = progress.banner.summary ?? "see step detail below";
     } else if (progress.banner.kind === "cancelled") {
       title = `Cancelled · ${stage.accepted.instance}`;

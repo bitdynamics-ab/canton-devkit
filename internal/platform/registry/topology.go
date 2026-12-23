@@ -48,6 +48,7 @@ type Topology struct {
 	DamlProjectDefault bool           `json:"daml_project_default,omitempty"`
 	Digest             string         `json:"digest,omitempty"`
 	Applied            string         `json:"applied,omitempty"`
+	ApplyPending       bool           `json:"apply_pending,omitempty"`
 }
 
 type Participant struct {

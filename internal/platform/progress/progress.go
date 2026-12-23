@@ -22,6 +22,7 @@ const (
 	StepBootstrapSynchronizers Step = "bootstrap_synchronizers"
 	StepLoadConfig             Step = "load_config"
 	StepPlan                   Step = "plan"
+	StepProvision              Step = "provision"
 )
 
 const (
@@ -54,6 +55,7 @@ func UpSteps() []Step {
 		StepWaitHealthy,
 		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
+		StepProvision,
 	}
 }
 
@@ -95,6 +97,7 @@ var stepLabel = map[Step]string{
 	StepBootstrapSynchronizers: "Bootstrapping dedicated synchronizers",
 	StepLoadConfig:             "Loading the LocalNet config",
 	StepPlan:                   "Planning the LocalNet",
+	StepProvision:              "Provisioning parties, users, wallets and packages",
 
 	StepStopServices:    "Stopping services",
 	StepQuiesce:         "Pausing writers",
@@ -110,6 +113,7 @@ var textVisibleSteps = map[Step]bool{
 	StepWaitHealthy:   true,
 
 	StepBootstrapSynchronizers: true,
+	StepProvision:              true,
 }
 
 func (t *TextProgress) StartStep(step Step, detail string) {

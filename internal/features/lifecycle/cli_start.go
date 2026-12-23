@@ -19,8 +19,8 @@ current status:
 
   - stopped with runtime state present: start existing services
   - stopped with runtime state removed: recreate services
-  - created from a LocalNet config, and no up has finished yet: run up
-    again with the saved config
+  - created from a LocalNet config, and the last up with it did not finish:
+    run up again with the saved config
   - not registered yet: create and start the LocalNet
   - already running: no action
   - paused: use 'localnet resume' instead

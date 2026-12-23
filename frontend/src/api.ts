@@ -289,6 +289,7 @@ export interface CreateInstanceRequest {
   config_yaml?: string;
   config_base_dir?: string;
   ignore_remote?: boolean;
+  skip_provision?: boolean;
 }
 
 export interface CreateInstanceAcceptedResponse {
@@ -336,7 +337,8 @@ export type ErrorCode =
   | "CONTAINER_UNHEALTHY"
   | "SYNCHRONIZER_BOOTSTRAP_FAILED"
   | "REMOTE_CONFIG_UNSUPPORTED"
-  | "CONFIG_SAVE_FAILED";
+  | "CONFIG_SAVE_FAILED"
+  | "PROVISION_FAILED";
 
 export interface PreflightSection {
   title: string;
@@ -1209,7 +1211,8 @@ export type StepName =
   | "start_services"
   | "wait_healthy"
   | "bootstrap_synchronizers"
-  | "capture_jwts";
+  | "capture_jwts"
+  | "provision";
 
 export const STEP_ORDER: StepName[] = [
   "load_config",
@@ -1223,12 +1226,14 @@ export const STEP_ORDER: StepName[] = [
   "wait_healthy",
   "bootstrap_synchronizers",
   "capture_jwts",
+  "provision",
 ];
 
 export const OPTIONAL_STEPS: StepName[] = [
   "load_config",
   "plan",
   "bootstrap_synchronizers",
+  "provision",
 ];
 
 export const STEP_LABELS: Record<StepName, string> = {
@@ -1243,6 +1248,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   wait_healthy: "Wait for services to become healthy",
   bootstrap_synchronizers: "Bootstrap dedicated synchronizers",
   capture_jwts: "Capture JWTs · register endpoints",
+  provision: "Provision parties, users, wallets and packages",
 };
 
 export type OperationStepName =

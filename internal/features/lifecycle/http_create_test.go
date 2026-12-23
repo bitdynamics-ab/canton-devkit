@@ -63,6 +63,12 @@ func TestCreate_ValidationRejectsBadName(t *testing.T) {
 			wantTag:  "INVALID_REQUEST",
 		},
 		{
+			name:     "a relative package path without a base dir",
+			body:     `{"name":"lab","config_yaml":"version: 1\npackages: [{dar: deps/app.dar}]\n"}`,
+			wantCode: http.StatusBadRequest,
+			wantTag:  "INVALID_REQUEST",
+		},
+		{
 			name:     "a config without a name",
 			body:     `{"config_yaml":"version: 1\n"}`,
 			wantCode: http.StatusBadRequest,

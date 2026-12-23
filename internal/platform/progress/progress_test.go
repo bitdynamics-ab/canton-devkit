@@ -28,6 +28,12 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 			want:   "Starting services...\n",
 		},
 		{
+			name:   "provision, no detail",
+			step:   StepProvision,
+			detail: "",
+			want:   "Provisioning parties, users, wallets and packages...\n",
+		},
+		{
 			name:   "wait_healthy, no detail",
 			step:   StepWaitHealthy,
 			detail: "",
@@ -204,6 +210,7 @@ func TestStepConstants_AllHaveLabels(t *testing.T) {
 		StepWaitHealthy,
 		StepBootstrapSynchronizers,
 		StepCaptureJWTs,
+		StepProvision,
 		StepStopServices,
 		StepQuiesce,
 		StepDumpDatabase,

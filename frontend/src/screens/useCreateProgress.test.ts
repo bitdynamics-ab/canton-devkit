@@ -201,6 +201,12 @@ describe("visibleSteps", () => {
     const steps = visibleSteps(planning.perStep);
     expect(steps.slice(0, 5)).toEqual(["load_config", "resolve_version", "acquire_lock", "plan", "preflight"]);
   });
+
+  it("shows the provisioning of a LocalNet config only when it starts, after the endpoints", () => {
+    expect(visibleSteps(INITIAL_STATE.perStep)).not.toContain("provision");
+    const started = reducer(INITIAL_STATE, { kind: "step.started", step: "provision" });
+    expect(visibleSteps(started.perStep).slice(-2)).toEqual(["capture_jwts", "provision"]);
+  });
 });
 
 describe("parseEventId", () => {

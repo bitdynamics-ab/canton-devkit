@@ -57,7 +57,7 @@ func TestRunStart_FinishesTheUpOfAConfigInstance(t *testing.T) {
 	if code != exitcode.ExitSuccess || u.stub.upCalls != 1 || !slices.Contains(rec.started, progress.StepLoadConfig) {
 		t.Fatalf("start = %d, steps %v: %s", code, rec.started, out)
 	}
-	if want := "no up of \"lab\" has finished with its LocalNet config"; !strings.Contains(out, want) {
+	if want := "the last up of \"lab\" with its LocalNet config did not finish"; !strings.Contains(out, want) {
 		t.Errorf("start says %q, want %q", out, want)
 	}
 	if s := readState(t, "lab"); s.Status != registry.StatusRunning || s.Topology.Applied != savedPlanFor(t, "lab").Digest {

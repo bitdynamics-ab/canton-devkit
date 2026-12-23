@@ -307,7 +307,29 @@ func TestValidateResolvesPackagePaths(t *testing.T) {
 		t.Errorf("issues:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
 	if got := validateSrc(t, src, ValidateEnv{}); len(got) != 0 {
-		t.Errorf("without dirs the files are not checked: %v", got)
+		t.Errorf("without dirs the relative paths are not checked: %v", got)
+	}
+}
+
+func TestValidateChecksAbsolutePathsWithoutDirs(t *testing.T) {
+	dir := t.TempDir()
+	missing, empty := filepath.Join(dir, "gone.dar"), filepath.Join(dir, "empty")
+	writeFile(t, filepath.Join(empty, "README"), "")
+	src := "version: 1\npackages:\n" +
+		"  - dar: '" + missing + "'\n" +
+		"  - {name: folder, dar: '" + empty + "'}\n" +
+		"  - project: '" + empty + "'\n" +
+		"  - project: '" + filepath.Join(dir, "nowhere") + "'\n"
+	want := []string{
+		"error packages[0].dar: " + missing + " not found",
+		"error packages[1].dar: " + empty + " is a directory; use project for a Daml project",
+		"error packages[2].project: no daml.yaml or multi-package.yaml in " + empty,
+		"error packages[3].project: project directory " + filepath.Join(dir, "nowhere") + " not found",
+	}
+	for _, dirs := range [][]string{nil, {t.TempDir()}} {
+		if got := validateSrc(t, src, ValidateEnv{Dirs: dirs}); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("with dirs %v:\n  %s\nwant:\n  %s", dirs, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+		}
 	}
 }
 

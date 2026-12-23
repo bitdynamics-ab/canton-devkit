@@ -7,7 +7,7 @@
 // backend's handleCreate handler.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { CreateLocalNetModal } from "./CreateLocalNetModal";
 
@@ -156,5 +156,45 @@ describe("CreateLocalNetModal observability toggles", () => {
     await waitFor(() => expect(captured.lastPostBody).toBeDefined());
     const body = captured.lastPostBody as { profiles?: string[] };
     expect(body.profiles ?? []).not.toContain("tokens-v2");
+  });
+});
+
+describe("CreateLocalNetModal run that failed", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["wait_healthy", "CONTAINER_UNHEALTHY", "Failed to bring up demo"],
+    ["provision", "PROVISION_FAILED", "demo is up, but not fully set up"],
+  ])("names what failed in %s", async (step, code, title) => {
+    const sources: { onmessage: ((ev: MessageEvent) => void) | null }[] = [];
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        onmessage: ((ev: MessageEvent) => void) | null = null;
+        constructor() {
+          sources.push(this);
+        }
+        close() {}
+      } as unknown as typeof EventSource,
+    );
+    stubFetch({});
+    render(
+      <Providers>
+        <CreateLocalNetModal open onClose={() => {}} />
+      </Providers>,
+    );
+    fireEvent.change(await screen.findByPlaceholderText(/demo, pr-841/), { target: { value: "demo" } });
+    const create = screen.getByRole("button", { name: /create localnet/i });
+    await waitFor(() => expect(create).not.toBeDisabled());
+    fireEvent.click(create);
+    await waitFor(() => expect(sources).toHaveLength(1));
+    act(() => {
+      sources[0].onmessage?.({
+        data: JSON.stringify({ kind: "step.failed", step, summary: "Failed", cause: "the cause", error_code: code }),
+      } as MessageEvent);
+    });
+    expect(screen.getByText(title)).toBeInTheDocument();
   });
 });
