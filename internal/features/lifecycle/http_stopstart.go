@@ -131,8 +131,8 @@ func startBringUp(w http.ResponseWriter, name, version string, hub *stream.Hub) 
 	opts := &UpOptions{Name: name, Version: version}
 	go func() {
 		defer cancelJob()
-		defer hub.ClearBuffer(topic)
 		defer jobs.Unregister(name)
+		defer hub.EndBuffer(topic, progress.EndedBufferTTL)
 		prog := progress.NewSSEProgress(hub, name, types.OperationUp)
 		exitCode := runUp(jobCtx, prog, opts)
 		log.Printf("start (bring-up) instance %q: exit_code=%d", name, exitCode)

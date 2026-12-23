@@ -34,6 +34,7 @@ type topicBuffer struct {
 	mu     sync.Mutex
 	events []Event
 	cap    int
+	ended  bool
 }
 
 func newTopicBuffer(cap int) *topicBuffer {
@@ -98,7 +99,7 @@ func (h *Hub) EnableBuffering(topic string, cap int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	existing, ok := h.topicBuffers[topic]
-	if !ok {
+	if !ok || existing.ended {
 		h.topicBuffers[topic] = newTopicBuffer(cap)
 		return
 	}
@@ -117,6 +118,23 @@ func (h *Hub) ClearBuffer(topic string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.topicBuffers, topic)
+}
+
+func (h *Hub) EndBuffer(topic string, keep time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	buf, ok := h.topicBuffers[topic]
+	if !ok {
+		return
+	}
+	buf.ended = true
+	time.AfterFunc(keep, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.topicBuffers[topic] == buf {
+			delete(h.topicBuffers, topic)
+		}
+	})
 }
 
 func (h *Hub) Subscribe(topics ...string) (<-chan Event, func()) {

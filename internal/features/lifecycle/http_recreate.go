@@ -59,8 +59,8 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 
 		go func() {
 			defer cancelJob()
-			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(name)
+			defer hub.EndBuffer(topic, progress.EndedBufferTTL)
 			recreateWork(jobCtx, hub, name, recordedVersion)
 		}()
 

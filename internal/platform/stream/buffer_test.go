@@ -2,9 +2,11 @@ package stream
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -113,6 +115,61 @@ func TestHub_ClearBuffer_DropsReplayEvents(t *testing.T) {
 		t.Errorf("unexpected event after ClearBuffer: %+v", ev)
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+func replayed(h *Hub, topic string) []string {
+	ch, cancel := h.SubscribeWithReplay(topic)
+	defer cancel()
+	ids := []string{}
+	for len(ch) > 0 {
+		ids = append(ids, (<-ch).ID)
+	}
+	return ids
+}
+
+func TestHub_EndBuffer(t *testing.T) {
+	const topic = "instance:ended"
+	publish := func(h *Hub, id string) { h.Publish(Event{SchemaVersion: 1, Topic: topic, ID: id}) }
+
+	t.Run("replays the ended run until it expires", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := New()
+			defer h.Close()
+			h.EnableBuffering(topic, 8)
+			publish(h, "failed")
+			h.EndBuffer(topic, time.Minute)
+			time.Sleep(59 * time.Second)
+			if got := replayed(h, topic); !slices.Equal(got, []string{"failed"}) {
+				t.Fatalf("replayed %q before the buffer expired", got)
+			}
+			time.Sleep(2 * time.Second)
+			if got := replayed(h, topic); len(got) != 0 {
+				t.Fatalf("replayed %q after the buffer expired", got)
+			}
+		})
+	})
+
+	t.Run("a new run starts empty and outlives the old expiry", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := New()
+			defer h.Close()
+			h.EnableBuffering(topic, 8)
+			publish(h, "old")
+			h.EndBuffer(topic, time.Minute)
+			h.EnableBuffering(topic, 8)
+			publish(h, "new")
+			time.Sleep(2 * time.Minute)
+			if got := replayed(h, topic); !slices.Equal(got, []string{"new"}) {
+				t.Fatalf("replayed %q, want only the new run", got)
+			}
+		})
+	})
+
+	t.Run("without a buffer", func(t *testing.T) {
+		h := New()
+		defer h.Close()
+		h.EndBuffer(topic, time.Minute)
+	})
 }
 
 func TestHub_EnableBuffering_IsIdempotent(t *testing.T) {

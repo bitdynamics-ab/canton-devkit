@@ -54,7 +54,10 @@ func PublishCancelled(hub *stream.Hub, name, reason string) {
 	})
 }
 
-const BufferCap = 128
+const (
+	BufferCap      = 128
+	EndedBufferTTL = time.Minute
+)
 
 type operationProgress struct {
 	*SSEProgress

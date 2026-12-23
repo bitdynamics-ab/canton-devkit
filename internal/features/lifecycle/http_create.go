@@ -160,8 +160,8 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 
 		go func() {
 			defer cancelJob()
-			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(req.Name)
+			defer hub.EndBuffer(topic, progress.EndedBufferTTL)
 
 			prog := progress.NewSSEProgress(hub, req.Name, types.OperationUp)
 			exitCode := runUp(jobCtx, prog, opts)
