@@ -1,0 +1,120 @@
+package harness
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"slices"
+)
+
+type Ledger struct {
+	URL   string
+	Token string
+}
+
+type Holding struct {
+	ContractID string
+	Amount     string
+}
+
+func (l Ledger) Holdings(party string) ([]Holding, error) {
+	var end struct {
+		Offset int64 `json:"offset"`
+	}
+	if err := l.call(http.MethodGet, "/v2/state/ledger-end", nil, &end); err != nil {
+		return nil, err
+	}
+	wildcard := map[string]any{"identifierFilter": map[string]any{
+		"WildcardFilter": map[string]any{"value": map[string]any{"includeCreatedEventBlob": false}},
+	}}
+	request := map[string]any{
+		"activeAtOffset": end.Offset,
+		"eventFormat": map[string]any{
+			"verbose":        true,
+			"filtersByParty": map[string]any{party: map[string]any{"cumulative": []any{wildcard}}},
+		},
+	}
+	var active []struct {
+		ContractEntry struct {
+			JSActiveContract *struct {
+				CreatedEvent struct {
+					ContractID     string `json:"contractId"`
+					CreateArgument any    `json:"createArgument"`
+				} `json:"createdEvent"`
+			} `json:"JsActiveContract"`
+		} `json:"contractEntry"`
+	}
+	if err := l.call(http.MethodPost, "/v2/state/active-contracts", request, &active); err != nil {
+		return nil, err
+	}
+	var holdings []Holding
+	for _, entry := range active {
+		contract := entry.ContractEntry.JSActiveContract
+		if contract == nil {
+			continue
+		}
+		if amount, ok := findAmount(contract.CreatedEvent.CreateArgument); ok {
+			holdings = append(holdings, Holding{ContractID: contract.CreatedEvent.ContractID, Amount: amount})
+		}
+	}
+	slices.SortFunc(holdings, func(a, b Holding) int {
+		return bytes.Compare([]byte(a.ContractID), []byte(b.ContractID))
+	})
+	return holdings, nil
+}
+
+func (l Ledger) call(method, path string, body, into any) error {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequest(method, l.URL+path, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+l.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := localClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s %s: HTTP %d: %s", method, path, resp.StatusCode, data)
+	}
+	return json.Unmarshal(data, into)
+}
+
+func findAmount(value any) (string, bool) {
+	switch v := value.(type) {
+	case map[string]any:
+		if amount, ok := v["amount"].(string); ok {
+			if r, ok := new(big.Rat).SetString(amount); ok {
+				return r.RatString(), true
+			}
+		}
+		for _, child := range v {
+			if amount, ok := findAmount(child); ok {
+				return amount, true
+			}
+		}
+	case []any:
+		for _, child := range v {
+			if amount, ok := findAmount(child); ok {
+				return amount, true
+			}
+		}
+	}
+	return "", false
+}

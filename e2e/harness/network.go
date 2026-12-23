@@ -1,0 +1,96 @@
+package harness
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/emptypb"
+)
+
+const probeTimeout = 15 * time.Second
+
+func dialLocalhost(ctx context.Context, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		addr = net.JoinHostPort("127.0.0.1", port)
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+}
+
+var localClient = &http.Client{
+	Timeout: probeTimeout,
+	Transport: &http.Transport{DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+		return dialLocalhost(ctx, addr)
+	}},
+}
+
+func ProbeHTTP(target string) error {
+	resp, err := localClient.Get(target)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK || len(body) == 0 {
+		return fmt.Errorf("GET %s: HTTP %d, %d bytes", target, resp.StatusCode, len(body))
+	}
+	return nil
+}
+
+func ProbeJSONLedger(base string) error {
+	return ProbeHTTP(strings.TrimRight(base, "/") + "/v2/version")
+}
+
+func ProbeGRPCLedger(target string) error {
+	conn, err := grpc.NewClient("passthrough:///"+target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(dialLocalhost))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	err = conn.Invoke(ctx, "/com.daml.ledger.api.v2.VersionService/GetLedgerApiVersion",
+		&emptypb.Empty{}, &emptypb.Empty{})
+	if err != nil {
+		return fmt.Errorf("ledger version over gRPC at %s: %w", target, err)
+	}
+	return nil
+}
+
+func ProbeEndpoint(key, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	switch {
+	case u.Scheme == "http" && strings.HasPrefix(key, "participant_json_"):
+		return ProbeJSONLedger(raw)
+	case u.Scheme == "http":
+		return ProbeHTTP(raw)
+	case u.Scheme == "grpc":
+		return ProbeGRPCLedger(u.Host)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	conn, err := dialLocalhost(ctx, u.Host)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
