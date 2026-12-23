@@ -4,6 +4,14 @@
 canton-devkit
   flags: --via-dpm (hidden)
 canton-devkit localnet
+canton-devkit localnet config
+canton-devkit localnet config init
+  flags: --force, --out, --profile
+canton-devkit localnet config plan
+  flags: --format, --name
+canton-devkit localnet config schema
+canton-devkit localnet config validate
+  flags: --format, --splice, --strict
 canton-devkit localnet container
 canton-devkit localnet container list [aliases: ls, ps]
   flags: --format
@@ -153,6 +161,10 @@ tokens-v2
 [HTTP]
 /
 /api/
+GET /api/config/builtins
+POST /api/config/plan
+GET /api/config/schema
+POST /api/config/validate
 GET /api/dar/watch/events
 POST /api/dar/watch/publish
 GET /api/doctor

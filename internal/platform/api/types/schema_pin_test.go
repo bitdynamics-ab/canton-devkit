@@ -29,6 +29,9 @@ func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 		TokenHoldingsResponse{},
 		TokenIdentityResponse{},
 		TokenListResponse{},
+		LocalNetConfigBuiltinsResponse{},
+		LocalNetConfigPlanResponse{},
+		LocalNetConfigValidateResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}

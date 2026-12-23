@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 2,
+  "warnings": 5,
+  "issues": [
+    {
+      "path": "validators",
+      "line": 4,
+      "column": 1,
+      "severity": "error",
+      "code": "limit",
+      "message": "at most 10 validators are supported (got 11)"
+    },
+    {
+      "path": "dedicatedSynchronizers",
+      "line": 5,
+      "column": 1,
+      "severity": "error",
+      "code": "limit",
+      "message": "at most 4 dedicated synchronizers are supported (got 5)"
+    },
+    {
+      "path": "dedicatedSynchronizers.s1",
+      "line": 6,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    },
+    {
+      "path": "dedicatedSynchronizers.s2",
+      "line": 7,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    },
+    {
+      "path": "dedicatedSynchronizers.s3",
+      "line": 8,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    },
+    {
+      "path": "dedicatedSynchronizers.s4",
+      "line": 9,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    },
+    {
+      "path": "dedicatedSynchronizers.s5",
+      "line": 10,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    }
+  ]
+}

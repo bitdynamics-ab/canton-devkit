@@ -59,6 +59,11 @@ func schemaShapeRoots() []any {
 		TokenIdentityResponse{},
 		TokenListResponse{},
 		TokenRef{},
+		LocalNetConfigBuiltinsResponse{},
+		LocalNetConfigPlanRequest{},
+		LocalNetConfigPlanResponse{},
+		LocalNetConfigValidateRequest{},
+		LocalNetConfigValidateResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -394,6 +399,188 @@ types.ListResponse {
   schema_version int
   instances []types.InstanceSummary
   warning string
+}
+
+types.LocalNetConfigBuiltin {
+  name string
+  yaml string
+}
+
+types.LocalNetConfigBuiltinsResponse {
+  schema_version int
+  builtins []types.LocalNetConfigBuiltin
+}
+
+types.LocalNetConfigChange {
+  class string
+  path string
+  before string
+  after string
+  reason string
+}
+
+types.LocalNetConfigChanges {
+  instance string
+  basis string
+  class string
+  items []types.LocalNetConfigChange
+}
+
+types.LocalNetConfigConnection {
+  synchronizer string
+  priority int
+}
+
+types.LocalNetConfigDAR {
+  name string
+  version string
+  path string
+  exists bool
+}
+
+types.LocalNetConfigIssue {
+  path string
+  line int
+  column int
+  severity string
+  code string
+  message string
+}
+
+types.LocalNetConfigMemory {
+  min_bytes uint64
+  recommended_bytes uint64
+  base_min_bytes uint64
+  base_recommended_bytes uint64
+  generated_validators int
+  dedicated_synchronizers int
+  upstream_roles_off int
+}
+
+types.LocalNetConfigNode {
+  name string
+  kind string
+  origin string
+  slot int
+  synchronizers []types.LocalNetConfigConnection
+  ports types.LocalNetConfigNodePorts
+  host_ports types.LocalNetConfigNodePorts
+  databases []string
+}
+
+types.LocalNetConfigNodePorts {
+  ledger int
+  admin int
+  json int
+  validator_admin int
+  http_health int
+  grpc_health int
+}
+
+types.LocalNetConfigPackagePlan {
+  name string
+  source string
+  path string
+  dars []types.LocalNetConfigDAR
+  upload_to []string
+}
+
+types.LocalNetConfigPartyPlan {
+  node string
+  hint string
+  amulets string
+  synchronizers []string
+}
+
+types.LocalNetConfigPlan {
+  instance string
+  splice_version string
+  base_port int
+  digest string
+  upstream_roles []types.LocalNetConfigUpstreamRole
+  upstream_equivalent bool
+  nodes []types.LocalNetConfigNode
+  synchronizers []types.LocalNetConfigSynchronizer
+  parties []types.LocalNetConfigPartyPlan
+  users []types.LocalNetConfigUserPlan
+  packages []types.LocalNetConfigPackagePlan
+  vetting []types.LocalNetConfigVetCell
+  databases []string
+  memory types.LocalNetConfigMemory
+}
+
+types.LocalNetConfigPlanRequest {
+  yaml string
+  base_dir string
+  instance string
+}
+
+types.LocalNetConfigPlanResponse {
+  schema_version int
+  valid bool
+  issues []types.LocalNetConfigIssue
+  plan *types.LocalNetConfigPlan
+  changes *types.LocalNetConfigChanges
+}
+
+types.LocalNetConfigSyncPorts {
+  mediator_admin int
+  sequencer_public int
+  sequencer_admin int
+  bft_peer int
+  sequencer_health int
+  mediator_health int
+}
+
+types.LocalNetConfigSynchronizer {
+  name string
+  alias string
+  origin string
+  slot int
+  sequencer string
+  mediator string
+  databases []string
+  ports *types.LocalNetConfigSyncPorts
+  members []string
+}
+
+types.LocalNetConfigUpstreamRole {
+  name string
+  on bool
+}
+
+types.LocalNetConfigUserPartyPlan {
+  hint string
+  rights []string
+}
+
+types.LocalNetConfigUserPlan {
+  node string
+  id string
+  primary_party string
+  rights []string
+  parties []types.LocalNetConfigUserPartyPlan
+}
+
+types.LocalNetConfigValidateRequest {
+  yaml string
+  base_dir string
+  splice_version string
+  strict bool
+}
+
+types.LocalNetConfigValidateResponse {
+  schema_version int
+  valid bool
+  errors int
+  warnings int
+  issues []types.LocalNetConfigIssue
+}
+
+types.LocalNetConfigVetCell {
+  package string
+  node string
+  synchronizer string
 }
 
 types.LogLine {

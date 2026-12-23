@@ -1,0 +1,6 @@
+node-names.yaml:6:8: error: dedicatedSynchronizers.s2.alias: reserved name
+node-names.yaml:8:5: error: validators[0].name: "s1-sequencer" is the name of a Canton node that synchronizer "s1" runs
+node-names.yaml:10:5: error: validators[1].name: "mediator" is reserved for a Canton node that Splice LocalNet runs
+node-names.yaml:11:5: error: validators[2].name: must not be empty
+node-names.yaml:13:1: error: a LocalNet config file holds one YAML document, and another one starts here
+5 errors, 0 warnings

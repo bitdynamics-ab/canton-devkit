@@ -1,0 +1,7 @@
+version: 1
+splice: 0.10.4
+spliceVersion: 0.10.4
+dedicatedSynchronizers:
+  private-sync-1: {}
+dedicated-synchronizers:
+  private-sync-2: {}

@@ -1,0 +1,9 @@
+version: 1
+name: lab
+spliceVersion: 0.10.2
+basePort: high
+validators:
+  - name: alpha
+    parties:
+      - hint: alice
+        amulets: lots

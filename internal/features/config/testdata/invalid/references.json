@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 3,
+  "warnings": 1,
+  "issues": [
+    {
+      "path": "dedicatedSynchronizers.private-sync",
+      "line": 5,
+      "column": 3,
+      "severity": "warning",
+      "code": "unused",
+      "message": "no validator connects to it"
+    },
+    {
+      "path": "validators[0].synchronizers[0].name",
+      "line": 8,
+      "column": 22,
+      "severity": "error",
+      "code": "unknown_reference",
+      "message": "unknown synchronizer \"privat-sync\" (declared: private-sync)"
+    },
+    {
+      "path": "validators[1].name",
+      "line": 9,
+      "column": 5,
+      "severity": "error",
+      "code": "duplicate",
+      "message": "duplicate validator name \"alpha\" (same as validators[0])"
+    },
+    {
+      "path": "packages[0].uploadTo[0]",
+      "line": 12,
+      "column": 16,
+      "severity": "error",
+      "code": "unknown_reference",
+      "message": "unknown upload target \"beta\" (expected sv or a validator: alpha, alpha)"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "valid": false,
+  "errors": 5,
+  "warnings": 0,
+  "issues": [
+    {
+      "path": "dedicatedSynchronizers.s2.alias",
+      "line": 6,
+      "column": 8,
+      "severity": "error",
+      "code": "reserved",
+      "message": "reserved name"
+    },
+    {
+      "path": "validators[0].name",
+      "line": 8,
+      "column": 5,
+      "severity": "error",
+      "code": "reserved",
+      "message": "\"s1-sequencer\" is the name of a Canton node that synchronizer \"s1\" runs"
+    },
+    {
+      "path": "validators[1].name",
+      "line": 10,
+      "column": 5,
+      "severity": "error",
+      "code": "reserved",
+      "message": "\"mediator\" is reserved for a Canton node that Splice LocalNet runs"
+    },
+    {
+      "path": "validators[2].name",
+      "line": 11,
+      "column": 5,
+      "severity": "error",
+      "code": "required",
+      "message": "must not be empty"
+    },
+    {
+      "path": "",
+      "line": 13,
+      "column": 1,
+      "severity": "error",
+      "code": "unsupported",
+      "message": "a LocalNet config file holds one YAML document, and another one starts here"
+    }
+  ]
+}
