@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/app"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/interrupt"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 	"github.com/bitdynamics-ab/canton-devkit/internal/ui"
@@ -117,9 +116,7 @@ identifiers and is not designed for LAN-wide exposure.`,
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), term.Dimc(
 				"Press Ctrl+C to stop. Loopback-only — for remote access use `ssh -L`."))
 
-			// Wire SIGINT/SIGTERM to a graceful shutdown.
-			ctx, stop := signal.NotifyContext(cmd.Context(),
-				syscall.SIGINT, syscall.SIGTERM)
+			ctx, stop := interrupt.Context(cmd.Context())
 			defer stop()
 
 			app.StartBackground(ctx)
