@@ -78,6 +78,9 @@ func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, 
 	if selErr != nil {
 		var have big.Float
 		for _, h := range holdings {
+			if h.Locked {
+				continue
+			}
 			a, _ := new(big.Float).SetString(h.Amount)
 			have.Add(&have, a)
 		}

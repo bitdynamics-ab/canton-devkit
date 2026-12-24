@@ -348,6 +348,27 @@ type holdingView struct {
 	Admin        string
 	Amount       string
 	Locked       bool
+	LockExpiry   time.Time
+}
+
+func (v holdingView) lockedAt(now time.Time) bool {
+	return v.Locked && (v.LockExpiry.IsZero() || now.Before(v.LockExpiry))
+}
+
+func lockExpiryOf(lock *lapiv2.Value) time.Time {
+	rec := recordOf(lock)
+	if rec == nil {
+		return time.Time{}
+	}
+	for _, f := range rec.Fields {
+		if f.Label != "expiresAt" {
+			continue
+		}
+		if ts, ok := f.Value.GetOptional().GetValue().GetSum().(*lapiv2.Value_Timestamp); ok {
+			return time.UnixMicro(ts.Timestamp)
+		}
+	}
+	return time.Time{}
 }
 
 func extractHoldingViewV2(view *lapiv2.InterfaceView) (holdingView, bool) {
@@ -391,6 +412,7 @@ func extractHoldingViewV2(view *lapiv2.InterfaceView) (holdingView, bool) {
 		case "lock":
 			if o, ok := f.Value.Sum.(*lapiv2.Value_Optional); ok && o.Optional != nil && o.Optional.Value != nil {
 				out.Locked = true
+				out.LockExpiry = lockExpiryOf(o.Optional.Value)
 			}
 		}
 	}
@@ -427,6 +449,7 @@ func extractHoldingViewV1(view *lapiv2.InterfaceView) (holdingView, bool) {
 		case "lock":
 			if o, ok := f.Value.Sum.(*lapiv2.Value_Optional); ok && o.Optional != nil && o.Optional.Value != nil {
 				out.Locked = true
+				out.LockExpiry = lockExpiryOf(o.Optional.Value)
 			}
 		}
 	}
