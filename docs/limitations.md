@@ -36,7 +36,7 @@ Each instance's record lives in `~/.canton-devkit/localnet/<name>/state.json`. T
 - To go back to an older DevKit, copy `state.v1.json` over `state.json` first; anything that changed after the upgrade is not in the copy.
 - `state.v1.json` is written only once. If an older DevKit rewrites the record as schema 1 and you upgrade again, the backup still holds the first upgrade's copy, not the newer one.
 - This DevKit's `up` refuses a record it cannot read, such as one written by a newer DevKit, instead of replacing it.
-- A snapshot taken on this DevKit carries snapshot schema 3 and a schema 2 record, so an older DevKit refuses to restore it before touching the database. This DevKit still restores snapshots taken on older DevKits.
+- A snapshot taken on this DevKit carries snapshot schema 4, or 5 when the instance was created from a LocalNet config, and a schema 2 record, so an older DevKit refuses to restore it before touching the database. This DevKit still restores snapshots taken on older DevKits.
 - Containers now carry the labels `io.canton-devkit.instance`, `io.canton-devkit.schema` and `io.canton-devkit.fingerprint`. Because the labels are new, the first `up` after upgrading recreates any containers the instance still has. The ledger data in the Postgres volume is kept.
 
 ## Container image pinning

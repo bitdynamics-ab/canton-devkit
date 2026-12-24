@@ -155,4 +155,4 @@ instance's database plus its registry state. The instance must be
 **running** — `pg_dumpall` reads from the live Postgres. DevKit pauses
 the node containers for the duration of the dump, so the snapshot is
 application-consistent, not merely crash-consistent. See
-`localnet snapshot --help`.
+[Snapshot and restore](localnet-lifecycle.md#snapshot-and-restore).

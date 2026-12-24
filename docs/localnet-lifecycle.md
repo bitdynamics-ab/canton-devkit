@@ -173,6 +173,82 @@ The Web UI receives the same events for these operations on
 `/api/instances/{name}/events`. The Backup and restore card shows the
 current snapshot or restore step and, when a step fails, its cause.
 
+## Snapshot and restore
+
+`localnet snapshot` writes a running instance's database and registry
+record to one archive. `localnet restore` loads the archive into an
+instance that exists and is not running, replacing its state:
+
+```bash
+canton-devkit localnet snapshot ci --to ./ci.tgz
+canton-devkit localnet down ci
+canton-devkit localnet restore ci --from ./ci.tgz
+canton-devkit localnet up ci
+```
+
+The archive's header, `snapshot.json`, records the participants and
+synchronizers with their IDs, the profiles, the topology fingerprint and
+the image digests. If a participant does not report its ID, the snapshot
+is still written, without the IDs, and a warning says so.
+
+The archive of an instance created from a LocalNet config also holds the
+file and the plan that was applied last, and the header lists the main
+package ID of each DAR that was provisioned. The DARs and Daml projects
+themselves are not in it. `restore` replaces the file and the plan of the
+instance with the ones in the archive; when the archive has none, the
+instance no longer has a file either. `snapshot` refuses when the saved plan
+of the instance or its copy of the file is gone;
+`localnet config apply ci --file localnet.yaml` writes the copy again.
+
+`restore` refuses an archive that needs another Splice version than the
+instance has, or whose topology fingerprint differs, for example a
+snapshot of an instance made with `localnet up --file multi-sync` restored
+into a plain one. `--force` overrides both. The fingerprint covers the
+Splice version, the profiles, the validators and the synchronizers. A
+snapshot whose LocalNet config differs only in something else, such as its
+parties, is restored without `--force` and replaces the file. An archive
+written by an older DevKit carries no fingerprint; `restore` works it out
+from the profiles in the archive.
+
+The load first deletes every database the instance has, so nothing stays of
+a validator or synchronizer that the snapshot does not have. Take a snapshot
+of the instance first if you still need its ledger.
+
+You can restore into an instance with another name. Party hints contain
+the name of the instance they were created on. The snapshot records that
+name as its identity, and the restored instance keeps it, so its party
+IDs and participant IDs are the ones in the snapshot. A snapshot of the
+restored instance records the same identity. The instance keeps its own
+host ports and compose files, so it can run beside the one the snapshot was
+taken from and still works after you remove that one. If the LocalNet
+config in the snapshot has a `basePort`, the next `up` uses those ports
+instead: stop the instance the snapshot was taken from first.
+
+After such a restore, one that `--force` allowed, or one that follows a
+failed load, the containers the instance still has may not fit the
+restored database. Until `localnet up` has started the services on it,
+`localnet start` goes through `up`, and `localnet restart` and
+`localnet container restart` refuse and name the `up` command to run.
+
+Before `restore` changes anything, it reads the whole archive once, and
+refuses one that was cut short or whose checksum does not match.
+
+When a restore fails while it loads the database, for example because the
+disk is full, the instance has a partly loaded database. `up`, `start` and
+`restart` refuse until you run the restore again and it succeeds, or remove
+the instance. A restore that is refused before the load changes nothing.
+
+`restore` loads the database with a Postgres container of its own, which it
+also removes when you stop it with Ctrl-C. If the `restore` process is
+killed, that container stays until you run the restore again or remove the
+instance.
+
+In the Web UI, use the instance's **Snapshots** tab. It asks before it
+deletes the databases of the instance and replaces its LocalNet config.
+Once the whole archive is sent, closing the page no longer stops the
+restore. After a restore, the card says whether the LocalNet config was
+replaced or removed.
+
 ## Uninstall / clean up
 
 ```bash
