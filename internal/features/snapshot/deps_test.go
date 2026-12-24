@@ -10,17 +10,25 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 )
 
 func registryDeps() Deps {
 	return Deps{
-		RestoreState: func(name string, restore func() (*registry.State, error)) error {
+		RestoreState: func(name string, restore func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error {
 			release, err := registry.Lock(name)
 			if err != nil {
 				return err
 			}
 			defer release()
-			state, err := restore()
+			state, _, err := restore(func() error {
+				prior, err := registry.Read(name)
+				if err != nil {
+					return err
+				}
+				prior.RestorePending = true
+				return registry.Write(prior)
+			})
 			if err != nil {
 				return err
 			}
@@ -33,13 +41,13 @@ func registryDeps() Deps {
 func TestRestore_ReportsLockAndRegisterFailures(t *testing.T) {
 	cases := []struct {
 		name         string
-		restoreState func(string, func() (*registry.State, error)) error
+		restoreState func(string, func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error
 		wantCode     int
 		wantStderr   string
 	}{
 		{
 			name: "instance busy",
-			restoreState: func(string, func() (*registry.State, error)) error {
+			restoreState: func(string, func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error {
 				return errors.New(`instance "demo" is busy`)
 			},
 			wantCode:   exitcode.ExitUserError,
@@ -47,14 +55,14 @@ func TestRestore_ReportsLockAndRegisterFailures(t *testing.T) {
 		},
 		{
 			name: "register fails",
-			restoreState: func(_ string, restore func() (*registry.State, error)) error {
-				if _, err := restore(); err != nil {
+			restoreState: func(_ string, restore func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error {
+				if _, _, err := restore(func() error { return nil }); err != nil {
 					return err
 				}
 				return errors.New("disk full")
 			},
 			wantCode:   exitcode.ExitRuntimeFailure,
-			wantStderr: "register restored instance: disk full\n",
+			wantStderr: "register restored instance: disk full. " + deletedAndPending,
 		},
 	}
 	for _, tc := range cases {

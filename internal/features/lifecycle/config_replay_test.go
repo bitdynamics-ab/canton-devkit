@@ -158,30 +158,6 @@ func TestRunUp_KeepsPartyAndTokenAliasesOfAConfigInstance(t *testing.T) {
 	}
 }
 
-func TestRestoreState_KeepsTheConfigOfTheInstance(t *testing.T) {
-	seedStoppedInstance(t, "demo")
-	own := readState(t, "demo")
-	own.Topology = &registry.Topology{Source: "/own/localnet.yaml", Dirs: []string{"/own"}, Digest: "sha256:plan", Applied: "sha256:plan"}
-	if err := registry.Write(own); err != nil {
-		t.Fatal(err)
-	}
-	if err := RestoreState("demo", func() (*registry.State, error) {
-		restored := registry.NewState("demo", "0.6.4")
-		restored.DataDir = "/elsewhere/demo"
-		restored.Topology = &registry.Topology{Source: "/elsewhere/localnet.yaml", Digest: "sha256:plan"}
-		return restored, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	restored := readState(t, "demo")
-	if restored.DataDir != own.DataDir {
-		t.Errorf("data dir after the restore = %s, want %s", restored.DataDir, own.DataDir)
-	}
-	if got := restored.Topology; got.Source != "/own/localnet.yaml" || got.Applied != "sha256:plan" || !slices.Equal(got.Dirs, []string{"/own"}) {
-		t.Errorf("topology after the restore = %+v", got)
-	}
-}
-
 func TestUpCommand_EachFlagAppliesItsOwnChanges(t *testing.T) {
 	u := newConfigUp(t)
 	u.mustUp("lab", labConfig)

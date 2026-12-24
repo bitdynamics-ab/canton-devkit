@@ -14,6 +14,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/spf13/cobra"
 )
 
@@ -77,7 +78,7 @@ func TestSnapshotAndRestore_JSONProgress(t *testing.T) {
 	installFake(t, &fakeArchiver{})
 	out.Reset()
 	prog = progress.NewJSONProgress(types.OperationRestore, "demo", &out)
-	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", dest, false); code != exitcode.ExitSuccess {
+	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", snapshotfile.Source{Path: dest}, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code = %d\n%s", code, out.String())
 	}
 	want = "step.started:preflight step.finished:preflight " +
@@ -112,7 +113,7 @@ func TestRestore_JSONProgressFailsValidation(t *testing.T) {
 	var out bytes.Buffer
 	prog := progress.NewJSONProgress(types.OperationRestore, "demo", &out)
 	missing := filepath.Join(t.TempDir(), "missing.tgz")
-	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", missing, false); code != exitcode.ExitUserError {
+	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", snapshotfile.Source{Path: missing}, false); code != exitcode.ExitUserError {
 		t.Fatalf("code = %d", code)
 	}
 	events := decodeEvents(t, &out)

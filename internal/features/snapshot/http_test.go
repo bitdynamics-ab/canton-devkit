@@ -160,8 +160,7 @@ func seedSnapshotState(t *testing.T, name string, status registry.Status) {
 func TestMountSnapshot_RunningInstanceIsConsistentNoWarning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	fa := &fakeArchiver{Dump: []byte("-- pg_dumpall\n"), DBCount: 3}
-	restore := setArchiverForTest(fa)
-	defer restore()
+	installFake(t, fa)
 	seedSnapshotState(t, "run", registry.StatusRunning)
 
 	srv := snapshotMux(t)
@@ -185,8 +184,7 @@ func TestMountSnapshot_RunningInstanceIsConsistentNoWarning(t *testing.T) {
 
 func TestMountSnapshot_StoppedInstanceRefused(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	restore := setArchiverForTest(&fakeArchiver{Dump: []byte("x")})
-	defer restore()
+	installFake(t, &fakeArchiver{Dump: []byte("x")})
 	seedSnapshotState(t, "stp", registry.StatusStopped)
 
 	srv := snapshotMux(t)

@@ -59,6 +59,11 @@ func handleResumeInstance(hub *stream.Hub) http.HandlerFunc {
 			httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
 			return
 		}
+		if refuseRestorePending(w, prior) {
+			jobs.Unregister(name)
+			cancelJob()
+			return
+		}
 		if prior.Status == registry.StatusRunning && runningEntryIsLive(r.Context(), prior) {
 			jobs.Unregister(name)
 			cancelJob()

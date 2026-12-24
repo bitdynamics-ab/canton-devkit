@@ -12,7 +12,6 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
@@ -81,8 +80,20 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
+		if jobs.Active(name) {
+			writeJobActive(w, name)
+			return
+		}
+		if state, err = readUnlessBusy(state); err != nil {
+			writeInstanceBusy(w, name)
+			return
+		}
+		if refuseRestorePending(w, state) {
+			return
+		}
+
 		existing, listErr := listContainers(r.Context(), state.ComposeProject)
-		if listErr == nil && len(existing) > 0 && !localnetconfig.Unapplied(state) {
+		if listErr == nil && len(existing) > 0 && needsUp(state) == "" {
 			ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
 			defer cancel()
 			var outBuf, errBuf bytes.Buffer

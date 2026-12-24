@@ -146,6 +146,15 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 		}
 	}
 
+	left, lerr := removeLoaders(ctx, state.ComposeProject)
+	if lerr != nil {
+		_, _ = fmt.Fprintf(errw, "%s: %s\n", name, lerr)
+	}
+	if len(left) > 0 {
+		_, _ = fmt.Fprintln(errw, "Registry state preserved; retry once the host is healthy.")
+		return exitcode.ExitRuntimeFailure
+	}
+
 	env, envFiles, ctxErr := composeContext(state)
 	if ctxErr != nil {
 		_, _ = fmt.Fprintf(errw, "%s: Warning: could not reconstruct compose context: %s\n", name, ctxErr)

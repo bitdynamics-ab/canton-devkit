@@ -158,6 +158,10 @@ func buildContainerRestart() *cobra.Command {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
+			if err := refuseContainerRestart(state); err != nil {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
+				return exitcode.AsExitError(exitcode.ExitUserError)
+			}
 			serviceOrContainer := args[1]
 			if !validServiceArg.MatchString(serviceOrContainer) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),

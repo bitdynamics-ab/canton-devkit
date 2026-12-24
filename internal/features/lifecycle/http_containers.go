@@ -283,6 +283,11 @@ func handleContainerRestart() http.HandlerFunc {
 			return
 		}
 
+		if err := refuseContainerRestart(state); err != nil {
+			writeRefusal(w, name, err)
+			return
+		}
+
 		probeCtx, cancelProbe := context.WithTimeout(r.Context(), 5*time.Second)
 		belongsErr := containers.BelongsToProject(probeCtx, state.ComposeProject, container)
 		cancelProbe()

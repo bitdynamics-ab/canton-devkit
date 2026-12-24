@@ -7,11 +7,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -49,7 +47,7 @@ func priorState(name string) (*registry.State, error) {
 func (o *UpOptions) command() string {
 	command := "localnet up " + o.Name
 	if o.Config != nil && o.Config.Source != "" {
-		command += " --file " + shellArgument(runtime.GOOS, strings.TrimPrefix(o.Config.Source, localnetconfig.BuiltinSource))
+		command += " --file " + fileArgument(o.Config)
 	}
 	if o.IgnoreRemote {
 		command += " --ignore-remote"
@@ -67,23 +65,6 @@ func (o *UpOptions) command() string {
 		command += " --skip-verify"
 	}
 	return command
-}
-
-func shellArgument(goos, path string) string {
-	safe := "_@%+=:,./-"
-	if goos == "windows" {
-		safe += `\~`
-	}
-	needsQuotes := strings.ContainsFunc(path, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(safe, r)
-	})
-	switch {
-	case !needsQuotes:
-		return path
-	case goos == "windows":
-		return `"` + path + `"`
-	}
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 func loadConfig(prog progress.Progress, opts *UpOptions, existing *registry.State) (*configRun, int) {

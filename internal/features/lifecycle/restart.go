@@ -15,9 +15,13 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 )
 
-var listProjectContainers = containers.List
+var (
+	listProjectContainers = containers.List
+	removeLoaders         = snapshotfile.RemoveLoaders
+)
 
 type composeRestarter interface {
 	Restart(ctx context.Context, services ...string) error
@@ -61,6 +65,10 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		return exitcode.ExitRuntimeFailure
 	}
 
+	if err := refuseRestart(state); err != nil {
+		_, _ = fmt.Fprintln(errw, err)
+		return exitcode.ExitUserError
+	}
 	if localnetconfig.Unapplied(state) {
 		_, _ = fmt.Fprintf(errw, "%s. Run `localnet up %s` to finish it\n", notUpWithConfig(state.Name), state.Name)
 		return exitcode.ExitUserError
@@ -88,6 +96,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 				}
 			}
 		}
+	}
+
+	if _, err := removeLoaders(ctx, state.ComposeProject); err != nil {
+		_, _ = fmt.Fprintf(errw, "%s\n", err)
+		return exitcode.ExitRuntimeFailure
 	}
 
 	target := "instance"

@@ -1,145 +1,63 @@
 package snapshot
 
 import (
-	"archive/tar"
-	"bufio"
-	"bytes"
-	"compress/gzip"
+	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path"
 	"path/filepath"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/interrupt"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-const (
-	snapshotSchemaVersion = 3
-
-	archiveHeaderName = "snapshot.json"
-	archiveStateName  = "state.json"
-	archiveDumpName   = "database/dumpall.sql"
-
-	maxDump = 64 << 30
+var (
+	archiver   snapshotfile.Archiver = snapshotfile.DockerArchiver{}
+	dialLedger darops.LedgerDialer   = darops.DialLedger
 )
-
-type pgInfo struct {
-	Container    string
-	User         string
-	Image        string
-	VolumeSuffix string
-	DataMount    string
-}
-
-type pgArchiver interface {
-	ResolvePostgres(ctx context.Context, composeProject string) (pgInfo, error)
-	AnyContainerRunning(ctx context.Context, composeProject string) (bool, error)
-	Quiesce(ctx context.Context, composeProject, pgContainer string) (resume func(), err error)
-	DumpAll(ctx context.Context, container, user string, w io.Writer) error
-	CountDatabases(ctx context.Context, container, user string) int
-	RestoreInto(ctx context.Context, image, volume, dataMount, user string, r io.Reader) error
-	VolumeStorageAvailableBytes(ctx context.Context) (uint64, error)
-}
-
-var archiverFn pgArchiver = dockerPgArchiver{}
-
-func setArchiverForTest(a pgArchiver) (restore func()) {
-	prev := archiverFn
-	archiverFn = a
-	return func() { archiverFn = prev }
-}
-
-type fakeArchiver struct {
-	Image, User    string
-	Dump           []byte
-	DumpErr        error
-	DBCount        int
-	Running        bool
-	RestoreErr     error
-	Restored       []byte
-	RestoredVolume string
-	RestoredMount  string
-	Quiesced       bool
-	Resumed        bool
-}
-
-func (f *fakeArchiver) Quiesce(context.Context, string, string) (func(), error) {
-	f.Quiesced = true
-	return func() { f.Resumed = true }, nil
-}
-
-func (f *fakeArchiver) ResolvePostgres(_ context.Context, project string) (pgInfo, error) {
-	user := f.User
-	if user == "" {
-		user = "cnadmin"
-	}
-	image := f.Image
-	if image == "" {
-		image = "postgres:14"
-	}
-	return pgInfo{Container: project + "-postgres", User: user, Image: image,
-		VolumeSuffix: "postgres", DataMount: postgresDataMount(image)}, nil
-}
-
-func (f *fakeArchiver) AnyContainerRunning(context.Context, string) (bool, error) {
-	return f.Running, nil
-}
-
-func (f *fakeArchiver) DumpAll(_ context.Context, _, _ string, w io.Writer) error {
-	if f.DumpErr != nil {
-		return f.DumpErr
-	}
-	body := f.Dump
-	if body == nil {
-		body = []byte("-- pg_dumpall\n")
-	}
-	_, err := w.Write(body)
-	return err
-}
-
-func (f *fakeArchiver) CountDatabases(context.Context, string, string) int { return f.DBCount }
-
-func (f *fakeArchiver) RestoreInto(_ context.Context, _, volume, dataMount, _ string, r io.Reader) error {
-	if f.RestoreErr != nil {
-		return f.RestoreErr
-	}
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return err
-	}
-	f.Restored = b
-	f.RestoredVolume = volume
-	f.RestoredMount = dataMount
-	return nil
-}
-
-func (f *fakeArchiver) VolumeStorageAvailableBytes(context.Context) (uint64, error) {
-	return 1 << 50, nil
-}
 
 func runSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest string) int {
 	return runSnapshotWithProgress(ctx, progress.NewOperationTextProgress(out, errw), name, dest)
 }
 
+func interrupted(ctx context.Context, operation string) error {
+	return fmt.Errorf("the %s was interrupted: %w", operation, context.Cause(ctx))
+}
+
+type contextWriter struct {
+	ctx context.Context
+	io.Writer
+}
+
+func (w contextWriter) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.Writer.Write(p)
+}
+
 func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, dest string) int {
+	ctx, stop := interrupt.Context(ctx)
+	defer stop()
 	out := prog.Out()
 	steps := progress.NewOperationSteps(prog)
+	fail := func(err error) int {
+		if ctx.Err() != nil {
+			return steps.Exit(exitcode.ExitTimeout, interrupted(ctx, "snapshot"))
+		}
+		return steps.Exit(exitcode.ExitRuntimeFailure, err)
+	}
 	steps.Start(progress.StepPreflight, name)
 	release, lockErr := registry.Lock(name)
 	if lockErr != nil {
@@ -147,7 +65,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 	}
 	defer release()
 
-	state, err := registry.Read(name)
+	state, err := registry.ReadWithDataDir(name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
 			return steps.Exit(exitcode.ExitUserError, fmt.Errorf("no LocalNet instance named %q", name))
@@ -160,21 +78,31 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 			"instance %q is not running — a database snapshot reads from a live Postgres. "+
 				"Run `localnet up %s` first.", name, name)
 	}
-
-	steps.Start(progress.StepQuiesce, state.ComposeProject)
-	pg, err := archiverFn.ResolvePostgres(ctx, state.ComposeProject)
-	if err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("locate Postgres for %q: %w", state.ComposeProject, err))
+	header := types.Snapshot{
+		Instance:      name,
+		SpliceVersion: state.SpliceVersion,
+		DevKitVersion: buildinfo.Version(),
+	}
+	if err := snapshotfile.RecordConfig(state, &header); err != nil {
+		return steps.Exit(exitcode.ExitUserError, fmt.Errorf("the snapshot has to hold the LocalNet config of %q: %w", name, err))
 	}
 
-	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
-		"dpm localnet snapshot %s %s %s",
-		name, term.Amberc("--to"), dest)))
+	steps.Start(progress.StepQuiesce, state.ComposeProject)
+	pg, err := archiver.ResolvePostgres(ctx, state.ComposeProject)
+	if err != nil {
+		return fail(fmt.Errorf("locate Postgres for %q: %w", state.ComposeProject, err))
+	}
+
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Reading registry state", state.ComposeProject, ""))
 
-	resume, qErr := archiverFn.Quiesce(ctx, state.ComposeProject, pg.Container)
+	if err := snapshotfile.RecordIdentity(ctx, state, dialLedger, &header); err != nil {
+		_, _ = fmt.Fprintln(prog.Err(), term.Warnc(fmt.Sprintf(
+			"warning: the snapshot does not record the participant IDs: %s", err)))
+	}
+
+	resume, qErr := archiver.Quiesce(ctx, state.ComposeProject, pg.Container)
 	if qErr != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("quiesce writers: %w", qErr))
+		return fail(fmt.Errorf("quiesce writers: %w", qErr))
 	}
 	defer resume()
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Paused writers", "consistent capture", ""))
@@ -193,56 +121,30 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 		}
 	}()
 
-	dumpPath, written, sum, err := streamDumpToTemp(ctx, pg, filepath.Dir(tmp))
+	dumpPath, written, sum, err := snapshotfile.DumpToTemp(ctx, archiver, pg, filepath.Dir(tmp))
 	if err != nil {
 		_ = f.Close()
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("dump database: %w", err))
+		return fail(fmt.Errorf("dump database: %w", err))
 	}
 	resume()
 	defer func() { _ = os.Remove(dumpPath) }()
 
-	header := types.Snapshot{
-		SchemaVersion: snapshotSchemaVersion,
-		Instance:      name,
-		SpliceVersion: state.SpliceVersion,
-		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
-		DevKitVersion: buildinfo.Version(),
-		Database: &types.SnapshotDatabase{
-			Engine:        "postgresql",
-			PostgresImage: pg.Image,
-			PgDataMount:   pg.DataMount,
-			User:          pg.User,
-			VolumeSuffix:  pg.VolumeSuffix,
-			DatabaseCount: archiverFn.CountDatabases(ctx, pg.Container, pg.User),
-			SizeBytes:     written,
-			ContentSHA:    sum,
-		},
+	header.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	header.Database = &types.SnapshotDatabase{
+		Engine:        "postgresql",
+		PostgresImage: pg.Image,
+		PgDataMount:   pg.DataMount,
+		User:          pg.User,
+		VolumeSuffix:  pg.VolumeSuffix,
+		DatabaseCount: archiver.CountDatabases(ctx, pg.Container, pg.User),
+		SizeBytes:     written,
+		ContentSHA:    sum,
 	}
 
 	steps.Start(progress.StepWriteArchive, dest)
-	gz := gzip.NewWriter(f)
-	tw := tar.NewWriter(gz)
-
-	headerBytes, _ := json.MarshalIndent(header, "", "  ")
-	if err := writeTarEntry(tw, archiveHeaderName, headerBytes); err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("write header: %w", err))
-	}
-	stateBytes, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("marshal state: %w", err))
-	}
-	if err := writeTarEntry(tw, archiveStateName, stateBytes); err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("write state.json: %w", err))
-	}
-	if err := streamTarEntry(tw, archiveDumpName, dumpPath, written); err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("write dump: %w", err))
-	}
-
-	if err := tw.Close(); err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("close tar: %w", err))
-	}
-	if err := gz.Close(); err != nil {
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("close gzip: %w", err))
+	if err := snapshotfile.Write(contextWriter{ctx: ctx, Writer: f}, header, state, dumpPath, written); err != nil {
+		_ = f.Close()
+		return fail(err)
 	}
 	if err := f.Close(); err != nil {
 		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("close file: %w", err))
@@ -264,7 +166,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 			term.Bold(dest),
 			term.Dimc(fmt.Sprintf("%s · run %s to restore.",
 				header.CreatedAt,
-				term.Textc(fmt.Sprintf("localnet restore %s --from %s", name, dest)))))))
+				term.Textc(fmt.Sprintf("localnet restore %s --from %s", name, snapshotfile.Source{Path: dest}.Argument())))))))
 	if reporter, ok := prog.(progress.ResultReporter); ok {
 		reporter.Result(header)
 	}
@@ -272,146 +174,137 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 	return exitcode.ExitSuccess
 }
 
-func streamDumpToTemp(ctx context.Context, pg pgInfo, dir string) (string, int64, string, error) {
-	dumpFile, err := os.CreateTemp(dir, "snap-dump-*.sql")
-	if err != nil {
-		return "", 0, "", fmt.Errorf("create dump tmp: %w", err)
-	}
-	dumpPath := dumpFile.Name()
-	hasher := sha256.New()
-	capW := newCappedWriter(dumpFile, maxDump)
-	mw := io.MultiWriter(capW, hasher)
-	if err := archiverFn.DumpAll(ctx, pg.Container, pg.User, mw); err != nil {
-		_ = dumpFile.Close()
-		_ = os.Remove(dumpPath)
-		return "", 0, "", err
-	}
-	if capW.exceeded {
-		_ = dumpFile.Close()
-		_ = os.Remove(dumpPath)
-		return "", 0, "", fmt.Errorf("dump exceeds %d-byte ceiling", maxDump)
-	}
-	if err := dumpFile.Close(); err != nil {
-		_ = os.Remove(dumpPath)
-		return "", 0, "", fmt.Errorf("close dump tmp: %w", err)
-	}
-	if capW.written == 0 {
-		_ = os.Remove(dumpPath)
-		return "", 0, "", fmt.Errorf("pg_dumpall produced an empty dump")
-	}
-	return dumpPath, capW.written, "sha256:" + hex.EncodeToString(hasher.Sum(nil)), nil
-}
-
 type restoredDatabase struct {
 	state         registry.State
+	config        *snapshotfile.ConfigFiles
+	hadConfig     bool
 	volume        string
 	databaseCount int
 }
 
-func runRestore(ctx context.Context, out io.Writer, errw io.Writer, deps Deps, name, src string, force bool) int {
-	return runRestoreWithProgress(ctx, progress.NewOperationTextProgress(out, errw), deps, name, src, force)
+const (
+	configRestored = "restored"
+	configRemoved  = "removed"
+)
+
+func (r *restoredDatabase) configChange() string {
+	switch {
+	case r.config != nil:
+		return configRestored
+	case r.hadConfig:
+		return configRemoved
+	}
+	return ""
 }
 
-func runRestoreWithProgress(ctx context.Context, prog progress.Progress, deps Deps, name, src string, force bool) int {
+func runRestore(ctx context.Context, out io.Writer, errw io.Writer, deps Deps, name, src string, force bool) int {
+	return runRestoreWithProgress(ctx, progress.NewOperationTextProgress(out, errw), deps, name, snapshotfile.Source{Path: src}, force)
+}
+
+func runRestoreWithProgress(ctx context.Context, prog progress.Progress, deps Deps, name string, src snapshotfile.Source, force bool) int {
+	_, exit := restoreInstance(ctx, prog, deps, name, src, force)
+	return exit
+}
+
+func restoreInstance(ctx context.Context, prog progress.Progress, deps Deps, name string, src snapshotfile.Source, force bool) (*restoredDatabase, int) {
+	ctx, stop := interrupt.Context(ctx)
+	defer stop()
 	out := prog.Out()
 	steps := progress.NewOperationSteps(prog)
 	steps.Start(progress.StepPreflight, name)
 	var restored *restoredDatabase
-	err := deps.RestoreState(name, func() (*registry.State, error) {
+	err := deps.RestoreState(name, func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
 		var err error
-		if restored, err = restoreDatabase(ctx, steps, prog.Err(), out, name, src, force); err != nil {
-			return nil, err
+		if restored, err = restoreDatabase(ctx, steps, out, name, src, force, startLoad); err != nil {
+			return nil, nil, err
 		}
-		return &restored.state, nil
+		return &restored.state, restored.config, nil
 	})
 	var exit exitcode.ExitCodeError
 	switch {
 	case errors.As(err, &exit):
-		return int(exit)
+		return nil, int(exit)
 	case err != nil && restored == nil:
-		return steps.Exit(exitcode.ExitUserError, err)
+		return nil, steps.Exit(exitcode.ExitUserError, err)
 	case err != nil:
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("register restored instance: %w", err))
+		return nil, steps.Exit(exitcode.ExitRuntimeFailure, afterDeletion(name, fmt.Errorf("register restored instance: %w", err)))
 	}
 
 	steps.Finish(restored.volume)
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Restored database", restored.volume, ""))
+	switch restored.configChange() {
+	case configRestored:
+		_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Restored LocalNet config", restored.state.Topology.Source, ""))
+	case configRemoved:
+		_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Removed LocalNet config", "the snapshot has none", ""))
+	}
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, term.Box(term.BoxBrand,
 		fmt.Sprintf("%s Restored %s from %s (%d database(s))\n%s",
 			term.Brandc("✦"),
 			term.Bold("\""+name+"\""),
-			term.Bold(src),
+			term.Bold(src.String()),
 			restored.databaseCount,
 			term.Dimc(fmt.Sprintf("Run %s to bring it up.",
 				term.Textc(fmt.Sprintf("localnet up %s", name)))))))
 	steps.Done(fmt.Sprintf("Restored %q from %s", name, src))
-	return exitcode.ExitSuccess
+	return restored, exitcode.ExitSuccess
 }
 
-func configDigest(state *registry.State) string {
-	if state.Topology == nil {
-		return ""
+func afterDeletion(name string, err error) error {
+	return fmt.Errorf("%w. The databases %q had are deleted, and %w", err, name, snapshotfile.RestorePending(name))
+}
+
+type loadReader struct {
+	io.Reader
+	start func() error
+}
+
+func (r *loadReader) Read(p []byte) (int, error) {
+	if r.start != nil {
+		if err := r.start(); err != nil {
+			return 0, fmt.Errorf("record that the load started: %w", err)
+		}
+		r.start = nil
 	}
-	return state.Topology.Digest
+	return r.Reader.Read(p)
 }
 
-func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, out io.Writer, name, src string, force bool) (*restoredDatabase, error) {
+func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, out io.Writer, name string, src snapshotfile.Source, force bool, startLoad func() error) (*restoredDatabase, error) {
+	loading := false
 	fail := func(code int, err error) (*restoredDatabase, error) {
+		if ctx.Err() != nil {
+			code, err = exitcode.ExitTimeout, interrupted(ctx, "restore")
+		}
+		if loading {
+			err = afterDeletion(name, err)
+		}
 		return nil, exitcode.ExitCodeError(steps.Exit(code, err))
 	}
 	failf := func(code int, format string, args ...any) (*restoredDatabase, error) {
-		return nil, exitcode.ExitCodeError(steps.Exitf(code, format, args...))
+		return fail(code, fmt.Errorf(format, args...))
 	}
-	steps.Start(progress.StepValidateArchive, src)
+	steps.Start(progress.StepValidateArchive, src.String())
 
-	f, err := os.Open(src)
-	if err != nil {
-		return fail(exitcode.ExitUserError, fmt.Errorf("open %s: %w", src, err))
-	}
-	defer func() { _ = f.Close() }()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return fail(exitcode.ExitUserError, fmt.Errorf("gzip %s: %w", src, err))
-	}
-	defer func() { _ = gz.Close() }()
-	tr := tar.NewReader(gz)
-
-	meta, err := readSnapshotHeader(tr)
+	archive, err := snapshotfile.Open(src)
 	if err != nil {
 		return fail(exitcode.ExitUserError, err)
 	}
-	if meta.SchemaVersion > snapshotSchemaVersion {
-		return fail(exitcode.ExitUserError, fmt.Errorf(
-			"snapshot schema_version %d is newer than this DevKit's %d — upgrade", meta.SchemaVersion, snapshotSchemaVersion))
+	defer archive.Close()
+	meta := archive.Header
+	dataMount, err := snapshotfile.DataMount(meta.Database)
+	if err != nil {
+		return fail(exitcode.ExitUserError, err)
 	}
-	if meta.Database == nil {
-		return failf(exitcode.ExitUserError,
-			"unsupported snapshot: this archive predates the database-dump format. "+
-				"Re-capture with this DevKit version.")
+	embedded, err := archive.State()
+	if err != nil {
+		return fail(exitcode.ExitUserError, err)
 	}
-	dataMount, err := restoreDataMount(meta.Database)
+	identity, err := archive.Identity(embedded)
 	if err != nil {
 		return fail(exitcode.ExitUserError, err)
 	}
 
-	embedded, err := readEmbeddedState(tr)
-	if err != nil {
-		return fail(exitcode.ExitUserError, err)
-	}
-	if embedded.SchemaVersion > registry.SchemaVersion {
-		return fail(exitcode.ExitUserError, fmt.Errorf(
-			"embedded state.json schema_version %d is newer than this DevKit's registry schema %d — upgrade",
-			embedded.SchemaVersion, registry.SchemaVersion))
-	}
-	if meta.SpliceVersion != embedded.SpliceVersion {
-		return fail(exitcode.ExitUserError, fmt.Errorf(
-			"corrupt archive: snapshot.json reports Splice %s but embedded state.json reports %s", meta.SpliceVersion, embedded.SpliceVersion))
-	}
-
-	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
-		"dpm localnet restore %s %s %s",
-		name, term.Amberc("--from"), src)))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Validated header",
 		fmt.Sprintf("schema %d · %d database(s) · captured %s",
 			meta.SchemaVersion, meta.Database.DatabaseCount, meta.CreatedAt), ""))
@@ -434,423 +327,82 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 			"Splice version mismatch: existing instance is %s, snapshot is %s. "+
 				"Pass --force to override.", existing.SpliceVersion, meta.SpliceVersion)
 	}
-	if configDigest(existing) != configDigest(embedded) {
+	captured := cmp.Or(meta.Fingerprint, snapshotfile.Fingerprint(embedded))
+	if have := snapshotfile.Fingerprint(existing); have != captured && !force {
 		return failf(exitcode.ExitUserError,
-			"the LocalNet config of instance %q is not the one of the snapshot, and the archive does not contain the file. "+
-				"The snapshot loads only into an instance created from the same LocalNet config under the same name.", name)
+			"topology mismatch: instance %q has topology fingerprint %s, the snapshot %s. "+
+				"A restore deletes every database of the instance, also the ones the snapshot does not have. "+
+				"Pass --force to override; %q then has the topology and the LocalNet config of the snapshot, "+
+				"or no config if the snapshot has none.", name, have, captured, name)
 	}
 
 	toWrite := *embedded
 	toWrite.Name = name
+	toWrite.Identity = identity
 	toWrite.Status = registry.StatusStopped
+	toWrite.Ports = existing.Ports
+	toWrite.ComposeProject = existing.ComposeProject
+	toWrite.DockerNetwork = existing.DockerNetwork
+	toWrite.ContainerPrefix = existing.ContainerPrefix
+	volume, err := snapshotfile.DataVolume(toWrite.ComposeProject, meta.Database)
+	if err != nil {
+		return fail(exitcode.ExitUserError, err)
+	}
 	if embedded.Name != "" && embedded.Name != name {
-		_, _ = fmt.Fprintln(errw, term.Warnc(fmt.Sprintf(
-			"warning: snapshot's original instance name was %q; restoring as %q. "+
-				"Embedded log paths and identifiers still reference the original name.",
-			embedded.Name, name)))
-		toWrite.ComposeProject = "canton-" + name
-		toWrite.DockerNetwork = name
-		toWrite.ContainerPrefix = name + "-"
+		_, _ = fmt.Fprintf(out, "The snapshot was taken from %q; %q keeps its party hints and participant IDs.\n",
+			embedded.Name, name)
 	}
 
-	if running, _ := archiverFn.AnyContainerRunning(ctx, toWrite.ComposeProject); running {
+	running, err := archiver.AnyContainerRunning(ctx, toWrite.ComposeProject)
+	if err != nil {
+		return fail(exitcode.ExitRuntimeFailure, fmt.Errorf("cannot tell whether the containers of %q run: %w", name, err))
+	}
+	if running {
 		return fail(exitcode.ExitUserError, fmt.Errorf(
 			"instance %q still has running containers — run `localnet down %s` first", name, name))
 	}
 
-	volAvail, volAvailErr := archiverFn.VolumeStorageAvailableBytes(ctx)
+	dump, err := archive.Dump()
+	if err != nil {
+		return fail(exitcode.ExitUserError, err)
+	}
+	volAvail, volAvailErr := archiver.VolumeStorageAvailableBytes(ctx)
 	if volAvailErr != nil {
-		volAvail, _ = availableDiskBytes(filepath.Dir(src))
+		volAvail, _ = availableDiskBytes(filepath.Dir(src.Path))
 	}
 	if volAvail > 0 {
-		need := meta.Database.SizeBytes + meta.Database.SizeBytes/2
-		if need > 0 && volAvail < uint64(need) {
+		need := dump.Size + dump.Size/2
+		if volAvail < uint64(need) {
 			return failf(exitcode.ExitUserError,
 				"insufficient disk space to restore: dump is ~%d MiB (needs ~%d MiB with margin) "+
 					"but only %d MiB available on Docker's volume storage.",
-				meta.Database.SizeBytes/1024/1024, need/1024/1024, volAvail/1024/1024)
+				dump.Size/1024/1024, need/1024/1024, volAvail/1024/1024)
 		}
 	}
-
-	hdr, err := tr.Next()
-	if err != nil {
-		return fail(exitcode.ExitUserError, fmt.Errorf("read dump entry: %w", err))
-	}
-	if !validArchiveDumpPath(hdr.Name) {
-		return fail(exitcode.ExitUserError, fmt.Errorf(
-			"archive third entry must be %s (got %q)", archiveDumpName, hdr.Name))
-	}
-	if hdr.Size > maxDump {
-		return fail(exitcode.ExitRuntimeFailure, fmt.Errorf("dump size %d exceeds %d-byte ceiling", hdr.Size, maxDump))
+	if err := snapshotfile.Check(ctx, src); err != nil {
+		return fail(exitcode.ExitUserError, err)
 	}
 
-	volume := toWrite.ComposeProject + "_" + meta.Database.VolumeSuffix
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Restoring database", volume, ""))
 	steps.Start(progress.StepRestoreDatabase, volume)
 
-	hasher := sha256.New()
-	tee := io.TeeReader(io.LimitReader(tr, hdr.Size), hasher)
-	if err := archiverFn.RestoreInto(ctx, meta.Database.PostgresImage, volume, dataMount, meta.Database.User, tee); err != nil {
-		return fail(exitcode.ExitRuntimeFailure, fmt.Errorf("restore database: %w", err))
-	}
-	_, _ = io.Copy(io.Discard, tee)
-	got := "sha256:" + hex.EncodeToString(hasher.Sum(nil))
-	if meta.Database.ContentSHA != "" && got != meta.Database.ContentSHA {
-		return fail(exitcode.ExitRuntimeFailure, fmt.Errorf(
-			"dump SHA mismatch: archive reports %s, computed %s — restore may be incomplete", meta.Database.ContentSHA, got))
-	}
-
-	return &restoredDatabase{state: toWrite, volume: volume, databaseCount: meta.Database.DatabaseCount}, nil
-}
-
-func readSnapshotHeader(tr *tar.Reader) (*types.Snapshot, error) {
-	hdr, err := tr.Next()
-	if err != nil {
-		return nil, fmt.Errorf("read header: %w", err)
-	}
-	if hdr.Name != archiveHeaderName {
-		return nil, fmt.Errorf("archive does not start with %s (got %q)", archiveHeaderName, hdr.Name)
-	}
-	if hdr.Size > 1<<20 {
-		return nil, fmt.Errorf("header oversized: %d bytes", hdr.Size)
-	}
-	buf, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
-	if err != nil {
-		return nil, fmt.Errorf("read header body: %w", err)
-	}
-	var meta types.Snapshot
-	if err := json.Unmarshal(buf, &meta); err != nil {
-		return nil, fmt.Errorf("parse header: %w", err)
-	}
-	return &meta, nil
-}
-
-func readEmbeddedState(tr *tar.Reader) (*registry.State, error) {
-	hdr, err := tr.Next()
-	if err != nil {
-		return nil, fmt.Errorf("read state entry: %w", err)
-	}
-	if hdr.Name != archiveStateName {
-		return nil, fmt.Errorf("archive second entry must be %s (got %q)", archiveStateName, hdr.Name)
-	}
-	if hdr.Size > 1<<20 {
-		return nil, fmt.Errorf("embedded state.json oversized: %d bytes", hdr.Size)
-	}
-	buf, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
-	if err != nil {
-		return nil, fmt.Errorf("read state body: %w", err)
-	}
-	var s registry.State
-	if err := json.Unmarshal(buf, &s); err != nil {
-		return nil, fmt.Errorf("parse embedded state.json: %w", err)
-	}
-	return &s, nil
-}
-
-func validArchiveDumpPath(name string) bool {
-	return name == archiveDumpName && path.Clean(name) == name
-}
-
-func streamTarEntry(tw *tar.Writer, name, bodyPath string, size int64) error {
-	if err := tw.WriteHeader(&tar.Header{
-		Name: name, Size: size, Mode: 0o600, ModTime: time.Now().UTC(),
-	}); err != nil {
-		return err
-	}
-	f, err := os.Open(bodyPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	_, err = io.Copy(tw, f)
-	return err
-}
-
-func writeTarEntry(tw *tar.Writer, name string, body []byte) error {
-	if err := tw.WriteHeader(&tar.Header{
-		Name: name, Size: int64(len(body)), Mode: 0o600, ModTime: time.Now().UTC(),
-	}); err != nil {
-		return err
-	}
-	_, err := tw.Write(body)
-	return err
-}
-
-type cappedWriter struct {
-	inner    io.Writer
-	max      int64
-	written  int64
-	exceeded bool
-}
-
-func newCappedWriter(w io.Writer, maxBytes int64) *cappedWriter {
-	return &cappedWriter{inner: w, max: maxBytes}
-}
-
-func (c *cappedWriter) Write(p []byte) (int, error) {
-	if c.exceeded || c.written+int64(len(p)) > c.max {
-		c.exceeded = true
-		return 0, fmt.Errorf("entry size ceiling %d bytes exceeded", c.max)
-	}
-	n, err := c.inner.Write(p)
-	c.written += int64(n)
-	return n, err
-}
-
-type dockerPgArchiver struct{}
-
-func (dockerPgArchiver) ResolvePostgres(ctx context.Context, composeProject string) (pgInfo, error) {
-	name, err := exec.CommandContext(ctx, "docker", "ps",
-		"--filter", "label=com.docker.compose.project="+composeProject,
-		"--filter", "label=com.docker.compose.service=postgres",
-		"--format", "{{.Names}}").Output()
-	container := strings.TrimSpace(string(err2nil(name, err)))
-	if container == "" {
-		return pgInfo{}, fmt.Errorf("no running postgres container for project %q", composeProject)
-	}
-	if i := strings.IndexByte(container, '\n'); i >= 0 {
-		container = container[:i]
-	}
-
-	user := dockerExecOut(ctx, container, "printenv", "POSTGRES_USER")
-	if user == "" {
-		user = "postgres"
-	}
-	image := strings.TrimSpace(string(err2nil(
-		exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.Config.Image}}", container).Output())))
-
-	mounts := parseContainerMounts(string(err2nil(exec.CommandContext(ctx, "docker", "inspect", "-f",
-		`{{range .Mounts}}{{.Type}}|{{.Destination}}|{{.Name}}{{"\n"}}{{end}}`, container).Output())))
-	volume, dataMount, found := pickDataVolume(mounts, image)
-	if !found {
-		volume, dataMount = composeProject+"_postgres", postgresDataMount(image)
-	}
-	suffix := strings.TrimPrefix(volume, composeProject+"_")
-
-	return pgInfo{Container: container, User: user, Image: image, VolumeSuffix: suffix, DataMount: dataMount}, nil
-}
-
-func (dockerPgArchiver) AnyContainerRunning(ctx context.Context, composeProject string) (bool, error) {
-	out, err := exec.CommandContext(ctx, "docker", "ps", "-q",
-		"--filter", "label=com.docker.compose.project="+composeProject).Output()
-	if err != nil {
-		return false, fmt.Errorf("docker ps: %w", err)
-	}
-	return strings.TrimSpace(string(out)) != "", nil
-}
-
-func (dockerPgArchiver) Quiesce(ctx context.Context, composeProject, pgContainer string) (func(), error) {
-	out, err := exec.CommandContext(ctx, "docker", "ps", "--format", "{{.Names}}",
-		"--filter", "label=com.docker.compose.project="+composeProject).Output()
-	if err != nil {
-		return func() {}, fmt.Errorf("list containers: %w", err)
-	}
-	var nodes []string
-	for _, n := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if n = strings.TrimSpace(n); n != "" && n != pgContainer {
-			nodes = append(nodes, n)
+	start := func() error {
+		if err := startLoad(); err != nil {
+			return err
 		}
-	}
-	if len(nodes) == 0 {
-		return func() {}, nil
-	}
-	if err := exec.CommandContext(ctx, "docker", append([]string{"pause"}, nodes...)...).Run(); err != nil {
-		_ = exec.Command("docker", append([]string{"unpause"}, nodes...)...).Run()
-		return func() {}, fmt.Errorf("pause node containers: %w", err)
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			_ = exec.Command("docker", append([]string{"unpause"}, nodes...)...).Run()
-		})
-	}, nil
-}
-
-func (dockerPgArchiver) DumpAll(ctx context.Context, container, user string, w io.Writer) error {
-	var errBuf bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", container,
-		"pg_dumpall", "-U", user, "--clean", "--if-exists")
-	cmd.Stdout = w
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("pg_dumpall: %w: %s", err, strings.TrimSpace(errBuf.String()))
-	}
-	return nil
-}
-
-func (dockerPgArchiver) CountDatabases(ctx context.Context, container, user string) int {
-	out := dockerExecOut(ctx, container, "psql", "-U", user, "-d", "postgres", "-At", "-c",
-		"select count(*) from pg_database where datname not in ('template0','template1','postgres')")
-	n, _ := strconv.Atoi(strings.TrimSpace(out))
-	return n
-}
-
-func (dockerPgArchiver) RestoreInto(ctx context.Context, image, volume, dataMount, user string, r io.Reader) error {
-	if image == "" || volume == "" || dataMount == "" || user == "" {
-		return fmt.Errorf("incomplete restore target (image=%q volume=%q mount=%q user=%q)", image, volume, dataMount, user)
-	}
-	tmpName := "dpm-restore-pg-" + sanitizeContainerName(volume)
-	_ = exec.CommandContext(ctx, "docker", "rm", "-f", tmpName).Run()
-
-	if err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", tmpName,
-		"-v", volume+":"+dataMount,
-		"-e", "POSTGRES_USER="+user,
-		"-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-		image).Run(); err != nil {
-		return fmt.Errorf("start restore container: %w", err)
-	}
-	defer func() { _ = exec.Command("docker", "rm", "-f", tmpName).Run() }()
-
-	ready := false
-	for i := 0; i < 60; i++ {
-		if exec.CommandContext(ctx, "docker", "exec", tmpName, "pg_isready", "-U", user).Run() == nil {
-			ready = true
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-	}
-	if !ready {
-		return fmt.Errorf("restore Postgres did not become ready")
-	}
-
-	var errBuf bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", tmpName,
-		"psql", "-U", user, "-d", "postgres", "-v", "ON_ERROR_STOP=0")
-	cmd.Stdin = r
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("psql restore: %w: %s", err, firstLines(errBuf.String(), 3))
-	}
-	if bad := nonIgnorableRestoreErrors(errBuf.String(), user); len(bad) > 0 {
-		return fmt.Errorf("psql restore reported %d error(s), e.g.: %s",
-			len(bad), strings.Join(bad[:min(len(bad), 3)], " | "))
-	}
-	return nil
-}
-
-func nonIgnorableRestoreErrors(stderr, user string) []string {
-	roleExists := `role "` + user + `" already exists`
-	var bad []string
-	sc := bufio.NewScanner(strings.NewReader(stderr))
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		if !strings.Contains(line, "ERROR") && !strings.Contains(line, "FATAL") {
-			continue
-		}
-		if strings.Contains(line, "current user cannot be dropped") ||
-			strings.Contains(line, roleExists) {
-			continue
-		}
-		bad = append(bad, strings.TrimSpace(line))
-	}
-	return bad
-}
-
-func (dockerPgArchiver) VolumeStorageAvailableBytes(ctx context.Context) (uint64, error) {
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm",
-		"-v", "/probe",
-		"alpine:3.20", "df", "-Pk", "/probe").Output()
-	if err != nil {
-		return 0, fmt.Errorf("probe docker volume storage: %w", err)
-	}
-	return parseDfAvailableKB(string(out))
-}
-
-func parseDfAvailableKB(dfOut string) (uint64, error) {
-	for _, line := range strings.Split(strings.TrimSpace(dfOut), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 4 {
-			continue
-		}
-		availKB, err := strconv.ParseUint(fields[3], 10, 64)
-		if err != nil {
-			continue
-		}
-		return availKB * 1024, nil
-	}
-	return 0, fmt.Errorf("df output not parseable: %q", dfOut)
-}
-
-func dockerExecOut(ctx context.Context, container string, args ...string) string {
-	full := append([]string{"exec", container}, args...)
-	out, err := exec.CommandContext(ctx, "docker", full...).Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func sanitizeContainerName(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '.', r == '-':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('-')
-		}
-	}
-	return b.String()
-}
-
-func firstLines(s string, n int) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	if len(lines) > n {
-		lines = lines[:n]
-	}
-	return strings.Join(lines, " | ")
-}
-
-func err2nil(out []byte, err error) []byte {
-	if err != nil {
+		loading = true
+		_, _ = fmt.Fprintf(out, "Deleting all databases of %q; the ones in the snapshot replace them.\n", name)
 		return nil
 	}
-	return out
-}
-
-type containerMount struct {
-	Type        string
-	Destination string
-	Name        string
-}
-
-func parseContainerMounts(out string) []containerMount {
-	var mounts []containerMount
-	for _, line := range strings.Split(out, "\n") {
-		parts := strings.SplitN(strings.TrimSpace(line), "|", 3)
-		if len(parts) != 3 {
-			continue
-		}
-		mounts = append(mounts, containerMount{Type: parts[0], Destination: parts[1], Name: parts[2]})
+	if err := archiver.RestoreInto(ctx, meta.Database.PostgresImage, volume, dataMount, meta.Database.User, &loadReader{Reader: dump, start: start}); err != nil {
+		return fail(exitcode.ExitRuntimeFailure, fmt.Errorf("restore database: %w", err))
 	}
-	return mounts
-}
-
-func pickDataVolume(mounts []containerMount, image string) (volume, dataMount string, found bool) {
-	preferred := postgresDataMount(image)
-	for _, want := range []string{preferred, pgDataMountMajor18, pgDataMountLegacy} {
-		for _, m := range mounts {
-			if m.Type == "volume" && m.Name != "" && m.Destination == want {
-				return m.Name, m.Destination, true
-			}
-		}
+	if err := dump.Verify(); err != nil {
+		return fail(exitcode.ExitRuntimeFailure, err)
 	}
-	return "", "", false
-}
 
-func restoreDataMount(db *types.SnapshotDatabase) (string, error) {
-	switch db.PgDataMount {
-	case "":
-		return postgresDataMount(db.PostgresImage), nil
-	case pgDataMountMajor18, pgDataMountLegacy:
-		return db.PgDataMount, nil
-	default:
-		return "", fmt.Errorf("unsupported snapshot: pg_data_mount %q is not %s or %s",
-			db.PgDataMount, pgDataMountMajor18, pgDataMountLegacy)
-	}
+	return &restoredDatabase{
+		state: toWrite, config: archive.Config, hadConfig: localnetconfig.FromFile(existing),
+		volume: volume, databaseCount: meta.Database.DatabaseCount,
+	}, nil
 }

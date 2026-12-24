@@ -159,6 +159,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		return exitcode.ExitUserError
 	}
 	defer release()
+	if err := opts.refuseOnRecord(); err != nil {
+		prog.FailStep(progress.StepAcquireLock, err.Error(), nil)
+		return exitcode.ExitUserError
+	}
 	prog.FinishStep(progress.StepAcquireLock, "")
 
 	prior, _ := priorState(opts.Name)
@@ -232,6 +236,11 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorImageDigests map[string]string
 	var priorParties map[string]registry.PartyRef
 	var priorTokens map[string]registry.TokenRef
+	var priorIdentity string
+	var recreateContainers bool
+	if _, err := removeLoaders(ctx, "canton-"+opts.Name); err != nil {
+		return failTakeDown(ctx, prog, fmt.Sprintf("Cannot start on the database of %q", opts.Name), err)
+	}
 	if prior != nil {
 		if !opts.ApplyRestart && !opts.startsOver(prior) && (prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior)) {
 			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
@@ -257,6 +266,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		priorPorts = prior.Ports
 		priorParties = prior.Parties
 		priorTokens = prior.Tokens
+		priorIdentity = prior.Identity
+		recreateContainers = prior.RecreateContainers
 		if prior.SpliceVersion == version.Tag {
 			priorImageDigests = prior.ImageDigests
 		}
@@ -356,6 +367,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	state := registry.NewState(opts.Name, version.Tag)
+	state.Identity = priorIdentity
+	state.RecreateContainers = recreateContainers
 	state.Tokens = priorTokens
 	if priorParties != nil {
 		state.Parties = priorParties
@@ -434,6 +447,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	params := splice.InstanceParams{
 		Name:            opts.Name,
+		Identity:        state.Identity,
 		Version:         version,
 		ProjectDir:      projectDir,
 		Ephemeral:       true,
@@ -489,6 +503,12 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 		prog.FailStep(progress.StepStartServices, "Failed to start services", err)
 		return exitcode.ExitRuntimeFailure
+	}
+	if state.RecreateContainers {
+		state.RecreateContainers = false
+		if err := registry.Write(state); err != nil {
+			prog.Warn(fmt.Sprintf("services started but registry write failed: %s", err))
+		}
 	}
 	prog.FinishStep(progress.StepStartServices, "")
 

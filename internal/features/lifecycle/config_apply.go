@@ -16,6 +16,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 )
 
 func ApplyConfig(ctx context.Context, prog progress.Progress, name string, opts localnetconfig.ApplyOptions) int {
@@ -75,13 +76,13 @@ func ApplyConfig(ctx context.Context, prog progress.Progress, name string, opts 
 func upWith(name string, in *localnetconfig.Input, flag string) string {
 	command := localnetCommand + "up " + name
 	if in != nil {
-		file := "<file>"
-		if in.Source != "" {
-			file = shellPath(strings.TrimPrefix(in.Source, localnetconfig.BuiltinSource))
-		}
-		command += " --file " + file
+		command += " --file " + fileArgument(in)
 	}
 	return strings.TrimSpace(command + " " + flag)
+}
+
+func fileArgument(in *localnetconfig.Input) string {
+	return snapshotfile.Source{Path: strings.TrimPrefix(in.Source, localnetconfig.BuiltinSource), Uploaded: in.Source == ""}.Argument()
 }
 
 func orNamedFile(in *localnetconfig.Input) *localnetconfig.Input {
@@ -99,31 +100,28 @@ func RefuseApply(name string, opts localnetconfig.ApplyOptions) error {
 	if refuseApply(state, opts) == nil {
 		return nil
 	}
-	release, err := registry.Lock(name)
-	if err != nil {
-		return progress.WithCode(err, ErrCodeInstanceBusy)
-	}
-	defer release()
-	if state, err = registry.ReadWithDataDir(name); err != nil {
+	if state, err = readUnlessBusy(state); err != nil {
 		return err
 	}
 	return refuseApply(state, opts)
 }
 
 func refuseApply(s *registry.State, opts localnetconfig.ApplyOptions) error {
-	name, unfinished := s.Name, localnetconfig.Unapplied(s)
+	name, unfinished := s.Name, needsUp(s)
 	switch {
+	case s.RestorePending:
+		return progress.WithCode(errRestorePending(name), ErrCodeRestorePending)
 	case !localnetconfig.FromFile(s) && (opts.Input == nil || !opts.Replaces()):
 		return fmt.Errorf("%w; move it to one with `%s`", localnetconfig.ErrNotFromFile, upWith(name, orNamedFile(opts.Input), "--apply-restart"))
 	case opts.Replaces():
 		return nil
 	case s.Status == registry.StatusPaused:
 		return notRunning("%s is paused; continue it with `%sresume %s`, then apply again", name, localnetCommand, name)
-	case s.Status == registry.StatusRunning && unfinished:
-		return notRunning("%s; finish it with `%sdown %s` and `%s`, then apply again", notUpWithConfig(name), localnetCommand, name, upWith(name, nil, ""))
+	case s.Status == registry.StatusRunning && unfinished != "":
+		return notRunning("%s; finish it with `%sdown %s` and `%s`, then apply again", unfinished, localnetCommand, name, upWith(name, nil, ""))
 	case s.Status == registry.StatusRunning:
 		return nil
-	case s.Status == registry.StatusStopped && !unfinished:
+	case s.Status == registry.StatusStopped && unfinished == "":
 		return notRunning("%s is stopped; start it with `%sstart %s`, then apply again", name, localnetCommand, name)
 	}
 	return notRunning("%s is %s; bring it up with `%s`, then apply again", name, s.Status, upWith(name, nil, ""))

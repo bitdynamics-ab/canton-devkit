@@ -19,6 +19,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -107,6 +108,46 @@ func TestApplyConfig_AppliesTheSavedFileAgain(t *testing.T) {
 	}
 	if got := readState(t, "prov").Topology.Source; got != source || savedCopy(t, "prov") != provisionedLab {
 		t.Errorf("source %q, saved copy %q", got, savedCopy(t, "prov"))
+	}
+}
+
+func TestApplyConfig_RepairsWhatASnapshotNeeds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		damage func(t *testing.T)
+		opts   applyOptions
+		remedy string
+	}{
+		{"a lost copy of the file", func(t *testing.T) {
+			if err := os.Remove(filepath.Join(configDir("lab"), localnetconfig.InputFile)); err != nil {
+				t.Fatal(err)
+			}
+		}, applyOptions{Input: labInput(bobLab)}, "`localnet config apply lab --file <file>`"},
+		{"a record that was not saved", func(t *testing.T) {
+			s := readState(t, "lab")
+			s.Topology.Applied = "sha256:before"
+			writeState(t, s)
+		}, applyOptions{}, "`localnet config apply lab`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := newConfigUp(t)
+			u.mustUp("lab", bobLab)
+			record := func() error {
+				state, err := registry.ReadWithDataDir("lab")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return snapshotfile.RecordConfig(state, &types.Snapshot{})
+			}
+			tc.damage(t)
+			if err := record(); err == nil || !strings.Contains(err.Error(), tc.remedy) {
+				t.Errorf("err = %v, want %s", err, tc.remedy)
+			}
+			mustApply(t, "lab", tc.opts)
+			if err := record(); err != nil || savedCopy(t, "lab") != bobLab {
+				t.Errorf("after the apply: %v, file %q", err, savedCopy(t, "lab"))
+			}
+		})
 	}
 }
 
@@ -265,6 +306,8 @@ func TestApplyConfig_NamesTheNextCommandOfAnInstanceThatDoesNotRun(t *testing.T)
 		{"failed", func(s *registry.State) { s.Status = registry.StatusFailed }, ErrCodeNotRunning, []string{"lab is failed", localnet + "up lab`"}},
 		{"stopped before its up finished", func(s *registry.State) { s.Status, s.Topology.ApplyPending = registry.StatusStopped, true }, ErrCodeNotRunning, []string{localnet + "up lab`"}},
 		{"running before its up finished", func(s *registry.State) { s.Topology.ApplyPending = true }, ErrCodeNotRunning, []string{localnet + "down lab`", localnet + "up lab`"}},
+		{"restored while it runs", func(s *registry.State) { s.RecreateContainers = true }, ErrCodeNotRunning, []string{"since a snapshot was loaded", localnet + "down lab`", localnet + "up lab`"}},
+		{"half-loaded snapshot", func(s *registry.State) { s.Status, s.RestorePending = registry.StatusFailed, true }, ErrCodeRestorePending, []string{"not loaded completely from the snapshot", "`localnet restore lab --from <file>`"}},
 	} {
 		s, topology := *fresh, *fresh.Topology
 		s.Topology = &topology
@@ -279,7 +322,7 @@ func TestApplyConfig_NamesTheNextCommandOfAnInstanceThatDoesNotRun(t *testing.T)
 				t.Errorf("%s: %q lacks %q", tc.what, rec.cause, want)
 			}
 		}
-		if err := RefuseApply("lab", applyOptions{ApplyRestart: true}); err != nil {
+		if err := RefuseApply("lab", applyOptions{ApplyRestart: true}); (err != nil) != s.RestorePending {
 			t.Errorf("%s: --apply-restart is refused with %v", tc.what, err)
 		}
 	}

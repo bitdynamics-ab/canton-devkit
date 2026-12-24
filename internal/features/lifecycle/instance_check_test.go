@@ -186,7 +186,7 @@ func requireCommandsParse(t *testing.T, steps []string) {
 			continue
 		}
 		words := strings.Fields(line)
-		if slices.Contains([]string{"check", "doctor", "dar", "config"}, words[0]) {
+		if slices.Contains([]string{"check", "restore", "doctor", "dar", "config"}, words[0]) {
 			continue
 		}
 		found := false

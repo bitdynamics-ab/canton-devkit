@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,14 +17,13 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-const restoreUploadMax = 4 << 30
-
 const snapshotTimeout = 10 * time.Minute
 
-const restoreTimeout = 10 * time.Minute
+const restoreTimeout = 6 * time.Hour
 
 func Mount(mux *http.ServeMux, hub *stream.Hub, deps Deps) {
 	mux.HandleFunc("POST /api/instances/{name}/snapshot", handleSnapshot(hub, deps))
@@ -105,57 +102,22 @@ func handleSnapshot(hub *stream.Hub, deps Deps) http.HandlerFunc {
 
 func handleRestore(hub *stream.Hub, deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, restoreUploadMax)
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
-					httpjson.ErrCodeRequestTooLarge,
-					"snapshot upload exceeds size limit",
-					fmt.Sprintf("Max upload is %d MiB.", restoreUploadMax>>20),
-				)
-				return
-			}
-			httpjson.WriteError(w, http.StatusBadRequest, "parse multipart", err)
+		name, ok := snapshotfile.ParseUpload(w, r, snapshotfile.MaxUpload)
+		if !ok {
 			return
 		}
-
-		name := strings.TrimSpace(r.FormValue("name"))
 		force := r.FormValue("force") == "true"
-		if err := registry.ValidateName(name); err != nil {
-			httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
+		src, ok := snapshotfile.SpoolUpload(w, r, snapshotfile.MaxUpload)
+		if !ok {
 			return
 		}
-
-		file, header, err := r.FormFile("file")
-		if err != nil {
-			var altErr error
-			file, header, altErr = r.FormFile("from")
-			if altErr != nil {
-				httpjson.WriteError(w, http.StatusBadRequest,
-					"missing snapshot upload",
-					fmt.Errorf("provide the snapshot tarball as multipart field 'file' (or its alias 'from'): %w", err))
-				return
-			}
-		}
-		defer func() { _ = file.Close() }()
-		if header.Size == 0 {
-			httpjson.WriteError(w, http.StatusBadRequest, "file is empty", nil)
-			return
-		}
-
-		tmpPath, err := spoolToTemp(file, restoreUploadMax)
-		if err != nil {
-			httpjson.WriteError(w, http.StatusInternalServerError, "spool upload", err)
-			return
-		}
-		defer func() { _ = os.Remove(tmpPath) }()
+		defer func() { _ = os.Remove(src.Path) }()
 
 		var errBuf bytes.Buffer
-		ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), restoreTimeout)
 		defer cancel()
 		prog, finish := progress.StartOperation(hub, name, types.OperationRestore, &errBuf, deps.JobActive(name))
-		exit := runRestoreWithProgress(ctx, prog, deps, name, tmpPath, force)
+		restored, exit := restoreInstance(ctx, prog, deps, name, src, force)
 		finish()
 		if exit != exitcode.ExitSuccess {
 			status := http.StatusInternalServerError
@@ -167,32 +129,13 @@ func handleRestore(hub *stream.Hub, deps Deps) http.HandlerFunc {
 			return
 		}
 
-		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+		body := map[string]any{
 			"name":     name,
 			"restored": true,
-		})
+		}
+		if change := restored.configChange(); change != "" {
+			body["config"] = change
+		}
+		httpjson.WriteJSON(w, http.StatusOK, body)
 	}
-}
-
-func spoolToTemp(r multipart.File, cap int64) (string, error) {
-	tmp, err := os.CreateTemp("", "dpm-restore-*.tgz")
-	if err != nil {
-		return "", err
-	}
-	tmpPath := tmp.Name()
-	written, copyErr := io.Copy(tmp, io.LimitReader(r, cap+1))
-	closeErr := tmp.Close()
-	if copyErr != nil {
-		_ = os.Remove(tmpPath)
-		return "", copyErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(tmpPath)
-		return "", closeErr
-	}
-	if written > cap {
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("upload exceeds %d-byte ceiling", cap)
-	}
-	return filepath.Clean(tmpPath), nil
 }

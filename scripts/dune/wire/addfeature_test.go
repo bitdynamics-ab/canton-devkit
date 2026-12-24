@@ -51,10 +51,13 @@ func Feature(deps Deps) feature.Feature {
 `,
 	"internal/features/widget/deps.go": `package widget
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
+)
 
 type Deps struct {
-	RestoreState func(name string, restore func() (*registry.State, error)) error
+	RestoreState func(name string, restore func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error
 }
 `,
 }

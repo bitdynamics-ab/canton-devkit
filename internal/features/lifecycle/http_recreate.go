@@ -49,6 +49,12 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
+		if refuseRestorePending(w, prior) {
+			jobs.Unregister(name)
+			cancelJob()
+			return
+		}
+
 		topic := progress.TopicFor(name)
 		hub.EnableBuffering(topic, progress.BufferCap)
 

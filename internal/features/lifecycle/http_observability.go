@@ -90,10 +90,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		}
 		switch {
 		case errors.Is(err, sidecars.ErrInstanceBusy):
-			httpjson.WriteErrorWithCode(w, http.StatusConflict,
-				"INSTANCE_BUSY",
-				"instance "+name+" is busy — another op holds the lock",
-				"retry once the in-flight operation finishes")
+			writeInstanceBusy(w, name)
 			return
 		case errors.Is(err, sidecars.ErrStateRead) && errors.Is(err, registry.ErrNotFound):
 			httpjson.WriteErrorWithCode(w, http.StatusNotFound,

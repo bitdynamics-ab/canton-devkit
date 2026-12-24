@@ -30,6 +30,9 @@ const (
 	ErrCodeSaveConfig   ErrorCode = "CONFIG_SAVE_FAILED"
 	ErrCodeProvision    ErrorCode = "PROVISION_FAILED"
 	ErrCodeVerify       ErrorCode = "VERIFY_FAILED"
+
+	ErrCodeRestorePending   ErrorCode = "RESTORE_PENDING"
+	ErrCodeRecreateRequired ErrorCode = "RECREATE_REQUIRED"
 )
 
 type FriendlyError struct {

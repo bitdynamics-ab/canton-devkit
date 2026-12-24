@@ -99,3 +99,22 @@ func TestRunUp_RecreateKeepsThePortsOfTheInstanceWhileItRemovesIt(t *testing.T) 
 		t.Errorf("removed %v", calls.removed)
 	}
 }
+
+func TestRunUp_ACopyKeepsTheFixedPortsOfItsSnapshot(t *testing.T) {
+	u := newConfigUp(t)
+	base := freeBase(t, 200)
+	u.mustUp("lab", fmt.Sprintf("basePort: %d\n%s", base, labConfig))
+	src := u.snapshotOf("lab")
+	markStopped(t, "lab")
+	u.mustUp("copy", labConfig)
+	markStopped(t, "copy")
+
+	restoreInto(t, "copy", src)
+	for _, after := range []string{"the restore", "another stop"} {
+		u.mustRun(&UpOptions{Name: "copy"})
+		if port := readState(t, "copy").Ports["app_user_ui"]; port != base {
+			t.Errorf("app_user_ui after %s = %d, want %d", after, port, base)
+		}
+		markStopped(t, "copy")
+	}
+}

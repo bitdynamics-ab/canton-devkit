@@ -1,13 +1,8 @@
 package snapshot
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
-	"encoding/json"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,32 +11,17 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 )
 
 func readArchiveHeader(t *testing.T, path string) types.Snapshot {
 	t.Helper()
-	f, err := os.Open(path)
+	archive, err := snapshotfile.Open(snapshotfile.Source{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = f.Close() }()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := tar.NewReader(gz)
-	if _, err := tr.Next(); err != nil {
-		t.Fatal(err)
-	}
-	body, err := io.ReadAll(tr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var h types.Snapshot
-	if err := json.Unmarshal(body, &h); err != nil {
-		t.Fatal(err)
-	}
-	return h
+	defer archive.Close()
+	return *archive.Header
 }
 
 func TestSnapshot_Postgres18RoundTripUsesRootDataMount(t *testing.T) {
@@ -60,8 +40,8 @@ func TestSnapshot_Postgres18RoundTripUsesRootDataMount(t *testing.T) {
 	if h.DevKitVersion != "1.4.0" {
 		t.Errorf("header devkit_version = %q, want 1.4.0", h.DevKitVersion)
 	}
-	if h.Database.PgDataMount != pgDataMountMajor18 {
-		t.Errorf("header pg_data_mount = %q, want %q", h.Database.PgDataMount, pgDataMountMajor18)
+	if h.Database.PgDataMount != snapshotfile.DataMountMajor18 {
+		t.Errorf("header pg_data_mount = %q, want %q", h.Database.PgDataMount, snapshotfile.DataMountMajor18)
 	}
 
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
@@ -71,15 +51,15 @@ func TestSnapshot_Postgres18RoundTripUsesRootDataMount(t *testing.T) {
 	if code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dest, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code=%d stderr=%q", code, errBuf.String())
 	}
-	if restorer.RestoredMount != pgDataMountMajor18 {
-		t.Errorf("restore mounted the volume at %q, want %q", restorer.RestoredMount, pgDataMountMajor18)
+	if restorer.RestoredMount != snapshotfile.DataMountMajor18 {
+		t.Errorf("restore mounted the volume at %q, want %q", restorer.RestoredMount, snapshotfile.DataMountMajor18)
 	}
 }
 
 func TestRestore_ArchiveWithoutDataMountDerivesItFromImage(t *testing.T) {
 	cases := []struct{ image, want string }{
-		{"postgres:14.24-trixie", pgDataMountLegacy},
-		{"postgres:18.6-trixie", pgDataMountMajor18},
+		{"postgres:14.24-trixie", snapshotfile.DataMountLegacy},
+		{"postgres:18.6-trixie", snapshotfile.DataMountMajor18},
 	}
 	for _, c := range cases {
 		t.Run(c.image, func(t *testing.T) {
@@ -124,41 +104,5 @@ func TestRestore_RefusesUnknownDataMount(t *testing.T) {
 	}
 	if restorer.Restored != nil {
 		t.Error("restore loaded a dump despite the unsupported mount")
-	}
-}
-
-func TestPickDataVolume(t *testing.T) {
-	splice010 := parseContainerMounts(
-		"volume|/var/lib/postgresql|canton-demo_postgres\n" +
-			"bind|/docker-entrypoint-initdb.d|\n")
-	splice08 := parseContainerMounts(
-		"volume|/var/lib/postgresql/data|canton-demo_postgres\n" +
-			"bind|/docker-entrypoint-initdb.d/init.sh|\n")
-	both := parseContainerMounts(
-		"volume|/var/lib/postgresql/data|canton-demo_postgres\n" +
-			"volume|/var/lib/postgresql|3f9a0c\n")
-	cases := []struct {
-		name       string
-		mounts     []containerMount
-		image      string
-		wantVolume string
-		wantMount  string
-		wantFound  bool
-	}{
-		{"splice-0.10-postgres-18", splice010, "postgres:18.6-trixie", "canton-demo_postgres", pgDataMountMajor18, true},
-		{"splice-0.8-postgres-14", splice08, "postgres:14.24-trixie", "canton-demo_postgres", pgDataMountLegacy, true},
-		{"image-major-picks-between-two", both, "postgres:14", "canton-demo_postgres", pgDataMountLegacy, true},
-		{"image-major-picks-root-on-18", both, "postgres:18", "3f9a0c", pgDataMountMajor18, true},
-		{"no-data-volume", parseContainerMounts("bind|/var/lib/postgresql|\n"), "postgres:18", "", "", false},
-		{"empty-inspect", parseContainerMounts(""), "postgres:18", "", "", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			volume, mount, found := pickDataVolume(c.mounts, c.image)
-			if volume != c.wantVolume || mount != c.wantMount || found != c.wantFound {
-				t.Errorf("pickDataVolume = (%q, %q, %v), want (%q, %q, %v)",
-					volume, mount, found, c.wantVolume, c.wantMount, c.wantFound)
-			}
-		})
 	}
 }

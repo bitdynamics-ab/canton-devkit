@@ -1,12 +1,18 @@
 package lifecycle
 
 import (
+	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 )
 
 func seedStoppedInstance(t *testing.T, name string) {
@@ -185,14 +191,14 @@ func TestPutToken_SkipsWriteWhenCreateFails(t *testing.T) {
 
 func TestRestoreState_WritesRestoredStateUnderLock(t *testing.T) {
 	seedStoppedInstance(t, "demo")
-	err := RestoreState("demo", func() (*registry.State, error) {
+	err := RestoreState("demo", func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
 		if release, lockErr := registry.Lock("demo"); lockErr == nil {
 			release()
 			t.Error("instance lock was free while restore ran")
 		}
 		restored := registry.NewState("demo", "0.6.5")
 		restored.Status = registry.StatusStopped
-		return restored, nil
+		return restored, nil, nil
 	})
 	if err != nil {
 		t.Fatalf("RestoreState: %v", err)
@@ -202,11 +208,211 @@ func TestRestoreState_WritesRestoredStateUnderLock(t *testing.T) {
 	}
 }
 
+func TestRestoreState_MarksContainersThatAreNotTheRestoredOnes(t *testing.T) {
+	multiSync := []string{multiSyncProfile}
+	for _, tc := range []struct {
+		name            string
+		prior, restored func(*registry.State)
+		want            bool
+	}{
+		{name: "its own snapshot"},
+		{name: "its own snapshot, with the identity recorded", restored: func(s *registry.State) { s.Identity = "demo" }},
+		{name: "its own snapshot, from before the topology was recorded",
+			prior: func(s *registry.State) { s.Profiles, s.Topology = multiSync, nil }, restored: func(s *registry.State) { s.Profiles = multiSync }},
+		{name: "the snapshot of another instance", restored: func(s *registry.State) { s.Identity = "ci-main" }, want: true},
+		{name: "the same snapshot again",
+			prior: func(s *registry.State) { s.Identity = "ci-main" }, restored: func(s *registry.State) { s.Identity = "ci-main" }},
+		{name: "the same snapshot again before the containers were recreated",
+			prior: func(s *registry.State) { s.Identity, s.RecreateContainers = "ci-main", true }, restored: func(s *registry.State) { s.Identity = "ci-main" }, want: true},
+		{name: "its own snapshot after another one",
+			prior: func(s *registry.State) { s.Identity = "ci-main" }, restored: func(s *registry.State) { s.Identity = "demo" }, want: true},
+		{name: "another Splice version", restored: func(s *registry.State) { s.SpliceVersion = "0.6.5" }, want: true},
+		{name: "another topology", restored: func(s *registry.State) { s.Profiles = multiSync }, want: true},
+		{name: "after a load that failed", prior: func(s *registry.State) { s.RestorePending = true }, want: true},
+		{name: "marks in the archive", restored: func(s *registry.State) { s.RecreateContainers, s.RestorePending = true, true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seedStoppedInstance(t, "demo")
+			prior := readState(t, "demo")
+			if tc.prior != nil {
+				tc.prior(prior)
+			}
+			if err := registry.Write(prior); err != nil {
+				t.Fatal(err)
+			}
+			if err := RestoreState("demo", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+				restored := registry.NewState("demo", "0.6.4")
+				if tc.restored != nil {
+					tc.restored(restored)
+				}
+				return restored, nil, startLoad()
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := readState(t, "demo"); got.RecreateContainers != tc.want || got.RestorePending {
+				t.Errorf("recreate %v, pending %v; want %v, false", got.RecreateContainers, got.RestorePending, tc.want)
+			}
+		})
+	}
+}
+
+func TestRestoreState_KeepsTheFilesOfTheInstance(t *testing.T) {
+	for _, identity := range []string{"demo", "ci-main"} {
+		t.Run("a snapshot with the identity "+identity, func(t *testing.T) {
+			seedStoppedInstance(t, "demo")
+			own := readState(t, "demo")
+			own.ProjectDir, own.DataDir = "/own/splice", "/own/demo"
+			own.ComposeFiles = []string{"compose.yaml", "/own/demo/containers.yaml"}
+			own.GeneratedFiles = []registry.GeneratedFile{{Path: "containers.yaml", SHA256: "sha256:01", Generator: "container-rename"}}
+			own.HostBinding = &registry.HostBinding{Mode: registry.HostBindingLoopback}
+			if err := registry.Write(own); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := RestoreState("demo", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+				restored := registry.NewState("demo", "0.6.4")
+				restored.Identity = identity
+				restored.ProjectDir, restored.DataDir = "/elsewhere/splice", "/elsewhere/ci-main"
+				restored.ComposeFiles = []string{"compose.yaml", "/elsewhere/ci-main/containers.yaml"}
+				restored.GeneratedFiles = []registry.GeneratedFile{{Path: "containers.yaml", SHA256: "sha256:02", Generator: "container-rename"}}
+				restored.HostBinding = &registry.HostBinding{Mode: registry.HostBindingAll}
+				return restored, nil, startLoad()
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			got := readState(t, "demo")
+			if got.ProjectDir != own.ProjectDir || got.DataDir != own.DataDir {
+				t.Errorf("project dir %s, data dir %s; want %s, %s", got.ProjectDir, got.DataDir, own.ProjectDir, own.DataDir)
+			}
+			if !slices.Equal(got.ComposeFiles, own.ComposeFiles) || !slices.Equal(got.GeneratedFiles, own.GeneratedFiles) {
+				t.Errorf("compose files %v, generated files %v; want %v, %v", got.ComposeFiles, got.GeneratedFiles, own.ComposeFiles, own.GeneratedFiles)
+			}
+			if *got.HostBinding != *own.HostBinding {
+				t.Errorf("host binding %+v, want %+v", *got.HostBinding, *own.HostBinding)
+			}
+		})
+	}
+}
+
+func TestRestoreState_ReadsTheProfilesOfAnOldRecordFromItsOwnFiles(t *testing.T) {
+	base := []string{"sv", "app-provider", "app-user", "swagger-ui"}
+	plain, observed := []string{"compose.yaml"}, []string{"compose.yaml", "/data/observability.yaml"}
+	for _, tc := range []struct {
+		name            string
+		prior, restored []string
+		want            []string
+	}{
+		{"only the snapshot has the sidecars", plain, observed, append(slices.Clone(base), ObservabilityProfileName)},
+		{"only the instance has the sidecars", observed, plain, base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seedStoppedInstance(t, "demo")
+			prior := readState(t, "demo")
+			prior.ComposeFiles = tc.prior
+			if err := registry.Write(prior); err != nil {
+				t.Fatal(err)
+			}
+			if err := RestoreState("demo", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+				restored := registry.NewState("demo", "0.6.4")
+				restored.ComposeFiles = tc.restored
+				return restored, nil, startLoad()
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := savedProfiles(readState(t, "demo")); !slices.Equal(got, tc.want) {
+				t.Errorf("the next up runs %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRestoreState_IsPendingFromTheStartOfTheLoad(t *testing.T) {
+	failed := errors.New("psql restore failed")
+	for _, tc := range []struct {
+		name    string
+		restore func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error)
+		pending bool
+	}{
+		{"refused before the load", func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error) { return nil, nil, failed }, false},
+		{"failed in the load", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+			if err := startLoad(); err != nil {
+				t.Error(err)
+			}
+			if !readState(t, "demo").RestorePending {
+				t.Error("the record does not say that the load started")
+			}
+			return nil, nil, failed
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seedStoppedInstance(t, "demo")
+			before, err := os.ReadFile(registry.PathFor("demo"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := RestoreState("demo", tc.restore); !errors.Is(err, failed) {
+				t.Fatalf("err = %v", err)
+			}
+			after, err := os.ReadFile(registry.PathFor("demo"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.pending && !bytes.Equal(before, after) {
+				t.Errorf("the record changed\nfrom %s\nto   %s", before, after)
+			}
+			if s := readState(t, "demo"); s.RestorePending != tc.pending || s.Status != registry.StatusStopped || s.SpliceVersion != "0.6.4" {
+				t.Errorf("pending %v, status %s, Splice %s", s.RestorePending, s.Status, s.SpliceVersion)
+			}
+		})
+	}
+}
+
+func TestRestoreState_StaysPendingWhenTheConfigFilesCannotBeReplaced(t *testing.T) {
+	for name, config := range map[string]*snapshotfile.ConfigFiles{
+		"by the ones of the snapshot": {YAML: []byte(labConfig), Plan: []byte("{}")},
+		"by none":                     nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			seedStoppedInstance(t, "demo")
+			blocked := filepath.Join(configDir("demo"), localnetconfig.InputFile)
+			if err := os.MkdirAll(filepath.Join(blocked, "kept"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			err := RestoreState("demo", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+				return registry.NewState("demo", "0.6.5"), config, startLoad()
+			})
+
+			if err == nil || !strings.Contains(err.Error(), `replace the LocalNet config of "demo"`) || !strings.Contains(err.Error(), blocked) {
+				t.Errorf("err = %v", err)
+			}
+			if s := readState(t, "demo"); !s.RestorePending || s.SpliceVersion != "0.6.4" {
+				t.Errorf("pending %v, Splice %s", s.RestorePending, s.SpliceVersion)
+			}
+			if err := (&UpOptions{Name: "demo"}).refuseOnRecord(); err == nil || err.Error() != errRestorePending("demo").Error() {
+				t.Errorf("up says %v", err)
+			}
+		})
+	}
+}
+
+func TestRestoreState_DoesNotStartALoadWithoutARecord(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	err := RestoreState("ghost", func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+		return nil, nil, startLoad()
+	})
+	if !errors.Is(err, registry.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+	requireNoRecord(t, "ghost")
+}
+
 func TestRestoreState_SkipsWriteWhenRestoreFails(t *testing.T) {
 	seedStoppedInstance(t, "demo")
 	abort := errors.New("abort")
-	err := RestoreState("demo", func() (*registry.State, error) {
-		return registry.NewState("demo", "0.6.5"), abort
+	err := RestoreState("demo", func(func() error) (*registry.State, *snapshotfile.ConfigFiles, error) {
+		return registry.NewState("demo", "0.6.5"), nil, abort
 	})
 	if !errors.Is(err, abort) {
 		t.Fatalf("err = %v, want abort", err)

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -189,7 +189,7 @@ func uncurated(version string) string {
 	return ""
 }
 
-func shellPath(path string) string { return shellArgument(runtime.GOOS, path) }
+func shellPath(path string) string { return snapshotfile.Source{Path: path}.Argument() }
 
 func (c *instanceCheck) problem(ctx context.Context) *recordProblem {
 	s := c.state
@@ -201,12 +201,18 @@ func (c *instanceCheck) problem(ctx context.Context) *recordProblem {
 			message: fmt.Sprintf("another operation on the instance is not finished (status %s)", s.Status),
 			steps:   []string{c.waitCommand()},
 		}
+	case s.RestorePending:
+		return &recordProblem{
+			message: "the database was not loaded completely from the snapshot, so the nodes cannot start on it",
+			detail:  "Restore a snapshot again, or delete the instance with `" + c.command("remove") + "`.",
+			steps:   []string{c.command("down"), c.command("restore") + " --from <file>"},
+		}
 	case s.Status == registry.StatusPaused:
 		return c.paused(ctx)
-	case localnetconfig.Unapplied(s) && s.Status == registry.StatusRunning:
-		return c.withContainers(ctx, notUpWithConfig(s.Name), c.bringUp(ctx)...)
-	case localnetconfig.Unapplied(s):
-		return c.withContainers(ctx, notUpWithConfig(s.Name), c.up())
+	case needsUp(s) != "" && s.Status == registry.StatusRunning:
+		return c.withContainers(ctx, needsUp(s), c.bringUp(ctx)...)
+	case needsUp(s) != "":
+		return c.withContainers(ctx, needsUp(s), c.up())
 	case s.Status == registry.StatusRunning || c.observed(ctx) == registry.StatusRunning:
 		return nil
 	case s.Status == registry.StatusStopped:

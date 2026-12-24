@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -626,27 +625,12 @@ func TestUpOptions_CommandNamesTheConfig(t *testing.T) {
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{}}, "localnet up lab"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, IgnoreRemote: true}, "localnet up lab --file /lab/localnet.yaml --ignore-remote"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: localnetconfig.BuiltinSource + "multi-sync"}}, "localnet up lab --file multi-sync"},
-		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab files/localnet.yaml"}}, "localnet up lab --file " + shellArgument(runtime.GOOS, "/lab files/localnet.yaml")},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, SkipProvision: true}, "localnet up lab --file /lab/localnet.yaml --skip-provision"},
 		{UpOptions{Name: "lab", Config: &localnetconfig.Input{Source: "/lab/localnet.yaml"}, ApplyRestart: true}, "localnet up lab --file /lab/localnet.yaml --apply-restart"},
 		{UpOptions{Name: "lab", Recreate: true, SkipVerify: true}, "localnet up lab --recreate --skip-verify"},
 	} {
 		if got := tc.opts.command(); got != tc.want {
 			t.Errorf("command = %q, want %q", got, tc.want)
-		}
-	}
-}
-
-func TestShellArgument(t *testing.T) {
-	for _, tc := range []struct{ goos, path, want string }{
-		{"linux", "/lab/localnet.yaml", "/lab/localnet.yaml"},
-		{"linux", "/lab files/bob's.yaml", `'/lab files/bob'\''s.yaml'`},
-		{"linux", `C:\lab\localnet.yaml`, `'C:\lab\localnet.yaml'`},
-		{"windows", `C:\lab\localnet.yaml`, `C:\lab\localnet.yaml`},
-		{"windows", `C:\lab files\localnet.yaml`, `"C:\lab files\localnet.yaml"`},
-	} {
-		if got := shellArgument(tc.goos, tc.path); got != tc.want {
-			t.Errorf("shellArgument(%s, %q) = %s, want %s", tc.goos, tc.path, got, tc.want)
 		}
 	}
 }

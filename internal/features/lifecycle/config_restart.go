@@ -157,9 +157,11 @@ func failTakeDown(ctx context.Context, prog progress.Progress, summary string, e
 }
 
 func forgetLedger(prior *registry.State) {
+	prior.Identity = ""
 	prior.Parties = nil
 	prior.Tokens = nil
 	prior.ImageDigests = nil
+	prior.RecreateContainers = false
 	if prior.Topology != nil {
 		prior.Topology.Applied = ""
 	}

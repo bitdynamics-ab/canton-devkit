@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"io"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -163,14 +163,33 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		return exitcode.ExitUserError
 	}
 
+	release, err := registry.Lock(opts.Name)
+	if err != nil {
+		_, _ = fmt.Fprintf(errw, "%s\n", err)
+		return exitcode.ExitUserError
+	}
+	release = sync.OnceFunc(release)
+	defer release()
+	if fresh, rerr := registry.Read(opts.Name); rerr == nil {
+		state = fresh
+	}
 	bringUp := func(reason string) int {
 		_, _ = fmt.Fprintf(out, "%s — running localnet up to create or replace its containers...\n", reason)
+		release()
 		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion, SkipVerify: !opts.Verify})
 	}
-	if localnetconfig.Unapplied(state) {
-		return bringUp(notUpWithConfig(state.Name))
+	if state.RestorePending {
+		_, _ = fmt.Fprintln(errw, errRestorePending(state.Name))
+		return exitcode.ExitUserError
+	}
+	if reason := needsUp(state); reason != "" {
+		return bringUp(reason)
 	}
 
+	if _, err := removeLoaders(ctx, state.ComposeProject); err != nil {
+		_, _ = fmt.Fprintf(errw, "%s\n", err)
+		return exitcode.ExitRuntimeFailure
+	}
 	list := opts.listContainers
 	if list == nil {
 		list = containers.List
@@ -187,17 +206,6 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 }
 
 func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State, existing []containers.Info) int {
-	release, err := registry.Lock(opts.Name)
-	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return exitcode.ExitUserError
-	}
-	defer release()
-
-	if fresh, rerr := registry.Read(opts.Name); rerr == nil {
-		state = fresh
-	}
-
 	_, _ = fmt.Fprintf(out, "Starting Canton LocalNet %q...\n", state.Name)
 
 	bootstrapOnly := bootstrapServices(state.Profiles)

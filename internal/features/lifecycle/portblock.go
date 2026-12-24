@@ -162,7 +162,7 @@ func portOwners(except string) map[int]string {
 
 func (o *UpOptions) refuseClaimedPorts(prog progress.Progress, run *configRun, prior *registry.State) int {
 	wanted, setting := o.fixedPorts(run)
-	if len(wanted) == 0 {
+	if len(wanted) == 0 || prior != nil && prior.RecreateContainers {
 		return exitcode.ExitSuccess
 	}
 	own, owners, owner := keptPorts(prior), portOwners(o.Name), ""

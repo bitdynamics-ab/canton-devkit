@@ -7,6 +7,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
 	"github.com/spf13/cobra"
 )
 
@@ -22,7 +23,8 @@ parties, node identities/keys — in that one Postgres, so the dump is the
 whole instance. This is the same backup method Canton and Splice
 document for their nodes, and the header (snapshot.json) is written
 FIRST so 'restore' can stream-validate schema + Splice version before
-loading anything.
+loading anything. The snapshot of an instance created from a LocalNet
+config also holds the file and the plan that 'up' applied.
 
 The instance MUST be running — pg_dumpall reads from a live Postgres.
 
@@ -75,21 +77,23 @@ func RestoreCommand(deps Deps) *cobra.Command {
 		Short: "Restore a LocalNet's database + registry state from a snapshot tarball",
 		Long: `Loads the database dump from the named snapshot archive back
 into the instance's Postgres AND re-registers the instance via the
-state.json embedded in the archive. The header is validated before
-anything is touched. The load runs against a throwaway Postgres on the
-instance's data volume — no nodes, so no open connections block it.
+state.json embedded in the archive. The instance also gets the LocalNet
+config the snapshot holds; a snapshot without one takes the config of
+the instance away. The archive is validated before anything is touched.
+The load runs against a throwaway Postgres on the instance's data volume
+— no nodes, so no open connections block it.
 
-If the snapshot's Splice version differs from an existing local
-instance's, restore refuses unless --force is set.
+If the snapshot's Splice version or topology fingerprint differs from
+the instance's, restore refuses unless --force is set.
 
-A snapshot of an instance made from a LocalNet config loads only while
-the instance has the same config. --force does not change that.
+A restore deletes every database of the instance, also the ones that are
+not in the snapshot. Take a snapshot of the instance first if you still
+need its ledger.
 
-The instance must NOT be running (a restore drops and recreates every
-database) — run 'localnet down X' first. If the instance does
-not exist locally, it is registered from the embedded state.json. Either
-way the restore leaves it stopped; run 'localnet up X' to start
-it on the restored database.`,
+The instance must already exist: its database volume is created by
+'localnet up X', so run that once first. It must NOT be running — run
+'localnet down X' first. The restore leaves it stopped; run
+'localnet up X' to start it on the restored database.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -115,13 +119,13 @@ it on the restored database.`,
 			prog := progress.NewProgress(progressMode, types.OperationRestore, name,
 				cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return exitcode.AsExitError(
-				runRestoreWithProgress(cmd.Context(), prog, deps, name, from, force))
+				runRestoreWithProgress(cmd.Context(), prog, deps, name, snapshotfile.Source{Path: from}, force))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to restore into. Can also be passed as a positional argument.")
 	cmd.Flags().StringVar(&from, "from", "", "Required. Source archive path (.tgz).")
 	cmd.Flags().BoolVar(&force, "force", false,
-		"Override Splice-version mismatch refusal. Use with care.")
+		"Override the Splice-version and topology-fingerprint mismatch refusals. Databases of the instance that the snapshot does not have are deleted for good.")
 	_ = cmd.MarkFlagRequired("from")
 	progress.AddFlag(cmd, &progressMode)
 	return cmd

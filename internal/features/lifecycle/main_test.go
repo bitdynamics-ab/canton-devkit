@@ -31,6 +31,8 @@ func TestMain(m *testing.M) {
 		return exitcode.ExitSuccess
 	}
 
+	removeLoaders = func(context.Context, string) ([]string, error) { return nil, nil }
+
 	code := m.Run()
 	_ = os.RemoveAll(root)
 	os.Exit(code)

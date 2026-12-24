@@ -54,6 +54,9 @@ func TestCheckRecord_NamesTheCommandForEveryState(t *testing.T) {
 		{"failed before it had containers", func(s *registry.State) { s.Status = registry.StatusFailed }, "none", types.CheckFail, "the instance is failed", []string{upLab}},
 		{"interrupted up", func(s *registry.State) { s.Status = registry.StatusCreating }, "ready", types.CheckFail, "the instance is creating", []string{upLab}},
 		{"partial", func(s *registry.State) { s.Status = registry.StatusPartial }, "broken", types.CheckFail, "the instance is partial", []string{cantonLogs, upLab}},
+		{"half-loaded snapshot", func(s *registry.State) { s.Status, s.RestorePending = registry.StatusFailed, true }, "none", types.CheckFail, "`" + removeLab + "`", []string{downLab, "canton-devkit localnet restore lab --from <file>"}},
+		{"restored and not started", func(s *registry.State) { s.Status, s.RecreateContainers = registry.StatusStopped, true }, "exited", types.CheckFail, "canton: failed", []string{cantonLogs, upLab}},
+		{"restored and running in the record", func(s *registry.State) { s.RecreateContainers = true }, "ready", types.CheckFail, "since a snapshot was loaded", []string{downLab, upLab}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := checkLab(t, &fakeLedger{})

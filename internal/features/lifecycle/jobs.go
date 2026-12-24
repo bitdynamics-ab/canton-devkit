@@ -94,6 +94,13 @@ func writeJobActive(w http.ResponseWriter, name string) {
 		"open /api/instances/"+name+"/events to watch the existing run")
 }
 
+func writeInstanceBusy(w http.ResponseWriter, name string) {
+	httpjson.WriteErrorWithCode(w, http.StatusConflict,
+		ErrCodeInstanceBusy,
+		"instance "+name+" is busy — another op holds the lock",
+		"retry once the in-flight operation finishes")
+}
+
 func beingCreated(name string) bool {
 	s, err := registry.Read(name)
 	return errors.Is(err, registry.ErrNotFound) || err == nil && s.Status == registry.StatusCreating

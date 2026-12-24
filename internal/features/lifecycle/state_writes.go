@@ -3,9 +3,14 @@ package lifecycle
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/snapshotfile"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 func update(name string, mutate func(*registry.State) (bool, error)) (bool, error) {
@@ -92,25 +97,92 @@ func PutToken(instance string, create func(*registry.State) (registry.TokenRef, 
 	return ref, err
 }
 
-func RestoreState(name string, restore func() (*registry.State, error)) error {
+func RestoreState(name string, restore func(startLoad func() error) (*registry.State, *snapshotfile.ConfigFiles, error)) error {
 	release, err := registry.Lock(name)
 	if err != nil {
 		return err
 	}
 	defer release()
 
-	prior, err := registry.Read(name)
-	if err != nil && !errors.Is(err, registry.ErrNotFound) {
-		return err
-	}
-	state, err := restore()
+	prior, priorErr := registry.Read(name)
+	recreate := priorErr == nil && (prior.RestorePending || prior.RemovalPending || needsUp(prior) != "")
+	state, config, err := restore(func() error {
+		if priorErr != nil {
+			return priorErr
+		}
+		prior.RestorePending = true
+		return registry.Write(prior)
+	})
 	if err != nil {
 		return err
 	}
-	if localnetconfig.FromFile(prior) {
-		state.Topology, state.DataDir = prior.Topology, prior.DataDir
+	state.RestorePending, state.RemovalPending = false, false
+	forgetEndpoints(state.Topology)
+	state.RecreateContainers = recreate || priorErr == nil && !sameContainers(prior, state)
+	if priorErr == nil {
+		keepInstanceFiles(prior, state)
+		if err := replaceConfigFiles(registry.DataDirFor(name), config); err != nil {
+			return fmt.Errorf("replace the LocalNet config of %q: %w", name, err)
+		}
 	}
 	return registry.Write(state)
+}
+
+func keepInstanceFiles(prior, state *registry.State) {
+	if len(state.Profiles) == 0 {
+		state.Profiles = append(composeProfiles(state), profilesFromComposeFiles(state.ComposeFiles)...)
+	}
+	state.ProjectDir, state.DataDir = prior.ProjectDir, prior.DataDir
+	state.ComposeFiles, state.GeneratedFiles = prior.ComposeFiles, prior.GeneratedFiles
+	state.HostBinding = prior.HostBinding
+}
+
+func forgetEndpoints(t *registry.Topology) {
+	if t == nil {
+		return
+	}
+	for i := range t.Participants {
+		t.Participants[i].Ports = map[string]int{}
+		t.Participants[i].Auth.JWT = ""
+	}
+}
+
+func replaceConfigFiles(dataDir string, config *snapshotfile.ConfigFiles) error {
+	for _, file := range []string{localnetconfig.InputFile, localnetconfig.PlanFile, localnetconfig.ProvisionFile, localnetconfig.VerifyFile} {
+		if err := os.Remove(filepath.Join(dataDir, localnetconfig.DirName, file)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	if config == nil {
+		return nil
+	}
+	return writeConfigFiles(dataDir, config)
+}
+
+func writeConfigFiles(dataDir string, config *snapshotfile.ConfigFiles) error {
+	dir := filepath.Join(dataDir, localnetconfig.DirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := replaceFile(filepath.Join(dir, localnetconfig.InputFile), config.YAML); err != nil {
+		return err
+	}
+	return replaceFile(filepath.Join(dir, localnetconfig.PlanFile), config.Plan)
+}
+
+func sameContainers(a, b *registry.State) bool {
+	return partyHint(a) == partyHint(b) && snapshotfile.Fingerprint(a) == snapshotfile.Fingerprint(b) && configDigest(a) == configDigest(b)
+}
+
+func configDigest(state *registry.State) string {
+	if state.Topology == nil {
+		return ""
+	}
+	return state.Topology.Digest
+}
+
+func partyHint(state *registry.State) string {
+	return splice.InstanceParams{Name: state.Name, Identity: state.Identity}.PartyHint()
 }
 
 func MarkStatus(state *registry.State, status registry.Status) error {

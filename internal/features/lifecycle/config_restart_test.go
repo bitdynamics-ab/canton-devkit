@@ -64,11 +64,12 @@ func (u *configUp) mustRun(opts *UpOptions) *upRecorder {
 func seedAliases(t *testing.T, name string) {
 	t.Helper()
 	s := readState(t, name)
+	s.Identity = "ci-main"
 	s.Parties = map[string]registry.PartyRef{"alice": {Alias: "alice", PartyID: "alice::1", Role: "alpha"}}
 	s.Tokens = map[string]registry.TokenRef{"DEMO": {Symbol: "DEMO", IssuerParty: "alice::1"}}
 	s.ImageDigests = map[string]string{"canton": "sha256:old"}
 	s.Credentials = map[string]registry.Credential{"alpha": {}}
-	s.SynchronizersBootstrapped = true
+	s.RecreateContainers, s.SynchronizersBootstrapped = true, true
 	writeState(t, s)
 }
 
@@ -92,8 +93,8 @@ func TestRunUp_ApplyRestartReplacesTheContainersAndKeepsTheLedger(t *testing.T) 
 		t.Errorf("nodes %+v; want gamma added and alpha where it was", plan.Nodes)
 	}
 	s := readState(t, "grow")
-	if s.Parties["alice"].PartyID != "alice::1" || s.Tokens["DEMO"].Symbol != "DEMO" {
-		t.Errorf("parties %v, tokens %v; --apply-restart keeps them", s.Parties, s.Tokens)
+	if s.Identity != "ci-main" || s.Parties["alice"].PartyID != "alice::1" || s.Tokens["DEMO"].Symbol != "DEMO" {
+		t.Errorf("identity %q, parties %v, tokens %v; --apply-restart keeps them", s.Identity, s.Parties, s.Tokens)
 	}
 	if s.Status != registry.StatusRunning || s.Topology.Applied != plan.Digest || s.Topology.ApplyPending {
 		t.Error(appliedPlan(s))
@@ -173,8 +174,8 @@ func TestRunUp_RecreateRemovesTheLedgerAndWhatWasSavedAboutIt(t *testing.T) {
 		t.Errorf("plan detail %q", rec.finished[progress.StepPlan])
 	}
 	s, plan := readState(t, "lab"), savedPlanFor(t, "lab")
-	if len(s.Parties) != 0 || len(s.Tokens) != 0 || len(s.ImageDigests) != 0 {
-		t.Errorf("parties %v, tokens %v, digests %v; --recreate drops them", s.Parties, s.Tokens, s.ImageDigests)
+	if s.Identity != "" || len(s.Parties) != 0 || len(s.Tokens) != 0 || len(s.ImageDigests) != 0 {
+		t.Errorf("identity %q, parties %v, tokens %v, digests %v; --recreate drops them", s.Identity, s.Parties, s.Tokens, s.ImageDigests)
 	}
 	if nodeNamed(plan, "beta").Name != "" || s.Topology.Applied != plan.Digest || s.Topology.ApplyPending {
 		t.Errorf("nodes %+v, %s", plan.Nodes, appliedPlan(s))
@@ -200,8 +201,8 @@ func TestRunUp_AFailedRecreateIsAFirstUpThatNeverFinished(t *testing.T) {
 	if last, err := localnetconfig.LastVerify(s); last != nil || err != nil {
 		t.Errorf("the verify of the old ledger is still there: %+v, %v", last, err)
 	}
-	if len(s.ImageDigests)+len(s.Credentials) != 0 || s.SynchronizersBootstrapped {
-		t.Errorf("the record still describes the old containers: digests %v, credentials %v, bootstrapped %v", s.ImageDigests, s.Credentials, s.SynchronizersBootstrapped)
+	if len(s.ImageDigests)+len(s.Credentials) != 0 || s.RecreateContainers || s.SynchronizersBootstrapped {
+		t.Errorf("the record still describes the old containers: digests %v, credentials %v, recreate %v, bootstrapped %v", s.ImageDigests, s.Credentials, s.RecreateContainers, s.SynchronizersBootstrapped)
 	}
 	u.upErr = nil
 	u.mustRun(&UpOptions{Name: "lab"})
@@ -305,8 +306,8 @@ func TestRunUp_TheNextUpFinishesTheRemovalOfARecreate(t *testing.T) {
 				calls := recordProjectCalls(t)
 
 				s := u.failTakeDown(calls, tc, registry.StatusCreating)
-				if len(s.Parties)+len(s.Tokens)+len(s.Credentials)+len(s.ImageDigests) != 0 || s.Topology.Applied != "" {
-					t.Errorf("the record still claims what the old ledger held: parties %v, tokens %v, %s", s.Parties, s.Tokens, appliedPlan(s))
+				if s.Identity != "" || len(s.Parties)+len(s.Tokens)+len(s.Credentials)+len(s.ImageDigests) != 0 || s.Topology.Applied != "" {
+					t.Errorf("the record still claims what the old ledger held: identity %q, parties %v, tokens %v, %s", s.Identity, s.Parties, s.Tokens, appliedPlan(s))
 				}
 				if s.Ports["postgres"] != ports["postgres"] {
 					t.Errorf("forgot the published ports: %v", s.Ports)
@@ -478,6 +479,13 @@ func TestRunUp_RefusesTheFlagsThatHaveNothingToApply(t *testing.T) {
 		if code := u.run(rec, &tc.opts); code != exitcode.ExitUserError || rec.failed != progress.StepLoadConfig || !strings.Contains(rec.cause, tc.want) {
 			t.Errorf("%s: RunUp = %d at %s: %s", tc.opts.command(), code, rec.failed, rec.cause)
 		}
+	}
+	s := readState(t, "lab")
+	s.RestorePending = true
+	writeState(t, s)
+	rec := &upRecorder{}
+	if code := u.run(rec, &UpOptions{Name: "lab", Recreate: true}); code != exitcode.ExitUserError || !strings.Contains(rec.summary, "not loaded completely from the snapshot") {
+		t.Errorf("--recreate of a half-loaded snapshot = %d: %s", code, rec.summary)
 	}
 	if calls.removed != nil {
 		t.Errorf("removed %v", calls.removed)
