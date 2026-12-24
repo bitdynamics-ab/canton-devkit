@@ -43,7 +43,10 @@ func seedStatusInstance(t *testing.T, name string, status registry.Status) {
 func installFakeStatusProber(t *testing.T, fn func(ctx context.Context, st *registry.State) ([]types.ServiceStatus, error)) {
 	t.Helper()
 	prev := statusProberFn
-	statusProberFn = fn
+	statusProberFn = func(ctx context.Context, s *registry.State) (runtimeView, error) {
+		services, err := fn(ctx, s)
+		return runtimeView{services: services, status: s.Status}, err
+	}
 	t.Cleanup(func() { statusProberFn = prev })
 }
 

@@ -110,6 +110,7 @@ func TestRunListJSONSerialisesWarningAndPorts(t *testing.T) {
 }
 
 func TestCollectListRowsStartedColumnUsesCreatedAt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedListInstance(t, "demo", registry.StatusRunning, map[string]int{"app_user_ui": 4441})
 
@@ -177,6 +178,7 @@ func TestRunListTextIncludesWarning(t *testing.T) {
 }
 
 func TestRunListIncludesStoppedAndFailed(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedListInstance(t, "alive", registry.StatusRunning, map[string]int{"app_user_ui": 4441})
 	seedListInstance(t, "down", registry.StatusStopped, map[string]int{"app_user_ui": 5441})
