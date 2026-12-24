@@ -131,8 +131,7 @@ func ReconcileOne(ctx context.Context, name string) (old, neu registry.Status, c
 	if rerr != nil {
 		return state.Status, state.Status, false
 	}
-	switch fresh.Status {
-	case registry.StatusCreating, registry.StatusStopping:
+	if fresh.Status != state.Status || fresh.ComposeProject != state.ComposeProject || fresh.CreatedAt != state.CreatedAt {
 		return fresh.Status, fresh.Status, false
 	}
 
@@ -228,7 +227,7 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 		case "paused":
 			paused++
 		case "exited":
-			if c.ExitCode == 0 || cached == registry.StatusStopped {
+			if !c.OneShot && (c.ExitCode == 0 || c.ExitCode == 143 || c.ExitCode == 137) {
 				exited++
 			}
 		}

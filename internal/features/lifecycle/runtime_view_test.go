@@ -26,6 +26,8 @@ func TestRuntimeObservation(t *testing.T) {
 	const done = "demo-job\texited\t\timage\t[]\tjob\t0\n"
 	s := registry.NewState("demo", "0.6.4")
 	s.OneShotServices = []string{"job"}
+	mixedStop := strings.Replace(composeRows("exited"), "\t0\n", "\t143\n", 1)
+	mixedStop = strings.Replace(mixedStop, "\t0\n", "\t137\n", 1)
 	for _, tc := range []struct {
 		name  string
 		saved registry.Status
@@ -36,6 +38,9 @@ func TestRuntimeObservation(t *testing.T) {
 		{"external start", registry.StatusStopped, composeRows("running") + done, registry.StatusRunning, "yes"},
 		{"external pause", registry.StatusRunning, composeRows("paused") + done, registry.StatusPaused, "yes"},
 		{"external stop", registry.StatusRunning, composeRows("exited"), registry.StatusStopped, "no"},
+		{"signal exits", registry.StatusRunning, mixedStop + done, registry.StatusStopped, "no"},
+		{"failed job on stop", registry.StatusRunning, mixedStop + strings.Replace(done, "\t0", "\t137", 1), registry.StatusPartial, "no"},
+		{"crash on stop", registry.StatusRunning, strings.Replace(mixedStop, "\t0\n", "\t1\n", 1), registry.StatusPartial, "no"},
 		{"removed", registry.StatusPaused, "", registry.StatusStopped, "no"},
 		{"missing core", registry.StatusRunning, done, registry.StatusFailed, "no"},
 		{"failed job", registry.StatusRunning, composeRows("running") + strings.Replace(done, "\t0", "\t1", 1), registry.StatusPartial, "yes"},

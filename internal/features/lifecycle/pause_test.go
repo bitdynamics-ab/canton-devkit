@@ -23,6 +23,7 @@ func fakePauser(p composePauser) func(string, []string, []string, []string, stri
 }
 
 func TestRunPause_FreezesRunningInstance(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	called := false
 	opts := &PauseOptions{
@@ -45,6 +46,7 @@ func TestRunPause_FreezesRunningInstance(t *testing.T) {
 }
 
 func TestRunResume_RequiresPaused(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	opts := &PauseOptions{
 		Name: "demo",
@@ -60,6 +62,7 @@ func TestRunResume_RequiresPaused(t *testing.T) {
 }
 
 func TestRunPause_RoundTrip(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	mk := func() *PauseOptions {
 		return &PauseOptions{
@@ -74,6 +77,7 @@ func TestRunPause_RoundTrip(t *testing.T) {
 	if RunPause(context.Background(), &b, &b, mk()) != exitcode.ExitSuccess {
 		t.Fatal("pause failed")
 	}
+	stubRuntimeRows(t, composeRows("paused"))
 	if RunResume(context.Background(), &b, &b, mk()) != exitcode.ExitSuccess {
 		t.Fatalf("resume failed: %s", b.String())
 	}

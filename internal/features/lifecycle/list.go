@@ -7,6 +7,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -77,22 +78,39 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 		Instances:     make([]types.InstanceSummary, 0, len(idx.Entries)),
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, reconcilePerInstanceTimeout)
-	defer cancel()
-	var unreadable, offline []string
-	for _, e := range idx.Entries {
-		ports, live := "—", "?"
-		if s, err := registry.Read(e.Name); err == nil {
-			ports = formatPortRange(s.Ports)
-			view, err := inspectRuntime(ctx, s)
+	type observation struct {
+		ports               string
+		view                runtimeView
+		unreadable, offline bool
+	}
+	observations := make([]observation, len(idx.Entries))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i, e := range idx.Entries {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			s, err := registry.Read(e.Name)
 			if err != nil {
-				offline = append(offline, e.Name)
+				observations[i] = observation{unreadable: true, ports: "—", view: runtimeView{status: e.Status, live: "?"}}
+				return
 			}
-			e.Status, live = view.status, view.live
-		} else {
+			view, err := inspectRuntime(ctx, s)
+			observations[i] = observation{ports: formatPortRange(s.Ports), view: view, offline: err != nil}
+		})
+	}
+	wg.Wait()
+	var unreadable, offline []string
+	for i, e := range idx.Entries {
+		o := observations[i]
+		if o.unreadable {
 			unreadable = append(unreadable, e.Name)
 		}
-
+		if o.offline {
+			offline = append(offline, e.Name)
+		}
+		ports, live := o.ports, o.view.live
+		e.Status = o.view.status
 		startedAgo := InstanceStartedAgo(e.CreatedAt, e.Status)
 		row := listRow{
 			Name:          e.Name,
