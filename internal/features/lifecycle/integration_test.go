@@ -32,7 +32,9 @@ func TestIntegrationUpStatusCredsDown(t *testing.T) {
 
 	name := instanceName()
 
-	_ = runDown(t, name)
+	if code := RunRemove(context.Background(), os.Stdout, os.Stderr, &RemoveOptions{Name: name, Force: true}); code != exitcode.ExitSuccess {
+		t.Fatalf("remove leftover instance: exit %d", code)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
