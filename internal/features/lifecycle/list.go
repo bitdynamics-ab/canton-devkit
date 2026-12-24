@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -78,11 +77,18 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 		Instances:     make([]types.InstanceSummary, 0, len(idx.Entries)),
 	}
 
-	unreadable := make([]string, 0)
+	ctx, cancel := context.WithTimeout(ctx, reconcilePerInstanceTimeout)
+	defer cancel()
+	var unreadable, offline []string
 	for _, e := range idx.Entries {
-		ports := "—"
+		ports, live := "—", "?"
 		if s, err := registry.Read(e.Name); err == nil {
 			ports = formatPortRange(s.Ports)
+			view, err := inspectRuntime(ctx, s)
+			if err != nil {
+				offline = append(offline, e.Name)
+			}
+			e.Status, live = view.status, view.live
 		} else {
 			unreadable = append(unreadable, e.Name)
 		}
@@ -92,7 +98,7 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 			Name:          e.Name,
 			SpliceVersion: e.SpliceVersion,
 			Status:        string(e.Status),
-			Live:          liveContainerCheck(ctx, "canton-"+e.Name),
+			Live:          live,
 			Ports:         ports,
 			StartedAgo:    startedAgo,
 			CreatedAt:     e.CreatedAt,
@@ -113,6 +119,9 @@ func collectListRows(ctx context.Context, idx *registry.Index) ([]listRow, types
 	warning := ""
 	if len(unreadable) > 0 {
 		warning = fmt.Sprintf("warning: %d instance(s) had unreadable state files: %v", len(unreadable), unreadable)
+	}
+	if len(offline) > 0 {
+		warning = strings.TrimSpace(warning + " Docker status unavailable; showing saved status for: " + strings.Join(offline, ", "))
 	}
 	return rows, resp, warning
 }
@@ -235,18 +244,4 @@ func InstanceStartedAgo(createdAt string, status registry.Status) string {
 		return ""
 	}
 	return humanSince(createdAt)
-}
-
-func liveContainerCheck(ctx context.Context, project string) string {
-	cmd := exec.CommandContext(ctx, "docker", "ps",
-		"--filter", "label=com.docker.compose.project="+project,
-		"--format", "{{.ID}}")
-	out, err := cmd.Output()
-	if err != nil {
-		return "?"
-	}
-	if strings.TrimSpace(string(out)) == "" {
-		return "no"
-	}
-	return "yes"
 }

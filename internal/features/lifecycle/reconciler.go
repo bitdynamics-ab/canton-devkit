@@ -194,7 +194,7 @@ func refreshCantonPorts(ctx context.Context, state *registry.State, name string)
 
 func evalStatus(cached registry.Status, containers []ContainerHealth, coreServices []string) registry.Status {
 	if len(containers) == 0 {
-		if cached == registry.StatusRunning {
+		if cached == registry.StatusRunning || cached == registry.StatusPaused {
 			return registry.StatusStopped
 		}
 		if cached == registry.StatusPartial {
@@ -215,48 +215,32 @@ func evalStatus(cached registry.Status, containers []ContainerHealth, coreServic
 		}
 	}
 
-	if cached == registry.StatusStopped {
-		anyRunning := false
-		for _, c := range containers {
-			if c.State == "running" || c.State == "restarting" {
-				anyRunning = true
-				break
-			}
-		}
-		if !anyRunning {
-			return registry.StatusStopped
-		}
-	}
-
+	var paused, exited, persistent int
 	allHealthy := true
-	anyBad := false
 	for _, c := range containers {
-		if docker.ClassifyContainer(c.State, c.Health, c.ExitCode, c.OneShot) == docker.VerdictCompleted {
+		verdict := docker.ClassifyContainer(c.State, c.Health, c.ExitCode, c.OneShot)
+		if verdict == docker.VerdictCompleted {
 			continue
 		}
+		persistent++
+		allHealthy = allHealthy && verdict == docker.VerdictReady
 		switch c.State {
-		case "restarting", "dead", "exited", "paused":
-			anyBad = true
-		}
-		switch c.Health {
-		case "unhealthy":
-			anyBad = true
-		case "starting":
-			allHealthy = false
-		case "healthy", "":
-			if c.State != "running" {
-				allHealthy = false
+		case "paused":
+			paused++
+		case "exited":
+			if c.ExitCode == 0 || cached == registry.StatusStopped {
+				exited++
 			}
-		default:
-			allHealthy = false
 		}
 	}
-
-	if anyBad {
+	switch {
+	case persistent > 0 && paused == persistent:
+		return registry.StatusPaused
+	case persistent > 0 && exited == persistent:
+		return registry.StatusStopped
+	case allHealthy:
+		return registry.StatusRunning
+	default:
 		return registry.StatusPartial
 	}
-	if allHealthy {
-		return registry.StatusRunning
-	}
-	return registry.StatusPartial
 }
