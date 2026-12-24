@@ -29,6 +29,7 @@ const (
 type State struct {
 	SchemaVersion int    `json:"schema_version"`
 	Name          string `json:"name"`
+	Identity      string `json:"identity,omitempty"`
 	SpliceVersion string `json:"splice_version"`
 	CreatedAt     string `json:"created_at"`
 
@@ -60,6 +61,10 @@ type State struct {
 	OneShotServices []string `json:"one_shot_services,omitempty"`
 
 	SynchronizersBootstrapped bool `json:"synchronizers_bootstrapped,omitempty"`
+
+	RestorePending bool `json:"restore_pending,omitempty"`
+
+	RecreateContainers bool `json:"recreate_containers,omitempty"`
 
 	RemovalPending bool `json:"removal_pending,omitempty"`
 

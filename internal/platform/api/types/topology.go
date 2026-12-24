@@ -16,6 +16,11 @@ type SynchronizerRef struct {
 	Kind  string `json:"kind"`
 }
 
+type TopologyParticipant struct {
+	Name          string `json:"name"`
+	ParticipantID string `json:"participant_id,omitempty"`
+}
+
 type HostBinding struct {
 	Mode string `json:"mode"`
 	IP   string `json:"ip,omitempty"`

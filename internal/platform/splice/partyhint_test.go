@@ -38,3 +38,12 @@ func TestPartyHintFor_LocksSpliceContract(t *testing.T) {
 		}
 	}
 }
+
+func TestPartyHint_PrefersTheIdentity(t *testing.T) {
+	if got := (InstanceParams{Name: "ci-2"}).PartyHint(); got != "ci_2-localparty-1" {
+		t.Errorf("without an identity: %q", got)
+	}
+	if got := (InstanceParams{Name: "ci-2", Identity: "ci-main"}).PartyHint(); got != "ci_main-localparty-1" {
+		t.Errorf("with an identity: %q", got)
+	}
+}

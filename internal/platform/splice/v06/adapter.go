@@ -36,7 +36,7 @@ func (a *Adapter) OverlayEnv(p splice.InstanceParams) map[string]string {
 		"LOCALNET_ENV_DIR": filepath.Join(p.ProjectDir, "env"),
 		"IMAGE_TAG":        imageTag,
 		"DOCKER_NETWORK":   p.Name,
-		"PARTY_HINT":       splice.PartyHintFor(p.Name),
+		"PARTY_HINT":       p.PartyHint(),
 	}
 	if a.SupportsAlphaProtocol() {
 		env["ALPHA_PROTOCOL_VERSION_ENV"] = filepath.Join(p.ProjectDir, "env", "alpha-protocol-version.env")

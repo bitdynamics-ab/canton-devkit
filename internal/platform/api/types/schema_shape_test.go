@@ -793,6 +793,13 @@ types.Snapshot {
   created_at string
   devkit_version string
   database *types.SnapshotDatabase
+  identity string
+  fingerprint string
+  profiles []string
+  participants []types.TopologyParticipant
+  synchronizers []types.SnapshotSynchronizer
+  packages []types.SnapshotPackage
+  image_digests map[string]string
 }
 
 types.SnapshotDatabase {
@@ -804,6 +811,17 @@ types.SnapshotDatabase {
   database_count int
   size_bytes int64
   content_sha string
+}
+
+types.SnapshotPackage {
+  package string
+  dar string
+  main_package_id string
+}
+
+types.SnapshotSynchronizer {
+  alias string
+  id string
 }
 
 types.SpliceVersionEntry {
@@ -895,6 +913,11 @@ types.Topology {
   fingerprint string
   source string
   digest string
+}
+
+types.TopologyParticipant {
+  name string
+  participant_id string
 }
 
 types.TransactionEvent {

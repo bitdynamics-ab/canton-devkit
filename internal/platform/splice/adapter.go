@@ -1,6 +1,9 @@
 package splice
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
 // Splice strictly validates the hint against
 // `<organization>-<function>-<enumerator>` where organization +
@@ -24,11 +27,16 @@ type Adapter interface {
 
 type InstanceParams struct {
 	Name            string
+	Identity        string
 	Version         Version
 	ProjectDir      string
 	Ephemeral       bool
 	UIPortOverrides map[string]int
 	HostBindIP      string
+}
+
+func (p InstanceParams) PartyHint() string {
+	return PartyHintFor(cmp.Or(p.Identity, p.Name))
 }
 
 type ServicePort struct {

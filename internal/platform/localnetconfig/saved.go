@@ -127,6 +127,17 @@ func EncodeProvisionedDARs(s *registry.State, dars map[string][]ProvisionedDAR) 
 	return encodeSavedPlan(saved)
 }
 
+func ParseSavedPlan(data []byte) (*types.LocalNetConfigPlan, error) {
+	saved, err := parseSavedPlan(data)
+	if err != nil {
+		return nil, err
+	}
+	if saved.Plan == nil {
+		return nil, fmt.Errorf("%s holds no plan that an up finished", PlanFile)
+	}
+	return saved.Plan, nil
+}
+
 func parseSavedPlan(data []byte) (*savedPlan, error) {
 	var saved savedPlan
 	if err := json.Unmarshal(data, &saved); err != nil {

@@ -8,6 +8,25 @@ type Snapshot struct {
 	DevKitVersion string `json:"devkit_version"`
 
 	Database *SnapshotDatabase `json:"database,omitempty"`
+
+	Identity      string                 `json:"identity,omitempty"`
+	Fingerprint   string                 `json:"fingerprint,omitempty"`
+	Profiles      []string               `json:"profiles,omitempty"`
+	Participants  []TopologyParticipant  `json:"participants,omitempty"`
+	Synchronizers []SnapshotSynchronizer `json:"synchronizers,omitempty"`
+	Packages      []SnapshotPackage      `json:"packages,omitempty"`
+	ImageDigests  map[string]string      `json:"image_digests,omitempty"`
+}
+
+type SnapshotSynchronizer struct {
+	Alias string `json:"alias"`
+	ID    string `json:"id"`
+}
+
+type SnapshotPackage struct {
+	Package       string `json:"package"`
+	DAR           string `json:"dar"`
+	MainPackageID string `json:"main_package_id"`
 }
 
 type SnapshotDatabase struct {
