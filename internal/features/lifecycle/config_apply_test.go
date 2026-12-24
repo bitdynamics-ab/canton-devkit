@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile/darfiletest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network/networktest"
@@ -61,15 +60,13 @@ func TestUpWithConfig_AFailedApplyIsFinishedByTheNextStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	stubProjectContainers(t)
+	stubRuntimeRows(t, composeRows("running"))
 	var started bytes.Buffer
 	RunStart(context.Background(), progress.NopProgress{}, &started, &started, &StartOptions{
 		Name: "lab",
 		runUp: func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
 			_, code, out = upWithConfig(t, "", func(o *UpOptions) { o.Version = opts.Version })
 			return code
-		},
-		listContainers: func(context.Context, string) ([]containers.Info, error) {
-			return []containers.Info{{Service: "canton", State: "running"}}, nil
 		},
 	})
 	if code != exitcode.ExitSuccess || !strings.Contains(out, "LocalNet config: 1 created.") {

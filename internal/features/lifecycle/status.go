@@ -37,14 +37,26 @@ type runtimeView struct {
 
 var statusProberFn = defaultStatusProber
 
-func inspectRuntime(ctx context.Context, s *registry.State) (runtimeView, error) {
+func probeRuntime(ctx context.Context, s *registry.State) (runtimeView, error) {
 	ctx, cancel := context.WithTimeout(ctx, reconcilePerInstanceTimeout)
 	defer cancel()
 	view, err := statusProberFn(ctx, s)
 	if err != nil {
 		return runtimeView{status: s.Status, live: "?"}, err
 	}
-	if s.Status == registry.StatusCreating || s.Status == registry.StatusStopping || jobs.Active(s.Name) {
+	return view, nil
+}
+
+func inspectRuntime(ctx context.Context, s *registry.State) (runtimeView, error) {
+	view, err := probeRuntime(ctx, s)
+	if err != nil {
+		return view, err
+	}
+	release, lockErr := registry.Lock(s.Name)
+	if lockErr == nil {
+		release()
+	}
+	if lockErr != nil || s.Status == registry.StatusCreating || s.Status == registry.StatusStopping || jobs.Active(s.Name) {
 		view.status = s.Status
 	}
 	return view, nil
@@ -182,7 +194,7 @@ func parseRuntime(s *registry.State, out string) (runtimeView, error) {
 		return runtimeView{}, err
 	}
 	sort.Slice(view.services, func(i, j int) bool { return view.services[i].Name < view.services[j].Name })
-	view.status = evalStatus(s.Status, containers, CoreServicesFor(s.SpliceVersion))
+	view.status = liveStatus(s, containers)
 	return view, nil
 }
 

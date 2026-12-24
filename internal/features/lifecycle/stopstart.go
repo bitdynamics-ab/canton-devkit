@@ -7,7 +7,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -36,8 +35,6 @@ type StartOptions struct {
 	SkipWait bool
 
 	NewRunner func(projectName, workDir string, logw io.Writer) composeStarter
-
-	listContainers func(ctx context.Context, project string) ([]containers.Info, error)
 
 	runUp func(ctx context.Context, prog progress.Progress, opts *UpOptions) int
 }
@@ -68,6 +65,12 @@ func RunStop(ctx context.Context, out, errw io.Writer, opts *StopOptions) int {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
 		return exitcode.ExitRuntimeFailure
 	}
+	view, err := probeRuntime(ctx, state)
+	if err != nil {
+		_, _ = fmt.Fprintf(errw, "Cannot inspect instance %q: %s\n", state.Name, err)
+		return exitcode.ExitRuntimeFailure
+	}
+	state.Status = view.status
 	if state.Status == registry.StatusStopped {
 		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already stopped.\n", state.Name)
 		return exitcode.ExitSuccess
@@ -129,67 +132,69 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		return exitcode.ExitUserError
 	}
 
+	result := startExisting(ctx, out, errw, opts)
+	if result.missing {
+		_, _ = fmt.Fprintf(out, "No instance named %q yet — running localnet up...\n", opts.Name)
+	} else if result.unfinished {
+		_, _ = fmt.Fprintf(out, "The last up of %q did not finish — running localnet up again...\n", opts.Name)
+	} else if result.recreate != nil {
+		_, _ = fmt.Fprintf(out, "Containers for %q were removed — running localnet up to recreate them...\n", opts.Name)
+	} else {
+		return result.exit
+	}
 	runUp := opts.runUp
 	if runUp == nil {
 		runUp = RunUp
 	}
+	return runUp(ctx, prog, result.recreate)
+}
 
+type startResult struct {
+	exit       int
+	recreate   *UpOptions
+	missing    bool
+	paused     bool
+	unfinished bool
+}
+
+func startExisting(ctx context.Context, out, errw io.Writer, opts *StartOptions) startResult {
+	release, err := registry.Lock(opts.Name)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, err)
+		return startResult{exit: exitcode.ExitUserError}
+	}
+	defer release()
 	state, err := registry.Read(opts.Name)
 	if err == registry.ErrNotFound {
-		_, _ = fmt.Fprintf(out,
-			"No instance named %q yet — running localnet up...\n", opts.Name)
-		return runUp(ctx, prog, &UpOptions{Name: opts.Name})
+		return startResult{missing: true, recreate: &UpOptions{Name: opts.Name}}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
-		return exitcode.ExitRuntimeFailure
+		return startResult{exit: exitcode.ExitRuntimeFailure}
 	}
-
-	if state.Status == registry.StatusRunning {
-		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already running.\n", state.Name)
-		return exitcode.ExitSuccess
+	view, err := probeRuntime(ctx, state)
+	if err != nil {
+		_, _ = fmt.Fprintf(errw, "Cannot inspect instance %q: %s\n", state.Name, err)
+		return startResult{exit: exitcode.ExitRuntimeFailure}
 	}
-	if state.Status == registry.StatusPaused {
-		_, _ = fmt.Fprintf(errw,
-			"Instance %q is paused, not stopped. Run `localnet resume %s` (or `unpause`) to continue it.\n",
-			state.Name, state.Name)
-		return exitcode.ExitUserError
+	if len(view.services) == 0 {
+		return startResult{recreate: &UpOptions{Name: state.Name, Version: state.SpliceVersion}}
 	}
-
-	list := opts.listContainers
-	if list == nil {
-		list = containers.List
+	if view.status == registry.StatusPaused {
+		_, _ = fmt.Fprintf(errw, "Instance %q is paused, not stopped. Run `localnet resume %s` (or `unpause`) to continue it.\n", state.Name, state.Name)
+		return startResult{exit: exitcode.ExitUserError, paused: true}
 	}
-	existing, listErr := list(ctx, state.ComposeProject)
 	if lastUpUnfinished(state) {
-		_, _ = fmt.Fprintf(out, "The last up of %q did not finish — running localnet up again...\n", state.Name)
-		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion})
+		return startResult{recreate: &UpOptions{Name: state.Name, Version: state.SpliceVersion}, unfinished: true}
 	}
-	if listErr != nil || len(existing) == 0 {
-		_, _ = fmt.Fprintf(out,
-			"Containers for %q were removed — running localnet up to recreate them...\n",
-			state.Name)
-		return runUp(ctx, prog, &UpOptions{
-			Name:    state.Name,
-			Version: state.SpliceVersion,
-		})
+	if view.status == registry.StatusRunning {
+		_, _ = fmt.Fprintf(out, "Canton LocalNet %q is already running.\n", state.Name)
+		return startResult{exit: exitcode.ExitSuccess}
 	}
-
-	return fastStart(ctx, out, errw, opts, state)
+	return startResult{exit: fastStart(ctx, out, errw, opts, state)}
 }
 
 func fastStart(ctx context.Context, out, errw io.Writer, opts *StartOptions, state *registry.State) int {
-	release, err := registry.Lock(opts.Name)
-	if err != nil {
-		_, _ = fmt.Fprintf(errw, "%s\n", err)
-		return exitcode.ExitUserError
-	}
-	defer release()
-
-	if fresh, rerr := registry.Read(opts.Name); rerr == nil {
-		state = fresh
-	}
-
 	_, _ = fmt.Fprintf(out, "Starting Canton LocalNet %q...\n", state.Name)
 
 	var runner composeStarter
