@@ -1,18 +1,25 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   ApiError,
   downloadSnapshot,
   restoreSnapshot,
   type RestoreResponse,
 } from "../api";
-import { W, wMono, tint, R, FAST, fs } from "../tokens";
+import { W, wMono, R, fs } from "../tokens";
 import { Button } from "../components/Button";
+import { confirmDialog } from "../components/ConfirmDialog";
+import { FileDropZone } from "../components/FileDropZone";
 import { IcCheck, IcDownload } from "../components/icons";
 import { isInFlight, useOperationProgress } from "./useOperationProgress";
 
 interface Props {
   instanceName: string;
 }
+
+const CONFIG_CHANGE = {
+  restored: "It now has the LocalNet config of the snapshot.",
+  removed: "The snapshot has no LocalNet config, so the instance no longer has one.",
+};
 
 type RestoreState =
   | { kind: "idle" }
@@ -26,8 +33,6 @@ export function BackupRestore({ instanceName }: Props) {
   const [restore, setRestore] = useState<RestoreState>({ kind: "idle" });
   const [targetName, setTargetName] = useState(instanceName);
   const [force, setForce] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [snapshotTracked, setSnapshotTracked] = useState(false);
   const snapshotProgress = useOperationProgress(instanceName, "snapshot", downloading || snapshotTracked);
   const restoreProgress = useOperationProgress(targetName, "restore", restore.kind === "uploading");
@@ -60,8 +65,7 @@ export function BackupRestore({ instanceName }: Props) {
     }
   }
 
-  async function onFileChosen(file: File | null) {
-    if (!file) return;
+  async function onFileChosen(file: File) {
     // XHR buffers the whole body in memory; refuse >4 GiB client-side
     // rather than OOM the tab.
     const MAX_TARBALL_BYTES = 4 * 1024 * 1024 * 1024;
@@ -72,6 +76,14 @@ export function BackupRestore({ instanceName }: Props) {
       });
       return;
     }
+    const agreed = await confirmDialog({
+      title: "Replace the databases of this instance?",
+      body: `Deletes every database of ${targetName}, also the ones the snapshot does not have, and loads the databases of ${file.name}. ${targetName} then has the LocalNet config of the snapshot, or none if the snapshot has none. This cannot be undone.`,
+      detail: `dpm localnet restore --name ${targetName} --from ${file.name}${force ? " --force" : ""}`,
+      confirmLabel: "Delete and restore",
+      danger: true,
+    });
+    if (!agreed) return;
     setRestore({ kind: "uploading", progress: 0, filename: file.name });
     try {
       const response = await restoreSnapshot(file, targetName, {
@@ -142,36 +154,11 @@ export function BackupRestore({ instanceName }: Props) {
           </div>
         </div>
         <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              void onFileChosen(e.dataTransfer.files?.[0] ?? null);
-            }}
-            onClick={() => fileInputRef.current?.click()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
-            }}
-            role="button"
-            tabIndex={0}
-            aria-label="Drop snapshot file here or click to choose"
-            style={{
-              border: `1px dashed ${dragOver ? W.brand : W.borderHi}`,
-              background: dragOver ? tint(W.brand, 6) : W.sunken,
-              borderRadius: R.control,
-              padding: "18px 16px",
-              cursor: "pointer",
-              textAlign: "center",
-              transition: `background-color ${FAST}, border-color ${FAST}`,
-            }}
+          <FileDropZone
+            label="Drop snapshot file here or click to choose"
+            accept=".tgz,.tar.gz,application/gzip"
+            busy={restore.kind === "uploading"}
+            onFile={(file) => void onFileChosen(file)}
           >
             {restore.kind === "uploading" ? (
               <UploadProgress filename={restore.filename} progress={restore.progress} serverStep={restoreProgress.label} />
@@ -184,14 +171,7 @@ export function BackupRestore({ instanceName }: Props) {
                 </div>
               </>
             )}
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".tgz,.tar.gz,application/gzip"
-            style={{ display: "none" }}
-            onChange={(e) => void onFileChosen(e.target.files?.[0] ?? null)}
-          />
+          </FileDropZone>
 
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", fontSize: fs.meta }}>
             <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -205,9 +185,9 @@ export function BackupRestore({ instanceName }: Props) {
               />
             </label>
             <label style={{ display: "flex", gap: 6, alignItems: "center", color: W.dim }}>
-              <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} aria-label="Force restore on version mismatch" />
+              <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} aria-label="Force restore on version or topology mismatch" />
               <span>
-                <code style={{ fontFamily: wMono, color: W.text2 }}>--force</code> (bypass Splice-version check)
+                <code style={{ fontFamily: wMono, color: W.text2 }}>--force</code> (bypass the Splice-version and topology checks; databases that the snapshot does not have are deleted for good)
               </span>
             </label>
           </div>
@@ -219,6 +199,7 @@ export function BackupRestore({ instanceName }: Props) {
               </span>{" "}
               <code style={{ fontFamily: wMono, color: W.text }}>{restore.response.name}</code>. Bring it up via{" "}
               <code style={{ fontFamily: wMono, color: W.text }}>dpm localnet up --name {restore.response.name}</code>.
+              {restore.response.config && ` ${CONFIG_CHANGE[restore.response.config]}`}
             </div>
           )}
           {restore.kind === "error" && (

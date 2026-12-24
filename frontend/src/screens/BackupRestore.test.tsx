@@ -1,7 +1,20 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BackupRestore } from "./BackupRestore";
+import { ConfirmHost } from "../components/ConfirmDialog";
+import { BackupRestore as Card } from "./BackupRestore";
+
+function BackupRestore({ instanceName }: { instanceName: string }) {
+  return (
+    <>
+      <Card instanceName={instanceName} />
+      <ConfirmHost />
+    </>
+  );
+}
+
+const confirmRestore = () =>
+  userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete and restore" }));
 
 // BackupRestore — UI parity for `localnet snapshot` /
 // `localnet restore`. These tests pin three contracts:
@@ -158,6 +171,7 @@ describe("BackupRestore card", () => {
       render(<BackupRestore instanceName="pebble" />);
       const input = document.querySelector('input[type="file"]') as HTMLInputElement;
       await userEvent.upload(input, new File([new Uint8Array([0])], "snap.tgz"));
+      await confirmRestore();
       act(() => {
         sources[sources.length - 1].onmessage?.({
           data: JSON.stringify({
@@ -212,6 +226,7 @@ describe("BackupRestore card", () => {
       'input[type="file"]',
     ) as HTMLInputElement;
     await userEvent.upload(input, file);
+    await confirmRestore();
 
     expect(sendSpy).toHaveBeenCalledTimes(1);
     const captured = fd[0];
@@ -242,13 +257,14 @@ describe("BackupRestore card", () => {
 
     render(<BackupRestore instanceName="pebble" />);
     await userEvent.click(
-      screen.getByLabelText(/force restore on version mismatch/i),
+      screen.getByLabelText(/force restore on version or topology mismatch/i),
     );
     const file = new File([new Uint8Array([0x1f, 0x8b])], "p.tgz");
     const input = document.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
     await userEvent.upload(input, file);
+    await confirmRestore();
     expect(fd[0].get("force")).toBe("true");
   });
 
@@ -272,10 +288,52 @@ describe("BackupRestore card", () => {
       'input[type="file"]',
     ) as HTMLInputElement;
     await userEvent.upload(input, file);
+    await confirmRestore();
     await waitFor(() => {
       const alert = screen.getByRole("alert");
       expect(alert.textContent).toMatch(/invalid instance name/i);
     });
+  });
+
+  it.each([
+    ["restored", /Bring it up via dpm localnet up --name pebble\. It now has the LocalNet config of the snapshot\.$/],
+    ["removed", /The snapshot has no LocalNet config, so the instance no longer has one\.$/],
+    [undefined, /Bring it up via dpm localnet up --name pebble\.$/],
+  ])("says what the restore did with the LocalNet config: %s", async (config, says) => {
+    vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+      Object.defineProperty(this, "status", { value: 200 });
+      Object.defineProperty(this, "responseText", {
+        value: JSON.stringify({ name: "pebble", restored: true, config }),
+      });
+      this.dispatchEvent(new ProgressEvent("load"));
+    });
+    render(<BackupRestore instanceName="pebble" />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File([new Uint8Array([0])], "snap.tgz"));
+    await confirmRestore();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(says));
+  });
+
+  it("restores nothing until the user agrees that the databases and the config are replaced", async () => {
+    const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {});
+    render(<BackupRestore instanceName="pebble" />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File([new Uint8Array([0x1f])], "snap.tgz"));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/Deletes every database of pebble, also the ones the snapshot does not have/);
+    expect(dialog.textContent).toMatch(/pebble then has the LocalNet config of the snapshot, or none if the snapshot has none/);
+    expect(dialog.textContent).toMatch(/This cannot be undone/);
+    expect(dialog.textContent).toMatch(/dpm localnet restore --name pebble --from snap\.tgz/);
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(input.value).toBe("");
+
+    await userEvent.upload(input, new File([new Uint8Array([0x1f])], "snap.tgz"));
+    await confirmRestore();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("resyncs target name when the parent switches instances", async () => {
@@ -313,6 +371,7 @@ describe("BackupRestore card", () => {
       'input[type="file"]',
     ) as HTMLInputElement;
     await userEvent.upload(fileInput, file);
+    await confirmRestore();
     expect(fd[0].get("name")).toBe("pebble-clone");
   });
 });

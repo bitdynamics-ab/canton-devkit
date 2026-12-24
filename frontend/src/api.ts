@@ -439,6 +439,7 @@ export function downloadSnapshot(name: string): Promise<void> {
 export interface RestoreResponse {
   name: string;
   restored: boolean;
+  config?: "restored" | "removed";
 }
 
 export function restoreSnapshot(
