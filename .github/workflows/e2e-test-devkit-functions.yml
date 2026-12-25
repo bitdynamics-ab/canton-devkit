@@ -40,6 +40,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ (github.event_name != 'pull_request' ||
+    contains(github.event.pull_request.labels.*.name, 'run-e2e'))
+    && 'e2e-runner-localnet' || github.run_id }}
+  queue: max
+
 jobs:
   setup:
     name: setup
@@ -82,6 +89,7 @@ jobs:
       - name: Clean stale state from prior runs
         run: |
           for name in e2e-test-default e2e-named-test e2e-version-test e2e-bad-version; do
+            bin/canton-devkit localnet remove "$name" --force || true
             docker compose -p "canton-${name}" down --volumes 2>/dev/null || true
             docker volume ls -q --filter "name=^canton-${name}_" \
               | xargs -r docker volume rm -f 2>/dev/null || true
