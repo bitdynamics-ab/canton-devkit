@@ -271,6 +271,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	var priorPorts map[string]int
 	var priorImageDigests map[string]string
+	var priorParties map[string]registry.PartyRef
+	var priorTokens map[string]registry.TokenRef
 	if prior, err := registry.Read(opts.Name); err == nil {
 		if prior.Status == registry.StatusRunning {
 			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
@@ -287,6 +289,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 				opts.Name, prior.ComposeProject))
 		}
 		priorPorts = prior.Ports
+		priorParties = prior.Parties
+		priorTokens = prior.Tokens
 		if prior.SpliceVersion == version.Tag {
 			priorImageDigests = prior.ImageDigests
 		}
@@ -307,6 +311,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	state.AlphaProtocolEnabled = adapter.SupportsAlphaProtocol()
 	state.Topology = topology
 	state.HostBinding = hostBinding
+	state.Parties = priorParties
+	state.Tokens = priorTokens
 	state.DevKitVersion = buildinfo.Version()
 	state.Status = registry.StatusCreating
 	if err := registry.Write(state); err != nil {
