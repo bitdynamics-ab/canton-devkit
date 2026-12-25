@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +18,8 @@ import (
 
 func seedMetricsState(name string, cantonPort, splicePort int) *registry.State {
 	s := registry.NewState(name, "0.6.4")
+	s.DockerNetwork = name
+	s.ContainerPrefix = name + "-"
 	s.Ports = map[string]int{}
 	if cantonPort > 0 {
 		s.Ports[PortCantonMetrics] = cantonPort
@@ -104,14 +108,14 @@ func TestRegisterInstanceTargets_WritesFileSDShape(t *testing.T) {
 	if !ok {
 		t.Fatal("no canton target group")
 	}
-	if got := canton.Targets[0]; got != "host.docker.internal:54101" {
-		t.Errorf("canton target = %q, want host.docker.internal:54101", got)
+	if got := canton.Targets[0]; got != "demo-canton:10013" {
+		t.Errorf("canton target = %q, want demo-canton:10013", got)
 	}
 	if canton.Labels["instance"] != "demo" {
 		t.Errorf("canton instance label = %q, want demo", canton.Labels["instance"])
 	}
-	if _, ok := byComp["splice"]; !ok {
-		t.Error("no splice target group")
+	if got := byComp["splice"].Targets; len(got) != 1 || got[0] != "demo-splice:10013" {
+		t.Errorf("splice targets = %q, want demo-splice:10013", got)
 	}
 }
 
@@ -144,6 +148,23 @@ func TestDeregisterInstanceTargets_Idempotent(t *testing.T) {
 type recordingSharedRunner struct {
 	upCalled, stopCalled bool
 	upErr                error
+	networks             []string
+	inspectErr           error
+}
+
+func (r *recordingSharedRunner) ContainerNetworks(context.Context, string) ([]string, error) {
+	return slices.Clone(r.networks), r.inspectErr
+}
+func (r *recordingSharedRunner) ConnectNetwork(_ context.Context, network, _ string) error {
+	if slices.Contains(r.networks, network) {
+		return fmt.Errorf("already connected to %s", network)
+	}
+	r.networks = append(r.networks, network)
+	return nil
+}
+func (r *recordingSharedRunner) DisconnectNetwork(_ context.Context, network, _ string) error {
+	r.networks = slices.DeleteFunc(r.networks, func(n string) bool { return n == network })
+	return nil
 }
 
 func (r *recordingSharedRunner) Up(context.Context) error { r.upCalled = true; return r.upErr }
@@ -245,5 +266,90 @@ func TestSharedObservabilityRoot_HonorsRegistryOverride(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", dir)
 	if got := SharedObservabilityRoot(); !strings.HasPrefix(got, dir) {
 		t.Errorf("SharedObservabilityRoot = %q, want under %q", got, dir)
+	}
+}
+
+func registerRunning(t *testing.T, name string) *registry.State {
+	t.Helper()
+	s := seedMetricsState(name, 1, 2)
+	s.ComposeProject = "canton-" + name
+	s.Status = registry.StatusRunning
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RegisterInstanceAndEnsureStack(context.Background(), s, io.Discard); err != nil {
+		t.Fatalf("register %s: %v", name, err)
+	}
+	return s
+}
+
+func TestSharedPrometheus_JoinsEveryRegisteredNetwork(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	rec := &recordingSharedRunner{networks: []string{SharedObservabilityProject}}
+	stubSharedRunner(t, rec)
+	registerRunning(t, "a")
+	registerRunning(t, "b")
+	want := []string{SharedObservabilityProject, "a", "b"}
+	if !slices.Equal(rec.networks, want) {
+		t.Fatalf("networks = %v, want %v", rec.networks, want)
+	}
+
+	rec.networks = []string{SharedObservabilityProject}
+	if _, err := EnsureSharedStack(context.Background(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(rec.networks, want) {
+		t.Errorf("after Prometheus was recreated: networks = %v, want %v", rec.networks, want)
+	}
+}
+
+func TestSharedPrometheus_LeavesNetworkBeforeTeardown(t *testing.T) {
+	ctx := context.Background()
+	for name, teardown := range map[string]func(composeDowner) int{
+		"cli down": func(d composeDowner) int {
+			installFakeStopper(t, func(ctx context.Context, _ *registry.State) error { return d.Stop(ctx, false) })
+			return runDownCommand(ctx, io.Discard, io.Discard, downCommandOptions{Name: "a"})
+		},
+		"web down": func(d composeDowner) int {
+			return RunDown(ctx, io.Discard, io.Discard, &DownOptions{Name: "a",
+				NewRunner: func(string, []string, []string, []string, string, io.Writer) composeDowner { return d }})
+		},
+		"remove": func(d composeDowner) int {
+			return RunRemove(ctx, io.Discard, io.Discard, &RemoveOptions{Name: "a", Force: true,
+				NewRunner: func(string, []string, []string, []string, string, io.Writer) composeDowner { return d }})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			rec := &recordingSharedRunner{}
+			stubSharedRunner(t, rec)
+			registerRunning(t, "a")
+			registerRunning(t, "b")
+			var atTeardown []string
+			code := teardown(downerFn(func(context.Context) error {
+				atTeardown = slices.Clone(rec.networks)
+				return nil
+			}))
+			if code != 0 {
+				t.Fatalf("exit %d", code)
+			}
+			if !slices.Equal(atTeardown, []string{"b"}) {
+				t.Errorf("networks while a is torn down = %v, want only b", atTeardown)
+			}
+		})
+	}
+}
+
+func TestReleaseSharedObservability_QuietWhenStackIsGone(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	rec := &recordingSharedRunner{}
+	stubSharedRunner(t, rec)
+	state := registerRunning(t, "a")
+	rec.inspectErr = errors.New("no such container")
+	if err := releaseSharedObservability(context.Background(), state); err != nil {
+		t.Errorf("release without a shared stack: %v", err)
+	}
+	if InstanceObservabilityEnabled("a") {
+		t.Error("target file was kept")
 	}
 }

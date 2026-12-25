@@ -172,6 +172,9 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy,
 		"Draining ledger", "in-flight commands", ""))
 
+	if err := releaseSharedObservability(ctx, state); err != nil {
+		_, _ = fmt.Fprintf(errw, "warning: shared observability: %s\n", err)
+	}
 	steps.Start(progress.StepStopServices, state.ComposeProject)
 	if err := stop(ctx, state); err != nil {
 		if ctx.Err() != nil {

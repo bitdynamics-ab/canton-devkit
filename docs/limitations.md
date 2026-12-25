@@ -166,15 +166,5 @@ for the topology.
   reachable — avoiding roughly **~600 MiB** of duplicated overhead per
   environment. `shared` forces shared-only; `per-instance` forces the
   overlay. The choice is persisted, so a re-up preserves it.
-- **Why the per-instance fallback is kept.** The per-instance scrape
-  uses in-network service DNS (`canton:10013`) rather than
-  `host.docker.internal`, so it works on any platform regardless of the
-  Linux `host-gateway` mapping; `auto` falls back to it when the shared
-  stack can't be started.
-- **Native-Linux validation.** The nightly end-to-end
-  suite brings up a shared-mode instance and asserts the shared
-  Prometheus scrapes it via `host.docker.internal`. `auto` also
-  health-probes the shared Prometheus and falls back to the per-instance
-  overlay when it is up but not serving. Making `shared` the default (and
-  dropping the overlay entirely) follows that e2e going green; until then
-  `per-instance` is the platform-independent escape hatch.
+- **Why the per-instance fallback is kept.** `auto` falls back to it when
+  the shared stack cannot be started or its Prometheus does not answer.

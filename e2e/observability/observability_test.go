@@ -92,6 +92,9 @@ func TestObservabilityShared(t *testing.T) {
 		if left := len(project.Containers()) + len(shared.Containers()); left != 0 {
 			h.Fatalf("%d containers left", left)
 		}
+		if networks := project.Networks(); len(networks) != 0 {
+			h.Fatalf("networks left: %v", networks)
+		}
 		call.Verified("the shared stack stops with its last LocalNet")
 	})
 }

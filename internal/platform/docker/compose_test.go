@@ -703,3 +703,26 @@ func sortKeys(m map[string]string) []string {
 	sort.Strings(ks)
 	return ks
 }
+
+func TestContainerNetworkCommands(t *testing.T) {
+	rec := &scriptedRecorder{script: func(args []string) (string, int) {
+		if args[1] == "inspect" {
+			return "shared\ndemo\n", 0
+		}
+		return "", 0
+	}}
+	c := &ComposeRunner{ProjectName: "shared", WorkDir: t.TempDir(), commandFn: rec.factory}
+	ctx := context.Background()
+	networks, err := c.ContainerNetworks(ctx, "prom")
+	if err != nil || strings.Join(networks, ",") != "shared,demo" {
+		t.Errorf("networks = %q, %v", networks, err)
+	}
+	if err := errors.Join(c.ConnectNetwork(ctx, "demo", "prom"), c.DisconnectNetwork(ctx, "demo", "prom")); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"docker network connect demo prom", "docker network disconnect demo prom"} {
+		if got := strings.Join(rec.argvs[i+1], " "); got != want {
+			t.Errorf("argv = %q, want %q", got, want)
+		}
+	}
+}
