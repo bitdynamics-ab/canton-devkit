@@ -85,15 +85,15 @@ func Render(plan *types.LocalNetConfigPlan, dir string, up Upstream) (*Rendered,
 	if plan.Instance == "" {
 		return nil, errors.New("rendering a LocalNet config needs an instance name")
 	}
+	out := &Rendered{OverlayEnv: map[string]string{}, Profiles: profiles(plan)}
+	if plan.UpstreamEquivalent {
+		return out, nil
+	}
 	shape, err := ShapeFor(localnetconfig.SpliceMajor(plan.SpliceVersion))
 	if err != nil {
 		return nil, err
 	}
 	v := newView(plan, shape)
-	out := &Rendered{OverlayEnv: map[string]string{}, Profiles: profiles(plan)}
-	if plan.UpstreamEquivalent {
-		return out, nil
-	}
 	for _, r := range plan.UpstreamRoles {
 		if !r.On {
 			out.OverlayEnv[envkey.Segment(r.Name)+"_PROFILE"] = "off"
@@ -108,7 +108,7 @@ func Render(plan *types.LocalNetConfigPlan, dir string, up Upstream) (*Rendered,
 		out.add(SpliceHealthCheck, execute("splice-health.sh.tmpl", v), 0o755)
 		out.add(NginxConf, execute("nginx.conf.tmpl", v), 0o644)
 	}
-	console := len(v.Dedicated) > 0 && !v.upstreamMultiSync()
+	console := len(v.Dedicated) > 0
 	if console {
 		out.add(ConsoleConf, execute("console.conf.tmpl", v), 0o644)
 		out.add(ConsoleScript, execute("synchronizers.sc.tmpl", v), 0o644)

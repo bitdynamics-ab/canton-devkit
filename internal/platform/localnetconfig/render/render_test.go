@@ -65,6 +65,11 @@ validators: [{name: app-provider, synchronizers: [{name: app-synchronizer}]}]
 
 func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	t.Helper()
+	return planAfter(t, tag, src, nil)
+}
+
+func planAfter(t *testing.T, tag, src string, prior *types.LocalNetConfigPlan) *types.LocalNetConfigPlan {
+	t.Helper()
 	f, issues := localnetconfig.Parse([]byte("version: 1\nname: lab\nspliceVersion: " + tag + "\n" + src))
 	if f == nil || localnetconfig.HasErrors(issues) {
 		t.Fatalf("parse: %v", issues)
@@ -72,7 +77,7 @@ func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	if issues := localnetconfig.Validate(f, localnetconfig.ValidateEnv{}); localnetconfig.HasErrors(issues) {
 		t.Fatalf("validate: %v", issues)
 	}
-	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{})
+	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{Prior: prior})
 	if localnetconfig.HasErrors(issues) {
 		t.Fatalf("plan: %v", issues)
 	}
@@ -205,6 +210,43 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 	plan.SpliceVersion = "0.8.4"
 	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
 		t.Errorf("0.8: err = %v", err)
+	}
+}
+
+func TestRenderOfAnUpstreamLayoutWorksOnAnySplice(t *testing.T) {
+	plan := planFor(t, "0.10.2", "validators: [{name: app-provider}, {name: app-user}]\n")
+	plan.SpliceVersion = "0.11.0"
+	r, err := Render(plan, goldenRoot, Upstream{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Files) != 0 {
+		t.Errorf("files = %v, want none", r.Files)
+	}
+}
+
+func TestRenderResetsARaisedPriority(t *testing.T) {
+	const builtin = `dedicatedSynchronizers: {app-synchronizer: {}}
+validators:
+  - {name: app-provider, synchronizers: [{name: app-synchronizer, priority: PRIORITY}]}
+  - {name: app-user, synchronizers: [{name: app-synchronizer}]}
+`
+	for name, src := range map[string]string{
+		"built-in layout":            builtin,
+		"plus a generated validator": builtin + "  - {name: trader}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raised := planFor(t, "0.10.2", strings.Replace(src, "PRIORITY", "10", 1))
+			lowered := planAfter(t, "0.10.2", strings.Replace(src, "PRIORITY", "0", 1), raised)
+			r, err := Render(lowered, goldenRoot, Upstream{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reset := "`app-provider`.synchronizers.modify(\"app-synchronizer\", _.copy(priority = 0))"
+			if !strings.Contains(string(renderedTree(r)[ConsoleScript]), reset) {
+				t.Errorf("no %s resets the priority to 0; rendered %d files", ConsoleScript, len(r.Files))
+			}
+		})
 	}
 }
 
