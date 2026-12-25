@@ -10,29 +10,20 @@ set -euo pipefail
 	exit 2
 }
 
-code_paths=(
-	':(top,glob)**/*.go'
-	':(top)go.mod'
-	':(top)go.sum'
-	':(top).github'
-	':(top,glob).golangci*.yml'
-	':(top)Makefile'
-	':(top)SURFACE.txt'
-	':(top)assets'
-	':(top)cmd'
-	':(top)component.yaml'
-	':(top,glob)docs/design/mockups/**/*.jsx'
-	':(top)examples'
-	':(top)frontend'
-	':(top)install.sh'
-	':(top)internal'
-	':(top)packaging'
-	':(top)schema'
-	':(top)scripts'
-	':(top)skills'
+non_code_paths=(
+	':(top,exclude)docs'
+	':(top,exclude)website'
+	':(top,exclude).pi'
+	':(top,exclude,glob)*.md'
 )
 
-if git diff --quiet --no-renames "$1...$2" -- "${code_paths[@]}"; then
+unchanged() {
+	git diff --quiet --no-renames "$range" -- "$@"
+}
+
+range="$1...$2"
+
+if unchanged ':(top)' "${non_code_paths[@]}" && unchanged ':(top,glob)docs/design/mockups/**/*.jsx'; then
 	echo false
 else
 	echo true
