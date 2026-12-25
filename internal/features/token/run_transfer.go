@@ -179,6 +179,7 @@ type holdingRef struct {
 	Admin      string
 	Instrument string
 	Amount     string
+	Locked     bool
 	Gen        Generation
 }
 
@@ -267,6 +268,7 @@ func listSenderHoldings(ctx context.Context, client *ledger.Client, sender, inst
 	if err != nil {
 		return nil, fmt.Errorf("ACS query: %w", err)
 	}
+	now := time.Now()
 	var out []holdingRef
 	for item := range stream {
 		if item.Err != nil {
@@ -295,6 +297,7 @@ func listSenderHoldings(ctx context.Context, client *ledger.Client, sender, inst
 			Admin:      view.Admin,
 			Instrument: view.InstrumentID,
 			Amount:     view.Amount,
+			Locked:     view.lockedAt(now),
 			Gen:        view.Generation,
 		})
 	}
@@ -313,18 +316,26 @@ func selectInputHoldings(holdings []holdingRef, amount string) ([]holdingRef, st
 		b, _ := new(big.Rat).SetString(indexed[j].Amount)
 		return a.Cmp(b) < 0
 	})
-	sum := new(big.Rat)
+	sum, locked := new(big.Rat), new(big.Rat)
 	var picked []holdingRef
 	for _, h := range indexed {
 		a, ok := new(big.Rat).SetString(h.Amount)
 		if !ok {
 			return nil, "", fmt.Errorf("holding amount %q is not a valid decimal", h.Amount)
 		}
+		if h.Locked {
+			locked.Add(locked, a)
+			continue
+		}
 		sum.Add(sum, a)
 		picked = append(picked, h)
 		if sum.Cmp(target) >= 0 {
 			return picked, formatDecimalRat(sum, amount), nil
 		}
+	}
+	if locked.Sign() > 0 {
+		return nil, "", fmt.Errorf("sender has %s available (%s more is locked, for example by a pending transfer) but transfer needs %s",
+			formatDecimalRat(sum, amount), formatDecimalRat(locked, amount), amount)
 	}
 	return nil, "", fmt.Errorf("sender has %s total but transfer needs %s",
 		formatDecimalRat(sum, amount), amount)
