@@ -42,7 +42,8 @@ import {
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
 import { useIdentityRole } from "../shell/useIdentityRole";
-import { W, wMono, tableCaps, wideCaps, tint, R, FAST, fs, ROLE_COLOR } from "../tokens";
+import { choose, useParticipants } from "../shell/useParticipants";
+import { W, wMono, tableCaps, wideCaps, tint, R, FAST, fs, participantColor } from "../tokens";
 import { Button } from "../components/Button";
 import { MonoId } from "../components/MonoId";
 import { CopyPartyId } from "../components/CopyPartyId";
@@ -59,11 +60,6 @@ import {
   IcPlus,
   IcX,
 } from "../components/icons";
-
-// Fallback identity list; the real set comes from GET
-// /api/tokens/identity. Seeds the switcher for the first render and
-// covers a fetch failure. Default (app-provider) first.
-const IDENTITY_ROLES: Role[] = ["app-provider", "app-user", "sv"];
 
 // Activity feed page size; "Load more" grows the limit by this step.
 const ACTIVITY_PAGE = 50;
@@ -158,10 +154,11 @@ export function TokensScreen() {
   const instance = sel.selected;
   // Top-level act-as identity, threaded through every token API call so
   // the whole screen reads/writes as this role; persisted per instance.
-  const [role, setRole] = useIdentityRole(instance ?? "");
-  // Selectable identities from GET /api/tokens/identity; seeded with the
-  // static default so the switcher renders before the fetch lands.
-  const [availableRoles, setAvailableRoles] = useState<Role[]>(IDENTITY_ROLES);
+  const [storedRole, setRole] = useIdentityRole(instance ?? "");
+  const participants = useParticipants(instance);
+  const [identityRoles, setIdentityRoles] = useState<readonly Role[] | null>(null);
+  const availableRoles = identityRoles ?? participants.names;
+  const role = choose({ names: availableRoles, defaultParticipant: participants.defaultParticipant }, storedRole);
 
   const [list, setList] = useState<InstrumentRef[]>([]);
   const [listErr, setListErr] = useState<string | null>(null);
@@ -265,11 +262,11 @@ export function TokensScreen() {
     fetchTokenIdentity(instance)
       .then((id) => {
         if (!cancelled && id.available_roles?.length) {
-          setAvailableRoles(id.available_roles);
+          setIdentityRoles(id.available_roles);
         }
       })
       .catch(() => {
-        if (!cancelled) setAvailableRoles(IDENTITY_ROLES);
+        if (!cancelled) setIdentityRoles(null);
       });
     return () => {
       cancelled = true;
@@ -1843,7 +1840,7 @@ function RoleSwitcher({
   onChange,
 }: {
   role: Role;
-  roles: Role[];
+  roles: readonly Role[];
   onChange: (r: Role) => void;
 }) {
   return (
@@ -1882,7 +1879,7 @@ function RoleSwitcher({
               transition: `background-color ${FAST}`,
             }}
           >
-            <RoleDot role={id} />
+            <RoleDot role={id} order={roles} />
             {id}
           </button>
         );
@@ -1891,7 +1888,7 @@ function RoleSwitcher({
   );
 }
 
-function RoleDot({ role }: { role: Role }) {
+function RoleDot({ role, order }: { role: Role; order: readonly Role[] }) {
   return (
     <span
       aria-hidden
@@ -1899,7 +1896,7 @@ function RoleDot({ role }: { role: Role }) {
         width: 14,
         height: 14,
         borderRadius: "50%",
-        background: ROLE_COLOR[role],
+        background: participantColor(role, order),
         color: W.onAccent,
         display: "flex",
         alignItems: "center",

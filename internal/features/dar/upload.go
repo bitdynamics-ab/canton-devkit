@@ -9,7 +9,8 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +31,7 @@ packages so they are ready for use immediately.
 
 Targeting modes:
   --admin-host <h:p> --token <jwt>      direct, single participant
-  --instance <name> --role <role>       named LocalNet, single participant
+  --instance <name> --participant <p>   named LocalNet, single participant
   --instance <name> --all-participants  named LocalNet, all participants
 
 For Splice LocalNet on default ports, app-user is localhost:2902,
@@ -149,7 +150,11 @@ func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
 	if conn.Instance == "" {
 		return nil, fmt.Errorf("--all-participants requires --instance")
 	}
-	return splice.AllRoleNames(), nil
+	state, err := registry.Read(conn.Instance)
+	if err != nil {
+		return nil, fmt.Errorf("read instance %q: %w", conn.Instance, err)
+	}
+	return participants.Names(state), nil
 }
 
 func optString(s string) *string {

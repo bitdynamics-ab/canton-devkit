@@ -16,6 +16,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
@@ -79,8 +80,8 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 		ContainerPrefix: s.ContainerPrefix,
 		ProjectDir:      s.ProjectDir,
 		DataDir:         s.DataDir,
-		Endpoints:       endpointsFromPorts(s.Name, s.Ports),
-		Credentials:     credentialsFor(s.Credentials),
+		Endpoints:       endpointsFromPorts(s.Name, s.Ports, participants.List(s)),
+		Credentials:     credentialsFor(participants.Credentials(s)),
 		Topology:        topologyFor(s.Topology),
 		DevKitVersion:   s.DevKitVersion,
 	}
@@ -191,20 +192,22 @@ func collapseState(state, health string) string {
 	}
 }
 
-func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint {
+func endpointsFromPorts(instance string, ports map[string]int, ps []registry.Participant) []types.Endpoint {
 	if len(ports) == 0 {
 		return nil
 	}
 	type meta struct{ label, scheme string }
 	known := map[string]meta{
-		"app_user_ui":         {"Wallet · app-user", "http"},
-		"app_provider_ui":     {"Wallet · app-provider", "http"},
-		"sv_ui":               {"Wallet · sv", "http"},
 		"swagger_ui":          {"Swagger · JSON API", "http"},
 		"postgres":            {"Postgres", "postgresql"},
 		"app_user_ledger":     {"Ledger API · app-user", "grpc"},
 		"app_provider_ledger": {"Ledger API · app-provider", "grpc"},
 		"sv_ledger":           {"Ledger API · sv", "grpc"},
+	}
+	for _, p := range ps {
+		if p.UIPortKey != "" {
+			known[p.UIPortKey] = meta{"Wallet · " + p.Name, "http"}
+		}
 	}
 	logicalNames := make([]string, 0, len(ports))
 	for k := range ports {
@@ -222,7 +225,7 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 		if !ok {
 			m = meta{label: k, scheme: "tcp"}
 		}
-		scheme, url := endpointURL(k, m.scheme, instance, ports)
+		scheme, url := endpointURL(k, m.scheme, instance, ports, ps)
 		out = append(out, types.Endpoint{
 			Key:    k,
 			Label:  m.label,
@@ -234,13 +237,13 @@ func endpointsFromPorts(instance string, ports map[string]int) []types.Endpoint 
 	return out
 }
 
-func credentialsFor(in map[string]registry.Credential) map[string]types.Credential {
+func credentialsFor(in []registry.Credential) map[string]types.Credential {
 	if len(in) == 0 {
 		return nil
 	}
 	out := make(map[string]types.Credential, len(in))
-	for k, v := range in {
-		out[k] = types.Credential{Role: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
+	for _, v := range in {
+		out[v.Role] = types.Credential{Role: v.Role, Participant: v.Role, User: v.User, Audience: v.Audience, JWT: v.JWT}
 	}
 	return out
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -39,22 +40,11 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 			"package id must be 64 hex chars")
 		return
 	}
-	role, ok := resolveRoleParam(w, r)
+	state, p, ok := participants.ReadQuery(w, r, name)
 	if !ok {
 		return
 	}
-
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
-				httpjson.ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
-		return
-	}
+	role := p.Name
 	cfg, ok := requireParticipantAccess(w, state, name, role)
 	if !ok {
 		return
@@ -98,6 +88,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	tree["schema_version"] = 1
 	tree["instance"] = name
 	tree["role"] = role
+	tree["participant"] = role
 
 	body, err := json.MarshalIndent(tree, "", "  ")
 	if err != nil {
@@ -164,21 +155,6 @@ func isLowerHexPackageID(s string) bool {
 	return true
 }
 
-func resolveRoleParam(w http.ResponseWriter, r *http.Request) (string, bool) {
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return "", false
-	}
-	return role, true
-}
-
 func requireParticipantAccess(w http.ResponseWriter, state *registry.State, name, role string) (admin.Config, bool) {
 	cfg, err := darops.ResolveParticipant(state, role, "", true)
 	if err == nil {
@@ -224,20 +200,11 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 			"a and b refer to the same package id; diff is trivially empty")
 		return
 	}
-	role, ok := resolveRoleParam(w, r)
+	state, p, ok := participants.ReadQuery(w, r, name)
 	if !ok {
 		return
 	}
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
-		return
-	}
+	role := p.Name
 	cfg, ok := requireParticipantAccess(w, state, name, role)
 	if !ok {
 		return
@@ -275,6 +242,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	diff["schema_version"] = 1
 	diff["instance"] = name
 	diff["role"] = role
+	diff["participant"] = role
 	httpjson.WriteJSON(w, http.StatusOK, diff)
 }
 
@@ -543,13 +511,6 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PathValue("role")
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return
-	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, vettingPostMax)
 	var body vettingToggleBody
@@ -573,8 +534,16 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	defer releaseLock()
 
 	state, err := registry.Read(name)
+	if errors.Is(err, registry.ErrNotFound) {
+		httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
+			"instance "+name+" not registered")
+		return
+	}
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
+		return
+	}
+	if _, ok := participants.Require(w, state, role); !ok {
 		return
 	}
 	cfg, ok := requireParticipantAccess(w, state, name, role)
@@ -621,6 +590,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		Instance:      name,
 		Main:          mainID,
 		Role:          role,
+		Participant:   role,
 		Vetted:        body.Vetted,
 	})
 }

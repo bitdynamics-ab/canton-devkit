@@ -1,22 +1,17 @@
 package token
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+import (
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+)
 
-const DefaultRole = string(splice.RoleAppProvider)
+const DefaultRole = registry.DefaultParticipant
 
-func Roles() []string {
-	return []string{
-		string(splice.RoleAppProvider),
-		string(splice.RoleAppUser),
-		string(splice.RoleSV),
-	}
-}
-
-func ValidRole(role string) bool {
-	for _, r := range Roles() {
-		if r == role {
-			return true
+func Identities(instance string) []string {
+	if instance != "" {
+		if state, err := registry.Read(instance); err == nil {
+			return participants.Names(state)
 		}
 	}
-	return false
+	return registry.BuiltinParticipantNames()
 }

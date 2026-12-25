@@ -12,8 +12,8 @@ import (
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"google.golang.org/grpc/codes"
@@ -51,17 +51,11 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := participants.ReadQuery(w, r, name)
+	if !ok {
 		return
 	}
+	role := p.Name
 	limit := contractsDefaultLimit
 	if s := r.URL.Query().Get("limit"); s != "" {
 		if n, err := strconv.Atoi(s); err == nil && n > 0 {
@@ -72,7 +66,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := participants.LedgerAccess(w, name, p)
 	if !ok {
 		return
 	}
@@ -187,44 +181,12 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
+		Participant:   role,
 		LedgerEnd:     end.Offset,
 		Contracts:     rows,
 		Truncated:     truncated,
 		Limit:         limit,
 	})
-}
-
-func resolveLedgerForRole(w http.ResponseWriter, name, role string) (endpoint string, tok ledger.TokenSource, ok bool) {
-	state, err := registry.Read(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			httpjson.WriteErrorWithCode(w, http.StatusNotFound,
-				httpjson.ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return "", nil, false
-		}
-		httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
-		return "", nil, false
-	}
-	portKey := "participant_ledger_" + role
-	ledgerPort, hasPort := state.Ports[portKey]
-	if !hasPort || ledgerPort == 0 {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
-			"PARTICIPANT_PORT_NOT_RECORDED",
-			"instance "+name+" was started before participant ports were recorded",
-			"restart the instance with `dpm localnet down "+name+
-				"` followed by `dpm localnet up "+name+
-				"` — the new up flow captures all Canton API ports")
-		return "", nil, false
-	}
-	cred, hasCred := state.Credentials[role]
-	if !hasCred {
-		httpjson.WriteError(w, http.StatusInternalServerError,
-			"no JWT recorded for role "+role,
-			fmt.Errorf("missing credential for role %q", role))
-		return "", nil, false
-	}
-	return "localhost:" + strconv.Itoa(ledgerPort), ledger.StaticToken(cred.JWT), true
 }
 
 type streamEventFrame struct {
@@ -245,18 +207,6 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
-		return
-	}
-
 	var sinceParsed int64
 	var sincePresent bool
 	if rawSince := r.URL.Query().Get("since"); rawSince != "" {
@@ -269,6 +219,10 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		sinceParsed = v
 		sincePresent = true
 	}
+	_, p, ok := participants.ReadQuery(w, r, name)
+	if !ok {
+		return
+	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -277,7 +231,7 @@ func handleContractsStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := participants.LedgerAccess(w, name, p)
 	if !ok {
 		return
 	}
@@ -493,19 +447,13 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 			"contract_id is required")
 		return
 	}
-	role := r.URL.Query().Get("role")
-	if role == "" {
-		role = "app-provider"
-	}
-	if !darops.IsRole(role) {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
-			httpjson.ErrCodeInvalidRequest,
-			"invalid role: "+role,
-			"role must be one of app-user, app-provider, sv")
+	_, p, ok := participants.ReadQuery(w, r, name)
+	if !ok {
 		return
 	}
+	role := p.Name
 
-	endpoint, tok, ok := resolveLedgerForRole(w, name, role)
+	endpoint, tok, ok := participants.LedgerAccess(w, name, p)
 	if !ok {
 		return
 	}
@@ -608,6 +556,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
+		Participant:   role,
 		Contract:      detail,
 	})
 }

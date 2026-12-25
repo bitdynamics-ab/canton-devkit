@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,9 +18,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
 
-var splice610Containers = []string{
-	"ans-web-ui-app-provider",
-	"ans-web-ui-app-user",
+var infraContainers = []string{
 	"canton",
 	"multi-sync-ready",
 	"multi-sync-startup",
@@ -28,9 +28,51 @@ var splice610Containers = []string{
 	"splice",
 	"sv-web-ui",
 	"swagger-ui",
-	"wallet-web-ui-app-provider",
-	"wallet-web-ui-app-user",
-	"wallet-web-ui-sv",
+}
+
+func composeContainers(ps []registry.Participant) []string {
+	names := slices.Clone(infraContainers)
+	for _, p := range ps {
+		if p.HasWalletUI {
+			names = append(names, "wallet-web-ui-"+p.Name)
+		}
+		if p.HasANS {
+			names = append(names, "ans-web-ui-"+p.Name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func byPortBlock(ps []registry.Participant) []registry.Participant {
+	out := slices.Clone(ps)
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].InternalPorts[registry.PortLedger] < out[j].InternalPorts[registry.PortLedger]
+	})
+	return out
+}
+
+func uiPortEnvVar(p registry.Participant) string {
+	return strings.ToUpper(p.UIPortKey) + "_PORT"
+}
+
+func hostBindIP(h *registry.HostBinding) (string, error) {
+	if h == nil {
+		return "127.0.0.1", nil
+	}
+	switch h.Mode {
+	case registry.HostBindingLoopback, "":
+		return "127.0.0.1", nil
+	case registry.HostBindingAll:
+		return "0.0.0.0", nil
+	case registry.HostBindingIP:
+		if net.ParseIP(h.IP) == nil {
+			return "", fmt.Errorf("host binding ip %q is not an IP address", h.IP)
+		}
+		return h.IP, nil
+	default:
+		return "", fmt.Errorf("unknown host binding mode %q", h.Mode)
+	}
 }
 
 const (
@@ -47,7 +89,7 @@ func composeLabels(instance, fingerprint string) map[string]string {
 	}
 }
 
-func WriteContainerRenameOverlay(dataDir, prefix string, labels map[string]string) (string, error) {
+func WriteContainerRenameOverlay(dataDir, prefix string, labels map[string]string, ps []registry.Participant) (string, error) {
 	if prefix == "" {
 		return "", fmt.Errorf("container prefix must be non-empty")
 	}
@@ -71,9 +113,7 @@ func WriteContainerRenameOverlay(dataDir, prefix string, labels map[string]strin
 	}
 	sort.Strings(labelKeys)
 
-	names := append([]string(nil), splice610Containers...)
-	sort.Strings(names)
-	for _, svc := range names {
+	for _, svc := range composeContainers(ps) {
 		fmt.Fprintf(&b, "  %s:\n    container_name: %s%s\n", svc, prefix, svc)
 		if len(labelKeys) > 0 {
 			b.WriteString("    labels:\n")
@@ -95,8 +135,6 @@ func WriteContainerRenameOverlay(dataDir, prefix string, labels map[string]strin
 	return path, nil
 }
 
-var SplicePortInternal = []int{2903, 3903, 4903}
-
 type loopbackPort struct {
 	HostExpr      string
 	ContainerExpr string
@@ -107,48 +145,32 @@ type loopbackService struct {
 	Ports []loopbackPort
 }
 
-func loopbackPortTable() []loopbackService {
+func loopbackPortTable(ps []registry.Participant) []loopbackService {
+	var canton, splice, nginx []loopbackPort
+	for _, p := range byPortBlock(ps) {
+		for _, api := range registry.PublishedParticipantAPIs() {
+			if port := p.InternalPorts[api]; port > 0 {
+				canton = append(canton, loopbackPort{"0", strconv.Itoa(port)})
+			}
+		}
+		if port := p.InternalPorts[registry.PortValidatorAdmin]; port > 0 {
+			splice = append(splice, loopbackPort{"0", strconv.Itoa(port)})
+		}
+		if p.UIPortKey != "" {
+			ref := "${" + uiPortEnvVar(p) + "}"
+			nginx = append(nginx, loopbackPort{ref, ref})
+		}
+	}
 	return []loopbackService{
-		{
-			Name: "canton",
-			Ports: []loopbackPort{
-				{"0", "2901"}, {"0", "2902"}, {"0", "2975"},
-				{"0", "3901"}, {"0", "3902"}, {"0", "3975"},
-				{"0", "4901"}, {"0", "4902"}, {"0", "4975"},
-				{"0", "10013"},
-			},
-		},
-		{
-			Name: "splice",
-			Ports: []loopbackPort{
-				{"0", "2903"}, {"0", "3903"}, {"0", "4903"},
-				{"0", "10013"},
-			},
-		},
-		{
-			Name: "nginx",
-			Ports: []loopbackPort{
-				{"${APP_USER_UI_PORT}", "${APP_USER_UI_PORT}"},
-				{"${APP_PROVIDER_UI_PORT}", "${APP_PROVIDER_UI_PORT}"},
-				{"${SV_UI_PORT}", "${SV_UI_PORT}"},
-			},
-		},
-		{
-			Name: "postgres",
-			Ports: []loopbackPort{
-				{"${DB_PORT}", "5432"},
-			},
-		},
-		{
-			Name: "swagger-ui",
-			Ports: []loopbackPort{
-				{"${SWAGGER_UI_PORT}", "8080"},
-			},
-		},
+		{Name: "canton", Ports: append(canton, loopbackPort{"0", "10013"})},
+		{Name: "splice", Ports: append(splice, loopbackPort{"0", "10013"})},
+		{Name: "nginx", Ports: nginx},
+		{Name: "postgres", Ports: []loopbackPort{{"${DB_PORT}", "5432"}}},
+		{Name: "swagger-ui", Ports: []loopbackPort{{"${SWAGGER_UI_PORT}", "8080"}}},
 	}
 }
 
-func WriteLoopbackPortsOverlay(dataDir string) (string, error) {
+func WriteLoopbackPortsOverlay(dataDir string, ps []registry.Participant, bindIP string) (string, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return "", fmt.Errorf("create data dir %s: %w", dataDir, err)
 	}
@@ -159,11 +181,11 @@ func WriteLoopbackPortsOverlay(dataDir string) (string, error) {
 	b.WriteString("# Requires Docker Compose v2.24.4+ for the !override YAML tag.\n")
 	b.WriteString("services:\n")
 
-	for _, svc := range loopbackPortTable() {
+	for _, svc := range loopbackPortTable(ps) {
 		fmt.Fprintf(&b, "  %s:\n", svc.Name)
 		b.WriteString("    ports: !override\n")
 		for _, p := range svc.Ports {
-			fmt.Fprintf(&b, "      - \"127.0.0.1:%s:%s\"\n", p.HostExpr, p.ContainerExpr)
+			fmt.Fprintf(&b, "      - \"%s:%s:%s\"\n", bindIP, p.HostExpr, p.ContainerExpr)
 		}
 	}
 
@@ -174,18 +196,29 @@ func WriteLoopbackPortsOverlay(dataDir string) (string, error) {
 	return path, nil
 }
 
-var nginxVhostConfNames = []string{
-	"app-provider.conf",
-	"app-user.conf",
-	"sv.conf",
-	"sv.ledger.conf",
-}
-
 const nginxTuningConfName = "00-devkit-tuning.conf"
 
-var vhostRoles = []string{"app-user", "app-provider", "sv"}
+func walletVHostForKey(key, instance string, ps []registry.Participant) string {
+	for _, p := range ps {
+		if p.HasWalletUI && p.UIPortKey != "" && p.UIPortKey == key {
+			return vhost.RoleHost(vhost.ServiceWallet, p.Name, instance)
+		}
+	}
+	return ""
+}
 
-func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (string, error) {
+func nginxVhostConfNames(p registry.Participant) ([]string, error) {
+	if !p.Builtin {
+		return nil, fmt.Errorf("participant %q has a wallet UI but no nginx server config; only built-in participants ship one", p.Name)
+	}
+	names := []string{p.Name + ".conf"}
+	if _, err := fs.Stat(assets.FS, "nginx/"+p.Name+".ledger.conf"); err == nil {
+		names = append(names, p.Name+".ledger.conf")
+	}
+	return names, nil
+}
+
+func WriteNginxVhostOverlay(dataDir, instanceName string, ps []registry.Participant, warnw io.Writer) (string, error) {
 	if dataDir == "" {
 		return "", fmt.Errorf("WriteNginxVhostOverlay: empty dataDir")
 	}
@@ -197,14 +230,28 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 		return "", fmt.Errorf("create nginx overlay dir %s: %w", nginxDir, err)
 	}
 
-	for _, name := range nginxVhostConfNames {
-		data, err := fs.ReadFile(assets.FS, "nginx/"+name)
+	var served []registry.Participant
+	var mounts []string
+	for _, p := range ps {
+		if !p.HasWalletUI {
+			continue
+		}
+		names, err := nginxVhostConfNames(p)
 		if err != nil {
-			return "", fmt.Errorf("read embedded nginx/%s: %w", name, err)
+			return "", err
 		}
-		if err := writePreservingEdits(filepath.Join(nginxDir, name), data, warnw); err != nil {
-			return "", fmt.Errorf("materialize nginx/%s: %w", name, err)
+		for _, name := range names {
+			data, err := fs.ReadFile(assets.FS, "nginx/"+name)
+			if err != nil {
+				return "", fmt.Errorf("read embedded nginx/%s: %w", name, err)
+			}
+			if err := writePreservingEdits(filepath.Join(nginxDir, name), data, warnw); err != nil {
+				return "", fmt.Errorf("materialize nginx/%s: %w", name, err)
+			}
+			mounts = append(mounts, fmt.Sprintf("%s/%s:/etc/nginx/templates/%s.c${%s_PROFILE}f.template",
+				filepath.ToSlash(nginxDir), name, strings.TrimSuffix(name, ".conf"), envkey.Segment(p.Name)))
 		}
+		served = append(served, p)
 	}
 
 	tuning, err := fs.ReadFile(assets.FS, "nginx/"+nginxTuningConfName)
@@ -225,24 +272,27 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, warnw io.Writer) (stri
 	b.WriteString("services:\n")
 	b.WriteString("  nginx:\n")
 	b.WriteString("    environment:\n")
-	for _, role := range vhostRoles {
-		seg := envkey.Segment(role)
-		fmt.Fprintf(&b, "      VHOST_WALLET_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceWallet, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, role, instanceName))
-		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, role, instanceName))
+	ordered := byPortBlock(served)
+	for _, p := range ordered {
+		seg := envkey.Segment(p.Name)
+		fmt.Fprintf(&b, "      VHOST_WALLET_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceWallet, p.Name, instanceName))
+		fmt.Fprintf(&b, "      VHOST_JSON_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceJSONLedger, p.Name, instanceName))
+		fmt.Fprintf(&b, "      VHOST_GRPC_LEDGER_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceGRPCLedger, p.Name, instanceName))
 	}
-	for _, role := range []string{"app-user", "app-provider"} {
-		seg := envkey.Segment(role)
-		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceANS, role, instanceName))
+	for _, p := range ordered {
+		if !p.HasANS {
+			continue
+		}
+		seg := envkey.Segment(p.Name)
+		fmt.Fprintf(&b, "      VHOST_ANS_%s: %q\n", seg, vhost.RoleHost(vhost.ServiceANS, p.Name, instanceName))
 	}
 	fmt.Fprintf(&b, "      VHOST_SCAN: %q\n", vhost.Host(vhost.ServiceScan, instanceName))
 	fmt.Fprintf(&b, "      VHOST_SV: %q\n", vhost.Host(vhost.ServiceSV, instanceName))
 	b.WriteString("    volumes: !override\n")
 	b.WriteString("      - ${LOCALNET_DIR}/conf/nginx/nginx.conf:/etc/nginx/nginx.conf\n")
-	fmt.Fprintf(&b, "      - %s/app-provider.conf:/etc/nginx/templates/app-provider.c${APP_PROVIDER_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
-	fmt.Fprintf(&b, "      - %s/app-user.conf:/etc/nginx/templates/app-user.c${APP_USER_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
-	fmt.Fprintf(&b, "      - %s/sv.conf:/etc/nginx/templates/sv.c${SV_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
-	fmt.Fprintf(&b, "      - %s/sv.ledger.conf:/etc/nginx/templates/sv.ledger.c${SV_PROFILE}f.template\n", filepath.ToSlash(nginxDir))
+	for _, m := range mounts {
+		fmt.Fprintf(&b, "      - %s\n", m)
+	}
 	fmt.Fprintf(&b, "      - %s/%s:/etc/nginx/conf.d/%s\n", filepath.ToSlash(nginxDir), nginxTuningConfName, nginxTuningConfName)
 	b.WriteString("      - ${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes\n")
 

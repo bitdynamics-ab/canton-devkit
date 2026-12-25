@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { InstanceSelectionProvider } from "../shell/useInstanceSelection";
@@ -30,6 +30,7 @@ function stubFetch(handlers: Record<string, unknown>) {
         typeof val === "function"
           ? (val as (u: string, i?: RequestInit) => unknown)(url, init)
           : val;
+      if (body instanceof Promise) return body;
       if (body instanceof Response) return Promise.resolve(body);
       return Promise.resolve(
         new Response(JSON.stringify(body), {
@@ -134,6 +135,37 @@ describe("DARScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("list dars");
     expect(screen.getByText("could not load packages on demo")).toBeInTheDocument();
     expect(screen.queryByText("loading…")).not.toBeInTheDocument();
+  });
+
+  it("offers the instance's participants for viewing and vetting", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    stubFetch({
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
+      "/api/instances": {
+        schema_version: 2,
+        instances: [{ name: "demo", status: "running" }],
+      },
+      "/api/instances/demo/participants": {
+        schema_version: 2,
+        instance: "demo",
+        default_participant: "app-provider",
+        participants: [
+          { name: "app-provider", kind: "validator", builtin: true, default: true, ports: {}, has_wallet_ui: true, has_ans: true },
+          { name: "alpha", kind: "validator", builtin: false, default: false, ports: {}, has_wallet_ui: false, has_ans: false },
+        ],
+      },
+      "/api/instances/demo/dar": fakeDAR,
+    });
+
+    render(withProviders(<DARScreen />));
+
+    const viewing = await screen.findByRole("group", { name: "Viewing participant" });
+    await waitFor(() => expect(viewing).toHaveTextContent("alpha"));
+    expect(viewing).not.toHaveTextContent("app-user");
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "vet on upload — alpha" })).toHaveAttribute("aria-checked", "true"),
+    );
+    expect(screen.queryByRole("checkbox", { name: "vet on upload — sv" })).not.toBeInTheDocument();
   });
 
   it("renders the watch-mode indicator with the Idle badge by default", async () => {
@@ -348,6 +380,99 @@ describe("DARScreen", () => {
     ).toBeGreaterThanOrEqual(2);
     expect(screen.getByTitle("app-user: not vetted")).toBeInTheDocument();
     expect(screen.getByTitle(/sv: port not recorded/i)).toBeInTheDocument();
+  });
+
+  it("keeps vetting results that arrive after the viewing participant changes", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const vettingFor = (main: string) => () =>
+      held.then(
+        () =>
+          new Response(
+            JSON.stringify({
+              schema_version: 2,
+              instance: "demo",
+              main,
+              participants: [
+                { role: "app-provider", participant: "app-provider", vetted: true },
+                { role: "app-user", participant: "app-user", vetted: true },
+                { role: "sv", participant: "sv", vetted: false },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      );
+    stubFetch({
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
+      "/api/instances": {
+        schema_version: 2,
+        instances: [{ name: "demo", status: "running" }],
+      },
+      [`/api/instances/demo/dar/${"a".repeat(64)}/vetting`]: vettingFor("a".repeat(64)),
+      [`/api/instances/demo/dar/${"b".repeat(64)}/vetting`]: vettingFor("b".repeat(64)),
+      "/api/instances/demo/dar": fakeDAR,
+    });
+
+    render(withProviders(<DARScreen />));
+    await screen.findByText("demo-pkg");
+    const viewing = screen.getByRole("group", { name: "Viewing participant" });
+    await userEvent.click(within(viewing).getByRole("button", { name: "app-user" }));
+    await waitFor(() =>
+      expect(within(viewing).getByRole("button", { name: "app-user" })).toHaveAttribute("aria-pressed", "true"),
+    );
+    await screen.findByText("demo-pkg");
+    release();
+
+    await waitFor(() => expect(screen.getAllByTitle("sv: not vetted")).toHaveLength(2));
+    expect(screen.getAllByTitle("app-user: vetted")).toHaveLength(2);
+  });
+
+  it("drops vetting results that arrive after a refresh", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: Record<string, number> = {};
+    const vettingBody = (main: string, vetted: boolean) =>
+      new Response(
+        JSON.stringify({
+          schema_version: 2,
+          instance: "demo",
+          main,
+          participants: [{ role: "app-user", participant: "app-user", vetted }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    const vettingFor = (main: string) => () => {
+      calls[main] = (calls[main] ?? 0) + 1;
+      if (calls[main] === 1) return held.then(() => vettingBody(main, false));
+      return vettingBody(main, true);
+    };
+    stubFetch({
+      "/api/version": { name: "canton-devkit", schema_version: 2 },
+      "/api/instances": {
+        schema_version: 2,
+        instances: [{ name: "demo", status: "running" }],
+      },
+      [`/api/instances/demo/dar/${"a".repeat(64)}/vetting`]: vettingFor("a".repeat(64)),
+      [`/api/instances/demo/dar/${"b".repeat(64)}/vetting`]: vettingFor("b".repeat(64)),
+      "/api/instances/demo/dar": fakeDAR,
+    });
+
+    render(withProviders(<DARScreen />));
+    await screen.findByText("demo-pkg");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh package list" }));
+    await waitFor(() => expect(screen.getAllByTitle("app-user: vetted")).toHaveLength(2));
+    release();
+    await held;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getAllByTitle("app-user: vetted")).toHaveLength(2);
+    expect(screen.queryByTitle("app-user: not vetted")).not.toBeInTheDocument();
   });
 
   it("loads per-participant vetting state when a row is selected", async () => {

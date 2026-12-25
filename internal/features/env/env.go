@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/envkey"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
@@ -27,7 +29,7 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 	out.Vars["CANTON_INSTANCE"] = name
 	out.Vars["CANTON_SPLICE_VERSION"] = state.SpliceVersion
 	authFile := filepath.Join(state.DataDir, "auth.json")
-	writeAuthFile(authFile, state.Credentials)
+	writeAuthFile(authFile, participants.Credentials(state))
 	out.Vars["CANTON_AUTH_FILE"] = authFile
 
 	for logical, port := range state.Ports {
@@ -38,37 +40,37 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 			vhost.Host(vhost.ServiceScan, name), port)
 	}
 
-	ledgerRolePortKeys := map[string]string{
-		"app-user":     "app_user_ui",
-		"app-provider": "app_provider_ui",
-		"sv":           "sv_ui",
-	}
-	for role, portKey := range ledgerRolePortKeys {
-		port := state.Ports[portKey]
-		if port <= 0 {
+	ps := participants.List(state)
+	defaultName := participants.Default(state)
+	out.Vars["CANTON_PARTICIPANTS"] = strings.Join(participants.Names(state), ",")
+	out.Vars["CANTON_DEFAULT_PARTICIPANT"] = defaultName
+	for _, p := range ps {
+		port := state.Ports[p.UIPortKey]
+		if p.UIPortKey == "" || port <= 0 {
 			continue
 		}
-		prefix := credEnvKeyPrefix(role)
-		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			vhost.RoleHost(vhost.ServiceJSONLedger, role, name), port)
-		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			vhost.RoleHost(vhost.ServiceGRPCLedger, role, name), port)
-	}
-	if port, ok := state.Ports["app_provider_ui"]; ok && port > 0 {
-		out.Vars["CANTON_JSON_LEDGER_API_URL"] = fmt.Sprintf("http://%s:%d",
-			vhost.RoleHost(vhost.ServiceJSONLedger, "app-provider", name), port)
-		out.Vars["CANTON_GRPC_LEDGER_API_URL"] = fmt.Sprintf("%s:%d",
-			vhost.RoleHost(vhost.ServiceGRPCLedger, "app-provider", name), port)
+		jsonURL := fmt.Sprintf("http://%s:%d", vhost.RoleHost(vhost.ServiceJSONLedger, p.Name, name), port)
+		grpcURL := fmt.Sprintf("%s:%d", vhost.RoleHost(vhost.ServiceGRPCLedger, p.Name, name), port)
+		prefix := credEnvKeyPrefix(p.Name)
+		out.Vars[prefix+"_JSON_LEDGER_API_URL"] = jsonURL
+		out.Vars[prefix+"_GRPC_LEDGER_API_URL"] = grpcURL
+		if p.Name == defaultName {
+			out.Vars["CANTON_JSON_LEDGER_API_URL"] = jsonURL
+			out.Vars["CANTON_GRPC_LEDGER_API_URL"] = grpcURL
+		}
 	}
 
-	for role, cred := range state.Credentials {
-		base := credEnvKeyPrefix(role)
-		out.Vars[base+"_JWT"] = cred.JWT
-		if cred.User != "" {
-			out.Vars[base+"_USER"] = cred.User
+	for _, p := range ps {
+		if p.Auth.JWT == "" {
+			continue
 		}
-		if cred.Audience != "" {
-			out.Vars[base+"_AUDIENCE"] = cred.Audience
+		base := credEnvKeyPrefix(p.Name)
+		out.Vars[base+"_JWT"] = p.Auth.JWT
+		if p.Auth.User != "" {
+			out.Vars[base+"_USER"] = p.Auth.User
+		}
+		if p.Auth.Audience != "" {
+			out.Vars[base+"_AUDIENCE"] = p.Auth.Audience
 		}
 	}
 
@@ -97,7 +99,7 @@ type authFileEntry struct {
 	JWT      string `json:"jwt"`
 }
 
-func writeAuthFile(path string, creds map[string]registry.Credential) {
+func writeAuthFile(path string, creds []registry.Credential) {
 	if len(creds) == 0 {
 		return
 	}
@@ -106,8 +108,8 @@ func writeAuthFile(path string, creds map[string]registry.Credential) {
 		return
 	}
 	entries := make(map[string]authFileEntry, len(creds))
-	for role, c := range creds {
-		entries[role] = authFileEntry{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT}
+	for _, c := range creds {
+		entries[c.Role] = authFileEntry{Role: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT}
 	}
 	body, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {

@@ -372,7 +372,7 @@ Verifies fix for [#318](https://github.com/bitdynamics-ab/canton-devkit/issues/3
      --name "Cross-Participant Token" --symbol XPAR --decimals 6 \
      --initial-supply 0 --issuer xpar-issuer
    ```
-   - **Expected:** Exit code `0`. Output contains `Vetted test-token DARs on sv, app-provider, app-user`.
+   - **Expected:** Exit code `0`. Output contains `Vetted test-token DARs on app-provider, app-user, sv`.
 
    (On a second run this command returns `ErrSymbolInUse`. To check vetting independently, use the next assertion.)
 
