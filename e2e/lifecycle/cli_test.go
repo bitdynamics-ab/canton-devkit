@@ -31,6 +31,16 @@ func (d cliDriver) Versions() ([]harness.CatalogueVersion, *harness.Call) {
 	return v.Versions, c
 }
 
+func (d cliDriver) Doctor() (doctorReport, *harness.Call) {
+	var r doctorReport
+	c := d.decode(&r, "localnet", "doctor", "--version", d.h.Version, "--format", "json")
+	return r, c
+}
+
+func (d cliDriver) UpRefused(instance, version string) *harness.Call {
+	return d.refused(version, "localnet", "up", instance, "--version", version)
+}
+
 func (d cliDriver) Up(version string) *harness.Call {
 	return d.h.CLI("localnet", "up", name, "--version", version).Call
 }
@@ -55,8 +65,8 @@ func (d cliDriver) Env() (map[string]string, *harness.Call) {
 	return e.Vars, c
 }
 
-func (d cliDriver) Token() (string, *harness.Call) {
-	r := d.h.CLI("localnet", "creds", name, "--role", "app-provider", "--format", "raw")
+func (d cliDriver) Token(role string) (string, *harness.Call) {
+	r := d.h.CLI("localnet", "creds", name, "--role", role, "--format", "raw")
 	return strings.TrimSpace(r.Stdout), r.Call
 }
 

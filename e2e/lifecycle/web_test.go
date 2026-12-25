@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -60,6 +61,17 @@ func (d webDriver) Versions() ([]harness.CatalogueVersion, *harness.Call) {
 	return v.Versions, c
 }
 
+func (d webDriver) Doctor() (doctorReport, *harness.Call) {
+	var r doctorReport
+	c := d.get("/api/doctor?version="+d.h.Version, &r)
+	return r, c
+}
+
+func (d webDriver) UpRefused(instance, version string) *harness.Call {
+	body := fmt.Sprintf(`{"name":%q,"version":%q}`, instance, version)
+	return d.refused(d.web.Do(http.MethodPost, instancesPath, "application/json", strings.NewReader(body)), version)
+}
+
 func (d webDriver) Up(version string) *harness.Call {
 	return d.bringUp(instancesPath, map[string]string{"name": name, "version": version})
 }
@@ -84,11 +96,11 @@ func (d webDriver) Env() (map[string]string, *harness.Call) {
 	return e.Vars, c
 }
 
-func (d webDriver) Token() (string, *harness.Call) {
+func (d webDriver) Token(role string) (string, *harness.Call) {
 	var token struct {
 		Token string `json:"token"`
 	}
-	r := d.web.Post(instancePath+"/jwt", map[string]string{"role": "app-provider"})
+	r := d.web.Post(instancePath+"/jwt", map[string]string{"role": role})
 	r.Decode(d.h, &token)
 	return token.Token, r.Call
 }

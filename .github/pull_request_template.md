@@ -10,7 +10,7 @@
 
 - [ ] `make test`
 - [ ] `make lint`
-- [ ] `scripts/e2e/run-all.sh`
+- [ ] `run-e2e` label added, if the change affects a running LocalNet
 - [ ] <!-- manual verification steps -->
 
 ## Checklist

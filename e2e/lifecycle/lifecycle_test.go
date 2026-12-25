@@ -28,6 +28,13 @@ type journey struct {
 func TestLifecycleCLI(t *testing.T) {
 	h := harness.New(t, "lifecycle-cli")
 	j := &journey{Harness: h, d: cliDriver{h}}
+	j.Step("a missing Docker is explained", func() {
+		doctor := h.TryCLIWithoutDocker("localnet", "doctor")
+		if doctor.ExitCode != 2 || !strings.Contains(doctor.Stdout+doctor.Stderr, "not found in PATH") {
+			h.Fatalf("doctor without Docker: exit %d\n%s%s", doctor.ExitCode, doctor.Stdout, doctor.Stderr)
+		}
+		doctor.Verified("fails and names the missing Docker CLI")
+	})
 	j.run(func(before map[string]harness.Container) {
 		j.Step("restart keeps the containers and their data", func() {
 			call := h.CLI("localnet", "restart", name)
@@ -40,6 +47,13 @@ func TestLifecycleCLI(t *testing.T) {
 			}
 			call.Verified("every container restarted in place")
 		})
+		j.Step("restart --service touches one service", func() {
+			before := j.project.Containers()
+			call := h.CLI("localnet", "restart", name, "--service", "nginx")
+			after := j.project.RequireHealthy(readyTimeout)
+			j.requireOnlyRestarted("nginx", before, after)
+			call.Verified("restarts only the named service")
+		})
 		j.Step("logs cover every service", func() {
 			logs := h.CLI("localnet", "logs", name, "--tail", "20")
 			for _, service := range []string{"canton", "splice", "postgres"} {
@@ -48,6 +62,16 @@ func TestLifecycleCLI(t *testing.T) {
 				}
 			}
 			logs.Verified("prints lines from the core services")
+			one := h.CLI("localnet", "logs", name, "--tail", "20", "--service", "postgres")
+			for line := range strings.Lines(one.Stdout) {
+				if source, _, _ := strings.Cut(line, "|"); !strings.Contains(source, "postgres") {
+					h.Fatalf("--service postgres printed %q", line)
+				}
+			}
+			if one.Stdout == "" {
+				h.Fatal("--service postgres printed nothing")
+			}
+			one.Verified("prints only the named service")
 		})
 	})
 }
@@ -86,6 +110,23 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 		j.TryCLI("localnet", "remove", name, "--force")
 	})
 
+	j.Step("doctor accepts this machine", func() {
+		report, call := j.d.Doctor()
+		if !report.OK || len(report.Sections) == 0 {
+			j.Fatalf("doctor reports %+v", report)
+		}
+		call.Verified("passes on a machine that then boots LocalNet")
+	})
+
+	j.Step("an unknown version is refused", func() {
+		call := j.d.UpRefused("e2e-unknown", "0.0.1")
+		list, _ := j.d.List()
+		if len(list.Instances) != 0 {
+			j.Fatalf("a refused up registered %+v", list.Instances)
+		}
+		call.Verified("refuses an unknown version and registers nothing")
+	})
+
 	var containers map[string]harness.Container
 	j.Step("up creates a healthy LocalNet", func() {
 		call := j.d.Up(j.Version)
@@ -100,6 +141,7 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 
 	j.Step("containers match Docker", func() { j.requireContainers(containers) })
 	j.Step("every published URL answers", j.requireEndpoints)
+	j.Step("every role's token works on its own ledger", j.requireTokens)
 
 	var before []harness.Holding
 	j.Step("a token lands on the ledger", func() {
@@ -112,11 +154,7 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 	j.Step("container restart touches one container", func() {
 		call := j.d.RestartContainer(containers["nginx"])
 		after := j.project.RequireHealthy(readyTimeout)
-		for service, c := range after {
-			if restarted := !c.StartedAt.Equal(containers[service].StartedAt); restarted != (service == "nginx") {
-				j.Fatalf("%s restarted=%t", service, restarted)
-			}
-		}
+		j.requireOnlyRestarted("nginx", containers, after)
 		call.Verified("only the named container restarted")
 	})
 
@@ -158,13 +196,15 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 
 	j.Step("down removes containers and start brings them back", func() {
 		volumes := j.project.Volumes()
+		bystander := j.StartBystander(containers["nginx"].Image)
 		down := j.d.Down()
+		bystander.RequireRunning()
 		j.requireNoContainers()
 		if got := j.project.Volumes(); len(got) == 0 || !slices.Equal(got, volumes) {
 			j.Fatalf("volumes after down: %v, want %v", got, volumes)
 		}
 		j.requireStatus("stopped")
-		down.Verified("containers are gone and volumes are kept")
+		down.Verified("only its own containers are gone and volumes are kept")
 		start := j.d.Start()
 		j.project.RequireHealthy(readyTimeout)
 		j.waitStatus("running")
@@ -217,6 +257,35 @@ func (j *journey) run(surfaceOnly func(before map[string]harness.Container)) {
 		call.Verified("a removed instance is gone")
 		remove.Verified("containers, volumes, networks and registry entry are gone")
 	})
+}
+
+func (j *journey) requireOnlyRestarted(service string, before, after map[string]harness.Container) {
+	j.Helper()
+	j.project.RequireSameContainers(before, after)
+	for name, c := range after {
+		if restarted := !c.StartedAt.Equal(before[name].StartedAt); restarted != (name == service) {
+			j.Fatalf("%s restarted=%t", name, restarted)
+		}
+	}
+}
+
+func (j *journey) requireTokens() {
+	j.Helper()
+	vars, _ := j.d.Env()
+	for role, key := range map[string]string{
+		"sv": "SV", "app-provider": "APP_PROVIDER", "app-user": "APP_USER",
+	} {
+		token, call := j.d.Token(role)
+		ledger := harness.Ledger{URL: vars["CANTON_"+key+"_JSON_LEDGER_API_URL"], Token: token}
+		if err := ledger.Authenticate(); err != nil {
+			j.Fatalf("%s token: %v", role, err)
+		}
+		ledger.Token = "invalid"
+		if ledger.Authenticate() == nil {
+			j.Fatalf("the %s ledger accepts any token", role)
+		}
+		call.Verified("the " + role + " token authenticates against its ledger")
+	}
 }
 
 func (j *journey) requireNoContainers() {
@@ -321,7 +390,7 @@ func (j *journey) requireEndpoints() {
 
 func (j *journey) holdings() ([]harness.Holding, *harness.Call, error) {
 	vars, _ := j.d.Env()
-	token, call := j.d.Token()
+	token, call := j.d.Token("app-provider")
 	ledger := harness.Ledger{URL: vars["CANTON_APP_PROVIDER_JSON_LEDGER_API_URL"], Token: token}
 	holdings, err := ledger.Holdings(j.holder)
 	return holdings, call, err
@@ -337,7 +406,7 @@ func (j *journey) requireHoldings(want []harness.Holding) {
 		if !slices.Equal(got, want) {
 			return fmt.Errorf("holdings %+v, want %+v", got, want)
 		}
-		call.Verified("the token authenticates against the ledger")
+		call.Verified("the token reads contracts from the ledger")
 		return nil
 	})
 }

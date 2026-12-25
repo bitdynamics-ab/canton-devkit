@@ -35,20 +35,25 @@ var localClient = &http.Client{
 	}},
 }
 
-func ProbeHTTP(target string) error {
+func GetHTTP(target string) ([]byte, error) {
 	resp, err := localClient.Get(target)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK || len(body) == 0 {
-		return fmt.Errorf("GET %s: HTTP %d, %d bytes", target, resp.StatusCode, len(body))
+		return nil, fmt.Errorf("GET %s: HTTP %d, %d bytes", target, resp.StatusCode, len(body))
 	}
-	return nil
+	return body, nil
+}
+
+func ProbeHTTP(target string) error {
+	_, err := GetHTTP(target)
+	return err
 }
 
 func ProbeJSONLedger(base string) error {

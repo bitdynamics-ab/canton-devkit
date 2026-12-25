@@ -2,11 +2,7 @@ name: E2E
 
 on:
   pull_request:
-    paths:
-      - "e2e/**"
-      - "internal/platform/splice/**"
-      - ".github/workflows/e2e.yml"
-      - "scripts/ci/measure-resources.sh"
+    types: [opened, synchronize, reopened, labeled]
   merge_group:
   schedule:
     - cron: "30 2 * * *"
@@ -14,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 defaults:
   run:
@@ -24,8 +21,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  decide:
+    name: Decide
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Run on the run-e2e label or a change to e2e or Splice
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LABELED: ${{ contains(github.event.pull_request.labels.*.name, 'run-e2e') }}
+        run: |
+          run=true
+          if [ -n "$PR" ] && [ "$LABELED" != true ]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
+            grep -E '^(e2e/|internal/platform/splice/|\.github/workflows/e2e\.yml$|scripts/ci/measure-resources\.sh$)' <<< "$files" || run=false
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Build
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -50,6 +70,7 @@ jobs:
         run: |
           make ui
           CGO_ENABLED=0 go test -c -o bin/lifecycle.test ./e2e/lifecycle
+          CGO_ENABLED=0 go test -c -o bin/observability.test ./e2e/observability
           CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
           cp SURFACE.txt scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
@@ -71,9 +92,14 @@ jobs:
       matrix:
         include:
           - journey: lifecycle-cli
+            suite: lifecycle
             test: TestLifecycleCLI
           - journey: lifecycle-web
+            suite: lifecycle
             test: TestLifecycleWeb
+          - journey: observability-shared
+            suite: observability
+            test: TestObservabilityShared
     steps:
       - name: Download build
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
@@ -83,13 +109,14 @@ jobs:
       - name: Run journey
         env:
           DEVKIT_E2E_OUT: ${{ github.workspace }}/out
+          SUITE: ${{ matrix.suite }}
           TEST: ${{ matrix.test }}
         run: |
           mkdir -p devkit out
           tar -xzf e2e-build.tgz -C devkit
           devkit/measure-resources.sh start
           DEVKIT_E2E_BIN="$PWD/devkit/canton-devkit" DEVKIT_E2E_SURFACE="$PWD/devkit/SURFACE.txt" \
-            devkit/lifecycle.test -test.run "^$TEST\$" -test.v -test.timeout 55m
+            "devkit/$SUITE.test" -test.run "^$TEST\$" -test.v -test.timeout 55m
 
       - name: Report resources
         if: always()
@@ -116,18 +143,20 @@ jobs:
 
   gate:
     name: E2E gate
-    needs: [build, journey]
+    needs: [decide, build, journey]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Download build and coverage
+        if: needs.decide.outputs.run != 'false'
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           pattern: e2e-*
           merge-multiple: true
 
       - name: Report coverage
+        if: needs.decide.outputs.run != 'false'
         run: |
           mkdir -p devkit
           tar -xzf e2e-build.tgz -C devkit
@@ -136,8 +165,11 @@ jobs:
       - name: Require every journey
         if: always()
         env:
+          DECIDE: ${{ needs.decide.result }}
+          RUN: ${{ needs.decide.outputs.run }}
           BUILD: ${{ needs.build.result }}
           JOURNEYS: ${{ needs.journey.result }}
         run: |
-          echo "build=$BUILD journeys=$JOURNEYS"
+          echo "decide=$DECIDE run=$RUN build=$BUILD journeys=$JOURNEYS"
+          if [ "$DECIDE" = success ] && [ "$RUN" = false ]; then exit 0; fi
           test "$BUILD" = success && test "$JOURNEYS" = success
