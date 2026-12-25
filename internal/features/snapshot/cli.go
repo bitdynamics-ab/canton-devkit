@@ -83,10 +83,11 @@ If the snapshot's Splice version differs from an existing local
 instance's, restore refuses unless --force is set.
 
 The instance must NOT be running (a restore drops and recreates every
-database) — run 'localnet down X' first. If the instance does
-not exist locally, it is registered from the embedded state.json. Either
-way the restore leaves it stopped; run 'localnet up X' to start
-it on the restored database.`,
+database) — run 'localnet down X' first. The instance must already
+exist locally; if it does not, run 'localnet up X' and
+'localnet down X' first to create its data volume. The restore leaves
+the instance stopped; run 'localnet up X' to start it on the restored
+database.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,

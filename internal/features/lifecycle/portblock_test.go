@@ -9,51 +9,25 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
 
-func TestAllocateUIPorts_AllDistinctAndBound(t *testing.T) {
-	envVars := []string{"A", "B", "C"}
-	got, err := AllocateUIPorts(envVars)
-	if err != nil {
-		t.Fatalf("AllocateUIPorts: %v", err)
-	}
-	if len(got) != len(envVars) {
-		t.Fatalf("expected %d ports, got %d", len(envVars), len(got))
-	}
-	seen := map[int]bool{}
-	for _, ev := range envVars {
-		p, ok := got[ev]
-		if !ok {
-			t.Errorf("missing port for env %q", ev)
-			continue
-		}
-		if p <= 0 || p > 65535 {
-			t.Errorf("port %d for %q out of range", p, ev)
-		}
-		if seen[p] {
-			t.Errorf("duplicate port %d", p)
-		}
-		seen[p] = true
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+func TestReuseOrAllocateUIPorts_FreshPortsStayOutOfDockersRange(t *testing.T) {
+	const dockerEphemeralStart = 32768
+	envVars := append(uiports.EnvVars(), ObservabilityPortEnvVars()...)
+	for range 100 {
+		got, err := ReuseOrAllocateUIPorts(envVars, nil)
 		if err != nil {
-			t.Fatalf("listen sanity: %v", err)
+			t.Fatalf("ReuseOrAllocateUIPorts: %v", err)
 		}
-		_ = ln.Close()
-	}
-}
-
-func TestReuseOrAllocateUIPorts_FirstRunAllocatesEphemeral(t *testing.T) {
-	got, err := ReuseOrAllocateUIPorts(uiports.EnvVars(), nil)
-	if err != nil {
-		t.Fatalf("ReuseOrAllocateUIPorts: %v", err)
-	}
-	seen := map[int]bool{}
-	for ev, p := range got {
-		if p <= 0 || p > 65535 {
-			t.Errorf("%s = %d out of range", ev, p)
+		seen := map[int]bool{}
+		for ev, p := range got {
+			if p < uiports.MinBase || p >= dockerEphemeralStart {
+				t.Fatalf("%s = %d, want a port Docker never assigns by itself (%d-%d)",
+					ev, p, uiports.MinBase, dockerEphemeralStart-1)
+			}
+			if seen[p] {
+				t.Fatalf("duplicate port %d", p)
+			}
+			seen[p] = true
 		}
-		if seen[p] {
-			t.Errorf("duplicate port %d", p)
-		}
-		seen[p] = true
 	}
 }
 
@@ -107,7 +81,7 @@ func TestReuseOrAllocateUIPorts_ZeroPriorIsTreatedAsMissing(t *testing.T) {
 		t.Fatalf("ReuseOrAllocateUIPorts: %v", err)
 	}
 	if got["APP_USER_UI_PORT"] == 0 {
-		t.Error("zero prior should not be reused; expected fresh ephemeral allocation")
+		t.Error("zero prior should not be reused; expected a fresh allocation")
 	}
 }
 
