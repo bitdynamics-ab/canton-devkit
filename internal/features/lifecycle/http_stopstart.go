@@ -3,8 +3,6 @@ package lifecycle
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -59,57 +57,38 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		state, err := registry.Read(name)
-		if err != nil {
-			if errors.Is(err, registry.ErrNotFound) {
-				httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
-					"instance "+name+" not registered",
-					"create it first via POST /api/instances")
-				return
-			}
-			httpjson.WriteError(w, http.StatusInternalServerError, "read state", err)
+		ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
+		defer cancel()
+		var outBuf, errBuf bytes.Buffer
+		result := startExisting(ctx, &outBuf, &errBuf, &StartOptions{Name: name, SkipWait: true})
+		switch {
+		case result.missing:
+			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound, "instance "+name+" not registered", "create it first via POST /api/instances")
+			return
+		case result.paused:
+			httpjson.WriteErrorWithCode(w, http.StatusConflict, "INSTANCE_PAUSED", "instance "+name+" is paused", "resume it via POST /api/instances/"+name+"/resume")
+			return
+		case result.recreate != nil:
+			startBringUp(w, name, result.recreate.Version, hub)
 			return
 		}
-		switch state.Status {
-		case registry.StatusRunning:
+		exit := result.exit
+		if exit == exitcode.ExitSuccess {
 			w.WriteHeader(http.StatusNoContent)
 			return
-		case registry.StatusPaused:
-			httpjson.WriteErrorWithCode(w, http.StatusConflict, "INSTANCE_PAUSED",
-				"instance "+name+" is paused",
-				"resume it via POST /api/instances/"+name+"/resume")
-			return
 		}
-
-		existing, listErr := listContainers(r.Context(), state.ComposeProject)
-		if listErr == nil && len(existing) > 0 {
-			ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
-			defer cancel()
-			var outBuf, errBuf bytes.Buffer
-			exit := runStart(ctx,
-				progress.NewTextProgress(io.Discard, io.Discard),
-				&outBuf, &errBuf,
-				&StartOptions{Name: name, SkipWait: true})
-			if exit == exitcode.ExitSuccess {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			status := http.StatusInternalServerError
-			switch exit {
-			case exitcode.ExitUserError:
-				status = http.StatusBadRequest
-			case exitcode.ExitTimeout:
-				status = http.StatusRequestTimeout
-			}
-			cause := firstNonWarningLine(errBuf.String())
-			if cause == "" {
-				cause = "operation failed with exit code " + strconv.FormatUint(uint64(exit), 10)
-			}
-			httpjson.WriteErrorWithCode(w, status, "START_FAILED", cause)
-			return
+		status := http.StatusInternalServerError
+		switch exit {
+		case exitcode.ExitUserError:
+			status = http.StatusBadRequest
+		case exitcode.ExitTimeout:
+			status = http.StatusRequestTimeout
 		}
-
-		startBringUp(w, name, state.SpliceVersion, hub)
+		cause := firstNonWarningLine(errBuf.String())
+		if cause == "" {
+			cause = "operation failed with exit code " + strconv.FormatUint(uint64(exit), 10)
+		}
+		httpjson.WriteErrorWithCode(w, status, "START_FAILED", cause)
 	}
 }
 

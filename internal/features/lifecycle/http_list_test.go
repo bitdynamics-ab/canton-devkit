@@ -99,6 +99,7 @@ func TestList_RegisteredInstancesAppearSorted(t *testing.T) {
 }
 
 func TestList_RunningInstanceIncludesStartedAgo(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.12",
 		map[string]int{"app_user_ui": 4441}, registry.StatusRunning)
@@ -127,6 +128,7 @@ func TestList_RunningInstanceIncludesStartedAgo(t *testing.T) {
 }
 
 func TestDetail_ReturnsInstance(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4",
 		map[string]int{"app_user_ui": 4441}, registry.StatusRunning)

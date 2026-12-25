@@ -120,6 +120,12 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 	steps := progress.NewOperationSteps(prog)
 	steps.Start(progress.StepPreflight, opts.Name)
 
+	release, err := registry.Lock(opts.Name)
+	if err != nil {
+		return steps.Exit(exitcode.ExitUserError, err)
+	}
+	defer release()
+
 	state, err := registry.Read(opts.Name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
@@ -133,22 +139,6 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 			return exitcode.ExitSuccess
 		}
 		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("read registry state: %w", err))
-	}
-
-	release, err := registry.Lock(opts.Name)
-	if err != nil {
-		return steps.Exit(exitcode.ExitUserError, err)
-	}
-	defer release()
-
-	if fresh, rerr := registry.Read(opts.Name); rerr == nil {
-		state = fresh
-	}
-	if state.Status == registry.StatusStopped {
-		_, _ = fmt.Fprintln(out, term.Dimc(fmt.Sprintf(
-			"LocalNet %q is already stopped.", opts.Name)))
-		steps.Done(fmt.Sprintf("LocalNet %q is already stopped", opts.Name))
-		return exitcode.ExitSuccess
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
@@ -220,19 +210,7 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 }
 
 func defaultStop(ctx context.Context, st *registry.State) error {
-	ce, err := ComposeEnvForInstance(st, nil)
-	if err != nil {
-		return fmt.Errorf("reconstruct compose env for %q: %w", st.Name, err)
-	}
-	runner := &docker.ComposeRunner{
-		ProjectName:  st.ComposeProject,
-		ComposeFiles: st.ComposeFiles,
-		WorkDir:      st.ProjectDir,
-		EnvFiles:     ce.EnvFiles,
-		Env:          ce.Env,
-		LogWriter:    io.Discard,
-		Profiles:     ComposeProfilesFor(st),
-	}
+	runner := &docker.ComposeRunner{ProjectName: st.ComposeProject, WorkDir: st.ProjectDir, LogWriter: io.Discard}
 	return runner.Stop(ctx, false)
 }
 
