@@ -39,7 +39,7 @@ canton-devkit localnet dar list
 canton-devkit localnet dar remove
   flags: --admin-host, --ca-cert, --insecure, --instance, --purge, --role (hidden), --synchronize, --token, --validator
 canton-devkit localnet dar upload
-  flags: --admin-host, --all-participants, --ca-cert, --description, --dry-run, --insecure, --instance, --role (hidden), --synchronize, --token, --validator, --vet
+  flags: --admin-host, --all-participants (hidden), --all-validators, --ca-cert, --description, --dry-run, --insecure, --instance, --role (hidden), --synchronize, --token, --validator, --vet
 canton-devkit localnet dar watch
   flags: --admin-host, --builder, --ca-cert, --insecure, --instance, --interval, --project, --publish-to, --role (hidden), --token, --validator, --vet
 canton-devkit localnet doctor
@@ -60,8 +60,6 @@ canton-devkit localnet observability disable
 canton-devkit localnet observability enable
   flags: --format, --grafana, --name, --prometheus
 canton-devkit localnet observability status
-  flags: --format, --name
-canton-devkit localnet participants
   flags: --format, --name
 canton-devkit localnet pause
   flags: --name
@@ -141,6 +139,8 @@ canton-devkit localnet ui
   flags: --allow-non-loopback, --host, --insecure-skip-origin-check, --port
 canton-devkit localnet up
   flags: --allow-uncurated, --name, --observability-mode, --port-base, --profile, --progress, --version
+canton-devkit localnet validators
+  flags: --format, --name
 canton-devkit localnet versions
   flags: --format, --offline
 canton-devkit telemetry
@@ -195,7 +195,6 @@ GET /api/instances/{name}/metrics
 GET /api/instances/{name}/metrics/range
 GET /api/instances/{name}/metrics/summary
 POST /api/instances/{name}/observability
-GET /api/instances/{name}/participants
 POST /api/instances/{name}/pause
 POST /api/instances/{name}/recreate
 POST /api/instances/{name}/resume
@@ -206,6 +205,7 @@ GET /api/instances/{name}/transactions
 GET /api/instances/{name}/transactions/{update_id}/replay
 DELETE /api/instances/{name}/up
 POST /api/instances/{name}/up
+GET /api/instances/{name}/validators
 GET /api/parties
 POST /api/parties
 DELETE /api/parties/{alias}

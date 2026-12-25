@@ -51,7 +51,7 @@ Web UI.`,
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.AllocationsResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: resolved.Role, Participant: resolved.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: resolved.Role, Validator: resolved.Role},
 					Allocations:      rows,
 					Aliases:          PartyAliasMap(opts.Instance),
 				})

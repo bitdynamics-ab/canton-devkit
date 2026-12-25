@@ -42,8 +42,8 @@ import {
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
 import { useIdentityRole } from "../shell/useIdentityRole";
-import { choose, useParticipants } from "../shell/useParticipants";
-import { W, wMono, tableCaps, wideCaps, tint, R, FAST, fs, participantColor } from "../tokens";
+import { choose, useValidators } from "../shell/useValidators";
+import { W, wMono, tableCaps, wideCaps, tint, R, FAST, fs, validatorColor } from "../tokens";
 import { Button } from "../components/Button";
 import { MonoId } from "../components/MonoId";
 import { CopyPartyId } from "../components/CopyPartyId";
@@ -155,10 +155,10 @@ export function TokensScreen() {
   // Top-level act-as identity, threaded through every token API call so
   // the whole screen reads/writes as this role; persisted per instance.
   const [storedRole, setRole] = useIdentityRole(instance ?? "");
-  const participants = useParticipants(instance);
+  const validators = useValidators(instance);
   const [identityRoles, setIdentityRoles] = useState<readonly Role[] | null>(null);
-  const availableRoles = identityRoles ?? participants.names;
-  const role = choose({ names: availableRoles, defaultParticipant: participants.defaultParticipant }, storedRole);
+  const availableRoles = identityRoles ?? validators.names;
+  const role = choose({ names: availableRoles, defaultValidator: validators.defaultValidator }, storedRole);
 
   const [list, setList] = useState<InstrumentRef[]>([]);
   const [listErr, setListErr] = useState<string | null>(null);
@@ -1896,7 +1896,7 @@ function RoleDot({ role, order }: { role: Role; order: readonly Role[] }) {
         width: 14,
         height: 14,
         borderRadius: "50%",
-        background: participantColor(role, order),
+        background: validatorColor(role, order),
         color: W.onAccent,
         display: "flex",
         alignItems: "center",

@@ -39,7 +39,7 @@ func handlePendingTransfersList(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.PendingTransfersResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Participant: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Validator: role},
 		PendingTransfers: rows,
 		Truncated:        truncated,
 		Aliases:          aliasMap(instance),

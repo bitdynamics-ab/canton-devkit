@@ -5,10 +5,10 @@
 // unset/unavailable. Explorer / DAR keep their own app-user defaults.
 
 import { useCallback, useState } from "react";
-import { DEFAULT_PARTICIPANT, type Role } from "../api";
+import { DEFAULT_VALIDATOR, type Role } from "../api";
 
-const DEFAULT_ROLE: Role = DEFAULT_PARTICIPANT;
-const PARTICIPANT_NAME = /^[a-z][a-z0-9-]*$/;
+const DEFAULT_ROLE: Role = DEFAULT_VALIDATOR;
+const VALIDATOR_NAME = /^[a-z][a-z0-9-]*$/;
 
 function storageKey(instance: string): string {
   return `cdk-token-role:${instance}`;
@@ -18,7 +18,7 @@ function read(instance: string): Role {
   if (!instance) return DEFAULT_ROLE;
   try {
     const v = window.localStorage.getItem(storageKey(instance));
-    if (v && PARTICIPANT_NAME.test(v)) return v;
+    if (v && VALIDATOR_NAME.test(v)) return v;
   } catch {
     // localStorage may be unavailable (private mode / sandbox).
   }

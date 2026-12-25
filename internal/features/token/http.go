@@ -97,15 +97,15 @@ func handlePartiesCreate(deps Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			Alias       string `json:"alias"`
-			Role        string `json:"role"`
-			Participant string `json:"participant"`
+			Alias     string `json:"alias"`
+			Role      string `json:"role"`
+			Validator string `json:"validator"`
 		}
 		if err := decodeJSON(r.Body, &req); err != nil {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
 			return
 		}
-		role, ok := participants.Pick(w, req.Participant, req.Role)
+		role, ok := participants.Pick(w, req.Validator, req.Role)
 		if !ok {
 			return
 		}
@@ -181,7 +181,7 @@ func handleTokensList(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "list tokens", err)
 		return
 	}
-	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role}
+	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role}
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
@@ -308,7 +308,7 @@ func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
 		"aliases":        aliasMap(instance),
 		"endpoint":       ep,
 		"role":           role,
-		"participant":    role,
+		"validator":      role,
 	})
 }
 
@@ -354,7 +354,7 @@ func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Participant: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role},
 		Source:           types.HoldingSource(source),
 		Holdings:         toHoldings(rows),
 		Truncated:        truncated,

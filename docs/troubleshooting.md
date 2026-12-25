@@ -69,7 +69,7 @@ because that participant never received the DAR.
 them on every LocalNet participant (`sv`, `app-provider`, `app-user`).
 If you're offline or the fetch fails, upload the cached file (or a
 manually downloaded DAR) with
-`localnet dar upload <dar> --instance <i> --all-participants` and
+`localnet dar upload <dar> --instance <i> --all-validators` and
 retry. Instances created before this fan-out can re-run `token create`
 or use that manual upload.
 

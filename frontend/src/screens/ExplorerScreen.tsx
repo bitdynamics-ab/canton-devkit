@@ -14,7 +14,7 @@ import {
   type TransactionsListResponse,
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
-import { choose, useParticipants } from "../shell/useParticipants";
+import { choose, useValidators } from "../shell/useValidators";
 import { Button } from "../components/Button";
 import { Dot, IcRefresh } from "../components/icons";
 import { MonoId } from "../components/MonoId";
@@ -42,9 +42,9 @@ const prefersReducedMotion =
 export function ExplorerScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const participants = useParticipants(name);
+  const validators = useValidators(name);
   const [picked, setRole] = useState<Role | null>(null);
-  const role = choose(participants, picked);
+  const role = choose(validators, picked);
   const [view, setView] = useState<View>("contracts");
   const [state, setState] = useState<
     | { kind: "loading" }
@@ -312,7 +312,7 @@ export function ExplorerScreen() {
       <ProjectionBar
         instance={name}
         role={role}
-        roles={participants.names}
+        roles={validators.names}
         onRoleChange={setRole}
         view={view}
         onViewChange={setView}

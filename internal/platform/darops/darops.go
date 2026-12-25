@@ -104,7 +104,7 @@ func (v Vetting) Rows(mainID string) []types.DARVettingRow {
 	rows := make([]types.DARVettingRow, 0, len(v))
 	for _, p := range v {
 		rows = append(rows, types.DARVettingRow{
-			Role: p.participant, Participant: p.participant, Vetted: p.packages[mainID], Error: p.err,
+			Role: p.participant, Validator: p.participant, Vetted: p.packages[mainID], Error: p.err,
 		})
 	}
 	return rows

@@ -63,19 +63,19 @@ func LedgerAccess(w http.ResponseWriter, instance string, p registry.Participant
 
 func Query(w http.ResponseWriter, r *http.Request) (string, bool) {
 	q := r.URL.Query()
-	return Pick(w, q.Get("participant"), q.Get("role"))
+	return Pick(w, q.Get("validator"), q.Get("role"))
 }
 
-func Pick(w http.ResponseWriter, participant, role string) (string, bool) {
-	if participant != "" && role != "" && participant != role {
+func Pick(w http.ResponseWriter, validator, role string) (string, bool) {
+	if validator != "" && role != "" && validator != role {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
-			"participant and role disagree",
-			fmt.Sprintf("participant %q conflicts with role %q; send one of them", participant, role))
+			"validator and role disagree",
+			fmt.Sprintf("validator %q conflicts with role %q; send one of them", validator, role))
 		return "", false
 	}
-	if participant != "" {
-		return participant, true
+	if validator != "" {
+		return validator, true
 	}
 	return role, true
 }

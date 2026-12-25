@@ -14,7 +14,7 @@ import {
   type Role,
 } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
-import { choose, useParticipants } from "../shell/useParticipants";
+import { choose, useValidators } from "../shell/useValidators";
 import { W, wMono, tableCaps, wideCaps, R, tint, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { MonoId } from "../components/MonoId";
@@ -59,13 +59,13 @@ type UploadState =
 export function DARScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const participants = useParticipants(name);
+  const validators = useValidators(name);
   const [picked, setRole] = useState<Role | null>(null);
-  const role = choose(participants, picked);
+  const role = choose(validators, picked);
   // Participants an upload fans out to (parallel, backend-side).
   // Orthogonal to `role`, which drives only the package LIST.
   const [skipVet, setSkipVet] = useState<ReadonlySet<Role>>(() => new Set());
-  const selectedRoles = participants.names.filter((r) => !skipVet.has(r));
+  const selectedRoles = validators.names.filter((r) => !skipVet.has(r));
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: DARListResponse }
@@ -132,7 +132,7 @@ export function DARScreen() {
       setUpload({
         kind: "error",
         message:
-          "select at least one target participant under 'Vet on upload' before dropping a DAR",
+          "select at least one target validator under 'Vet on upload' before dropping a DAR",
       });
       return;
     }
@@ -311,10 +311,10 @@ export function DARScreen() {
           <span style={{ color: W.dim, fontSize: fs.meta }}>Viewing</span>
           <Segmented
             variant="solid"
-            ariaLabel="Viewing participant"
+            ariaLabel="Viewing validator"
             value={role}
             onChange={(v) => setRole(v as Role)}
-            options={participants.names.map((r) => ({ label: r, value: r }))}
+            options={validators.names.map((r) => ({ label: r, value: r }))}
           />
         </div>
       </header>
@@ -333,7 +333,7 @@ export function DARScreen() {
           <UploadBar
             dragOver={dragOver}
             uploading={upload.kind === "uploading" ? upload : null}
-            targets={participants.names}
+            targets={validators.names}
             selected={selectedRoles}
             onToggleTarget={(r, v) =>
               setSkipVet((s) => {
@@ -1263,7 +1263,7 @@ function VettingPanel({
           }}
         >
           <span style={{ fontFamily: wMono, color: W.text2 }}>
-            {r.role === "sv" ? "sv participant" : r.role}
+            {r.role === "sv" ? "sv validator" : r.role}
           </span>
           {r.error ? (
             <span style={{ color: W.warn, fontSize: fs.label }} title={r.error}>
@@ -1417,8 +1417,8 @@ function UploadResultBanner({
   const accent = kind === "success" ? W.brand : W.warn;
   const heading =
     kind === "success"
-      ? `Uploaded ${total} package${total === 1 ? "" : "s"} to ${okCount} participant${okCount === 1 ? "" : "s"}. Refreshing list…`
-      : `Partial upload. ${okCount}/${results.length} participant${results.length === 1 ? "" : "s"} succeeded.`;
+      ? `Uploaded ${total} package${total === 1 ? "" : "s"} to ${okCount} validator${okCount === 1 ? "" : "s"}. Refreshing list…`
+      : `Partial upload. ${okCount}/${results.length} validator${results.length === 1 ? "" : "s"} succeeded.`;
   return (
     <div
       role={kind === "success" ? "status" : "alert"}

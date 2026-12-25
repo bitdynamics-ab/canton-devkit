@@ -204,21 +204,21 @@
   "credentials": {
     "app-provider": {
       "role": "app-provider",
-      "participant": "app-provider",
+      "validator": "app-provider",
       "user": "ledger-api-user",
       "audience": "https://canton.network.global",
       "jwt": "mock.app-provider.jwt"
     },
     "app-user": {
       "role": "app-user",
-      "participant": "app-user",
+      "validator": "app-user",
       "user": "ledger-api-user",
       "audience": "https://canton.network.global",
       "jwt": "mock.app-user.jwt"
     },
     "sv": {
       "role": "sv",
-      "participant": "sv",
+      "validator": "sv",
       "user": "ledger-api-user",
       "audience": "https://canton.network.global",
       "jwt": "mock.sv.jwt"

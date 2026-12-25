@@ -217,7 +217,7 @@ func handleTransactionsList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion:   apitypes.SchemaVersion,
 		Instance:        name,
 		Role:            p.Name,
-		Participant:     p.Name,
+		Validator:       p.Name,
 		LedgerEnd:       endInc,
 		Transactions:    rows,
 		Count:           len(rows),

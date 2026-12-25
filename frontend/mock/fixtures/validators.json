@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "instance": "demo",
-  "default_participant": "app-provider",
-  "participants": [
+  "default_validator": "app-provider",
+  "validators": [
     {
       "name": "app-provider",
       "kind": "validator",

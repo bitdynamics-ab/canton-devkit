@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ApiError, fetchInstance, type Instance, type ParticipantName, type Role } from "../api";
+import { ApiError, fetchInstance, type Instance, type ValidatorName, type Role } from "../api";
 import { useInstanceSelection } from "../shell/useInstanceSelection";
-import { choose, useParticipants, type ParticipantsState } from "../shell/useParticipants";
-import { participantColor, W, wMono, tint, R, FAST, fs } from "../tokens";
+import { choose, useValidators, type ValidatorsState } from "../shell/useValidators";
+import { validatorColor, W, wMono, tint, R, FAST, fs } from "../tokens";
 import { Button } from "../components/Button";
 import { Dot, IcAlert, IcRefresh } from "../components/icons";
 
@@ -10,16 +10,16 @@ import { Dot, IcAlert, IcRefresh } from "../components/icons";
 // state.json) in an iframe. Splice 0.6.4 sends no X-Frame-Options, so it
 // loads directly; the "Open in new tab" fallback covers a future SAMEORIGIN.
 
-interface WalletParticipant {
-  name: ParticipantName;
+interface WalletValidator {
+  name: ValidatorName;
   uiPortKey: string;
 }
 
-export function walletParticipants(state: ParticipantsState): WalletParticipant[] {
-  if (state.participants.length === 0) {
+export function walletValidators(state: ValidatorsState): WalletValidator[] {
+  if (state.validators.length === 0) {
     return state.names.map((name) => ({ name, uiPortKey: `${name.replaceAll("-", "_")}_ui` }));
   }
-  return state.participants
+  return state.validators
     .filter((p) => p.has_wallet_ui && p.ui_port_key)
     .map((p) => ({ name: p.name, uiPortKey: p.ui_port_key ?? "" }));
 }
@@ -32,11 +32,11 @@ function walletEndpointFor(uiPortKey: string | undefined, endpoints: Instance["e
 export function WalletScreen() {
   const sel = useInstanceSelection();
   const name = sel.selected;
-  const participants = useParticipants(name);
-  const wallets = walletParticipants(participants);
+  const validators = useValidators(name);
+  const wallets = walletValidators(validators);
   const walletNames = wallets.map((w) => w.name);
   const [picked, setRole] = useState<Role | null>(null);
-  const role = choose({ names: walletNames, defaultParticipant: participants.defaultParticipant }, picked);
+  const role = choose({ names: walletNames, defaultValidator: validators.defaultValidator }, picked);
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; instance: Instance }
@@ -376,7 +376,7 @@ function RoleSwitcher({
 }
 
 function RoleAvatar({ role, order }: { role: Role; order: readonly Role[] }) {
-  const color = participantColor(role, order);
+  const color = validatorColor(role, order);
   return (
     <div
       style={{
@@ -398,7 +398,7 @@ function RoleAvatar({ role, order }: { role: Role; order: readonly Role[] }) {
 }
 
 function RoleAvatarMini({ role, order }: { role: Role; order: readonly Role[] }) {
-  const color = participantColor(role, order);
+  const color = validatorColor(role, order);
   return (
     <span
       style={{

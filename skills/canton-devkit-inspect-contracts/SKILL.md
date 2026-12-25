@@ -50,7 +50,7 @@ The user asks to "watch contracts", "see transactions for a party",
   registry automatically (same as the Web UI) — no `--endpoint` /
   `--token` needed. `--name` defaults to the only registered instance.
   Use `--validator <name>` to read from a different validator
-  (default: `app-provider`); `localnet participants` lists the names.
+  (default: `app-provider`); `localnet validators` lists the names.
 - Visibility is always projected through an explicit (participant,
   party) pair — there is no "global ledger" view; pick the party
   whose perspective you need. With no `--party`, the query projects

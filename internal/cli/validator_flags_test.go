@@ -57,32 +57,32 @@ func TestValidatorFlags_ConflictingAliasesFail(t *testing.T) {
 	}
 }
 
-func TestRunLocalnetParticipants(t *testing.T) {
+func TestRunLocalnetValidators(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if err := registry.Write(registry.NewState("p3-one", "0.10.4")); err != nil {
 		t.Fatal(err)
 	}
 
 	var out, errw bytes.Buffer
-	if code := New(&out, &errw, "test", "").Run([]string{"localnet", "participants", "p3-one", "--format", "json"}); code != 0 {
+	if code := New(&out, &errw, "test", "").Run([]string{"localnet", "validators", "p3-one", "--format", "json"}); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	var got types.ParticipantsResponse
+	var got types.ValidatorsResponse
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("decode %q: %v", out.String(), err)
 	}
 	var names []string
-	for _, p := range got.Participants {
+	for _, p := range got.Validators {
 		names = append(names, p.Name)
 	}
 	if strings.Join(names, ",") != "app-provider,app-user,sv" {
-		t.Errorf("participants = %v", names)
+		t.Errorf("validators = %v", names)
 	}
 
 	for _, args := range [][]string{
-		{"localnet", "participants", "p3-one", "--format", "yaml"},
-		{"localnet", "participants", "p3-one", "--name", "p3-one"},
-		{"localnet", "participants", "Bad_Name"},
+		{"localnet", "validators", "p3-one", "--format", "yaml"},
+		{"localnet", "validators", "p3-one", "--name", "p3-one"},
+		{"localnet", "validators", "Bad_Name"},
 	} {
 		errw.Reset()
 		if code := New(io.Discard, &errw, "test", "").Run(args); code == 0 {

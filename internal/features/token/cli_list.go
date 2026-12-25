@@ -36,7 +36,7 @@ Web UI instrument list.
 				return err
 			}
 			if format == "json" {
-				resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: opts.Endpoint, Role: opts.Role, Participant: opts.Role}
+				resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: opts.Endpoint, Role: opts.Role, Validator: opts.Role}
 				enc := json.NewEncoder(out)
 				enc.SetIndent("", "  ")
 				return enc.Encode(resp)

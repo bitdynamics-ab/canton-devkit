@@ -106,7 +106,7 @@ func printCredsJSON(out io.Writer, creds []registry.Credential) {
 	enc.SetIndent("", "  ")
 	shared := make([]types.Credential, 0, len(creds))
 	for _, c := range creds {
-		shared = append(shared, types.Credential{Role: c.Role, Participant: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT})
+		shared = append(shared, types.Credential{Role: c.Role, Validator: c.Role, User: c.User, Audience: c.Audience, JWT: c.JWT})
 	}
 	_ = enc.Encode(shared)
 }

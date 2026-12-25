@@ -1,4 +1,4 @@
-package participants
+package validators
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ func TestRunParticipants_JSONMatchesTheReport(t *testing.T) {
 	if code := run(&out, &errw, options{Format: "json"}); code != exitcode.ExitSuccess {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	var got types.ParticipantsResponse
+	var got types.ValidatorsResponse
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestRunParticipants_JSONMatchesTheReport(t *testing.T) {
 	if !bytes.Equal(gotJSON, wantJSON) {
 		t.Errorf("CLI json = %s\nreport = %s", gotJSON, wantJSON)
 	}
-	if got.Instance != "p3-one" || got.DefaultParticipant != "app-provider" || len(got.Participants) != 3 {
+	if got.Instance != "p3-one" || got.DefaultValidator != "app-provider" || len(got.Validators) != 3 {
 		t.Errorf("report = %+v", got)
 	}
 }

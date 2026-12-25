@@ -1,6 +1,6 @@
 package types
 
-type ParticipantInfo struct {
+type ValidatorInfo struct {
 	Name          string         `json:"name"`
 	Kind          string         `json:"kind"`
 	Builtin       bool           `json:"builtin"`
@@ -14,9 +14,9 @@ type ParticipantInfo struct {
 	Synchronizers []string       `json:"synchronizers,omitempty"`
 }
 
-type ParticipantsResponse struct {
-	SchemaVersion      int               `json:"schema_version"`
-	Instance           string            `json:"instance"`
-	DefaultParticipant string            `json:"default_participant"`
-	Participants       []ParticipantInfo `json:"participants"`
+type ValidatorsResponse struct {
+	SchemaVersion    int             `json:"schema_version"`
+	Instance         string          `json:"instance"`
+	DefaultValidator string          `json:"default_validator"`
+	Validators       []ValidatorInfo `json:"validators"`
 }

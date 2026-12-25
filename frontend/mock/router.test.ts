@@ -93,22 +93,22 @@ describe("mock router", () => {
     expect(body.current_role).toBe("app-provider");
   });
 
-  it("GET /api/instances/{name}/participants returns the participant topology", () => {
+  it("GET /api/instances/{name}/validators returns the validators", () => {
     const router = createMockRouter();
     const res = mockRes();
-    router.handle(mockReq("GET"), res, "/api/instances/localnet-1/participants");
+    router.handle(mockReq("GET"), res, "/api/instances/localnet-1/validators");
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.instance).toBe("localnet-1");
-    expect(body.default_participant).toBe("app-provider");
-    expect(body.participants.map((p: { name: string }) => p.name)).toEqual(["app-provider", "app-user", "sv"]);
-    expect(body.participants[2]).toMatchObject({ ui_port_key: "sv_ui", has_wallet_ui: true, has_ans: false });
+    expect(body.default_validator).toBe("app-provider");
+    expect(body.validators.map((p: { name: string }) => p.name)).toEqual(["app-provider", "app-user", "sv"]);
+    expect(body.validators[2]).toMatchObject({ ui_port_key: "sv_ui", has_wallet_ui: true, has_ans: false });
   });
 
-  it("GET /api/tokens/identity honours ?participant=", () => {
+  it("GET /api/tokens/identity honours ?validator=", () => {
     const router = createMockRouter();
     const res = mockRes();
-    router.handle(mockReq("GET"), res, "/api/tokens/identity?instance=demo&participant=sv");
+    router.handle(mockReq("GET"), res, "/api/tokens/identity?instance=demo&validator=sv");
     expect(JSON.parse(res.body).current_role).toBe("sv");
   });
 

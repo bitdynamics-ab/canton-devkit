@@ -86,7 +86,7 @@ func handleAllocationsList(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, types.AllocationsResponse{
 		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Participant: role},
+		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: ep, Role: role, Validator: role},
 		Allocations:      rows,
 		Aliases:          aliasMap(instance),
 	})

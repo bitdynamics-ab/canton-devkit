@@ -49,7 +49,7 @@ dial a different participant.`,
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.PendingTransfersResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: resolved.Role, Participant: resolved.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: resolved.Role, Validator: resolved.Role},
 					PendingTransfers: rows,
 					Truncated:        truncated,
 					Aliases:          PartyAliasMap(opts.Instance),

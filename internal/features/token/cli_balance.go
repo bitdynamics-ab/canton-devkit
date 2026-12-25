@@ -57,7 +57,7 @@ row came from. With --party, filter to a single party; with
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.TokenHoldingsResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolvedEndpoint, Role: opts.Role, Participant: opts.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolvedEndpoint, Role: opts.Role, Validator: opts.Role},
 					Source:           types.HoldingSource(src),
 					Holdings:         toHoldings(rows),
 					Truncated:        truncated,

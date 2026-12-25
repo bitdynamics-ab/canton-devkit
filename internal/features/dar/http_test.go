@@ -467,11 +467,11 @@ func TestDARUpload_ParticipantFields(t *testing.T) {
 		code   int
 		body   string
 	}{
-		{"participants", map[string][]string{"participants": {"app-user"}}, http.StatusOK, `"participant": "app-user"`},
-		{"participant", map[string][]string{"participant": {"app-user"}}, http.StatusOK, `"participant": "app-user"`},
-		{"agreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"app-user"}}, http.StatusOK, `"role": "app-user"`},
-		{"disagreeing lists", map[string][]string{"participants": {"app-user"}, "roles": {"sv"}}, http.StatusBadRequest, "participants and roles disagree"},
-		{"disagreeing single", map[string][]string{"participant": {"app-user"}, "role": {"sv"}}, http.StatusBadRequest, "participant and role disagree"},
+		{"validators", map[string][]string{"validators": {"app-user"}}, http.StatusOK, `"validator": "app-user"`},
+		{"validator", map[string][]string{"validator": {"app-user"}}, http.StatusOK, `"validator": "app-user"`},
+		{"agreeing lists", map[string][]string{"validators": {"app-user"}, "roles": {"app-user"}}, http.StatusOK, `"role": "app-user"`},
+		{"disagreeing lists", map[string][]string{"validators": {"app-user"}, "roles": {"sv"}}, http.StatusBadRequest, "validators and roles disagree"},
+		{"disagreeing single", map[string][]string{"validator": {"app-user"}, "role": {"sv"}}, http.StatusBadRequest, "validator and role disagree"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -37,7 +37,7 @@ recorded in the instance's registry under its symbol so subsequent
 On-ledger create uploads and vets the bundled test-token DARs on every
 LocalNet validator, not only --validator, so
 mint and transfer to a party on another validator work without a
-manual ` + "`dar upload --all-participants`" + `.
+manual ` + "`dar upload --all-validators`" + `.
 
 Use --non-interactive (with all the per-field flags) to run from CI
 or from a script. The Web UI uses the same orchestration via

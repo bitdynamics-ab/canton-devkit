@@ -456,7 +456,7 @@ func TestJWT_ParticipantField(t *testing.T) {
 		return resp, raw
 	}
 
-	resp, raw := post(`{"participant":"sv"}`)
+	resp, raw := post(`{"validator":"sv"}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d: %s", resp.StatusCode, raw)
 	}
@@ -464,12 +464,12 @@ func TestJWT_ParticipantField(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Role != "sv" || got.Participant != "sv" {
-		t.Errorf("role/participant = %q/%q, want sv/sv", got.Role, got.Participant)
+	if got.Role != "sv" || got.Validator != "sv" {
+		t.Errorf("role/validator = %q/%q, want sv/sv", got.Role, got.Validator)
 	}
 
-	resp, raw = post(`{"participant":"sv","role":"app-user"}`)
-	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "participant and role disagree") {
+	resp, raw = post(`{"validator":"sv","role":"app-user"}`)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "validator and role disagree") {
 		t.Errorf("conflict: status = %d body = %s", resp.StatusCode, raw)
 	}
 }

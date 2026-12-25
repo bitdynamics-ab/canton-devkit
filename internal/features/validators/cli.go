@@ -1,4 +1,4 @@
-package participants
+package validators
 
 import (
 	"fmt"
@@ -13,14 +13,14 @@ import (
 func Command() *cobra.Command {
 	opts := options{Format: "table"}
 	cmd := &cobra.Command{
-		Use:   "participants [name]",
-		Short: "List the participants of a LocalNet instance",
-		Long: `List the participants of a LocalNet instance: name, kind, the default
-participant, the host ports of the Ledger, Admin and JSON APIs, and the
+		Use:   "validators [name]",
+		Short: "List the validators of a LocalNet instance",
+		Long: `List the validators of a LocalNet instance: name, kind, the default
+validator, the host ports of the Ledger, Admin and JSON APIs, and the
 wallet UI port. Any --validator flag accepts these names.
 
 The instance defaults to the only registered one. The Web UI reads the
-same data from GET /api/instances/{name}/participants.`,
+same data from GET /api/instances/{name}/validators.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
