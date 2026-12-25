@@ -83,7 +83,7 @@ no mint/burn surface — create your own token to exercise them.
 
 **Symptom:** token/ledger commands can't find a JWT for a role.
 
-**Fix:** `localnet creds <i> --participant <participant> --format raw`
+**Fix:** `localnet creds <i> --validator <validator> --format raw`
 prints the JWT captured at `up` time from `state.json`. If no
 credentials were captured (e.g. the `up` failed before JWT capture),
 re-run `localnet up` to completion. The token commands also auto-issue

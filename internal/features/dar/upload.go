@@ -31,7 +31,7 @@ packages so they are ready for use immediately.
 
 Targeting modes:
   --admin-host <h:p> --token <jwt>      direct, single participant
-  --instance <name> --participant <p>   named LocalNet, single participant
+  --instance <name> --validator <v>     named LocalNet, single validator
   --instance <name> --all-participants  named LocalNet, all participants
 
 For Splice LocalNet on default ports, app-user is localhost:2902,

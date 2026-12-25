@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -37,7 +37,7 @@ underlying Daml choice (BurnMintV1.Mint) refuses non-issuer submitters.`,
 	cmd.Flags().StringVar(&opts.To, "to", "", "Recipient party id. Required.")
 	cmd.Flags().StringVar(&opts.Amount, "amount", "", "Decimal amount to mint. Required.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live mint dials.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT authenticates the mint.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT authenticates the mint.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	_ = cmd.MarkFlagRequired("instance")
 	_ = cmd.MarkFlagRequired("instrument")

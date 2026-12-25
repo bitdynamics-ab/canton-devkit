@@ -175,7 +175,7 @@ func TestResolveLedgerEndpoint_UnknownParticipantListsTheInstanceParticipants(t 
 	seedLedgerInstance(t, "dev", map[string]int{"participant_ledger_app-user": 2901}, nil)
 
 	_, err := resolveLedgerEndpoint("dev", "observer")
-	want := `unknown participant "observer" on instance "dev" (participants: app-provider, app-user, sv)`
+	want := `unknown validator "observer" on instance "dev" (validators: app-provider, app-user, sv)`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}

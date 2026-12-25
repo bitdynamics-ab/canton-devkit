@@ -5,7 +5,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -22,7 +22,7 @@ Formats:
   table (default) — human-readable summary including JWTs
   env             — export AUTH_<PARTICIPANT>_TOKEN=... lines for eval $(...)
   json            — array of credential objects (JWTs included)
-  raw             — single JWT (requires --participant)`,
+  raw             — single JWT (requires --validator)`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -46,7 +46,7 @@ Formats:
 		},
 	}
 	cmd.Flags().StringVar(&opts.Name, "name", "", "Instance name. Can also be passed as a positional argument.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "", "Restrict to one participant; omit for all.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "", "Restrict to one validator; omit for all.")
 	cmd.Flags().StringVar(&opts.Format, "format", "table", "Output format: table, env, json, or raw.")
 	return cmd
 }

@@ -10,13 +10,13 @@ import (
 
 func TestCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 	roleDefault := func(c *cobra.Command) string {
-		if f := c.Flags().Lookup("participant"); f != nil {
+		if f := c.Flags().Lookup("validator"); f != nil {
 			return f.DefValue
 		}
-		if f := c.InheritedFlags().Lookup("participant"); f != nil {
+		if f := c.InheritedFlags().Lookup("validator"); f != nil {
 			return f.DefValue
 		}
-		return "<no --role flag>"
+		return "<no --validator flag>"
 	}
 	allocations := buildAllocations()
 	sub := func(parent *cobra.Command, name string) *cobra.Command {
@@ -55,7 +55,7 @@ func TestCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 	for _, tc := range builders {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.flag(); got != DefaultRole {
-				t.Errorf("--participant default = %q, want %q", got, DefaultRole)
+				t.Errorf("--validator default = %q, want %q", got, DefaultRole)
 			}
 		})
 	}

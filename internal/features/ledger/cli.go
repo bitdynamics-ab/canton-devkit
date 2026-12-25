@@ -15,8 +15,8 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 )
 
 func ContractsCommand() *cobra.Command {
@@ -89,7 +89,7 @@ func buildContractsLs() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
+	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter; repeat or comma-separate for multi-party. Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeat for multiple.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
@@ -154,7 +154,7 @@ func buildContractsWatch() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
+	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable). Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeatable.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json (NDJSON in stream mode)")
@@ -245,7 +245,7 @@ func buildTxLs() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
+	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable). Omit to project through the JWT's own parties.")
 	cmd.Flags().StringSliceVar(&templates, "template", nil, "Template filter — \"#pkg-name:Module:Entity\" (LF-v2 package-name reference) or \"<pkg-id>:Module:Entity\" (exact pin). Repeatable.")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
@@ -350,7 +350,7 @@ func buildTxReplay() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&instance, "name", "", "Instance to read from (default: the only registered instance)")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint host:port (overrides registry auto-discovery)")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant to read from.")
+	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator to read from.")
 	cmd.Flags().StringSliceVar(&parties, "party", nil, "Party ID filter (repeatable)")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	cmd.Flags().StringVar(&token, "token", "", "Bearer JWT (default: resolved per participant from the registry)")

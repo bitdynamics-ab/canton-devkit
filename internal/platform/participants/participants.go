@@ -16,7 +16,7 @@ type UnknownError struct {
 }
 
 func (e *UnknownError) Error() string {
-	return fmt.Sprintf("unknown participant %q on instance %q (participants: %s)",
+	return fmt.Sprintf("unknown validator %q on instance %q (validators: %s)",
 		e.Name, e.Instance, strings.Join(e.Known, ", "))
 }
 

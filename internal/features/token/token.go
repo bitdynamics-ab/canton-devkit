@@ -84,7 +84,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 		return firstLocalPartyForRole(opts, role)
 	case slices.Contains(identities, issuer):
 		if issuer != role {
-			return "", fmt.Errorf("issuer %q must match --participant %q; rerun with --participant %s",
+			return "", fmt.Errorf("issuer %q must match --validator %q; rerun with --validator %s",
 				issuer, role, issuer)
 		}
 		return firstLocalPartyForRole(opts, role)

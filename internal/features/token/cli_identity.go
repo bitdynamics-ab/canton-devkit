@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -15,19 +15,19 @@ func buildIdentity() *cobra.Command {
 	var instance, role, format string
 	cmd := &cobra.Command{
 		Use:   "identity",
-		Short: "List act-as identities (participants) for the instance's token commands",
-		Long: `Show the participants a LocalNet bring-up issues tokens for — the identities
-every token verb can act as via --participant. The default identity is
-app-provider, matching the per-verb --participant default and the Web UI's
+		Short: "List act-as identities (validators) for the instance's token commands",
+		Long: `Show the validators a LocalNet bring-up issues tokens for — the identities
+every token verb can act as via --validator. The default identity is
+app-provider, matching the per-verb --validator default and the Web UI's
 identity switcher.
 
-Switching identity is done per command with --participant; this verb
-enumerates the available choices and (with --participant) marks the active one.`,
+Switching identity is done per command with --validator; this verb
+enumerates the available choices and (with --validator) marks the active one.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			identities := Identities(instance)
 			if role != "" && !slices.Contains(identities, role) {
-				return fmt.Errorf("--participant must be one of %v (got %q)", identities, role)
+				return fmt.Errorf("--validator must be one of %v (got %q)", identities, role)
 			}
 			if role == "" {
 				role = DefaultRole
@@ -56,8 +56,8 @@ enumerates the available choices and (with --participant) marks the active one.`
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&instance, "instance", "", "Instance whose participants to list (default: the built-in participants).")
-	participantflag.Var(cmd.Flags(), &role, "", "Participant to mark as the active identity (default app-provider).")
+	cmd.Flags().StringVar(&instance, "instance", "", "Instance whose validators to list (default: the built-in validators).")
+	validatorflag.Var(cmd.Flags(), &role, "", "Validator to mark as the active identity (default app-provider).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	return cmd
 }

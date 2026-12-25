@@ -99,7 +99,7 @@ func TestResolve_UnknownListsTheInstanceParticipants(t *testing.T) {
 	if !errors.As(err, &unknown) {
 		t.Fatalf("err = %v, want *UnknownError", err)
 	}
-	want := `unknown participant "gamma" on instance "gen" (participants: alpha, beta)`
+	want := `unknown validator "gamma" on instance "gen" (validators: alpha, beta)`
 	if err.Error() != want {
 		t.Errorf("err = %q, want %q", err, want)
 	}

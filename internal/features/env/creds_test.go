@@ -19,7 +19,7 @@ func TestValidateCredsOptions(t *testing.T) {
 		{
 			name:    "raw requires role",
 			opts:    credsOptions{Format: "raw"},
-			wantErr: "--format raw requires --participant",
+			wantErr: "--format raw requires --validator",
 		},
 		{
 			name:    "invalid format",
@@ -144,7 +144,7 @@ func TestRunCreds_UnknownParticipantListsTheInstanceParticipants(t *testing.T) {
 	if code != exitcode.ExitUserError {
 		t.Fatalf("exit = %d, want %d", code, exitcode.ExitUserError)
 	}
-	want := `unknown participant "appuser" on instance "creds-unknown" (participants: app-provider, app-user, sv)`
+	want := `unknown validator "appuser" on instance "creds-unknown" (validators: app-provider, app-user, sv)`
 	if !strings.Contains(errw.String(), want) {
 		t.Errorf("stderr = %q, want it to contain %q", errw.String(), want)
 	}

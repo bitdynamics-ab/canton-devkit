@@ -1,4 +1,4 @@
-package participantflag
+package validatorflag
 
 import (
 	"strings"
@@ -12,7 +12,7 @@ func parse(t *testing.T, def string, args ...string) (string, error) {
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	fs.SetOutput(new(strings.Builder))
 	var got string
-	Var(fs, &got, def, "Participant to act as.")
+	Var(fs, &got, def, "Validator to act as.")
 	err := fs.Parse(args)
 	return got, err
 }
@@ -25,12 +25,12 @@ func TestVar(t *testing.T) {
 		wantErr string
 	}{
 		{"default", nil, "app-provider", ""},
-		{"participant", []string{"--participant", "sv"}, "sv", ""},
+		{"validator", []string{"--validator", "sv"}, "sv", ""},
 		{"role alias", []string{"--role", "app-user"}, "app-user", ""},
-		{"agreeing alias", []string{"--role", "sv", "--participant", "sv"}, "sv", ""},
-		{"repeated flag keeps the last", []string{"--participant", "sv", "--participant", "app-user"}, "app-user", ""},
-		{"conflict", []string{"--role", "sv", "--participant", "app-user"}, "", `conflicts with --role "sv"`},
-		{"conflict in the other order", []string{"--participant", "sv", "--role", "app-user"}, "", `conflicts with --participant "sv"`},
+		{"agreeing alias", []string{"--role", "sv", "--validator", "sv"}, "sv", ""},
+		{"repeated flag keeps the last", []string{"--validator", "sv", "--validator", "app-user"}, "app-user", ""},
+		{"conflict", []string{"--role", "sv", "--validator", "app-user"}, "", `conflicts with --role "sv"`},
+		{"conflict in the other order", []string{"--validator", "sv", "--role", "app-user"}, "", `conflicts with --validator "sv"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -54,15 +54,15 @@ func TestVar(t *testing.T) {
 func TestVar_AliasIsHiddenAndSharesTheDefault(t *testing.T) {
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	var got string
-	Var(fs, &got, "app-provider", "Participant to act as.")
+	Var(fs, &got, "app-provider", "Validator to act as.")
 	if f := fs.Lookup(Name); f.Hidden || f.DefValue != "app-provider" {
-		t.Errorf("--participant hidden=%v default=%q", f.Hidden, f.DefValue)
+		t.Errorf("--validator hidden=%v default=%q", f.Hidden, f.DefValue)
 	}
 	if f := fs.Lookup(Alias); !f.Hidden || f.DefValue != "app-provider" {
 		t.Errorf("--%s hidden=%v default=%q", Alias, f.Hidden, f.DefValue)
 	}
 	usage := fs.FlagUsages()
-	if !strings.Contains(usage, `--participant string   Participant to act as. (default "app-provider")`) {
+	if !strings.Contains(usage, `--validator string   Validator to act as. (default "app-provider")`) {
 		t.Errorf("usage:\n%s", usage)
 	}
 	if strings.Contains(usage, "--role") {

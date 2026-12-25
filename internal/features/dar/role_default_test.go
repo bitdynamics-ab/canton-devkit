@@ -12,9 +12,9 @@ func TestDARConnectRole_DefaultAppProvider(t *testing.T) {
 	var f connectFlags
 	cmd := &cobra.Command{Use: "test"}
 	f.register(cmd)
-	got := cmd.Flags().Lookup("participant").DefValue
+	got := cmd.Flags().Lookup("validator").DefValue
 	if got != "app-provider" {
-		t.Errorf("--participant default = %q, want app-provider", got)
+		t.Errorf("--validator default = %q, want app-provider", got)
 	}
 }
 
@@ -40,7 +40,7 @@ func TestDARConnectResolve_UsesTheInstanceParticipants(t *testing.T) {
 	}
 
 	_, err = (&connectFlags{Instance: "gen", Role: "app-provider"}).resolve()
-	want := `unknown participant "app-provider" on instance "gen" (participants: alpha)`
+	want := `unknown validator "app-provider" on instance "gen" (validators: alpha)`
 	if err == nil || err.Error() != want {
 		t.Errorf("resolve(app-provider) err = %v, want %q", err, want)
 	}

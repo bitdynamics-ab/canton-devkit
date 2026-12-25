@@ -17,7 +17,7 @@ func Command() *cobra.Command {
 		Short: "List the participants of a LocalNet instance",
 		Long: `List the participants of a LocalNet instance: name, kind, the default
 participant, the host ports of the Ledger, Admin and JSON APIs, and the
-wallet UI port. Any --participant flag accepts these names.
+wallet UI port. Any --validator flag accepts these names.
 
 The instance defaults to the only registered one. The Web UI reads the
 same data from GET /api/instances/{name}/participants.`,

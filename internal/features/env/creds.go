@@ -24,7 +24,7 @@ func validateCredsOptions(opts *credsOptions) error {
 		return err
 	}
 	if opts.Format == "raw" && opts.Role == "" {
-		return fmt.Errorf("--format raw requires --participant")
+		return fmt.Errorf("--format raw requires --validator")
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func printCredsTable(out io.Writer, creds []registry.Credential) {
 		_, _ = fmt.Fprintf(out, "%-15s %-25s %-35s %s\n", c.Role, c.User, c.Audience, c.JWT)
 	}
 	_, _ = fmt.Fprintln(out)
-	_, _ = fmt.Fprintln(out, "Use --format env or --format raw --participant <p> for copy-pasteable output.")
+	_, _ = fmt.Fprintln(out, "Use --format env or --format raw --validator <v> for copy-pasteable output.")
 }
 
 func printCredsEnv(out io.Writer, creds []registry.Credential) {
