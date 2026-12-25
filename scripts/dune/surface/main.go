@@ -116,7 +116,7 @@ func collectCommands(direct, dpm *cobra.Command) []commandEntry {
 				hidden[f.Name] = true
 			}
 		})
-		dpmHidden[cmd.CommandPath()] = hidden
+		dpmHidden[pathBelowRoot(cmd)] = hidden
 	})
 
 	var entries []commandEntry
@@ -133,7 +133,7 @@ func collectCommands(direct, dpm *cobra.Command) []commandEntry {
 		})
 		formatted := make([]string, 0, len(flagList))
 		for _, f := range flagList {
-			formatted = append(formatted, formatFlag(f, dpmHidden[path][f.Name]))
+			formatted = append(formatted, formatFlag(f, dpmHidden[pathBelowRoot(cmd)][f.Name]))
 		}
 		entries = append(entries, commandEntry{
 			path:    path,
@@ -146,6 +146,10 @@ func collectCommands(direct, dpm *cobra.Command) []commandEntry {
 		return cmp.Compare(a.path, b.path)
 	})
 	return entries
+}
+
+func pathBelowRoot(cmd *cobra.Command) string {
+	return strings.TrimPrefix(cmd.CommandPath(), cmd.Root().CommandPath())
 }
 
 func walkCommands(cmd *cobra.Command, visit func(*cobra.Command)) {

@@ -122,7 +122,7 @@ Exit codes:
 	cmd.Flags().StringVar(&builder, "builder", "auto", "Build tool: auto, dpm, or daml.")
 	cmd.Flags().DurationVar(&interval, "interval", time.Second, "Polling interval for source changes.")
 	cmd.Flags().BoolVar(&vet, "vet", true, "Vet packages on each upload.")
-	cmd.Flags().StringVar(&publishTo, "publish-to", "", "Base URL of a running `dpm localnet ui` for hot-deploy events, for example http://127.0.0.1:7777.")
+	cmd.Flags().StringVar(&publishTo, "publish-to", "", "Base URL of a running DevKit Web UI for hot-deploy events, for example http://127.0.0.1:7777.")
 	return cmd
 }
 

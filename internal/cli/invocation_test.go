@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 // TestDetectMode covers the direct-vs-DPM resolution and marker stripping.
@@ -98,4 +100,30 @@ func TestDARProjectFlagVisibilityByMode(t *testing.T) {
 			t.Fatalf("dpm build-upload help should hide --project, got %q", out.String())
 		}
 	})
+}
+
+func TestSubcommandHelpUsesDisplayName(t *testing.T) {
+	for _, tc := range []struct {
+		viaDPM      bool
+		want, other string
+	}{
+		{viaDPM: false, want: "canton-devkit localnet", other: "dpm localnet"},
+		{viaDPM: true, want: "dpm localnet", other: "canton-devkit localnet"},
+	} {
+		localnet, _, err := RootCommand(tc.viaDPM).Find([]string{"localnet"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var check func(*cobra.Command)
+		check = func(cmd *cobra.Command) {
+			for _, child := range cmd.Commands() {
+				usage := child.UsageString()
+				if !strings.Contains(usage, tc.want+" ") || strings.Contains(usage, tc.other+" ") {
+					t.Errorf("viaDPM=%t %s: usage should say %q:\n%s", tc.viaDPM, child.Name(), tc.want, usage)
+				}
+				check(child)
+			}
+		}
+		check(localnet)
+	}
 }

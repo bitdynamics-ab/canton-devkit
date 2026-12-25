@@ -23,6 +23,7 @@ func (a *App) buildRoot() *cobra.Command {
 		Version:       a.versionString(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Annotations:   map[string]string{cobra.CommandDisplayNameAnnotation: a.mode.displayName()},
 		Args:          cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
