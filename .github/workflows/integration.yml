@@ -33,6 +33,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ (github.event_name != 'pull_request' ||
+    contains(github.event.pull_request.labels.*.name, 'run-integration'))
+    && 'e2e-runner-localnet' || github.run_id }}
+  queue: max
+
 jobs:
   integration:
     name: integration

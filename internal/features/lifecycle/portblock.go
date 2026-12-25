@@ -2,31 +2,12 @@ package lifecycle
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/uiports"
 )
-
-func AllocateUIPorts(envVars []string) (map[string]int, error) {
-	out := make(map[string]int, len(envVars))
-	for _, ev := range envVars {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return nil, fmt.Errorf("allocate port for %s: %w", ev, err)
-		}
-		addr := ln.Addr().String()
-		_ = ln.Close()
-		var port int
-		if i := strings.LastIndexByte(addr, ':'); i >= 0 {
-			if _, err := fmt.Sscanf(addr[i+1:], "%d", &port); err != nil {
-				return nil, fmt.Errorf("parse allocated port %q: %w", addr, err)
-			}
-		}
-		out[ev] = port
-	}
-	return out, nil
-}
 
 var UIPortEnvVarToStateKey = map[string]string{
 	"APP_USER_UI_PORT":     "app_user_ui",
@@ -42,10 +23,14 @@ var ErrPortBusy = fmt.Errorf("previously allocated host port is busy")
 
 func ReuseOrAllocateUIPorts(envVars []string, prior map[string]int) (map[string]int, error) {
 	out := make(map[string]int, len(envVars))
+	taken := make(map[int]bool, len(envVars)+len(prior))
+	for _, port := range prior {
+		taken[port] = true
+	}
 	for _, ev := range envVars {
 		key, ok := UIPortEnvVarToStateKey[ev]
 		if !ok {
-			p, err := allocateOneEphemeral()
+			p, err := allocateUIPort(taken)
 			if err != nil {
 				return nil, fmt.Errorf("allocate port for %s: %w", ev, err)
 			}
@@ -59,7 +44,7 @@ func ReuseOrAllocateUIPorts(envVars []string, prior map[string]int) (map[string]
 			}
 			return nil, fmt.Errorf("%w: %s previously bound %d", ErrPortBusy, ev, prev)
 		}
-		p, err := allocateOneEphemeral()
+		p, err := allocateUIPort(taken)
 		if err != nil {
 			return nil, fmt.Errorf("allocate port for %s: %w", ev, err)
 		}
@@ -103,20 +88,29 @@ func portIsFree(port int) bool {
 	return true
 }
 
-func allocateOneEphemeral() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	var port int
-	if i := strings.LastIndexByte(addr, ':'); i >= 0 {
-		if _, err := fmt.Sscanf(addr[i+1:], "%d", &port); err != nil {
-			return 0, fmt.Errorf("parse allocated port %q: %w", addr, err)
+const (
+	minAutoUIPort      = 21000
+	maxAutoUIPort      = 29999
+	autoUIPortAttempts = 200
+)
+
+func allocateUIPort(taken map[int]bool) (int, error) {
+	var lastErr error
+	for range autoUIPortAttempts {
+		port := minAutoUIPort + rand.IntN(maxAutoUIPort-minAutoUIPort+1)
+		if taken[port] {
+			continue
 		}
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		_ = ln.Close()
+		taken[port] = true
+		return port, nil
 	}
-	return port, nil
+	return 0, fmt.Errorf("no free port in %d-%d: %w", minAutoUIPort, maxAutoUIPort, lastErr)
 }
 
 func ObservabilityPortEnvVars() []string {
