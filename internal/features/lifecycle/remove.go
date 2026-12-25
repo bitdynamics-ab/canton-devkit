@@ -164,6 +164,9 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 			Profiles:     composeProfiles(state),
 		}
 	}
+	if err := releaseSharedObservability(ctx, state); err != nil {
+		_, _ = fmt.Fprintf(errw, "Warning: shared observability: %s\n", err)
+	}
 	if derr := runner.Stop(ctx, true); derr != nil {
 		if running {
 			_, _ = fmt.Fprintf(errw,

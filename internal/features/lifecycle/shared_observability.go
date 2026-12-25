@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +22,9 @@ import (
 const SharedObservabilityProject = "canton-devkit-observability"
 
 const (
+	sharedPrometheusContainer = SharedObservabilityProject + "-prometheus"
+	metricsContainerPort      = 10013
+
 	grafanaDashboardUID = "canton-localnet-v1"
 
 	PortCantonMetrics = "canton_metrics"
@@ -33,6 +37,9 @@ type sharedComposeOps interface {
 	Up(ctx context.Context) error
 	Stop(ctx context.Context, removeVolumes bool) error
 	DiscoverPort(ctx context.Context, service string, containerPort int) (int, error)
+	ContainerNetworks(ctx context.Context, container string) ([]string, error)
+	ConnectNetwork(ctx context.Context, network, container string) error
+	DisconnectNetwork(ctx context.Context, network, container string) error
 }
 
 const allowSharedStackInTestsEnv = "CANTON_DEVKIT_TEST_ALLOW_SHARED_STACK"
@@ -59,6 +66,15 @@ func (refusedSharedRunner) Up(context.Context) error         { return errSharedS
 func (refusedSharedRunner) Stop(context.Context, bool) error { return errSharedStackRefusedInTest }
 func (refusedSharedRunner) DiscoverPort(context.Context, string, int) (int, error) {
 	return 0, errSharedStackRefusedInTest
+}
+func (refusedSharedRunner) ContainerNetworks(context.Context, string) ([]string, error) {
+	return nil, errSharedStackRefusedInTest
+}
+func (refusedSharedRunner) ConnectNetwork(context.Context, string, string) error {
+	return errSharedStackRefusedInTest
+}
+func (refusedSharedRunner) DisconnectNetwork(context.Context, string, string) error {
+	return errSharedStackRefusedInTest
 }
 
 func SharedObservabilityRoot() string {
@@ -94,7 +110,7 @@ func targetGroupsFor(state *registry.State) []fileSDGroup {
 			return
 		}
 		groups = append(groups, fileSDGroup{
-			Targets: []string{fmt.Sprintf("host.docker.internal:%d", port)},
+			Targets: []string{fmt.Sprintf("%s%s:%d", state.ContainerPrefix, component, metricsContainerPort)},
 			Labels:  map[string]string{"instance": state.Name, "component": component},
 		})
 	}
@@ -136,7 +152,52 @@ func RegisterInstanceAndEnsureStack(ctx context.Context, state *registry.State, 
 		return SharedStackPorts{}, err
 	}
 	reconcileSharedTargets()
-	return EnsureSharedStack(ctx, logw)
+	ports, err := EnsureSharedStack(ctx, logw)
+	if err != nil {
+		return ports, err
+	}
+	return ports, attachSharedPrometheus(ctx, sharedRunner(logw), state)
+}
+
+func releaseSharedObservability(ctx context.Context, state *registry.State) error {
+	release, err := lockSharedStack()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := DeregisterInstanceTargets(state.Name); err != nil {
+		return err
+	}
+	if _, err := os.Stat(sharedComposeFile()); os.IsNotExist(err) {
+		return nil
+	}
+	runner := sharedRunner(io.Discard)
+	networks, inspectErr := runner.ContainerNetworks(ctx, sharedPrometheusContainer)
+	stackIsGone := inspectErr != nil
+	if stackIsGone || !slices.Contains(networks, state.DockerNetwork) {
+		return nil
+	}
+	return runner.DisconnectNetwork(ctx, state.DockerNetwork, sharedPrometheusContainer)
+}
+
+func attachSharedPrometheus(ctx context.Context, runner sharedComposeOps, state *registry.State) error {
+	networks, err := runner.ContainerNetworks(ctx, sharedPrometheusContainer)
+	if err != nil || slices.Contains(networks, state.DockerNetwork) {
+		return err
+	}
+	return runner.ConnectNetwork(ctx, state.DockerNetwork, sharedPrometheusContainer)
+}
+
+func attachRegisteredInstances(ctx context.Context, runner sharedComposeOps) {
+	for _, instance := range sharedTargetInstances() {
+		if state, err := registry.Read(instance); err == nil {
+			_ = attachSharedPrometheus(ctx, runner, state)
+		}
+	}
+}
+
+func sharedRunner(logw io.Writer) sharedComposeOps {
+	return newSharedRunner(sharedComposeFile(), sharedStackEnv(), SharedObservabilityRoot(), logw)
 }
 
 func DeregisterInstanceAndTeardownIfIdle(ctx context.Context, instance string, logw io.Writer) error {
@@ -192,18 +253,20 @@ func InstanceObservabilityEnabled(instance string) bool {
 	return err == nil
 }
 
-func sharedTargetCount() int {
+func sharedTargetCount() int { return len(sharedTargetInstances()) }
+
+func sharedTargetInstances() []string {
 	entries, err := os.ReadDir(sharedTargetsDir())
 	if err != nil {
-		return 0
+		return nil
 	}
-	n := 0
+	var names []string
 	for _, e := range entries {
-		if !e.IsDir() && filepath.Ext(e.Name()) == ".json" {
-			n++
+		if name, ok := strings.CutSuffix(e.Name(), ".json"); ok && !e.IsDir() {
+			names = append(names, name)
 		}
 	}
-	return n
+	return names
 }
 
 type SharedStackPorts struct {
@@ -215,10 +278,11 @@ func EnsureSharedStack(ctx context.Context, logw io.Writer) (SharedStackPorts, e
 	if err := materializeSharedAssets(); err != nil {
 		return SharedStackPorts{}, err
 	}
-	runner := newSharedRunner(sharedComposeFile(), sharedStackEnv(), SharedObservabilityRoot(), logw)
+	runner := sharedRunner(logw)
 	if err := runner.Up(ctx); err != nil {
 		return SharedStackPorts{}, fmt.Errorf("start shared observability stack: %w", err)
 	}
+	attachRegisteredInstances(ctx, runner)
 	return discoverSharedPorts(ctx, runner)
 }
 
@@ -229,12 +293,12 @@ func TeardownSharedStackIfIdle(ctx context.Context, logw io.Writer) error {
 	if _, err := os.Stat(sharedComposeFile()); os.IsNotExist(err) {
 		return nil
 	}
-	runner := newSharedRunner(sharedComposeFile(), sharedStackEnv(), SharedObservabilityRoot(), logw)
+	runner := sharedRunner(logw)
 	return runner.Stop(ctx, true)
 }
 
 func SharedPrometheusEndpoint(ctx context.Context) (string, int, error) {
-	runner := newSharedRunner(sharedComposeFile(), sharedStackEnv(), SharedObservabilityRoot(), io.Discard)
+	runner := sharedRunner(io.Discard)
 	port, err := runner.DiscoverPort(ctx, "prometheus", 9090)
 	if err != nil || port == 0 {
 		return "", 0, ErrSharedStackNotRunning
@@ -243,7 +307,7 @@ func SharedPrometheusEndpoint(ctx context.Context) (string, int, error) {
 }
 
 func SharedGrafanaURL(ctx context.Context, instance string) string {
-	runner := newSharedRunner(sharedComposeFile(), sharedStackEnv(), SharedObservabilityRoot(), io.Discard)
+	runner := sharedRunner(io.Discard)
 	port, err := runner.DiscoverPort(ctx, "grafana", 3000)
 	if err != nil || port == 0 {
 		return ""

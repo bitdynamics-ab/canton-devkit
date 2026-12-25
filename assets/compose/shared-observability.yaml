@@ -23,11 +23,6 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=6h
       - --web.enable-lifecycle
-    # host.docker.internal is auto-provided on Docker Desktop; on native
-    # Linux this maps it to the host gateway so the shared Prometheus can
-    # reach each instance's 127.0.0.1-published :10013 metrics port.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ${PROM_CONFIG_FILE}:/etc/prometheus/prometheus.yml:ro
       - ${PROM_TARGETS_DIR}:/etc/prometheus/targets:ro
