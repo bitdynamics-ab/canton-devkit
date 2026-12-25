@@ -58,7 +58,8 @@ single operator workspace over the instance, not a wallet-per-party:
 - **Activity feed** — `token activity` reconstructs an instrument's
   mint/transfer/burn history from the ledger.
 - **Faucet** — `token faucet bob 100 --instrument Amulet` funds a party
-  in one auto-accepted step.
+  in one auto-accepted step. Nobody holds Amulet on a new LocalNet, so tap
+  some in the `app-provider` wallet first (`localnet status` lists its URL).
 
 Every command lands identically on the CLI and the Web UI **Tokens**
 screen (CLI ↔ UI parity).

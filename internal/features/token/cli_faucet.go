@@ -16,9 +16,10 @@ func buildFaucet() *cobra.Command {
 		Long: `Transfer <amount> of an instrument from a funded source party to
 <party>, auto-accepting the resulting TransferInstruction so the target is
 funded in one step. The source defaults to the instrument's largest current
-holder — the network's Amulet party for Amulet, or wherever a created
-token's supply was minted — so pass --source only to fund from a specific
-holder.
+holder, so pass --source only to fund from a specific holder.
+
+Nobody holds Amulet on a new LocalNet. Tap some in a wallet first, for
+example the app-provider wallet that 'localnet status' lists.
 
 <party> and --source accept aliases. Requires --instrument; --endpoint is
 optional (empty auto-resolves from the instance, like the Web UI).`,

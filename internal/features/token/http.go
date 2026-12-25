@@ -697,6 +697,9 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 	case errors.Is(err, ErrUnsupportedOnInstrument):
 		httpjson.WriteErrorWithCode(w, http.StatusUnprocessableEntity,
 			"UNSUPPORTED_ON_INSTRUMENT", err.Error())
+	case errors.Is(err, ErrNoFaucetSource):
+		httpjson.WriteErrorWithCode(w, http.StatusUnprocessableEntity,
+			"NO_FAUCET_SOURCE", err.Error())
 	case errors.Is(err, ErrSupplyCapExceeded):
 		httpjson.WriteErrorWithCode(w, http.StatusUnprocessableEntity,
 			"SUPPLY_CAP_EXCEEDED", err.Error())

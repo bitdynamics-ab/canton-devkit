@@ -2,9 +2,17 @@ package token
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"math/big"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
+
+var ErrNoFaucetSource = errors.New("no party can fund the faucet")
 
 type FaucetOptions struct {
 	Instance   string
@@ -20,14 +28,14 @@ type FaucetOptions struct {
 	RegistryURL string
 }
 
-func defaultFaucetSource(ctx context.Context, opts FaucetOptions) string {
+func defaultFaucetSource(ctx context.Context, opts FaucetOptions) (string, error) {
 	fallback := roleOrDefault(opts.Role)
 	endpoint := opts.Endpoint
 	if endpoint == "" {
 		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Role))
 	}
 	if endpoint == "" {
-		return fallback
+		return fallback, nil
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	sum, err := RunInstrumentSummary(ctx, BalanceOptions{
@@ -35,14 +43,38 @@ func defaultFaucetSource(ctx context.Context, opts FaucetOptions) string {
 		Endpoint: endpoint, Instrument: ref.InstrumentID,
 	})
 	if err != nil {
-		return fallback
+		return fallback, nil
 	}
 	for _, h := range sum.Holders {
 		if r, ok := new(big.Rat).SetString(zeroIfEmpty(h.Balance)); ok && r.Sign() > 0 {
-			return h.Party
+			return h.Party, nil
 		}
 	}
-	return fallback
+	return "", noFaucetSourceError(opts, ref)
+}
+
+func noFaucetSourceError(opts FaucetOptions, ref registry.TokenRef) error {
+	role := roleOrDefault(opts.Role)
+	if ref.InstrumentID != amuletSymbol {
+		return fmt.Errorf("%w: no party on %s holds %s yet. Mint some with `localnet token mint`, then run the faucet again",
+			ErrNoFaucetSource, role, opts.Instrument)
+	}
+	return fmt.Errorf("%w: no party on %s holds Amulet yet. Tap some in the %s, then run the faucet again",
+		ErrNoFaucetSource, role, describeWallet(opts.Instance, role))
+}
+
+func describeWallet(instance, role string) string {
+	name := role + " wallet"
+	state, err := registry.Read(instance)
+	if err != nil {
+		return name
+	}
+	p, err := participants.Resolve(state, role)
+	if err != nil || !p.HasWalletUI || state.Ports[p.UIPortKey] == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s (http://%s:%d)", name,
+		vhost.RoleHost(vhost.ServiceWallet, p.Name, instance), state.Ports[p.UIPortKey])
 }
 
 func RunFaucet(ctx context.Context, out io.Writer, opts FaucetOptions) error {
@@ -52,7 +84,10 @@ func RunFaucet(ctx context.Context, out io.Writer, opts FaucetOptions) error {
 	}
 	source := opts.Source
 	if source == "" {
-		source = defaultFaucetSource(ctx, opts)
+		var err error
+		if source, err = defaultFaucetSource(ctx, opts); err != nil {
+			return err
+		}
 	}
 	return RunTransfer(ctx, out, TransferOptions{
 		Instance:    opts.Instance,
