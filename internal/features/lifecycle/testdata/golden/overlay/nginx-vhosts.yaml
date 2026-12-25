@@ -28,3 +28,4 @@ services:
       - <DATA_DIR>/nginx/sv.ledger.conf:/etc/nginx/templates/sv.ledger.c${SV_PROFILE}f.template
       - <DATA_DIR>/nginx/00-devkit-tuning.conf:/etc/nginx/conf.d/00-devkit-tuning.conf
       - ${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes
+      - <DATA_DIR>/nginx/cors-headers.conf:/etc/nginx/includes/cors-headers.conf
