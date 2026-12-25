@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
@@ -81,6 +83,6 @@ func handleDownInstance(hub *stream.Hub) http.HandlerFunc {
 			"DOWN_FAILED",
 			"failed to stop "+name+": "+firstNonWarningLine(cause),
 			"the docker compose down output is in the server log; "+
-				"try `dpm localnet down "+name+"` from a terminal for full output")
+				"try `"+invocation.Name()+" localnet down "+name+"` from a terminal for full output")
 	}
 }

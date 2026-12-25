@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -74,7 +76,7 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 				"INSTANCE_RUNNING",
 				"instance "+name+" is running — stop it first",
 				"retry with ?force=true to stop and remove it, "+
-					"or run `dpm localnet down "+name+"` from a terminal")
+					"or run `"+invocation.Name()+" localnet down "+name+"` from a terminal")
 			return
 		}
 
@@ -105,6 +107,6 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 		httpjson.WriteErrorWithCode(w, status,
 			"REMOVE_FAILED",
 			"failed to remove "+name+": "+firstNonWarningLine(cause),
-			"retry with `dpm localnet remove "+name+"` from a terminal for full output")
+			"retry with `"+invocation.Name()+" localnet remove "+name+"` from a terminal for full output")
 	}
 }

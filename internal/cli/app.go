@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
@@ -54,6 +55,7 @@ func (a *App) Run(args []string) int {
 	// component manifest, then strip it so Cobra only sees real args. Done
 	// first so help/examples and flag visibility reflect the mode.
 	a.mode, args = detectMode(args)
+	invocation.SetViaDPM(a.mode == ViaDPM)
 
 	// Install the real sink only when telemetry is on AND effectively
 	// enabled; otherwise the package's no-op sink stays installed, so even

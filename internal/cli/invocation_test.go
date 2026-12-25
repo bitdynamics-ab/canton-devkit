@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // TestDetectMode covers the direct-vs-DPM resolution and marker stripping.
@@ -126,4 +127,39 @@ func TestSubcommandHelpUsesDisplayName(t *testing.T) {
 		}
 		check(localnet)
 	}
+}
+
+func TestMessagesNameTheCommandTheUserRan(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	for name, args := range map[string][]string{
+		"canton-devkit": {"localnet", "status", "ghost"},
+		"dpm":           {"--via-dpm", "localnet", "status", "ghost"},
+	} {
+		var out, errb bytes.Buffer
+		if code := New(&out, &errb, "test", "").Run(args); code == 0 {
+			t.Fatalf("%s: status of an unknown instance succeeded", name)
+		}
+		if want := "Run `" + name + " localnet list`"; !strings.Contains(errb.String(), want) {
+			t.Errorf("stderr should contain %q, got %q", want, errb.String())
+		}
+	}
+}
+
+func TestFlagPlaceholdersAreNotProse(t *testing.T) {
+	var check func(*cobra.Command)
+	check = func(cmd *cobra.Command) {
+		cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			if !strings.Contains(f.Usage, "`") {
+				return
+			}
+			placeholder, _ := pflag.UnquoteUsage(f)
+			if placeholder != strings.ToUpper(placeholder) || strings.Contains(placeholder, " ") {
+				t.Errorf("%s --%s: pflag shows the first backquoted text as the flag's value, here %q", cmd.CommandPath(), f.Name, placeholder)
+			}
+		})
+		for _, child := range cmd.Commands() {
+			check(child)
+		}
+	}
+	check(RootCommand(false))
 }

@@ -91,7 +91,7 @@ row came from. With --party, filter to a single party; with
 	cmd.Flags().StringVar(&opts.Party, "party", "", "Filter to a single party.")
 	cmd.Flags().StringVar(&opts.Instrument, "instrument", "", "Filter to a single instrument (symbol or raw id).")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live ACS query dials.")
-	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT for the participant. Empty (the common case) auto-issues a per-participant token via `localnet creds` machinery.")
+	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer `JWT` for the participant. Empty (the common case) issues a per-participant token automatically.")
 	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT the live ACS query authenticates as.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")

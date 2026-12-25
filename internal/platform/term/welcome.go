@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 )
 
 type WelcomeScreen struct {
@@ -64,7 +66,7 @@ func (s WelcomeScreen) renderRich(w io.Writer) {
 	_, _ = fmt.Fprintln(w,
 		"  "+Brandc("→")+"  "+Bold("Open dashboard")+
 			"      "+osc8("http://localhost:7777", "http://localhost:7777"))
-	_, _ = fmt.Fprintln(w, "     "+Dimc("(canton-devkit localnet ui)"))
+	_, _ = fmt.Fprintln(w, "     "+Dimc("("+invocation.Name()+" localnet ui)"))
 	_, _ = fmt.Fprintln(w)
 
 	s.renderEndpoints(w)
@@ -136,7 +138,7 @@ func (s WelcomeScreen) renderPlain(w io.Writer) {
 	_, _ = fmt.Fprintln(w, summary)
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "Open dashboard: http://localhost:7777")
-	_, _ = fmt.Fprintln(w, "                (canton-devkit localnet ui)")
+	_, _ = fmt.Fprintln(w, "                ("+invocation.Name()+" localnet ui)")
 	_, _ = fmt.Fprintln(w)
 	if len(s.Endpoints) > 0 {
 		currentCat := ""

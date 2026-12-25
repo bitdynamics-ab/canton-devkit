@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -45,8 +47,8 @@ func LedgerAccess(w http.ResponseWriter, instance string, p registry.Participant
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED",
 			"instance "+instance+" was started before participant ports were recorded",
-			"restart the instance with `dpm localnet down "+instance+
-				"` followed by `dpm localnet up "+instance+
+			"restart the instance with `"+invocation.Name()+" localnet down "+instance+
+				"` followed by `"+invocation.Name()+" localnet up "+instance+
 				"` — the new up flow captures all Canton API ports")
 		return "", nil, false
 	}

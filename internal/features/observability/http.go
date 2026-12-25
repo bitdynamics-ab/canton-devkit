@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
@@ -84,7 +86,7 @@ func handleMetricsQuery(deps Deps) http.HandlerFunc {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
-					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
+					"enable it without a restart: `"+invocation.Name()+" localnet observability enable --name "+name+"` "+
 						"(or the Web UI Metrics screen's \"Enable observability now\" button)")
 				return
 			}
@@ -182,7 +184,7 @@ func handleMetricsRange(deps Deps) http.HandlerFunc {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
-					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
+					"enable it without a restart: `"+invocation.Name()+" localnet observability enable --name "+name+"` "+
 						"(or the Web UI Metrics screen's \"Enable observability now\" button)")
 				return
 			}
@@ -246,7 +248,7 @@ func handleMetricsSummary(deps Deps) http.HandlerFunc {
 				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 					"OBSERVABILITY_PROFILE_OFF",
 					"observability profile not running for instance "+name,
-					"enable it without a restart: `dpm localnet observability enable --name "+name+"` "+
+					"enable it without a restart: `"+invocation.Name()+" localnet observability enable --name "+name+"` "+
 						"(or the Web UI Metrics screen's \"Enable observability now\" button)")
 				return
 			}

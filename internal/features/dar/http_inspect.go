@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
@@ -100,7 +102,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 			httpjson.ErrCodeRequestTooLarge,
 			fmt.Sprintf("inspect payload %d bytes exceeds %d cap",
 				len(body), maxInspectBytes),
-			"DAR has too many modules/templates to inspect via the Web UI; use `dpm localnet dar info` from the CLI")
+			"DAR has too many modules/templates to inspect via the Web UI; use `"+invocation.Name()+" localnet dar info` from the CLI")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -165,8 +167,8 @@ func requireParticipantAccess(w http.ResponseWriter, state *registry.State, name
 		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
 			"PARTICIPANT_PORT_NOT_RECORDED",
 			"instance "+name+" was started before participant ports were recorded",
-			"restart the instance with `dpm localnet down "+name+
-				"` followed by `dpm localnet up "+name+
+			"restart the instance with `"+invocation.Name()+" localnet down "+name+
+				"` followed by `"+invocation.Name()+" localnet up "+name+
 				"` — the new up flow captures all Canton API ports")
 		return admin.Config{}, false
 	}

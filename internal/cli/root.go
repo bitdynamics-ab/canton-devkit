@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/cli/localnet"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 	"github.com/spf13/cobra"
 )
 
@@ -13,6 +14,7 @@ func RootCommand(viaDPM bool) *cobra.Command {
 	if viaDPM {
 		mode = ViaDPM
 	}
+	invocation.SetViaDPM(viaDPM)
 	return (&App{out: io.Discard, err: io.Discard, mode: mode}).buildRoot()
 }
 

@@ -54,7 +54,7 @@ func TestStatus_NotFoundIsUserError(t *testing.T) {
 	if code != exitcode.ExitUserError {
 		t.Fatalf("exit code = %d, want %d", code, exitcode.ExitUserError)
 	}
-	if !strings.Contains(errBuf.String(), `"ghost"`) || !strings.Contains(errBuf.String(), "dpm localnet list") {
+	if !strings.Contains(errBuf.String(), `"ghost"`) || !strings.Contains(errBuf.String(), "canton-devkit localnet list") {
 		t.Errorf("stderr should name instance and hint list, got %q", errBuf.String())
 	}
 }
@@ -242,7 +242,7 @@ func TestStatus_UIUnreachableWarnsWithRemediation(t *testing.T) {
 		"unreachable",
 		"not serving HTTP",
 		"connection accepted but no HTTP response (empty reply)",
-		"dpm localnet up demo",
+		"canton-devkit localnet up demo",
 		"Recreate in the Web UI",
 	} {
 		if !strings.Contains(body, want) {

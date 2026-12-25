@@ -15,7 +15,7 @@ func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "skills",
 		Short:         "Browse and install AI-agent skill docs for DevKit workflows",
-		Long:          "Editor-agnostic skill documents describing safe `dpm localnet` workflows (lifecycle, DAR upload, hot-deploy, contract inspection, token flows, CI). Install them into ~/.claude/skills or ~/.codex/skills.",
+		Long:          "Editor-agnostic skill documents describing safe LocalNet workflows (lifecycle, DAR upload, hot-deploy, contract inspection, token flows, CI). Install them into ~/.claude/skills or ~/.codex/skills.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

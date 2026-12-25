@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -51,7 +53,7 @@ func RunList(ctx context.Context, out io.Writer, errw io.Writer, opts *ListOptio
 			return exitcode.ExitSuccess
 		}
 		_, _ = fmt.Fprintln(out, "No LocalNet instances registered.")
-		_, _ = fmt.Fprintln(out, "Start one with: canton-devkit localnet up <name>")
+		_, _ = fmt.Fprintln(out, "Start one with: "+invocation.Name()+" localnet up <name>")
 		return exitcode.ExitSuccess
 	}
 
