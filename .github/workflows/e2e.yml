@@ -28,7 +28,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - name: Run on the run-e2e label or a change to e2e or Splice
+      - name: Run on the run-e2e label or a change to e2e, Splice or packaging
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +38,7 @@ jobs:
           run=true
           if [ -n "$PR" ] && [ "$LABELED" != true ]; then
             files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
-            grep -E '^(e2e/|internal/platform/splice/|\.github/workflows/e2e\.yml$|scripts/ci/measure-resources\.sh$)' <<< "$files" || run=false
+            grep -E '^(e2e/|internal/platform/splice/|packaging/|\.github/workflows/e2e\.yml$|scripts/ci/measure-resources\.sh$)' <<< "$files" || run=false
           fi
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 
@@ -71,8 +71,9 @@ jobs:
           make ui
           CGO_ENABLED=0 go test -c -o bin/lifecycle.test ./e2e/lifecycle
           CGO_ENABLED=0 go test -c -o bin/observability.test ./e2e/observability
+          CGO_ENABLED=0 go test -c -o bin/dpm.test ./e2e/dpm
           CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
-          cp SURFACE.txt scripts/ci/measure-resources.sh bin/
+          cp SURFACE.txt packaging/component.yaml.tmpl scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
 
       - name: Upload build
@@ -100,14 +101,30 @@ jobs:
           - journey: observability-shared
             suite: observability
             test: TestObservabilityShared
+          - journey: dpm-project
+            suite: dpm
+            test: TestDPMProject
     steps:
       - name: Download build
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: e2e-build
 
+      - name: Install dpm
+        if: matrix.suite == 'dpm'
+        env:
+          VERSION: 1.0.16
+          SHA256: 387421d4b3d0e799f05cde1f5c2adc704acd2824796d436861602eb2be759874
+        run: |
+          curl -sSfL -o dpm.tar.gz "https://github.com/digital-asset/dpm/releases/download/$VERSION/dpm-$VERSION-linux-amd64.tar.gz"
+          echo "$SHA256  dpm.tar.gz" | sha256sum --check --strict -
+          mkdir -p dpm-bin
+          tar -xzf dpm.tar.gz -C dpm-bin dpm
+          echo "$PWD/dpm-bin" >> "$GITHUB_PATH"
+
       - name: Run journey
         env:
+          DEVKIT_E2E_COMPONENT: ${{ github.workspace }}/devkit/component.yaml.tmpl
           DEVKIT_E2E_OUT: ${{ github.workspace }}/out
           SUITE: ${{ matrix.suite }}
           TEST: ${{ matrix.test }}

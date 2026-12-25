@@ -151,19 +151,26 @@ func (h *Harness) tryCLI(env []string, args ...string) *Result {
 	h.Helper()
 	item, err := h.surface.Command(args)
 	h.Must(err)
+	r := h.run(h.bin, "", env, args)
+	r.Call = h.record(item)
+	return r
+}
+
+func (h *Harness) run(bin, dir string, env, args []string) *Result {
+	h.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, h.bin, args...)
-	cmd.Env, cmd.Stdout, cmd.Stderr = env, &stdout, &stderr
-	err = cmd.Run()
-	r := &Result{Call: h.record(item), Stdout: stdout.String(), Stderr: stderr.String()}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, &stdout, &stderr
+	err := cmd.Run()
+	r := &Result{Stdout: stdout.String(), Stderr: stderr.String()}
 	var exit *exec.ExitError
 	switch {
 	case errors.As(err, &exit):
 		r.ExitCode = exit.ExitCode()
 	case err != nil:
-		h.Fatalf("canton-devkit %s: %v", strings.Join(args, " "), err)
+		h.Fatalf("%s %s: %v", bin, strings.Join(args, " "), err)
 	}
 	return r
 }
