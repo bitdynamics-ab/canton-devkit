@@ -1,0 +1,143 @@
+name: E2E
+
+on:
+  pull_request:
+    paths:
+      - "e2e/**"
+      - "internal/platform/splice/**"
+      - ".github/workflows/e2e.yml"
+      - "scripts/ci/measure-resources.sh"
+  merge_group:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the binary and the tests
+        run: |
+          make ui
+          CGO_ENABLED=0 go test -c -o bin/lifecycle.test ./e2e/lifecycle
+          CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
+          cp SURFACE.txt scripts/ci/measure-resources.sh bin/
+          tar -czf e2e-build.tgz -C bin .
+
+      - name: Upload build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-build
+          path: e2e-build.tgz
+          retention-days: 1
+
+  journey:
+    name: ${{ matrix.journey }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - journey: lifecycle-cli
+            test: TestLifecycleCLI
+          - journey: lifecycle-web
+            test: TestLifecycleWeb
+    steps:
+      - name: Download build
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: e2e-build
+
+      - name: Run journey
+        env:
+          DEVKIT_E2E_OUT: ${{ github.workspace }}/out
+          TEST: ${{ matrix.test }}
+        run: |
+          mkdir -p devkit out
+          tar -xzf e2e-build.tgz -C devkit
+          devkit/measure-resources.sh start
+          DEVKIT_E2E_BIN="$PWD/devkit/canton-devkit" DEVKIT_E2E_SURFACE="$PWD/devkit/SURFACE.txt" \
+            devkit/lifecycle.test -test.run "^$TEST\$" -test.v -test.timeout 55m
+
+      - name: Report resources
+        if: always()
+        env:
+          JOURNEY: ${{ matrix.journey }}
+        run: devkit/measure-resources.sh report "$JOURNEY" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-coverage-${{ matrix.journey }}
+          path: out/coverage-*.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-logs-${{ matrix.journey }}
+          path: out/*.log
+          retention-days: 3
+
+  gate:
+    name: E2E gate
+    needs: [build, journey]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download build and coverage
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: e2e-*
+          merge-multiple: true
+
+      - name: Report coverage
+        run: |
+          mkdir -p devkit
+          tar -xzf e2e-build.tgz -C devkit
+          devkit/coverage -surface devkit/SURFACE.txt -reports . | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Require every journey
+        if: always()
+        env:
+          BUILD: ${{ needs.build.result }}
+          JOURNEYS: ${{ needs.journey.result }}
+        run: |
+          echo "build=$BUILD journeys=$JOURNEYS"
+          test "$BUILD" = success && test "$JOURNEYS" = success

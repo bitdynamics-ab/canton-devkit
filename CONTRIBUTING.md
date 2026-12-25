@@ -199,6 +199,20 @@ Every Splice service sits behind a compose profile. With `-f` present, compose [
 
   Coverage is not yet enforced in CI, but is a goal to work toward. All lines of code touched by changes should be covered by tests.
 
+### End-to-end tests
+
+`e2e/` drives the built binary against a real LocalNet and checks results through Docker, the ledger API, and HTTP. It never imports `internal/`.
+
+- One journey runs through both the CLI and the Web UI API, so a surface that drifts fails.
+- Journeys use the newest stable release in the Splice catalogue. Set `DEVKIT_E2E_SPLICE_VERSION` to use another one.
+- A command or route in `SURFACE.txt` counts as covered only when a passing journey calls `Verified` on it after checking its effect. The workflow summary lists what is not covered.
+
+```sh
+make ui
+DEVKIT_E2E_BIN="$PWD/bin/canton-devkit" DEVKIT_E2E_SURFACE="$PWD/SURFACE.txt" \
+  go test ./e2e/lifecycle -run 'TestLifecycleCLI$' -v -timeout 60m
+```
+
 ### Linting & Formatting
 
 - Run before submitting: `make lint` and `make lint-boundaries`
@@ -238,6 +252,7 @@ Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/211075
 
 - Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
 - Cross-platform validation lives in `.github/workflows/release.yml`.
+- End-to-end journeys (`.github/workflows/e2e.yml`) run on `ubuntu-24.04`: each one needs a clean Docker host with about 9 GiB of free memory, and journeys run in parallel. They run nightly, on demand, and on PRs that change `e2e/` or the Splice catalogue and adapters.
 - All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)
 
 ## Commit Messages

@@ -47,6 +47,13 @@ linters:
           deny:
             - pkg: github.com/bitdynamics-ab/canton-devkit/internal/features
               desc: only internal/app imports features; call internal/app, and declare new wiring in the feature's feature.go
+        e2e:
+          list-mode: lax
+          files:
+            - "**/e2e/**"
+          deny:
+            - pkg: github.com/bitdynamics-ab/canton-devkit/internal
+              desc: e2e tests use only the built binary, HTTP, Docker and the ledger
     forbidigo:
       analyze-types: true
       forbid:
