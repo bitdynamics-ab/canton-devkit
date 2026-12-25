@@ -1,22 +1,6 @@
-# Prometheus scrape config for the SHARED, host-level observability
-# stack (canton-devkit-observability project). Unlike the per-instance
-# observability.yaml — which runs a Prometheus INSIDE each instance's
-# network and scrapes canton:10013/splice:10013 by service-name DNS —
-# this single Prometheus lives in its own project/network and cannot
-# resolve those service names (and they collide: every instance has a
-# `canton`). Instead each instance publishes its canton/splice :10013
-# metrics port to 127.0.0.1:<ephemeral>, and DevKit writes one
-# file_sd target file per instance under /etc/prometheus/targets/.
-#
-# Targets look like host.docker.internal:<hostport> with an `instance`
-# label, so the bundled dashboard's `instance` template var and every
-# {instance=~"$instance"} panel filter keep working unchanged. Prometheus
-# re-reads the target files on the file_sd refresh interval — no restart
-# and no lifecycle call needed when an instance is added or removed.
-#
-# host.docker.internal: provided automatically on Docker Desktop
-# (macOS/Windows). On native Linux the shared compose file adds
-# extra_hosts: ["host.docker.internal:host-gateway"] (Docker 20.10+).
+# Scrape config for the shared observability stack. DevKit connects this
+# Prometheus to each LocalNet's Docker network and writes one file_sd target
+# file per LocalNet, so targets are container names such as demo-canton:10013.
 
 global:
   scrape_interval: 15s

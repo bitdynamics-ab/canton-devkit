@@ -134,20 +134,19 @@ per-instance without re-passing the flag.
 A single **host-level** Prometheus + Grafana serves every running
 LocalNet. It runs as its own
 compose project (`canton-devkit-observability`), independent of any
-instance's lifecycle. Each observability-enabled instance publishes its
-canton/splice `:10013` metrics ports on `127.0.0.1:<ephemeral>` and writes
-a Prometheus **file_sd** target file (`host.docker.internal:<hostport>`,
-labelled `instance` + `component`); the shared Prometheus discovers
-instances from those files. The **number of target files is the refcount**:
+instance's lifecycle. DevKit connects the shared Prometheus to the Docker
+network of each observability-enabled instance and writes a Prometheus
+**file_sd** target file for it (`<instance>-canton:10013` and
+`<instance>-splice:10013`, labelled `instance` + `component`); the shared
+Prometheus discovers instances from those files. Scraping stays inside
+Docker and does not depend on how the host routes traffic from containers.
+`down` and `remove` disconnect Prometheus before they delete the network. The **number of target files is the refcount**:
 the stack starts on the first instance's `up` and is torn down when the
 last instance's `down`/`remove` removes its target file. Register+ensure and
 deregister+teardown each run under a dedicated **shared-stack lock** so a
 concurrent `up` and `down` of different instances can't race the stack into
 a "registered but torn down" state, and orphaned target files (left by a
-crash) are reconciled against the registry index. On native Linux the
-Prometheus service carries `extra_hosts: ["host.docker.internal:host-gateway"]`
-so the loopback-published ports resolve; on Docker Desktop the name is
-auto-provided.
+crash) are reconciled against the registry index.
 
 **Per-instance overlay (opt-out).** `up --observability-mode` (and the
 matching **Sidecar stack** picker in the Web UI create modal) selects the
@@ -160,9 +159,5 @@ preserves it. When the overlay
 runs (per-instance mode, or auto with the shared stack unreachable), an obs
 instance has **two** Prometheus and **two** Grafana containers — a
 deliberate fallback: the CLI and Web UI read **shared-first** and fall back
-to the per-instance Prometheus, and the per-instance scrape uses in-network
-service DNS (`canton:10013`) rather than `host.docker.internal`, so it works
-on any platform regardless of the Linux `host-gateway` mapping. `shared`
-becomes the default (dropping the overlay) once the shared-only path is
-validated end-to-end on a native Linux Docker host — see
+to the per-instance Prometheus. See
 [Known limitations](limitations.md#observability-transitional-dual-stack).

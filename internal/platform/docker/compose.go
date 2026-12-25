@@ -337,6 +337,30 @@ func (c *ComposeRunner) Ps(ctx context.Context) ([]byte, error) {
 	return out, nil
 }
 
+func (c *ComposeRunner) ContainerNetworks(ctx context.Context, container string) ([]string, error) {
+	out, err := c.command(ctx, "inspect", "--type", "container",
+		"--format", "{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}", container).Output()
+	if err != nil {
+		return nil, fmt.Errorf("inspect networks of %s: %w", container, err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
+func (c *ComposeRunner) ConnectNetwork(ctx context.Context, network, container string) error {
+	return c.network(ctx, "connect", network, container)
+}
+
+func (c *ComposeRunner) DisconnectNetwork(ctx context.Context, network, container string) error {
+	return c.network(ctx, "disconnect", network, container)
+}
+
+func (c *ComposeRunner) network(ctx context.Context, verb, network, container string) error {
+	if out, err := c.command(ctx, "network", verb, network, container).CombinedOutput(); err != nil {
+		return fmt.Errorf("docker network %s %s %s: %w\n%s", verb, network, container, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 func (c *ComposeRunner) DiscoverPort(ctx context.Context, service string, containerPort int) (int, error) {
 	args := append(c.composeBase(), "port", service, fmt.Sprintf("%d", containerPort))
 	out, err := c.command(ctx, args...).Output()
