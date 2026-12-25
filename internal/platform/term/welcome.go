@@ -178,11 +178,6 @@ func (s WelcomeScreen) renderPlain(w io.Writer) {
 	}
 }
 
-// osc8 wraps text in an OSC 8 hyperlink escape sequence. Modern
-// terminals render this as a clickable link; terminals that don't
-// support it print the text verbatim because the escape sequences are
-// non-printing bytes, so we emit unconditionally on the rich path.
-//
 // Spec: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda
 func osc8(url, text string) string {
 	return "\x1b]8;;" + url + "\x07" + text + "\x1b]8;;\x07"

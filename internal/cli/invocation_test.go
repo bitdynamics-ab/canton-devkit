@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// TestDetectMode covers the direct-vs-DPM resolution and marker stripping.
 func TestDetectMode(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -22,8 +21,6 @@ func TestDetectMode(t *testing.T) {
 		{"via dpm", []string{"--via-dpm", "localnet", "up"}, ViaDPM, []string{"localnet", "up"}},
 		{"nil args", nil, Direct, nil},
 		{"marker only", []string{"--via-dpm"}, ViaDPM, []string{}},
-		// Only a leading marker counts; a stray one further down is left
-		// alone for the flag parser to reject.
 		{"non-leading marker untouched", []string{"localnet", "--via-dpm"}, Direct, []string{"localnet", "--via-dpm"}},
 	}
 	for _, tc := range cases {
@@ -48,9 +45,6 @@ func TestDisplayName(t *testing.T) {
 	}
 }
 
-// TestLocalnetHelpUsesDisplayName: the localnet help header must reflect
-// how the binary was launched — `canton-devkit localnet …` directly,
-// `dpm localnet …` under DPM.
 func TestLocalnetHelpUsesDisplayName(t *testing.T) {
 	t.Run("direct", func(t *testing.T) {
 		var out, errb bytes.Buffer
@@ -77,9 +71,6 @@ func TestLocalnetHelpUsesDisplayName(t *testing.T) {
 	})
 }
 
-// TestDARProjectFlagVisibilityByMode: `--project` is a normal visible flag
-// on `dar build-upload` directly, but hidden under DPM (where the cwd is
-// always the Daml project root). It stays functional either way.
 func TestDARProjectFlagVisibilityByMode(t *testing.T) {
 	t.Run("direct shows --project", func(t *testing.T) {
 		var out, errb bytes.Buffer
