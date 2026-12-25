@@ -250,7 +250,7 @@ Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/211075
 
 ## CI Pipeline
 
-- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
+- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`, and are skipped when no path in `scripts/ci/code-changed.sh` changed. Commit checks run on `ubuntu-latest` on every PR.
 - Cross-platform validation lives in `.github/workflows/release.yml`.
 - End-to-end journeys (`.github/workflows/e2e.yml`) run on `ubuntu-24.04`: each one needs a clean Docker host with about 9 GiB of free memory, and journeys run in parallel. They run nightly, on demand, and on PRs that change `e2e/` or the Splice catalogue and adapters. Add the `run-e2e` label to run them on any other PR.
 - All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)

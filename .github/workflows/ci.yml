@@ -2,57 +2,40 @@ name: CI
 
 on:
   pull_request:
-    paths:
-      - "**.go"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/**"
-      - ".github/actions/**"
-      - "install.sh"
-      - "docs/design/mockups/**.jsx"
-      - "frontend/**"
-      - "Makefile"
-      # Guarded artifacts whose tests only run when the Go suite runs:
-      # skill docs (TestSkillsLint_AgainstLiveCobraSurface), the DPM
-      # component template (packaging/component_test.go), and the
-      # copy-pasteable CI examples. A doc-only edit that breaks a flag
-      # reference used to merge with zero CI; these patterns close that.
-      - "internal/platform/skills/docs/**"
-      - "packaging/**"
-      - "examples/**"
-      - "internal/platform/splice/versions.json"
-      - "SURFACE.txt"
-      - "assets/**"
-      - "internal/ui/dist/**"
   push:
     branches:
       - main
-    paths:
-      - "**.go"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ci.yml"
-      - "install.sh"
-      - "docs/design/mockups/**.jsx"
-      - "frontend/**"
-      - "Makefile"
-      # Keep in sync with the pull_request paths above: skill docs,
-      # the DPM component template, and the CI examples are all guarded
-      # by Go tests that otherwise never run on a doc-only push.
-      - "internal/platform/skills/docs/**"
-      - "packaging/**"
-      - "examples/**"
-      - "internal/platform/splice/versions.json"
-      - "SURFACE.txt"
-      - "assets/**"
-      - "internal/ui/dist/**"
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: [self-hosted, Linux]
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+
+    steps:
+      - name: Check out repository
+        # actions/checkout@v5
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+
+      - name: Detect code changes
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          code="$(scripts/ci/code-changed.sh "$BASE_SHA" "$HEAD_SHA")"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   test:
     name: Build and test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -83,6 +66,8 @@ jobs:
     # browser. esbuild's `--loader=jsx` is the cheapest JSX-aware parser
     # available; no node_modules install needed.
     name: Mockup JSX syntax
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: [self-hosted, Linux]
     steps:
       - name: Check out repository
@@ -106,6 +91,8 @@ jobs:
 
   lint:
     name: Lint
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -128,6 +115,8 @@ jobs:
 
   lint-boundaries:
     name: Lint boundaries
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: [self-hosted, Linux]
 
     steps:
@@ -150,9 +139,7 @@ jobs:
           args: --config .golangci.boundaries.yml
 
   frontend:
-    # Frontend lint + typecheck + Vitest suite. Gated on
-    # frontend/** + Makefile path filters above, so a Go-only
-    # change doesn't pay the npm-install cost.
+    # Frontend lint + typecheck + Vitest suite.
     #
     # Deliberately does NOT run `npm run build` — the production
     # bundle goes through `make frontend` at release time
@@ -160,6 +147,8 @@ jobs:
     # //go:embed picks it up. This job is the per-PR fast loop:
     # tsc + vitest, ~30s on a warm runner.
     name: Frontend test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: [self-hosted, Linux]
 
     steps:
