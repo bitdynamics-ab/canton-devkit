@@ -486,7 +486,7 @@ func handleDARVettingList(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), inspectRequestTimeout)
 	defer cancel()
 
-	rows := darops.ListVetting(ctx, darops.DialAdmin, state, mainID)
+	rows := darops.ReadVetting(ctx, darops.ReadVettedPackages, state).Rows(mainID)
 
 	httpjson.WriteJSON(w, http.StatusOK, types.DARVettingResponse{
 		SchemaVersion: types.SchemaVersion,

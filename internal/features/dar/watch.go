@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
@@ -55,6 +57,8 @@ Exit codes:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
 			proj := project
 			if proj == "" {
 				wd, err := os.Getwd()
@@ -74,7 +78,7 @@ Exit codes:
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
-			client, err := conn.connect(cmd.Context())
+			client, err := conn.connect(ctx)
 			if err != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dar watch: %s\n", err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -84,11 +88,11 @@ Exit codes:
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Watching %s every %s — Ctrl-C to stop\n", proj, interval)
 
 			pub := newWatchPublisher(publishTo, conn.Instance)
-			pub.emit(cmd.Context(), "watch_started", "", proj, cmd.ErrOrStderr())
+			pub.emit(ctx, "watch_started", "", proj, cmd.ErrOrStderr())
 			defer pub.emit(context.Background(), "watch_stopped", "", "", cmd.ErrOrStderr())
 
-			lastHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, vet, pub, cmd.OutOrStdout(), cmd.ErrOrStderr())
-			if err != nil {
+			lastHash, err := buildAndUploadWithPublish(ctx, tool, proj, client, vet, pub, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			if err != nil && ctx.Err() == nil {
 				return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
 			}
 
@@ -96,7 +100,7 @@ Exit codes:
 			defer tick.Stop()
 			for {
 				select {
-				case <-cmd.Context().Done():
+				case <-ctx.Done():
 					_, _ = fmt.Fprintln(cmd.OutOrStdout(), "watch exiting.")
 					return nil
 				case <-tick.C:
@@ -109,7 +113,7 @@ Exit codes:
 						continue
 					}
 					_, _ = fmt.Fprintln(cmd.OutOrStdout(), "source changed; rebuilding...")
-					if newHash, err := buildAndUploadWithPublish(cmd.Context(), tool, proj, client, vet, pub,
+					if newHash, err := buildAndUploadWithPublish(ctx, tool, proj, client, vet, pub,
 						cmd.OutOrStdout(), cmd.ErrOrStderr()); err == nil {
 						lastHash = newHash
 					}
@@ -161,6 +165,7 @@ func (p *watchPublisher) emit(ctx context.Context, event, darID, detail string, 
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", p.baseURL)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		_, _ = fmt.Fprintf(errw, "watch publish: %s (UI may not be running; events disabled)\n", err)

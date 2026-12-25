@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"fmt"
+	"time"
 
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
@@ -29,4 +30,36 @@ func (c *Client) GetPackageStatus(ctx context.Context, packageId string) (*lapiv
 		return nil, fmt.Errorf("ledger.GetPackageStatus(%q): %w", packageId, err)
 	}
 	return resp, nil
+}
+
+func (c *Client) VettedPackages(ctx context.Context) (map[string]bool, error) {
+	self, err := c.GetParticipantId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	request := &lapiv2.ListVettedPackagesRequest{
+		TopologyStateFilter: &lapiv2.TopologyStateFilter{ParticipantIds: []string{self.GetParticipantId()}},
+	}
+	vetted, now := map[string]bool{}, time.Now()
+	for {
+		page, err := c.pkg.ListVettedPackages(ctx, request)
+		if err != nil {
+			return nil, fmt.Errorf("ledger.ListVettedPackages: %w", err)
+		}
+		for _, synchronizer := range page.GetVettedPackages() {
+			for _, p := range synchronizer.GetPackages() {
+				if validAt(p, now) {
+					vetted[p.GetPackageId()] = true
+				}
+			}
+		}
+		if request.PageToken = page.GetNextPageToken(); request.PageToken == "" {
+			return vetted, nil
+		}
+	}
+}
+
+func validAt(p *lapiv2.VettedPackage, now time.Time) bool {
+	from, until := p.GetValidFromInclusive(), p.GetValidUntilExclusive()
+	return (from == nil || !now.Before(from.AsTime())) && (until == nil || now.Before(until.AsTime()))
 }

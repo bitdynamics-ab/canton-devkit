@@ -177,6 +177,7 @@ func vettingRows(ctx context.Context, conn *connectFlags, dars []*adminproto.Dar
 	if err != nil {
 		return nil, err
 	}
+	vetting := darops.ReadVetting(ctx, darops.ReadVettedPackages, state)
 	rows := make([]vettingDarRow, 0, len(dars))
 	for _, d := range dars {
 		rows = append(rows, vettingDarRow{
@@ -184,7 +185,7 @@ func vettingRows(ctx context.Context, conn *connectFlags, dars []*adminproto.Dar
 			Name:          d.GetName(),
 			Version:       d.GetVersion(),
 			Description:   d.GetDescription(),
-			Participants:  darops.ListVetting(ctx, darops.DialAdmin, state, d.GetMain()),
+			Participants:  vetting.Rows(d.GetMain()),
 		})
 	}
 	return rows, nil
