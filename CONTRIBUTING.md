@@ -145,6 +145,15 @@ If you catch yourself giving the same review comment twice, encode it as a lint 
 
 ## Code Change Rules
 
+### Fail safe by default
+
+When a check, filter, permission, or cleanup meets a case it does not recognise, or fails, it must take the safe path: run the check, deny the access, keep the data, report the error.
+
+- List the exceptions that get the risky treatment, never the cases that get the safe one.
+- Do not hide errors from a safety step (`|| true`, `2>/dev/null`, an ignored `err`).
+- Add a test for an unrecognised input and one for a failure.
+- If the safe path costs too much, say so in the PR and let the reviewer decide.
+
 ### CLI ↔ Web UI parity
 
 **Any user-facing feature must land on BOTH the CLI and the Web UI surface when it applies to both.** This is a core project convention. Single-surface features are a long-term debt: an operator who learns the feature in one place can't find it in the other, and the surfaces drift in subtle ways (different validation, different error shapes, different timeouts).
@@ -251,7 +260,7 @@ Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/211075
 
 ## CI Pipeline
 
-- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`. Commit checks run on `ubuntu-latest` on every PR.
+- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`, and are skipped when only the non-code paths in `scripts/ci/code-changed.sh` changed. Commit checks run on `ubuntu-latest` on every PR.
 - Cross-platform validation lives in `.github/workflows/release.yml`.
 - End-to-end journeys (`.github/workflows/e2e.yml`) run on `ubuntu-24.04`: each one needs a clean Docker host with about 9 GiB of free memory, and journeys run in parallel. They run nightly, on demand, and on PRs that change `e2e/`, `packaging/`, or the Splice catalogue and adapters. Add the `run-e2e` label to run them on any other PR.
 - All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)
