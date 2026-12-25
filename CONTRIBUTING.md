@@ -144,6 +144,15 @@ If you catch yourself giving the same review comment twice, encode it as a lint 
 
 ## Code Change Rules
 
+### Fail safe by default
+
+When a check, filter, permission, or cleanup meets a case it does not recognise, or fails, it must take the safe path: run the check, deny the access, keep the data, report the error.
+
+- List the exceptions that get the risky treatment, never the cases that get the safe one.
+- Do not hide errors from a safety step (`|| true`, `2>/dev/null`, an ignored `err`).
+- Add a test for an unrecognised input and one for a failure.
+- If the safe path costs too much, say so in the PR and let the reviewer decide.
+
 ### CLI ↔ Web UI parity
 
 **Any user-facing feature must land on BOTH the CLI and the Web UI surface when it applies to both.** This is a core project convention. Single-surface features are a long-term debt: an operator who learns the feature in one place can't find it in the other, and the surfaces drift in subtle ways (different validation, different error shapes, different timeouts).

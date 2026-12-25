@@ -118,3 +118,30 @@ func TestCodeChangedRunsChecksWhenBaseIsUnknown(t *testing.T) {
 		t.Errorf("got %s, want true", got)
 	}
 }
+
+func TestCodeChangedSeesCodeAmongDocs(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	base := commit(t, dir)
+	write(t, dir, "docs/faq.md")
+	write(t, dir, "main.go")
+	if got := codeChanged(t, dir, base, commit(t, dir)); got != "true" {
+		t.Errorf("got %s, want true", got)
+	}
+}
+
+func TestCodeChangedRunsChecksOutsideARepository(t *testing.T) {
+	if got := codeChanged(t, t.TempDir(), "base", "head"); got != "true" {
+		t.Errorf("got %s, want true", got)
+	}
+}
+
+func TestCodeChangedRejectsMissingRefs(t *testing.T) {
+	out, err := exec.Command("bash", "code-changed.sh", "base").Output()
+	if err == nil {
+		t.Error("want an error when the head ref is missing")
+	}
+	if len(out) != 0 {
+		t.Errorf("got output %q, want none", out)
+	}
+}
