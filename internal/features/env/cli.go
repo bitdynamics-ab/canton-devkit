@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -30,14 +32,14 @@ user/audience for each captured credential, the participant names
 (CANTON_PARTICIPANTS, CANTON_DEFAULT_PARTICIPANT) and the real on-ledger
 party ids. Use with:
 
-  eval "$(dpm localnet env hubble)"
+  eval "$(` + invocation.Name() + ` localnet env hubble)"
 
 Formats:
 
   shell       POSIX single-quoted export KEY='value'  (default; eval-safe)
   dotenv      double-quoted KEY="value" with $/\/" escapes (dotenv spec)
   github-env  bare KEY=value lines for the GitHub Actions environment file:
-                dpm localnet env ci --format github-env >> "$GITHUB_ENV"
+                ` + invocation.Name() + ` localnet env ci --format github-env >> "$GITHUB_ENV"
               (shell/dotenv carry comments + quotes that $GITHUB_ENV rejects)
   json        machine-readable shape; matches the Web UI handler
 
@@ -96,7 +98,7 @@ func writeEnvShell(w io.Writer, ex apitypes.EnvExport) error {
 	if _, err := fmt.Fprintln(w, "# Source these in your app or CI step:"); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "#   eval \"$(dpm localnet env %s)\"\n", shellQuote(ex.Instance)); err != nil {
+	if _, err := fmt.Fprintf(w, "#   eval \"$("+invocation.Name()+" localnet env %s)\"\n", shellQuote(ex.Instance)); err != nil {
 		return err
 	}
 	for _, k := range sortedKeys(ex.Vars) {

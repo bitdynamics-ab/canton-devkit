@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -33,15 +35,15 @@ func DownCommand() *cobra.Command {
 containers, and detaches its Docker networks. Volumes and the
 registry entry are preserved so a follow-up
 
-  dpm localnet up <name>
+  ` + invocation.Name() + ` localnet up <name>
 
 resumes from the same on-disk state.
 
 For a lighter-weight halt that keeps the containers around for a
-fast restart, use ` + "`dpm localnet stop <name>`" + ` instead.
+fast restart, use ` + "`" + invocation.Name() + " localnet stop <name>`" + ` instead.
 
 To remove docker volumes (destructive — drops all ledger state),
-use ` + "`dpm localnet remove <name>`" + ` after down.
+use ` + "`" + invocation.Name() + " localnet remove <name>`" + ` after down.
 
 If a normal down fails (e.g. a container is unhealthy or
 restart-looping after an out-of-memory kill, or the cached compose
@@ -152,7 +154,7 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
-		"dpm localnet down %s", opts.Name)))
+		invocation.Name()+" localnet down %s", opts.Name)))
 	_, _ = fmt.Fprintln(out)
 
 	if werr := MarkStatus(state, registry.StatusStopping); werr != nil {

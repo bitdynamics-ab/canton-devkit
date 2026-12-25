@@ -25,7 +25,7 @@ func (f *connectFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.AdminHost, "admin-host", "",
 		"Participant Admin API target, host:port. Required unless --instance is set.")
 	cmd.Flags().StringVar(&f.Token, "token", "",
-		"Bearer JWT for the Admin API. For Splice LocalNet, use the per-participant token from `localnet creds`.")
+		"Bearer `JWT` for the Admin API. For Splice LocalNet, use the per-participant token from 'localnet creds'.")
 	cmd.Flags().BoolVar(&f.Insecure, "insecure", true,
 		"Use plaintext gRPC (Splice LocalNet default). Disable for production.")
 	cmd.Flags().StringVar(&f.CACertFile, "ca-cert", "",

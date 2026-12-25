@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -63,7 +65,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_EXISTS",
 				"instance "+req.Name+" already exists",
-				"pick a different name, or stop the existing one first via `dpm localnet down "+req.Name+"`")
+				"pick a different name, or stop the existing one first via `"+invocation.Name()+" localnet down "+req.Name+"`")
 			return
 		}
 		if jobs.Active(req.Name) {

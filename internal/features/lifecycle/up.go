@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
@@ -530,11 +532,11 @@ func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.St
 	}
 
 	tryNext := []term.NextStep{
-		{Label: "Status", Command: fmt.Sprintf("canton-devkit localnet status %s", name)},
-		{Label: "Env", Command: fmt.Sprintf("eval $(canton-devkit localnet env %s)", name)},
-		{Label: "Live ACS", Command: fmt.Sprintf("canton-devkit localnet contracts watch --name %s", name)},
-		{Label: "Upload DAR", Command: fmt.Sprintf("canton-devkit localnet dar upload <path> --name %s", name)},
-		{Label: "Stop", Command: fmt.Sprintf("canton-devkit localnet down %s", name)},
+		{Label: "Status", Command: fmt.Sprintf(invocation.Name()+" localnet status %s", name)},
+		{Label: "Env", Command: fmt.Sprintf("eval $("+invocation.Name()+" localnet env %s)", name)},
+		{Label: "Live ACS", Command: fmt.Sprintf(invocation.Name()+" localnet contracts watch --name %s", name)},
+		{Label: "Upload DAR", Command: fmt.Sprintf(invocation.Name()+" localnet dar upload <path> --name %s", name)},
+		{Label: "Stop", Command: fmt.Sprintf(invocation.Name()+" localnet down %s", name)},
 	}
 
 	term.WelcomeScreen{

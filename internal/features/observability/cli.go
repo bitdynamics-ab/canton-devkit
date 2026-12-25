@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/outputformat"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -166,7 +168,7 @@ func runObservabilityToggleResolved(cmd *cobra.Command, deps Deps, state *regist
 	if state.Status != registry.StatusRunning {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 			"instance %q is not running (status=%s) — bring it up first with "+
-				"`dpm localnet up %s` (the observability profile is re-enabled automatically once it has been set once)\n",
+				"`"+invocation.Name()+" localnet up %s` (the observability profile is re-enabled automatically once it has been set once)\n",
 			state.Name, state.Status, state.Name)
 		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
@@ -256,7 +258,7 @@ func renderObservabilityStatus(ctx context.Context, deps Deps, out io.Writer, st
 	}
 	if !cur.Prometheus && !cur.Grafana && !cur.Shared {
 		rows = append(rows, "",
-			term.Dimc("enable with `dpm localnet observability enable --name "+state.Name+"`"))
+			term.Dimc("enable with `"+invocation.Name()+" localnet observability enable --name "+state.Name+"`"))
 	}
 	body := strings.Join(rows, "\n")
 	_, _ = fmt.Fprintln(out, term.Section("observability · "+state.Name, "status", body, 0))

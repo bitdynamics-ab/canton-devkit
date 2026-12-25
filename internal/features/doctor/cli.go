@@ -72,7 +72,7 @@ ExitPreflightFail semantics).`,
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table | json")
 	cmd.Flags().StringVar(&version, "version", "latest", "Splice version used for memory thresholds")
 	cmd.Flags().IntVar(&portBase, "port-base", 0,
-		"Check the FIXED host-port block `up --port-base <N>` would claim (N..N+services) instead of ephemeral-port availability. Use to pre-flight a deterministic-port layout.")
+		"Check the FIXED host-port block 'up --port-base <N>' would claim (N..N+services) instead of ephemeral-port availability. Use to pre-flight a deterministic-port layout.")
 	return cmd
 }
 

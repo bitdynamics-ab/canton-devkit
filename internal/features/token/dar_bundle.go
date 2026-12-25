@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -150,8 +152,8 @@ func tokenBundleCommit(state *registry.State) (string, error) {
 
 func darUnavailableError(pkg, version string) error {
 	return fmt.Errorf("%w: %q is not published for Splice %q — on-ledger V2 tokens "+
-		"need Splice 0.6.11 or newer (`dpm localnet up --version 0.6.12`), "+
-		"or upload the DAR manually with `dpm localnet dar upload`",
+		"need Splice 0.6.11 or newer (`"+invocation.Name()+" localnet up --version 0.6.12`), "+
+		"or upload the DAR manually with `"+invocation.Name()+" localnet dar upload`",
 		ErrTokenDARUnavailable, pkg, version)
 }
 

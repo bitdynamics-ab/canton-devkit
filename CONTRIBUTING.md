@@ -100,7 +100,7 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature, darfile, progress, buildinfo, localnetconfig, localnetconfig/render, participants, participantflag)
+internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, invocation, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature, darfile, progress, buildinfo, localnetconfig, localnetconfig/render, participants, participantflag)
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
 internal/app/           wiring generated from every feature.go; the only package that imports features
 internal/cli/           CLI surface; internal/cli/localnet/localnet.go adds the commands internal/app returns
@@ -122,6 +122,7 @@ Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps
 - Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
 - Export only what the wiring calls.
 - Exit codes, `--format` validation, instance-name arguments, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, `internal/platform/instancename`, and `internal/platform/httpjson`.
+- A message that tells the user to run a command starts it with `invocation.Name()`, so it says `dpm` or `canton-devkit` as they launched it. A test fails on a hardcoded name.
 - A feature never imports `internal/app`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. Only `internal/app` imports features. `make lint-boundaries` fails on each.
 - Lifecycle behavior the feature needs arrives as `type Deps struct` of function fields in `deps.go`, and `feature.go` takes it as `func Feature(deps Deps)`, as `observability` does. The generator fills each field from `lifecycle.<Name>` and fails when no lifecycle function has that name and type. Deps hold only lifecycle functions, named after them; a dependency from anywhere else is an architecture change. Lifecycle itself has no Deps.
 - Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.

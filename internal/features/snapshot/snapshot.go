@@ -21,6 +21,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/buildinfo"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
@@ -168,7 +170,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
-		"dpm localnet snapshot %s %s %s",
+		invocation.Name()+" localnet snapshot %s %s %s",
 		name, term.Amberc("--to"), dest)))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Reading registry state", state.ComposeProject, ""))
 
@@ -403,7 +405,7 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 	}
 
 	_, _ = fmt.Fprintln(out, term.Prompt("", "", "", fmt.Sprintf(
-		"dpm localnet restore %s %s %s",
+		invocation.Name()+" localnet restore %s %s %s",
 		name, term.Amberc("--from"), src)))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Validated header",
 		fmt.Sprintf("schema %d · %d database(s) · captured %s",

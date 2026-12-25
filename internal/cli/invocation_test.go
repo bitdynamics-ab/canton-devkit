@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
-// TestDetectMode covers the direct-vs-DPM resolution and marker stripping.
 func TestDetectMode(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -21,8 +21,6 @@ func TestDetectMode(t *testing.T) {
 		{"via dpm", []string{"--via-dpm", "localnet", "up"}, ViaDPM, []string{"localnet", "up"}},
 		{"nil args", nil, Direct, nil},
 		{"marker only", []string{"--via-dpm"}, ViaDPM, []string{}},
-		// Only a leading marker counts; a stray one further down is left
-		// alone for the flag parser to reject.
 		{"non-leading marker untouched", []string{"localnet", "--via-dpm"}, Direct, []string{"localnet", "--via-dpm"}},
 	}
 	for _, tc := range cases {
@@ -47,9 +45,6 @@ func TestDisplayName(t *testing.T) {
 	}
 }
 
-// TestLocalnetHelpUsesDisplayName: the localnet help header must reflect
-// how the binary was launched — `canton-devkit localnet …` directly,
-// `dpm localnet …` under DPM.
 func TestLocalnetHelpUsesDisplayName(t *testing.T) {
 	t.Run("direct", func(t *testing.T) {
 		var out, errb bytes.Buffer
@@ -76,9 +71,6 @@ func TestLocalnetHelpUsesDisplayName(t *testing.T) {
 	})
 }
 
-// TestDARProjectFlagVisibilityByMode: `--project` is a normal visible flag
-// on `dar build-upload` directly, but hidden under DPM (where the cwd is
-// always the Daml project root). It stays functional either way.
 func TestDARProjectFlagVisibilityByMode(t *testing.T) {
 	t.Run("direct shows --project", func(t *testing.T) {
 		var out, errb bytes.Buffer
@@ -126,4 +118,39 @@ func TestSubcommandHelpUsesDisplayName(t *testing.T) {
 		}
 		check(localnet)
 	}
+}
+
+func TestMessagesNameTheCommandTheUserRan(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	for name, args := range map[string][]string{
+		"canton-devkit": {"localnet", "status", "ghost"},
+		"dpm":           {"--via-dpm", "localnet", "status", "ghost"},
+	} {
+		var out, errb bytes.Buffer
+		if code := New(&out, &errb, "test", "").Run(args); code == 0 {
+			t.Fatalf("%s: status of an unknown instance succeeded", name)
+		}
+		if want := "Run `" + name + " localnet list`"; !strings.Contains(errb.String(), want) {
+			t.Errorf("stderr should contain %q, got %q", want, errb.String())
+		}
+	}
+}
+
+func TestFlagPlaceholdersAreNotProse(t *testing.T) {
+	var check func(*cobra.Command)
+	check = func(cmd *cobra.Command) {
+		cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			if !strings.Contains(f.Usage, "`") {
+				return
+			}
+			placeholder, _ := pflag.UnquoteUsage(f)
+			if placeholder != strings.ToUpper(placeholder) || strings.Contains(placeholder, " ") {
+				t.Errorf("%s --%s: pflag shows the first backquoted text as the flag's value, here %q", cmd.CommandPath(), f.Name, placeholder)
+			}
+		})
+		for _, child := range cmd.Commands() {
+			check(child)
+		}
+	}
+	check(RootCommand(false))
 }

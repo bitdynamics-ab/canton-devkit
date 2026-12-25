@@ -72,20 +72,20 @@ Supported Splice versions: %s
 			"DevKit — use for prereleases / alphas at your own risk.")
 	cmd.Flags().StringSliceVar(&req.Profiles, "profile", nil,
 		"Docker compose profiles to enable. "+
-			"`--profile prometheus` and `--profile grafana` can be enabled "+
+			"'--profile prometheus' and '--profile grafana' can be enabled "+
 			"independently to control each observability sidecar separately; "+
-			"`--profile observability` (legacy umbrella) activates both at once. "+
+			"'--profile observability' (legacy umbrella) activates both at once. "+
 			"Each adds ~250-350 MiB; host ports are allocated and persisted so "+
 			"re-up preserves bookmarked URLs. Repeatable for multiple profiles.")
 	cmd.Flags().StringVar(&req.ObservabilityMode, "observability-mode", "",
-		"With an observability profile, choose the sidecar stack: `auto` (default) "+
+		"With an observability profile, choose the sidecar stack: 'auto' (default) "+
 			"serves metrics from the host-shared Prometheus+Grafana and skips the "+
-			"redundant per-instance overlay when that stack is reachable; `shared` "+
-			"forces shared-only; `per-instance` forces a dedicated overlay.")
+			"redundant per-instance overlay when that stack is reachable; 'shared' "+
+			"forces shared-only; 'per-instance' forces a dedicated overlay.")
 	cmd.Flags().IntVar(&req.PortBase, "port-base", 0,
 		"Pin host ports deterministically from this base instead of auto-allocating "+
 			"(e.g. --port-base 20000 → each service gets base+N). Use for reproducible "+
-			"multi-instance or CI layouts; every derived port must be free or `up` fails "+
+			"multi-instance or CI layouts; every derived port must be free or 'up' fails "+
 			"fast (no silent fallback). 0 (default) = auto-allocate with stable reuse.")
 	progress.AddFlag(cmd, &progressMode)
 	return cmd

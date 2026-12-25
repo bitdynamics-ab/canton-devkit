@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
@@ -46,7 +48,7 @@ func handleSnapshot(hub *stream.Hub, deps Deps) http.HandlerFunc {
 				httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 					"INSTANCE_NOT_FOUND",
 					"instance not registered",
-					"Run `dpm localnet list` to see available instances.",
+					"Run `"+invocation.Name()+" localnet list` to see available instances.",
 				)
 				return
 			}
