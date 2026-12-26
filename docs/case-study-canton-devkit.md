@@ -130,7 +130,7 @@ canton-devkit localnet token transfer accept \
 
 ### Canton Coin and Amulet
 
-DevKit can inspect and transfer supported CIP-0056 assets. The faucet can fund a party with Amulet:
+DevKit can inspect and transfer supported CIP-0056 assets. The faucet can fund a party with Amulet, once you have tapped some in the `app-provider` wallet:
 
 ```bash
 canton-devkit localnet token faucet bob 100 \
