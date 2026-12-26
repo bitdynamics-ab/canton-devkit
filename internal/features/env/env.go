@@ -42,8 +42,8 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 
 	ps := participants.List(state)
 	defaultName := participants.Default(state)
-	out.Vars["DEVKIT_VALIDATORS"] = strings.Join(participants.Names(state), ",")
-	out.Vars["DEVKIT_DEFAULT_VALIDATOR"] = defaultName
+	out.Vars["CANTON_VALIDATORS"] = strings.Join(participants.Names(state), ",")
+	out.Vars["CANTON_DEFAULT_VALIDATOR"] = defaultName
 	for _, p := range ps {
 		port := state.Ports[p.UIPortKey]
 		if p.UIPortKey == "" || port <= 0 {
