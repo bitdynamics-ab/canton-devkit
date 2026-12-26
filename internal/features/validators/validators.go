@@ -1,4 +1,4 @@
-package participants
+package validators
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
-	platformparticipants "github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
@@ -21,14 +21,14 @@ type options struct {
 	Format string
 }
 
-func report(state *registry.State) types.ParticipantsResponse {
-	def := platformparticipants.Default(state)
-	list := platformparticipants.List(state)
-	out := types.ParticipantsResponse{
-		SchemaVersion:      types.SchemaVersion,
-		Instance:           state.Name,
-		DefaultParticipant: def,
-		Participants:       make([]types.ParticipantInfo, 0, len(list)),
+func report(state *registry.State) types.ValidatorsResponse {
+	def := participants.Default(state)
+	list := participants.List(state)
+	out := types.ValidatorsResponse{
+		SchemaVersion:    types.SchemaVersion,
+		Instance:         state.Name,
+		DefaultValidator: def,
+		Validators:       make([]types.ValidatorInfo, 0, len(list)),
 	}
 	for _, p := range list {
 		ports := make(map[string]int, len(p.Ports))
@@ -37,7 +37,7 @@ func report(state *registry.State) types.ParticipantsResponse {
 				ports[key] = port
 			}
 		}
-		info := types.ParticipantInfo{
+		info := types.ValidatorInfo{
 			Name:          p.Name,
 			Kind:          p.Kind,
 			Builtin:       p.Builtin,
@@ -52,7 +52,7 @@ func report(state *registry.State) types.ParticipantsResponse {
 		if p.UIPortKey != "" {
 			info.UIPort = state.Ports[p.UIPortKey]
 		}
-		out.Participants = append(out.Participants, info)
+		out.Validators = append(out.Validators, info)
 	}
 	return out
 }
@@ -77,13 +77,13 @@ func run(out, errw io.Writer, opts options) int {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(rep); err != nil {
-			_, _ = fmt.Fprintf(errw, "encode participants: %s\n", err)
+			_, _ = fmt.Fprintf(errw, "encode validators: %s\n", err)
 			return exitcode.ExitRuntimeFailure
 		}
 		return exitcode.ExitSuccess
 	}
-	rows := make([][]string, 0, len(rep.Participants))
-	for _, p := range rep.Participants {
+	rows := make([][]string, 0, len(rep.Validators))
+	for _, p := range rep.Validators {
 		def := ""
 		if p.Default {
 			def = "*"
@@ -103,7 +103,7 @@ func run(out, errw io.Writer, opts options) int {
 		})
 	}
 	_, _ = fmt.Fprintln(out, term.Table([]term.Column{
-		{Label: "participant"},
+		{Label: "validator"},
 		{Label: "kind"},
 		{Label: "default"},
 		{Label: "ledger api"},

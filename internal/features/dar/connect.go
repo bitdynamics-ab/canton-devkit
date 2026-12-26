@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -32,7 +32,7 @@ func (f *connectFlags) register(cmd *cobra.Command) {
 		"PEM-encoded CA bundle for TLS verification (when --insecure=false).")
 	cmd.Flags().StringVar(&f.Instance, "instance", "",
 		"DevKit LocalNet instance name")
-	participantflag.Var(cmd.Flags(), &f.Role, "app-provider", "Participant within --instance.")
+	validatorflag.Var(cmd.Flags(), &f.Role, "app-provider", "Validator within --instance.")
 	cmd.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "name" {
 			name = "instance"

@@ -137,7 +137,7 @@ Full write-ups are in [troubleshooting](troubleshooting.md).
 | macOS: "cannot be opened because the developer cannot be verified" | Gatekeeper quarantine | `xattr -d com.apple.quarantine $(which canton-devkit)` |
 | `command not found: canton-devkit` after the curl installer | `~/.local/bin` is not on `PATH` | Add it and open a new terminal |
 | Instance name rejected | Names must be DNS labels | Lowercase `[a-z0-9-]`, 1 to 63 chars, start and end alphanumeric. No underscores, no `MyStack`. |
-| `token create` / mint to another participant: package not vetted | Test-token DAR is missing on that participant | `token create --instance <name>` uploads and vets on every LocalNet participant. If the fetch failed: `localnet dar upload <dar> --instance <name> --all-participants` |
+| `token create` / mint to another participant: package not vetted | Test-token DAR is missing on that participant | `token create --instance <name>` uploads and vets on every LocalNet participant. If the fetch failed: `localnet dar upload <dar> --instance <name> --all-validators` |
 | Cannot mint or burn Amulet in the CLI or Web UI | Amulet has no developer mint/burn surface | Use your own instrument (`token demo` or `token create`) |
 | Token or ledger commands cannot find a JWT after a failed `up` | `up` captures credentials only when it finishes | Re-run `localnet up` to completion. `localnet creds demo --role app-provider --format raw` prints a captured JWT |
 | Web UI / Explorer shows stale ports after a restart | Docker reassigned ephemeral host ports | Re-read them from `localnet status demo`. DevKit re-captures within ~15 s. Or run `localnet restart demo`. |

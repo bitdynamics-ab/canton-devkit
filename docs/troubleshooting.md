@@ -69,7 +69,7 @@ because that participant never received the DAR.
 them on every LocalNet participant (`sv`, `app-provider`, `app-user`).
 If you're offline or the fetch fails, upload the cached file (or a
 manually downloaded DAR) with
-`localnet dar upload <dar> --instance <i> --all-participants` and
+`localnet dar upload <dar> --instance <i> --all-validators` and
 retry. Instances created before this fan-out can re-run `token create`
 or use that manual upload.
 
@@ -83,7 +83,7 @@ no mint/burn surface — create your own token to exercise them.
 
 **Symptom:** token/ledger commands can't find a JWT for a role.
 
-**Fix:** `localnet creds <i> --participant <participant> --format raw`
+**Fix:** `localnet creds <i> --validator <validator> --format raw`
 prints the JWT captured at `up` time from `state.json`. If no
 credentials were captured (e.g. the `up` failed before JWT capture),
 re-run `localnet up` to completion. The token commands also auto-issue

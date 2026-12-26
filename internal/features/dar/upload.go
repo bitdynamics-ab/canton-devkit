@@ -16,12 +16,12 @@ import (
 
 func buildUpload() *cobra.Command {
 	var (
-		conn   connectFlags
-		vet    bool
-		dry    bool
-		desc   string
-		sync   bool
-		allPpt bool
+		conn          connectFlags
+		vet           bool
+		dry           bool
+		desc          string
+		sync          bool
+		allValidators bool
 	)
 	cmd := &cobra.Command{
 		Use:   "upload <dar-path>",
@@ -31,8 +31,8 @@ packages so they are ready for use immediately.
 
 Targeting modes:
   --admin-host <h:p> --token <jwt>      direct, single participant
-  --instance <name> --participant <p>   named LocalNet, single participant
-  --instance <name> --all-participants  named LocalNet, all participants
+  --instance <name> --validator <v>     named LocalNet, single validator
+  --instance <name> --all-validators    named LocalNet, all validators
 
 For Splice LocalNet on default ports, app-user is localhost:2902,
 app-provider localhost:3902, sv localhost:4902.
@@ -56,7 +56,7 @@ Exit codes:
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
 
-			roles, err := targetRoles(&conn, allPpt)
+			roles, err := targetRoles(&conn, allValidators)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -68,9 +68,9 @@ Exit codes:
 				if role != "" {
 					rconn.Role = role
 				}
-				header := "participant"
+				header := "validator"
 				if role != "" {
-					header = "participant=" + role
+					header = "validator=" + role
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "[%s]\n", header)
 
@@ -87,8 +87,10 @@ Exit codes:
 		},
 	}
 	conn.register(cmd)
-	cmd.Flags().BoolVar(&allPpt, "all-participants", false,
-		"Upload to all participant roles on --instance (sv, app-provider, app-user). Requires --instance.")
+	cmd.Flags().BoolVar(&allValidators, "all-validators", false,
+		"Upload to every validator on --instance. Requires --instance.")
+	cmd.Flags().BoolVar(&allValidators, "all-participants", false, "Alias for --all-validators.")
+	_ = cmd.Flags().MarkHidden("all-participants")
 	cmd.Flags().BoolVar(&vet, "vet", true, "Vet all packages in the DAR after upload (default true).")
 	cmd.Flags().BoolVar(&sync, "synchronize", false, "Wait for the vetting transaction to be observed before returning.")
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "Validate without uploading.")
@@ -143,12 +145,12 @@ func uploadOnce(
 	return 0
 }
 
-func targetRoles(conn *connectFlags, allPpt bool) ([]string, error) {
-	if !allPpt {
+func targetRoles(conn *connectFlags, allValidators bool) ([]string, error) {
+	if !allValidators {
 		return []string{""}, nil
 	}
 	if conn.Instance == "" {
-		return nil, fmt.Errorf("--all-participants requires --instance")
+		return nil, fmt.Errorf("--all-validators requires --instance")
 	}
 	state, err := registry.Read(conn.Instance)
 	if err != nil {

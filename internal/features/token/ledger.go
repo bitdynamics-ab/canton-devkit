@@ -229,8 +229,8 @@ func resolveLedgerTokenRaw(conn LedgerConn) (string, error) {
 	tok, err := participants.Token(state, p)
 	if err != nil {
 		return "", fmt.Errorf(
-			"no captured credentials for participant %q and could not sign a token (%w); "+
-				"run `"+invocation.Name()+" localnet creds %s --participant %s --format raw` "+
+			"no captured credentials for validator %q and could not sign a token (%w); "+
+				"run `"+invocation.Name()+" localnet creds %s --validator %s --format raw` "+
 				"to confirm token issuance, or pass --token explicitly",
 			p.Name, err, conn.Instance, p.Name)
 	}

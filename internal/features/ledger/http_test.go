@@ -434,10 +434,10 @@ func TestContractsList_ParticipantQuery(t *testing.T) {
 		code  int
 		body  string
 	}{
-		{"?participant=bogus", http.StatusBadRequest, "app-provider, app-user, sv"},
-		{"?participant=sv&role=app-user", http.StatusBadRequest, "participant and role disagree"},
-		{"?participant=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
-		{"?participant=app-user&role=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
+		{"?validator=bogus", http.StatusBadRequest, "app-provider, app-user, sv"},
+		{"?validator=sv&role=app-user", http.StatusBadRequest, "validator and role disagree"},
+		{"?validator=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
+		{"?validator=app-user&role=app-user", http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED"},
 	}
 	for _, c := range cases {
 		resp, err := http.Get(srv.URL + "/api/instances/demo/contracts" + c.query)

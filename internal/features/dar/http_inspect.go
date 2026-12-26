@@ -90,7 +90,7 @@ func handleDARInspect(w http.ResponseWriter, r *http.Request) {
 	tree["schema_version"] = 1
 	tree["instance"] = name
 	tree["role"] = role
-	tree["participant"] = role
+	tree["validator"] = role
 
 	body, err := json.MarshalIndent(tree, "", "  ")
 	if err != nil {
@@ -244,7 +244,7 @@ func handleDARDiff(w http.ResponseWriter, r *http.Request) {
 	diff["schema_version"] = 1
 	diff["instance"] = name
 	diff["role"] = role
-	diff["participant"] = role
+	diff["validator"] = role
 	httpjson.WriteJSON(w, http.StatusOK, diff)
 }
 
@@ -592,7 +592,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		Instance:      name,
 		Main:          mainID,
 		Role:          role,
-		Participant:   role,
+		Validator:     role,
 		Vetted:        body.Vetted,
 	})
 }

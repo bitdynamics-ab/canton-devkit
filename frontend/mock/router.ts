@@ -289,8 +289,8 @@ function handleInstanceRoute(
     return true;
   }
 
-  if (rest === "/participants" && method === "GET") {
-    const body = structuredClone(store.participants);
+  if (rest === "/validators" && method === "GET") {
+    const body = structuredClone(store.validators);
     body.instance = name;
     jsonResponse(res, 200, body);
     return true;
@@ -303,7 +303,7 @@ function handleInstanceRoute(
       party: "alice::abc",
       audience: "https://canton.network.global",
       role: "app-user",
-      participant: "app-user",
+      validator: "app-user",
       warning_dev_secret: "LocalNet HS256 secret — dev only",
       expires_in_seconds: 3600,
     });
@@ -428,7 +428,7 @@ function handleInstanceRoute(
       instance: DEFAULT_INSTANCE,
       main: decodeURIComponent(darVettingPostMatch[1]),
       role: decodeURIComponent(darVettingPostMatch[2]),
-      participant: decodeURIComponent(darVettingPostMatch[2]),
+      validator: decodeURIComponent(darVettingPostMatch[2]),
       vetted: true,
     });
     return true;
@@ -566,7 +566,7 @@ function handleTokensRoute(
     identity.instance = instance;
     identity.available_roles = identity.available_roles ?? ["app-provider", "app-user", "sv"];
     identity.current_role =
-      url.searchParams.get("participant") ?? url.searchParams.get("role") ?? identity.current_role ?? "app-provider";
+      url.searchParams.get("validator") ?? url.searchParams.get("role") ?? identity.current_role ?? "app-provider";
     jsonResponse(res, 200, identity);
     return true;
   }

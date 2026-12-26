@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -57,7 +57,7 @@ row came from. With --party, filter to a single party; with
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.TokenHoldingsResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolvedEndpoint, Role: opts.Role, Participant: opts.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolvedEndpoint, Role: opts.Role, Validator: opts.Role},
 					Source:           types.HoldingSource(src),
 					Holdings:         toHoldings(rows),
 					Truncated:        truncated,
@@ -92,7 +92,7 @@ row came from. With --party, filter to a single party; with
 	cmd.Flags().StringVar(&opts.Instrument, "instrument", "", "Filter to a single instrument (symbol or raw id).")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live ACS query dials.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer `JWT` for the participant. Empty (the common case) issues a per-participant token automatically.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT the live ACS query authenticates as.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT the live ACS query authenticates as.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")

@@ -1,4 +1,4 @@
-package participants
+package validators
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	apitypes "github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
-func participantsSrv(t *testing.T) *httptest.Server {
+func validatorsSrv(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	Mount(mux)
@@ -22,9 +22,9 @@ func participantsSrv(t *testing.T) *httptest.Server {
 func TestParticipantsList_ReportsTheTopology(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedParticipantsInstance(t, "demo")
-	srv := participantsSrv(t)
+	srv := validatorsSrv(t)
 
-	resp, err := http.Get(srv.URL + "/api/instances/demo/participants")
+	resp, err := http.Get(srv.URL + "/api/instances/demo/validators")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,21 +32,21 @@ func TestParticipantsList_ReportsTheTopology(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	var got apitypes.ParticipantsResponse
+	var got apitypes.ValidatorsResponse
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != apitypes.SchemaVersion || got.Instance != "demo" || got.DefaultParticipant != "app-provider" {
+	if got.SchemaVersion != apitypes.SchemaVersion || got.Instance != "demo" || got.DefaultValidator != "app-provider" {
 		t.Errorf("envelope = %+v", got)
 	}
 	var names []string
-	for _, p := range got.Participants {
+	for _, p := range got.Validators {
 		names = append(names, p.Name)
 	}
 	if strings.Join(names, ",") != "app-provider,app-user,sv" {
-		t.Fatalf("participants = %v, want topology order", names)
+		t.Fatalf("validators = %v, want topology order", names)
 	}
-	provider, user, sv := got.Participants[0], got.Participants[1], got.Participants[2]
+	provider, user, sv := got.Validators[0], got.Validators[1], got.Validators[2]
 	if !provider.Default || user.Default || sv.Default {
 		t.Errorf("default flags = %v %v %v", provider.Default, user.Default, sv.Default)
 	}
@@ -63,16 +63,16 @@ func TestParticipantsList_ReportsTheTopology(t *testing.T) {
 		t.Errorf("sv = %+v", sv)
 	}
 	if !provider.Builtin || !sv.Builtin {
-		t.Errorf("built-in participants not flagged")
+		t.Errorf("built-in validators not flagged")
 	}
 }
 
 func TestParticipantsList_Errors(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	srv := participantsSrv(t)
+	srv := validatorsSrv(t)
 	for path, want := range map[string]int{
-		"/api/instances/ghost/participants":    http.StatusNotFound,
-		"/api/instances/Bad_Name/participants": http.StatusBadRequest,
+		"/api/instances/ghost/validators":    http.StatusNotFound,
+		"/api/instances/Bad_Name/validators": http.StatusBadRequest,
 	} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {

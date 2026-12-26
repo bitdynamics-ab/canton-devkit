@@ -181,7 +181,7 @@ func handleContractsList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
-		Participant:   role,
+		Validator:     role,
 		LedgerEnd:     end.Offset,
 		Contracts:     rows,
 		Truncated:     truncated,
@@ -556,7 +556,7 @@ func handleContractDetail(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: apitypes.SchemaVersion,
 		Instance:      name,
 		Role:          role,
-		Participant:   role,
+		Validator:     role,
 		Contract:      detail,
 	})
 }

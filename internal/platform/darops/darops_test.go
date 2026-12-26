@@ -120,9 +120,9 @@ func TestReadVetting(t *testing.T) {
 	vetting := ReadVetting(context.Background(), read, st)
 
 	want := []types.DARVettingRow{
-		{Role: "app-provider", Participant: "app-provider", Error: "read vetting: unavailable"},
-		{Role: "app-user", Participant: "app-user", Vetted: true},
-		{Role: "sv", Participant: "sv", Error: "port not recorded"},
+		{Role: "app-provider", Validator: "app-provider", Error: "read vetting: unavailable"},
+		{Role: "app-user", Validator: "app-user", Vetted: true},
+		{Role: "sv", Validator: "sv", Error: "port not recorded"},
 	}
 	if got := vetting.Rows(main); !slices.Equal(got, want) {
 		t.Errorf("rows = %+v, want %+v", got, want)

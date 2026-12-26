@@ -209,7 +209,7 @@ export interface JwtResponse {
   party: string;
   audience: string;
   role: string;
-  participant: ParticipantName;
+  validator: ValidatorName;
   warning_dev_secret: string;
   expires_in_seconds?: number;
 }
@@ -531,16 +531,16 @@ export interface MetricsSummary {
   };
 }
 
-export type ParticipantName = string;
+export type ValidatorName = string;
 
-export type Role = ParticipantName;
+export type Role = ValidatorName;
 
-export const DEFAULT_PARTICIPANT: ParticipantName = "app-provider";
+export const DEFAULT_VALIDATOR: ValidatorName = "app-provider";
 
-export const BUILTIN_PARTICIPANTS: readonly ParticipantName[] = ["app-provider", "app-user", "sv"];
+export const BUILTIN_VALIDATORS: readonly ValidatorName[] = ["app-provider", "app-user", "sv"];
 
-export interface ParticipantInfo {
-  name: ParticipantName;
+export interface ValidatorInfo {
+  name: ValidatorName;
   kind: string;
   builtin: boolean;
   default: boolean;
@@ -553,15 +553,15 @@ export interface ParticipantInfo {
   synchronizers?: string[];
 }
 
-export interface ParticipantsResponse {
+export interface ValidatorsResponse {
   schema_version: number;
   instance: string;
-  default_participant: ParticipantName;
-  participants: ParticipantInfo[];
+  default_validator: ValidatorName;
+  validators: ValidatorInfo[];
 }
 
-export const fetchParticipants = (name: string) =>
-  apiFetch<ParticipantsResponse>(`/api/instances/${encodeURIComponent(name)}/participants`);
+export const fetchValidators = (name: string) =>
+  apiFetch<ValidatorsResponse>(`/api/instances/${encodeURIComponent(name)}/validators`);
 
 export interface DARRow {
   main: string;
@@ -575,7 +575,7 @@ export interface DARListResponse {
   schema_version: number;
   instance: string;
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   dars: DARRow[];
 }
 
@@ -586,7 +586,7 @@ export const fetchDARList = (name: string, role: Role = "app-provider") =>
 
 export interface DARUploadRoleResult {
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   ok: boolean;
   dar_ids?: string[];
   count: number;
@@ -610,7 +610,7 @@ export function uploadDARs(
     return Promise.reject(
       new ApiError(400, {
         code: "INVALID_REQUEST",
-        error: "select at least one target participant",
+        error: "select at least one target validator",
       }),
     );
   }
@@ -755,7 +755,7 @@ export const fetchDARDiff = (
 
 export interface DARVettingRow {
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   vetted: boolean;
   error?: string;
 }
@@ -776,7 +776,7 @@ export interface DARVettingToggleResponse {
   instance: string;
   main: string;
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   vetted: boolean;
 }
 
@@ -840,7 +840,7 @@ export interface ContractsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   ledger_end: number;
   contracts: ContractRow[];
 }
@@ -874,7 +874,7 @@ export interface ContractDetailResponse {
   schema_version: number;
   instance: string;
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   contract: ContractDetail;
 }
 
@@ -936,7 +936,7 @@ export interface TransactionsListResponse {
   schema_version: number;
   instance: string;
   role: Role;
-  participant: ParticipantName;
+  validator: ValidatorName;
   ledger_end: number;
   transactions: TransactionRow[];
   count: number;
@@ -1350,7 +1350,7 @@ export interface TokensListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
-  participant: ParticipantName;
+  validator: ValidatorName;
   tokens: TokenRef[];
 }
 
@@ -1358,7 +1358,7 @@ export interface TokenHoldingsResponse {
   schema_version: number;
   endpoint: string;
   role: string;
-  participant: ParticipantName;
+  validator: ValidatorName;
   source: HoldingSource;
   holdings: TokenHolding[];
   truncated?: boolean;
@@ -1852,7 +1852,7 @@ interface AllocationsListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
-  participant: ParticipantName;
+  validator: ValidatorName;
   allocations: AllocationSummary[];
   aliases: AliasMap;
 }
@@ -1875,7 +1875,7 @@ interface PendingTransfersListResponse {
   schema_version: number;
   endpoint: string;
   role: string;
-  participant: ParticipantName;
+  validator: ValidatorName;
   pending_transfers: TransferSummary[];
   truncated?: boolean;
   aliases: AliasMap;

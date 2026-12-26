@@ -137,7 +137,7 @@ describe("DARScreen", () => {
     expect(screen.queryByText("loading…")).not.toBeInTheDocument();
   });
 
-  it("offers the instance's participants for viewing and vetting", async () => {
+  it("offers the instance's validators for viewing and vetting", async () => {
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
     stubFetch({
       "/api/version": { name: "canton-devkit", schema_version: 2 },
@@ -145,11 +145,11 @@ describe("DARScreen", () => {
         schema_version: 2,
         instances: [{ name: "demo", status: "running" }],
       },
-      "/api/instances/demo/participants": {
+      "/api/instances/demo/validators": {
         schema_version: 2,
         instance: "demo",
-        default_participant: "app-provider",
-        participants: [
+        default_validator: "app-provider",
+        validators: [
           { name: "app-provider", kind: "validator", builtin: true, default: true, ports: {}, has_wallet_ui: true, has_ans: true },
           { name: "alpha", kind: "validator", builtin: false, default: false, ports: {}, has_wallet_ui: false, has_ans: false },
         ],
@@ -159,7 +159,7 @@ describe("DARScreen", () => {
 
     render(withProviders(<DARScreen />));
 
-    const viewing = await screen.findByRole("group", { name: "Viewing participant" });
+    const viewing = await screen.findByRole("group", { name: "Viewing validator" });
     await waitFor(() => expect(viewing).toHaveTextContent("alpha"));
     expect(viewing).not.toHaveTextContent("app-user");
     await waitFor(() =>
@@ -260,7 +260,7 @@ describe("DARScreen", () => {
     await waitFor(() =>
       expect(screen.getByText(/Partial upload/i)).toBeInTheDocument(),
     );
-    expect(screen.getByText(/1\/2 participants succeeded/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\/2 validators succeeded/i)).toBeInTheDocument();
     expect(
       screen.getByText(/port not recorded for role sv/i),
     ).toBeInTheDocument();
@@ -397,9 +397,9 @@ describe("DARScreen", () => {
               instance: "demo",
               main,
               participants: [
-                { role: "app-provider", participant: "app-provider", vetted: true },
-                { role: "app-user", participant: "app-user", vetted: true },
-                { role: "sv", participant: "sv", vetted: false },
+                { role: "app-provider", validator: "app-provider", vetted: true },
+                { role: "app-user", validator: "app-user", vetted: true },
+                { role: "sv", validator: "sv", vetted: false },
               ],
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
@@ -418,7 +418,7 @@ describe("DARScreen", () => {
 
     render(withProviders(<DARScreen />));
     await screen.findByText("demo-pkg");
-    const viewing = screen.getByRole("group", { name: "Viewing participant" });
+    const viewing = screen.getByRole("group", { name: "Viewing validator" });
     await userEvent.click(within(viewing).getByRole("button", { name: "app-user" }));
     await waitFor(() =>
       expect(within(viewing).getByRole("button", { name: "app-user" })).toHaveAttribute("aria-pressed", "true"),
@@ -443,7 +443,7 @@ describe("DARScreen", () => {
           schema_version: 2,
           instance: "demo",
           main,
-          participants: [{ role: "app-user", participant: "app-user", vetted }],
+          participants: [{ role: "app-user", validator: "app-user", vetted }],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );

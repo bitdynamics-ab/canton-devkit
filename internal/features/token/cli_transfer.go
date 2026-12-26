@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -60,7 +60,7 @@ TransferFactory response indicates the sender pre-approved them.`,
 	parent.Flags().String("reason", "", "Optional human-readable reason recorded on the TransferInstruction.")
 	parent.Flags().String("endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live transfer dials.")
 	parent.Flags().String("token", "", "Bearer JWT. Empty auto-issues a per-participant token via the creds machinery.")
-	participantflag.Var(parent.Flags(), &role, "app-provider", "Participant whose JWT authenticates the submit.")
+	validatorflag.Var(parent.Flags(), &role, "app-provider", "Validator whose JWT authenticates the submit.")
 	parent.Flags().Bool("insecure", true, "Use plaintext gRPC (LocalNet default).")
 	parent.Flags().String("registry-url", "", "Token registry base URL. Empty auto-derives the LocalNet scan registry from the instance's SV UI port.")
 	_ = parent.MarkFlagRequired("instance")
@@ -99,7 +99,7 @@ twice is rejected by the underlying Daml choice.`,
 	cmd.Flags().StringVar(&opts.Party, "party", "", "Receiver party acting on the instruction. Defaults to the JWT's first granted party (set explicitly on multi-party participants).")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live accept dials.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	participantflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Participant whose JWT authenticates the submit.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT authenticates the submit.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&opts.RegistryURL, "registry-url", "", "Token registry base URL. Empty auto-derives from the instance's SV UI port.")
 	_ = cmd.MarkFlagRequired("instance")

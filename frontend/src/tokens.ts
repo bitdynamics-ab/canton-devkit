@@ -95,20 +95,20 @@ export const tableCaps = {
   textTransform: "uppercase",
 } as const;
 
-const BUILTIN_PARTICIPANT_COLOR: Readonly<Record<string, string>> = {
+const BUILTIN_VALIDATOR_COLOR: Readonly<Record<string, string>> = {
   "app-user": W.brand,
   "app-provider": W.teal,
   sv: W.warn,
 };
 
-export const PARTICIPANT_PALETTE: readonly string[] = [W.mag, W.amber, W.tealDeep, W.info];
+export const VALIDATOR_PALETTE: readonly string[] = [W.mag, W.amber, W.tealDeep, W.info];
 
-export function participantColor(name: string, order: readonly string[] = []): string {
-  const pinned = BUILTIN_PARTICIPANT_COLOR[name];
+export function validatorColor(name: string, order: readonly string[] = []): string {
+  const pinned = BUILTIN_VALIDATOR_COLOR[name];
   if (pinned) return pinned;
-  const generated = order.filter((n) => !(n in BUILTIN_PARTICIPANT_COLOR));
+  const generated = order.filter((n) => !(n in BUILTIN_VALIDATOR_COLOR));
   const index = Math.max(generated.indexOf(name), 0);
-  return PARTICIPANT_PALETTE[index % PARTICIPANT_PALETTE.length];
+  return VALIDATOR_PALETTE[index % VALIDATOR_PALETTE.length];
 }
 
 // Shared by the Explorer Timeline + table so they never disagree.

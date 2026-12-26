@@ -41,7 +41,7 @@ func schemaShapeRoots() []any {
 		Instance{},
 		InstanceSummary{},
 		ListResponse{},
-		ParticipantsResponse{},
+		ValidatorsResponse{},
 		LogLine{},
 		PreflightReport{},
 		ProgressEvent{},
@@ -235,7 +235,7 @@ types.ContractDetailResponse {
   schema_version int
   instance string
   role string
-  participant string
+  validator string
   contract types.ContractDetail
 }
 
@@ -254,7 +254,7 @@ types.ContractsListResponse {
   schema_version int
   instance string
   role string
-  participant string
+  validator string
   parties []string
   ledger_end int64
   contracts []types.ContractRow
@@ -279,7 +279,7 @@ types.CreateInstanceRequest {
 
 types.Credential {
   role string
-  participant string
+  validator string
   user string
   audience string
   jwt string
@@ -289,7 +289,7 @@ types.DARListResponse {
   schema_version int
   instance string
   role string
-  participant string
+  validator string
   dars []types.DARRow
 }
 
@@ -310,7 +310,7 @@ types.DARUploadResponse {
 
 types.DARUploadRoleResult {
   role string
-  participant string
+  validator string
   ok bool
   dar_ids []string
   count int
@@ -326,7 +326,7 @@ types.DARVettingResponse {
 
 types.DARVettingRow {
   role string
-  participant string
+  validator string
   vetted bool
   error string
 }
@@ -336,7 +336,7 @@ types.DARVettingToggleResponse {
   instance string
   main string
   role string
-  participant string
+  validator string
   vetted bool
 }
 
@@ -598,27 +598,6 @@ types.LogLine {
   message string
 }
 
-types.ParticipantInfo {
-  name string
-  kind string
-  builtin bool
-  default bool
-  participant_id string
-  ports map[string]int
-  ui_port_key string
-  ui_port int
-  has_wallet_ui bool
-  has_ans bool
-  synchronizers []string
-}
-
-types.ParticipantsResponse {
-  schema_version int
-  instance string
-  default_participant string
-  participants []types.ParticipantInfo
-}
-
 types.Party {
   wallet string
   id string
@@ -678,7 +657,7 @@ types.ProgressEvent {
 types.ResolvedEndpoint {
   endpoint string
   role string
-  participant string
+  validator string
 }
 
 types.ServiceStatus {
@@ -837,7 +816,7 @@ types.TransactionsListResponse {
   schema_version int
   instance string
   role string
-  participant string
+  validator string
   parties []string
   ledger_end int64
   transactions []types.TransactionRow
@@ -879,4 +858,25 @@ types.TxReplayResponse {
   effective_at string
   event_count int
   events []types.TxReplayEvent
+}
+
+types.ValidatorInfo {
+  name string
+  kind string
+  builtin bool
+  default bool
+  participant_id string
+  ports map[string]int
+  ui_port_key string
+  ui_port int
+  has_wallet_ui bool
+  has_ans bool
+  synchronizers []string
+}
+
+types.ValidatorsResponse {
+  schema_version int
+  instance string
+  default_validator string
+  validators []types.ValidatorInfo
 }`

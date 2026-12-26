@@ -33,9 +33,9 @@ type Party struct {
 }
 
 type Credential struct {
-	Role        string `json:"role"`
-	Participant string `json:"participant"`
-	User        string `json:"user"`
-	Audience    string `json:"audience"`
-	JWT         string `json:"jwt"`
+	Role      string `json:"role"`
+	Validator string `json:"validator"`
+	User      string `json:"user"`
+	Audience  string `json:"audience"`
+	JWT       string `json:"jwt"`
 }

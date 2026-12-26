@@ -1,4 +1,4 @@
-package participantflag
+package validatorflag
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	Name  = "participant"
+	Name  = "validator"
 	Alias = "role"
 )
 

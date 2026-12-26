@@ -28,8 +28,8 @@ func Command() *cobra.Command {
 		Long: `Prints an exported KEY=value block summarising the named LocalNet
 instance -- every host port from the Ports map (Ledger / JSON /
 admin APIs per role, wallet UIs, scan UI, postgres) plus the
-user/audience for each captured credential, the participant names
-(CANTON_PARTICIPANTS, CANTON_DEFAULT_PARTICIPANT) and the real on-ledger
+user/audience for each captured credential, the validator names
+(CANTON_VALIDATORS, CANTON_DEFAULT_VALIDATOR) and the real on-ledger
 party ids. Use with:
 
   eval "$(` + invocation.Name() + ` localnet env hubble)"

@@ -1,4 +1,4 @@
-package participants
+package validators
 
 import (
 	"errors"
@@ -9,10 +9,10 @@ import (
 )
 
 func Mount(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/instances/{name}/participants", handleParticipantsList)
+	mux.HandleFunc("GET /api/instances/{name}/validators", handleValidatorsList)
 }
 
-func handleParticipantsList(w http.ResponseWriter, r *http.Request) {
+func handleValidatorsList(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := registry.ValidateName(name); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid instance name", err)

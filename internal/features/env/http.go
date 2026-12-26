@@ -21,10 +21,10 @@ func Mount(mux *http.ServeMux) {
 }
 
 type jwtRequest struct {
-	Role        string `json:"role,omitempty"`
-	Participant string `json:"participant,omitempty"`
-	TTLSeconds  int    `json:"ttl_seconds,omitempty"`
-	Audience    string `json:"audience,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Validator  string `json:"validator,omitempty"`
+	TTLSeconds int    `json:"ttl_seconds,omitempty"`
+	Audience   string `json:"audience,omitempty"`
 }
 
 type jwtResponse struct {
@@ -33,7 +33,7 @@ type jwtResponse struct {
 	Party         string `json:"party"`
 	Audience      string `json:"audience"`
 	Role          string `json:"role"`
-	Participant   string `json:"participant"`
+	Validator     string `json:"validator"`
 	WarningDev    string `json:"warning_dev_secret"`
 	ExpiresInSec  int    `json:"expires_in_seconds,omitempty"`
 }
@@ -62,7 +62,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body", err)
 		return
 	}
-	requested, ok := participants.Pick(w, req.Participant, req.Role)
+	requested, ok := participants.Pick(w, req.Validator, req.Role)
 	if !ok {
 		return
 	}
@@ -101,7 +101,7 @@ func handleIssueJWT(w http.ResponseWriter, r *http.Request) {
 		Party:         user,
 		Audience:      audience,
 		Role:          role,
-		Participant:   role,
+		Validator:     role,
 		WarningDev:    splice.DevSecretWarning,
 		ExpiresInSec:  req.TTLSeconds,
 	})

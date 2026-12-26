@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participantflag"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/validatorflag"
 	"github.com/spf13/cobra"
 )
 
@@ -68,7 +68,7 @@ orchestration via POST /api/tokens/demo.`,
 		},
 	}
 	cmd.Flags().StringVar(&instance, "instance", "", "Instance name. Required.")
-	participantflag.Var(cmd.Flags(), &role, "app-provider", "Participant whose JWT authenticates the on-ledger provisioning.")
+	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator whose JWT authenticates the on-ledger provisioning.")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Auto-discovered from the instance when empty.")
 	cmd.Flags().BoolVar(&insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&symbol, "symbol", "DEMO", "Instrument symbol.")

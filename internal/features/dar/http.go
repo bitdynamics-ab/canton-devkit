@@ -103,7 +103,7 @@ func handleDARList(w http.ResponseWriter, r *http.Request) {
 		SchemaVersion: types.SchemaVersion,
 		Instance:      name,
 		Role:          role,
-		Participant:   role,
+		Validator:     role,
 		Dars:          rows,
 	})
 }
@@ -127,19 +127,19 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawRoles := r.MultipartForm.Value["participants"]
+	rawRoles := r.MultipartForm.Value["validators"]
 	if legacy := r.MultipartForm.Value["roles"]; len(legacy) > 0 {
 		if len(rawRoles) > 0 && !slices.Equal(rawRoles, legacy) {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
-				"participants and roles disagree",
-				"send the target participants in one field")
+				"validators and roles disagree",
+				"send the target validators in one field")
 			return
 		}
 		rawRoles = legacy
 	}
 	if len(rawRoles) == 0 {
-		single, ok := participants.Pick(w, strings.TrimSpace(r.FormValue("participant")), strings.TrimSpace(r.FormValue("role")))
+		single, ok := participants.Pick(w, strings.TrimSpace(r.FormValue("validator")), strings.TrimSpace(r.FormValue("role")))
 		if !ok {
 			return
 		}
@@ -161,8 +161,8 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	if len(roles) == 0 && !useDefault {
 		httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 			httpjson.ErrCodeInvalidRequest,
-			"no target participants selected",
-			"pass `roles` (repeated) or `role` with a participant name")
+			"no target validators selected",
+			"pass `validators` (repeated) or `validator` with a validator name")
 		return
 	}
 
@@ -226,7 +226,7 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(i int, role string) {
 			defer wg.Done()
-			res := types.DARUploadRoleResult{Role: role, Participant: role}
+			res := types.DARUploadRoleResult{Role: role, Validator: role}
 			cfg, err := darops.ResolveParticipant(state, role, "", true)
 			if err != nil {
 				res.Error = err.Error()

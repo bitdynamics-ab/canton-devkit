@@ -329,11 +329,11 @@ func TestBuildEnvExport_ParticipantListAndDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildEnvExport: %v", err)
 	}
-	if got := ex.Vars["CANTON_PARTICIPANTS"]; got != "app-provider,app-user,sv" {
-		t.Errorf("CANTON_PARTICIPANTS = %q", got)
+	if got := ex.Vars["CANTON_VALIDATORS"]; got != "app-provider,app-user,sv" {
+		t.Errorf("CANTON_VALIDATORS = %q", got)
 	}
-	if got := ex.Vars["CANTON_DEFAULT_PARTICIPANT"]; got != "app-provider" {
-		t.Errorf("CANTON_DEFAULT_PARTICIPANT = %q", got)
+	if got := ex.Vars["CANTON_DEFAULT_VALIDATOR"]; got != "app-provider" {
+		t.Errorf("CANTON_DEFAULT_VALIDATOR = %q", got)
 	}
 }
 
@@ -360,8 +360,8 @@ func TestBuildEnvExport_FollowsTheTopologyParticipants(t *testing.T) {
 		t.Fatalf("BuildEnvExport: %v", err)
 	}
 	want := map[string]string{
-		"CANTON_PARTICIPANTS":              "alpha,beta",
-		"CANTON_DEFAULT_PARTICIPANT":       "beta",
+		"CANTON_VALIDATORS":                "alpha,beta",
+		"CANTON_DEFAULT_VALIDATOR":         "beta",
 		"CANTON_ALPHA_JSON_LEDGER_API_URL": "http://json-ledger-api.alpha.gen.localhost:4600",
 		"CANTON_BETA_GRPC_LEDGER_API_URL":  "grpc-ledger-api.beta.gen.localhost:4700",
 		"CANTON_JSON_LEDGER_API_URL":       "http://json-ledger-api.beta.gen.localhost:4700",
