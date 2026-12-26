@@ -71,6 +71,15 @@ orchestrates Docker) but are untested — `localnet doctor` warns on
 unsupported platforms. See the compatibility matrix in
 [getting-started.md](getting-started.md#4-compatibility-matrix).
 
+### Can my browser app call the JSON Ledger API directly?
+
+Yes, from any origin and with an `Authorization` header. Use the
+`CANTON_<VALIDATOR>_JSON_LEDGER_API_URL` values from `localnet env`. An
+instance created by an older DevKit needs another `localnet up` first.
+
+LocalNet tokens are signed with a public dev secret, so any website you
+open can also reach a running LocalNet. Do not keep real data in one.
+
 ## Versions
 
 ### What does `--version latest` give me?

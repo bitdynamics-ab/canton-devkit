@@ -321,6 +321,63 @@ func TestWriteNginxVhostOverlay_SVLedgerRoutes(t *testing.T) {
 	}
 }
 
+func TestWriteNginxVhostOverlay_JSONLedgerVhostsAnswerCORSPreflight(t *testing.T) {
+	tmp := t.TempDir()
+	nginxDir := filepath.Join(tmp, "nginx")
+	if err := os.MkdirAll(nginxDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cors := filepath.Join(nginxDir, "cors-headers.conf")
+	if err := os.WriteFile(cors, []byte("written by an older devkit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path, err := WriteNginxVhostOverlay(tmp, "localnet-2", builtinParticipants(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	overlay, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirMount := strings.Index(string(overlay), ":/etc/nginx/includes\n")
+	fileMount := strings.Index(string(overlay), filepath.ToSlash(cors)+":/etc/nginx/includes/cors-headers.conf\n")
+	if dirMount < 0 || fileMount < dirMount {
+		t.Errorf("cors-headers.conf must be mounted over the upstream includes\n%s", overlay)
+	}
+
+	body, err := os.ReadFile(cors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Access-Control-Allow-Origin * always;",
+		`Access-Control-Allow-Headers "Authorization, *" always;`,
+		"if ($request_method = OPTIONS)",
+		"return 204;",
+	} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("cors-headers.conf missing %q\n%s", want, body)
+		}
+	}
+
+	for name, server := range map[string]string{
+		"app-user.conf":     "${VHOST_JSON_LEDGER_APP_USER}",
+		"app-provider.conf": "${VHOST_JSON_LEDGER_APP_PROVIDER}",
+		"sv.ledger.conf":    "${VHOST_JSON_LEDGER_SV}",
+	} {
+		conf, err := os.ReadFile(filepath.Join(nginxDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, block, found := strings.Cut(string(conf), "server_name "+server+";")
+		block, _, _ = strings.Cut(block, "\nserver {")
+		if !found || !strings.Contains(block, "include /etc/nginx/includes/cors-headers.conf;") {
+			t.Errorf("%s: %s does not include cors-headers.conf", name, server)
+		}
+	}
+}
+
 func TestWriteNginxVhostOverlay_RejectsEmptyDataDir(t *testing.T) {
 	if _, err := WriteNginxVhostOverlay("", "localnet-2", builtinParticipants(), nil); err == nil {
 		t.Error("expected error for empty dataDir")

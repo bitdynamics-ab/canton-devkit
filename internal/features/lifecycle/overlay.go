@@ -196,7 +196,10 @@ func WriteLoopbackPortsOverlay(dataDir string, ps []registry.Participant, bindIP
 	return path, nil
 }
 
-const nginxTuningConfName = "00-devkit-tuning.conf"
+const (
+	nginxTuningConfName = "00-devkit-tuning.conf"
+	nginxCORSConfName   = "cors-headers.conf"
+)
 
 func walletVHostForKey(key, instance string, ps []registry.Participant) string {
 	for _, p := range ps {
@@ -254,12 +257,14 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, ps []registry.Particip
 		served = append(served, p)
 	}
 
-	tuning, err := fs.ReadFile(assets.FS, "nginx/"+nginxTuningConfName)
-	if err != nil {
-		return "", fmt.Errorf("read embedded nginx/%s: %w", nginxTuningConfName, err)
-	}
-	if err := os.WriteFile(filepath.Join(nginxDir, nginxTuningConfName), tuning, 0o644); err != nil {
-		return "", fmt.Errorf("materialize nginx/%s: %w", nginxTuningConfName, err)
+	for _, name := range []string{nginxTuningConfName, nginxCORSConfName} {
+		data, err := fs.ReadFile(assets.FS, "nginx/"+name)
+		if err != nil {
+			return "", fmt.Errorf("read embedded nginx/%s: %w", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(nginxDir, name), data, 0o644); err != nil {
+			return "", fmt.Errorf("materialize nginx/%s: %w", name, err)
+		}
 	}
 
 	var b strings.Builder
@@ -295,6 +300,7 @@ func WriteNginxVhostOverlay(dataDir, instanceName string, ps []registry.Particip
 	}
 	fmt.Fprintf(&b, "      - %s/%s:/etc/nginx/conf.d/%s\n", filepath.ToSlash(nginxDir), nginxTuningConfName, nginxTuningConfName)
 	b.WriteString("      - ${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes\n")
+	fmt.Fprintf(&b, "      - %s/%s:/etc/nginx/includes/%s\n", filepath.ToSlash(nginxDir), nginxCORSConfName, nginxCORSConfName)
 
 	path := filepath.Join(dataDir, "nginx-vhosts.yaml")
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
