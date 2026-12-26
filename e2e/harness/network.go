@@ -60,6 +60,39 @@ func ProbeJSONLedger(base string) error {
 	return ProbeHTTP(strings.TrimRight(base, "/") + "/v2/version")
 }
 
+func ProbeBrowserAccess(base string) error {
+	target := strings.TrimRight(base, "/") + "/v2/state/ledger-end"
+	for method, want := range map[string]int{
+		http.MethodOptions: http.StatusNoContent,
+		http.MethodGet:     http.StatusUnauthorized,
+	} {
+		req, err := http.NewRequest(method, target, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Origin", "http://localhost:3000")
+		if method == http.MethodOptions {
+			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+			req.Header.Set("Access-Control-Request-Headers", "authorization")
+		}
+		resp, err := localClient.Do(req)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			return fmt.Errorf("%s %s from a browser: HTTP %d, want %d", method, target, resp.StatusCode, want)
+		}
+		if got := resp.Header.Values("Access-Control-Allow-Origin"); len(got) != 1 || got[0] != "*" {
+			return fmt.Errorf("%s %s: Access-Control-Allow-Origin = %q, want one *", method, target, got)
+		}
+		if got := resp.Header.Get("Access-Control-Allow-Headers"); !strings.Contains(strings.ToLower(got), "authorization") {
+			return fmt.Errorf("%s %s: Access-Control-Allow-Headers = %q, want Authorization", method, target, got)
+		}
+	}
+	return nil
+}
+
 func ProbeGRPCLedger(target string) error {
 	conn, err := grpc.NewClient("passthrough:///"+target,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -85,7 +118,10 @@ func ProbeEndpoint(key, raw string) error {
 	}
 	switch {
 	case u.Scheme == "http" && strings.HasPrefix(key, "participant_json_"):
-		return ProbeJSONLedger(raw)
+		if err := ProbeJSONLedger(raw); err != nil {
+			return err
+		}
+		return ProbeBrowserAccess(raw)
 	case u.Scheme == "http":
 		return ProbeHTTP(raw)
 	case u.Scheme == "grpc":

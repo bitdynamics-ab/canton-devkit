@@ -32,6 +32,7 @@ import "embed"
 //	grafana/provisioning/datasources/prometheus.yaml
 //	nginx/app-provider.conf
 //	nginx/app-user.conf
+//	nginx/cors-headers.conf
 //	nginx/sv.conf
 //
 //go:embed all:compose all:grafana all:nginx
