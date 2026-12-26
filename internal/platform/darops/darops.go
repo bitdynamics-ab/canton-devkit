@@ -2,12 +2,12 @@ package darops
 
 import (
 	"context"
-	"errors"
 	"strconv"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"google.golang.org/grpc"
@@ -58,63 +58,54 @@ type PackageLister interface {
 
 var _ PackageLister = adminproto.PackageServiceClient(nil)
 
-type Dialer func(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error)
+type VettingReader func(ctx context.Context, endpoint, token string) (map[string]bool, error)
 
-func DialAdmin(ctx context.Context, cfg admin.Config) (PackageLister, func() error, error) {
-	client, err := admin.Connect(ctx, cfg)
+func ReadVettedPackages(ctx context.Context, endpoint, token string) (map[string]bool, error) {
+	client, err := ledger.Dial(ctx, ledger.DialOptions{
+		Endpoint: endpoint, Token: ledger.StaticToken(token), PlainText: true,
+	})
 	if err != nil {
-		return nil, func() error { return nil }, err
+		return nil, err
 	}
-	return client.Package, client.Close, nil
+	defer func() { _ = client.Close() }()
+	return client.VettedPackages(ctx)
 }
 
-func isVetted(dars []*adminproto.DarDescription, mainID string) bool {
-	for _, d := range dars {
-		if d.GetMain() == mainID {
-			return true
-		}
-	}
-	return false
+type Vetting []participantVetting
+
+type participantVetting struct {
+	participant string
+	packages    map[string]bool
+	err         string
 }
 
-func ListVetting(ctx context.Context, dial Dialer, state *registry.State, mainID string) []types.DARVettingRow {
-	names := participants.Names(state)
-	rows := make([]types.DARVettingRow, 0, len(names))
-	for _, role := range names {
-		row := types.DARVettingRow{Role: role, Participant: role}
-		cfg, err := ResolveParticipant(state, role, "", true)
-		if err != nil {
-			row.Error = shortResolveError(err)
-			rows = append(rows, row)
-			continue
+func ReadVetting(ctx context.Context, read VettingReader, state *registry.State) Vetting {
+	var out Vetting
+	for _, p := range participants.List(state) {
+		row := participantVetting{participant: p.Name}
+		port, token := p.Ports[registry.PortLedger], p.Auth.JWT
+		var err error
+		switch {
+		case port == 0:
+			row.err = "port not recorded"
+		case token == "":
+			row.err = "no JWT"
+		default:
+			if row.packages, err = read(ctx, "localhost:"+strconv.Itoa(port), token); err != nil {
+				row.err = "read vetting: " + err.Error()
+			}
 		}
-		lister, closeFn, err := dial(ctx, cfg)
-		if err != nil {
-			row.Error = "dial: " + err.Error()
-			rows = append(rows, row)
-			continue
-		}
-		resp, lerr := lister.ListDars(ctx, &adminproto.ListDarsRequest{})
-		_ = closeFn()
-		if lerr != nil {
-			row.Error = "list: " + lerr.Error()
-			rows = append(rows, row)
-			continue
-		}
-		row.Vetted = isVetted(resp.GetDars(), mainID)
-		rows = append(rows, row)
+		out = append(out, row)
+	}
+	return out
+}
+
+func (v Vetting) Rows(mainID string) []types.DARVettingRow {
+	rows := make([]types.DARVettingRow, 0, len(v))
+	for _, p := range v {
+		rows = append(rows, types.DARVettingRow{
+			Role: p.participant, Participant: p.participant, Vetted: p.packages[mainID], Error: p.err,
+		})
 	}
 	return rows
-}
-
-func shortResolveError(err error) string {
-	var portErr *ErrPortNotRecorded
-	if errors.As(err, &portErr) {
-		return "port not recorded"
-	}
-	var credErr *ErrNoCredential
-	if errors.As(err, &credErr) {
-		return "no JWT"
-	}
-	return err.Error()
 }

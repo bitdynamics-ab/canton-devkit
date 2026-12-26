@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"maps"
 	"net"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type fakeUnaryServer struct {
@@ -23,6 +25,7 @@ type fakeUnaryServer struct {
 	adminv2.UnimplementedPackageManagementServiceServer
 
 	packagesList     *lapiv2.ListPackagesResponse
+	vetted           func(*lapiv2.ListVettedPackagesRequest) *lapiv2.ListVettedPackagesResponse
 	apiVersion       *lapiv2.GetLedgerApiVersionResponse
 	knownParties     *adminv2.ListKnownPartiesResponse
 	participantId    *adminv2.GetParticipantIdResponse
@@ -33,6 +36,9 @@ type fakeUnaryServer struct {
 
 func (f *fakeUnaryServer) ListPackages(context.Context, *lapiv2.ListPackagesRequest) (*lapiv2.ListPackagesResponse, error) {
 	return f.packagesList, nil
+}
+func (f *fakeUnaryServer) ListVettedPackages(_ context.Context, r *lapiv2.ListVettedPackagesRequest) (*lapiv2.ListVettedPackagesResponse, error) {
+	return f.vetted(r), nil
 }
 func (f *fakeUnaryServer) GetPackage(context.Context, *lapiv2.GetPackageRequest) (*lapiv2.GetPackageResponse, error) {
 	return f.getPackage, nil
@@ -179,5 +185,32 @@ func TestUnaries_RoundTrip(t *testing.T) {
 				t.Errorf("%s: %v", c.name, err)
 			}
 		})
+	}
+}
+
+func TestVettedPackages(t *testing.T) {
+	client, fake, stop := newUnaryTestClient(t)
+	defer stop()
+	fake.participantId = &adminv2.GetParticipantIdResponse{ParticipantId: "participant::self"}
+	later, earlier := timestamppb.New(time.Now().Add(time.Hour)), timestamppb.New(time.Now().Add(-time.Hour))
+	page := func(next string, packages ...*lapiv2.VettedPackage) *lapiv2.ListVettedPackagesResponse {
+		return &lapiv2.ListVettedPackagesResponse{
+			VettedPackages: []*lapiv2.VettedPackages{{Packages: packages}}, NextPageToken: next,
+		}
+	}
+	fake.vetted = func(r *lapiv2.ListVettedPackagesRequest) *lapiv2.ListVettedPackagesResponse {
+		if ids := r.GetTopologyStateFilter().GetParticipantIds(); len(ids) != 1 || ids[0] != "participant::self" {
+			t.Errorf("asked about participants %v", ids)
+		}
+		if r.GetPageToken() == "" {
+			return page("more", &lapiv2.VettedPackage{PackageId: "a"},
+				&lapiv2.VettedPackage{PackageId: "not-yet", ValidFromInclusive: later})
+		}
+		return page("", &lapiv2.VettedPackage{PackageId: "b", ValidFromInclusive: earlier, ValidUntilExclusive: later},
+			&lapiv2.VettedPackage{PackageId: "expired", ValidUntilExclusive: earlier})
+	}
+	got, err := client.VettedPackages(context.Background())
+	if want := map[string]bool{"a": true, "b": true}; err != nil || !maps.Equal(got, want) {
+		t.Errorf("vetted = %v, %v; want %v", got, err, want)
 	}
 }

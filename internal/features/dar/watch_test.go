@@ -1,10 +1,15 @@
 package dar
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpsec"
 )
 
 func writeFile(t *testing.T, root, rel, content string, mtime time.Time) string {
@@ -100,5 +105,19 @@ func TestIsWatchedSource(t *testing.T) {
 		if got := isWatchedSource(name); got != want {
 			t.Errorf("isWatchedSource(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestWatchPublisher_PassesTheWebUIOriginCheck(t *testing.T) {
+	var refused error
+	received := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		received++
+		refused = httpsec.CheckOriginAgainstHost(r.Header.Get("Origin"), r.Header.Get("Referer"), r.Host)
+	}))
+	defer srv.Close()
+	newWatchPublisher(srv.URL+"/", "demo").emit(t.Context(), "watch_started", "", "", io.Discard)
+	if received != 1 || refused != nil {
+		t.Errorf("received %d events, origin check: %v", received, refused)
 	}
 }
