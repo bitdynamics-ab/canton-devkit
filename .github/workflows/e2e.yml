@@ -28,7 +28,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - name: Run on the run-e2e label or a change to e2e, Splice or packaging
+      - name: Run on the run-e2e label or a change to e2e, lifecycle, Docker, Splice or packaging
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +38,7 @@ jobs:
           run=true
           if [ -n "$PR" ] && [ "$LABELED" != true ]; then
             files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
-            grep -E '^(e2e/|internal/platform/splice/|packaging/|\.github/workflows/e2e\.yml$|scripts/ci/measure-resources\.sh$)' <<< "$files" || run=false
+            grep -E '^(e2e/|internal/features/lifecycle/|internal/platform/(docker|splice)/|packaging/|\.github/workflows/e2e\.yml$|scripts/ci/measure-resources\.sh$)' <<< "$files" || run=false
           fi
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 

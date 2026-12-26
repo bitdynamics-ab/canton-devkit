@@ -62,7 +62,7 @@ set, a missing tool fails the journey.
 on its own GitHub-hosted runner:
 
 - nightly, and on demand
-- on PRs that change `e2e/`, `packaging/`, or the Splice catalogue and adapters
+- on PRs that change `e2e/`, `packaging/`, `internal/features/lifecycle/`, `internal/platform/docker/`, or `internal/platform/splice/`
 - on any PR with the `run-e2e` label
 
 The summary of each run lists the commands and routes in `SURFACE.txt` that a
