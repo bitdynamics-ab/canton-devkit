@@ -12,6 +12,7 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). It is the source of truth for proje
 - When a change adds a filter, skip, permission, or deletion, state what happens to unrecognised input and on failure before implementing. Recommend the fail-safe option, even if the request implies the other one (see CONTRIBUTING "Fail safe by default").
 - Before review, run `/no-comments` on the diff.
 - Prefer the smallest change that satisfies CONTRIBUTING; do not expand scope.
+- DevKit Extension work follows the [approved proposal](https://github.com/canton-foundation/canton-dev-fund/blob/main/rfps/protocol-infrastructure-scalability-resilience/2026-09-BitDynamics-devkit-multi-synchronizer-proposal.md). Read the section and acceptance criteria for the feature first, and raise any conflict before implementing. The original DevKit proposal is delivered; do not track deviations from it.
 
 ## Architecture
 
