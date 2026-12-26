@@ -21,8 +21,8 @@ var allowedCounters = map[string]map[string]struct{}{
 
 var commandVerbs = []string{
 	"up", "down", "restart", "status", "list", "doctor", "logs", "env",
-	"creds", "remove", "clean", "snapshot", "restore", "versions", "ui", "container",
-	"refresh", "metrics", "contracts", "tx", "dar", "skills", "telemetry",
+	"creds", "remove", "snapshot", "restore", "versions", "ui", "container",
+	"refresh", "metrics", "contracts", "tx", "dar", "skills",
 	"pause", "resume", "token", "config",
 }
 
