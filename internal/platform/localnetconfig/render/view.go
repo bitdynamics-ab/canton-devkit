@@ -1,7 +1,6 @@
 package render
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -136,18 +135,3 @@ func newView(p *types.LocalNetConfigPlan, s Shape) view {
 func onboardingSecretEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_ONBOARDING_SECRET" }
 
 func partyHintEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_PARTY_HINT" }
-
-func (v view) upstreamMultiSync() bool {
-	if len(v.Generated) > 0 || len(v.Dedicated) != 1 || v.Dedicated[0].Name != localnetconfig.AppSynchronizer {
-		return false
-	}
-	var members []string
-	for _, l := range v.Links {
-		if l.Priority != 0 {
-			return false
-		}
-		members = append(members, l.Participant)
-	}
-	slices.Sort(members)
-	return slices.Equal(members, []string{localnetconfig.AppProvider, localnetconfig.AppUser})
-}
