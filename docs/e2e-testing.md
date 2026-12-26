@@ -12,6 +12,7 @@ the ledger, and a request to every published URL.
 |---|---|---|---|
 | `TestLifecycleCLI`, `TestLifecycleWeb` | `./e2e/lifecycle` | Docker | the LocalNet lifecycle, through the CLI and the Web UI API |
 | `TestObservabilityShared` | `./e2e/observability` | Docker | the shared Prometheus and Grafana stack |
+| `TestDAR` | `./e2e/dar` | Docker, `dpm` | building, uploading, vetting, inspecting, watching and removing DARs, through the CLI and the Web UI API |
 | `TestDPMProject` | `./e2e/dpm` | `dpm` | DevKit installed as a DPM component in a Daml project |
 
 Journeys that start a LocalNet use the newest stable Splice release in the

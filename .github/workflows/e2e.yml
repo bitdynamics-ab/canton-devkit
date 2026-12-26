@@ -72,6 +72,7 @@ jobs:
           CGO_ENABLED=0 go test -c -o bin/lifecycle.test ./e2e/lifecycle
           CGO_ENABLED=0 go test -c -o bin/observability.test ./e2e/observability
           CGO_ENABLED=0 go test -c -o bin/dpm.test ./e2e/dpm
+          CGO_ENABLED=0 go test -c -o bin/dar.test ./e2e/dar
           CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
           cp SURFACE.txt packaging/component.yaml.tmpl scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
@@ -104,6 +105,9 @@ jobs:
           - journey: dpm-project
             suite: dpm
             test: TestDPMProject
+          - journey: dar
+            suite: dar
+            test: TestDAR
     steps:
       - name: Download build
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
@@ -111,7 +115,7 @@ jobs:
           name: e2e-build
 
       - name: Install dpm
-        if: matrix.suite == 'dpm'
+        if: matrix.suite == 'dpm' || matrix.suite == 'dar'
         env:
           VERSION: 1.0.16
           SHA256: 387421d4b3d0e799f05cde1f5c2adc704acd2824796d436861602eb2be759874
