@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 // TestFeatureForPath pins the path→feature mapping for the adoption
@@ -19,7 +21,7 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/tokens":          "tokens",
 		"/api/tokens/RTK/mint": "tokens",
 		"/api/skills":          "skills",
-		"/api/snapshots":       "backup",
+		"/api/doctor":          "doctor",
 		"/api/instances":       "instances",
 		"/api/version":         "", // infra
 		"/api/auth/token":      "", // infra
@@ -40,19 +42,20 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/instances/demo/transactions":     "explorer",
 		"/api/instances/demo/metrics/summary":  "metrics",
 		"/api/instances/demo/tokens":           "tokens",
-		"/api/instances/demo/snapshots":        "backup",
-		"/api/instances/demo/validators":       "validators",
+		"/api/instances/demo/snapshot":         "backup",
 		// Genuine instance-lifecycle endpoints stay "instances".
 		"/api/instances/demo":              "instances",
+		"/api/instances/restore":           "instances",
 		"/api/instances/demo/down":         "instances",
 		"/api/instances/demo/recreate":     "instances",
 		"/api/instances/demo/env":          "instances",
 		"/api/instances/demo/logs":         "instances",
 		"/api/instances/demo/status":       "instances",
+		"/api/instances/demo/validators":   "instances",
 		"/api/instances/demo/containers/x": "instances",
 	}
 	for path, want := range cases {
-		if got := featureForPath(path); got != want {
+		if got := featureForPath(http.MethodGet, path); got != want {
 			t.Errorf("featureForPath(%q) = %q, want %q", path, got, want)
 		}
 	}
@@ -72,7 +75,7 @@ func TestWithFeatureTelemetry_RecordsAndPassesThrough(t *testing.T) {
 	// A feature path and an infra path both pass through unchanged;
 	// telemetry is a no-op here (no sink installed) so we assert only
 	// transparency — the recording itself is covered in the telemetry
-	// package's IncOnce test.
+	// package's incOnce test.
 	for _, path := range []string{"/api/dars", "/api/version"} {
 		reached = false
 		rec := httptest.NewRecorder()
@@ -83,5 +86,17 @@ func TestWithFeatureTelemetry_RecordsAndPassesThrough(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("status for %q = %d, want 200", path, rec.Code)
 		}
+	}
+}
+
+func TestWithFeatureTelemetry_CountsRestoreAsBackup(t *testing.T) {
+	recorded := recordingSink{}
+	telemetry.Install(recorded)
+	t.Cleanup(func() { telemetry.Install(nil) })
+
+	withFeatureTelemetry(http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodPost, "/api/instances/restore", nil))
+	if !recorded["dpm/ui_feature backup"] {
+		t.Errorf("POST /api/instances/restore recorded %v, want dpm/ui_feature backup", recorded)
 	}
 }

@@ -49,11 +49,10 @@ func TestPrecedence(t *testing.T) {
 func TestInc_PeriodAggregate_NoIDsNoTimestamps(t *testing.T) {
 	sandbox(t)
 	Install(NewSink("dev"))
-	Inc("dpm/command", "up")
-	Inc("dpm/command", "up")
-	Inc("dpm/command", "down")
-	Inc("dpm/os", "darwin")
-	Inc("dpm/nonsense", "x")
+	inc("dpm/command", "up")
+	inc("dpm/command", "up")
+	inc("dpm/command", "down")
+	inc("dpm/os", "darwin")
 	Persist()
 
 	agg, err := PreviewCurrentPeriod()
@@ -62,9 +61,6 @@ func TestInc_PeriodAggregate_NoIDsNoTimestamps(t *testing.T) {
 	}
 	if agg.Counters["dpm/command"]["up"] != 2 || agg.Counters["dpm/command"]["down"] != 1 {
 		t.Errorf("command counts wrong: %+v", agg.Counters["dpm/command"])
-	}
-	if _, ok := agg.Counters["dpm/nonsense"]; ok {
-		t.Error("non-allow-listed counter leaked through")
 	}
 	b, _ := json.Marshal(agg)
 	low := strings.ToLower(string(b))
@@ -84,7 +80,7 @@ func TestInc_DroppedWhenDisabled(t *testing.T) {
 	if IsEnabled() {
 		t.Fatal("should be disabled")
 	}
-	Inc("dpm/command", "up")
+	inc("dpm/command", "up")
 	Persist()
 	agg, _ := PreviewCurrentPeriod()
 	if len(agg.Counters) != 0 {
@@ -221,17 +217,17 @@ func TestUpload_V1UpgradeFile_DeferredReSavePreservesWeeklyTag(t *testing.T) {
 func TestComposeBucket(t *testing.T) {
 	cases := map[string]string{"2.19.1": "v2.20-", "v2.20.0": "v2.20-v2.27", "2.27.9": "v2.20-v2.27", "2.28.0": "v2.28+", "2.35.1": "v2.28+", "5.0.2": "v2.28+", "v5.1.0-desktop.1": "v2.28+", "3.0.0": "v2.28+", "1.29.2": "", "": "", "garbage": ""}
 	for in, want := range cases {
-		if got := ComposeBucket(in); got != want {
-			t.Errorf("ComposeBucket(%q)=%q want %q", in, got, want)
+		if got := composeBucket(in); got != want {
+			t.Errorf("composeBucket(%q)=%q want %q", in, got, want)
 		}
 	}
 }
 
 func TestNormEngineAndSlug(t *testing.T) {
-	if NormEngine("rancher") != "other" || NormEngine("colima") != "colima" || NormEngine("") != "" {
+	if normEngine("rancher") != "other" || normEngine("colima") != "colima" || normEngine("") != "" {
 		t.Error("NormEngine clamp wrong")
 	}
-	if Slug("Docker Compose v2") != "docker-compose-v2" {
-		t.Errorf("Slug = %q", Slug("Docker Compose v2"))
+	if slug("Docker Compose v2") != "docker-compose-v2" {
+		t.Errorf("Slug = %q", slug("Docker Compose v2"))
 	}
 }

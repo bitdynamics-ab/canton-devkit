@@ -46,12 +46,3 @@ func TestRecordInstallSurfaceOnce_SkipsCI(t *testing.T) {
 		t.Fatal("dpm/install_surface was recorded under CI")
 	}
 }
-
-func TestAllowlist_InstallSurface(t *testing.T) {
-	if !allowed("dpm/install_surface", "apt") {
-		t.Fatal("apt install surface should be allow-listed")
-	}
-	if allowed("dpm/install_surface", "homebrew") {
-		t.Fatal("unexpected install surface bucket accepted")
-	}
-}

@@ -158,8 +158,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			MinMemoryBytes:         splice.MinMemoryFor(version),
 			RecommendedMemoryBytes: splice.RecommendedMemoryFor(version),
 		})
-		telemetry.Inc("dpm/docker_engine", telemetry.NormEngine(report.DockerEngine))
-		telemetry.Inc("dpm/compose_version_bucket", telemetry.ComposeBucket(report.ComposeVersion))
+		telemetry.RecordDocker(report.DockerEngine, report.ComposeVersion)
 		report.Write(prog.Out())
 		if !report.OK() {
 			prog.FailStep(progress.StepPreflight,
