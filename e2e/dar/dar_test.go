@@ -45,7 +45,7 @@ type darRow struct {
 }
 
 type vetting struct {
-	Participant string `json:"participant"`
+	Participant string `json:"validator"`
 	Vetted      bool   `json:"vetted"`
 	Error       string `json:"error"`
 }
@@ -59,7 +59,7 @@ func TestDAR(t *testing.T) {
 
 	var v1, v2 archive
 	j.Step("build-upload builds and uploads to one participant", func() {
-		call := j.cli("build-upload", "--project", project.dir, "--participant", "app-provider")
+		call := j.cli("build-upload", "--project", project.dir, "--validator", "app-provider")
 		v1 = project.archive("1.0.0")
 		if !strings.Contains(call.Stdout, v1.id) {
 			j.Fatalf("output does not name package %s\n%s", v1.id, call.Stdout)
@@ -71,12 +71,12 @@ func TestDAR(t *testing.T) {
 
 	j.Step("both surfaces list the DAR", func() {
 		var viaCLI []darRow
-		cli := j.cli("list", "--participant", "app-provider", "--format", "json")
+		cli := j.cli("list", "--validator", "app-provider", "--format", "json")
 		cli.Decode(j.Harness, &viaCLI)
 		var viaWeb struct {
 			Dars []darRow `json:"dars"`
 		}
-		web := j.web.Get(basePath + "?participant=app-provider")
+		web := j.web.Get(basePath + "?validator=app-provider")
 		web.Decode(j.Harness, &viaWeb)
 		want := darRow{Main: v1.id, Name: packageName, Version: "1.0.0"}
 		if !slices.Contains(viaCLI, want) || !slices.Contains(viaWeb.Dars, want) || len(viaCLI) != len(viaWeb.Dars) {
@@ -109,22 +109,22 @@ func TestDAR(t *testing.T) {
 	})
 
 	j.Step("remove unvets, then deletes with --purge", func() {
-		unvet := j.cli("remove", v2.id, "--participant", "app-user")
+		unvet := j.cli("remove", v2.id, "--validator", "app-user")
 		j.requireUnusable(v2, "app-user")
 		j.requirePackage(v2, true, "app-user")
 		unvet.Verified("the package stops working but stays on the participant")
 		dars := func() []darRow {
 			var rows []darRow
-			j.cli("list", "--participant", "sv", "--format", "json").Decode(j.Harness, &rows)
+			j.cli("list", "--validator", "sv", "--format", "json").Decode(j.Harness, &rows)
 			return rows
 		}
 		removed := func(row darRow) bool { return row.Main == v2.id }
 		v3 := j.unusedArchive(project)
-		j.cli("upload", v3.path, "--participant", "sv")
+		j.cli("upload", v3.path, "--validator", "sv")
 		if !slices.ContainsFunc(dars(), func(row darRow) bool { return row.Main == v3.id }) {
 			j.Fatal("the DAR to purge was not uploaded")
 		}
-		purge := j.cli("remove", v3.id, "--participant", "sv", "--purge")
+		purge := j.cli("remove", v3.id, "--validator", "sv", "--purge")
 		if slices.ContainsFunc(dars(), func(row darRow) bool { return row.Main == v3.id }) {
 			j.Fatal("the purged DAR is still listed")
 		}
@@ -134,15 +134,15 @@ func TestDAR(t *testing.T) {
 		purge.Verified("--purge deletes the DAR and no other")
 	})
 
-	j.Step("upload --all-participants", func() {
-		call := j.cli("upload", v1.path, "--all-participants", "--synchronize")
+	j.Step("upload --all-validators", func() {
+		call := j.cli("upload", v1.path, "--all-validators", "--synchronize")
 		j.requireUsable(v1, participants...)
 		call.Verified("the package is usable on every participant")
 	})
 
 	j.Step("download returns the uploaded file", func() {
 		copied := filepath.Join(j.TempDir(), "copy.dar")
-		call := j.cli("download", v1.id, "--participant", "app-provider", "--out", copied)
+		call := j.cli("download", v1.id, "--validator", "app-provider", "--out", copied)
 		want, err := os.ReadFile(v1.path)
 		j.Must(err)
 		got, err := os.ReadFile(copied)
@@ -161,12 +161,12 @@ func TestDAR(t *testing.T) {
 			}
 		}
 		file.Verified("shows a DAR file's package, templates and choices")
-		uploaded := j.cli("info", v2.id, "--participant", "app-provider")
+		uploaded := j.cli("info", v2.id, "--validator", "app-provider")
 		if !strings.Contains(uploaded.Stdout, packageName) || !strings.Contains(uploaded.Stdout, "- Main") {
 			j.Fatalf("dar info of an uploaded package:\n%s", uploaded.Stdout)
 		}
 		uploaded.Verified("shows an uploaded package's modules")
-		inspect := j.web.Get(basePath + "/" + v2.id + "/inspect?participant=app-provider")
+		inspect := j.web.Get(basePath + "/" + v2.id + "/inspect?validator=app-provider")
 		for _, want := range []string{v2.id, `"Note"`, `"Retag"`} {
 			if !strings.Contains(string(inspect.Body), want) {
 				j.Fatalf("inspect lacks %s", want)
@@ -192,7 +192,7 @@ func TestDAR(t *testing.T) {
 				Added []string `json:"choices_added"`
 			} `json:"templates_changed"`
 		}
-		web := j.web.Get(basePath + "/diff?participant=app-provider&a=" + v1.id + "&b=" + v2.id)
+		web := j.web.Get(basePath + "/diff?validator=app-provider&a=" + v1.id + "&b=" + v2.id)
 		web.Decode(j.Harness, &uploaded)
 		if len(uploaded.Changed) != 1 || uploaded.Changed[0].Name != "Note" || !slices.Equal(uploaded.Changed[0].Added, []string{"Retag"}) {
 			j.Fatalf("web diff: %s", web.Body)
@@ -321,7 +321,7 @@ func (j *journey) webUpload(dar archive, at ...string) *harness.Response {
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	for _, p := range at {
-		j.Must(form.WriteField("participants", p))
+		j.Must(form.WriteField("validators", p))
 	}
 	part, err := form.CreateFormFile("file", filepath.Base(dar.path))
 	j.Must(err)
@@ -334,7 +334,7 @@ func (j *journey) webUpload(dar archive, at ...string) *harness.Response {
 	r := j.web.Do(http.MethodPost, basePath, form.FormDataContentType(), &body)
 	var response struct {
 		Results []struct {
-			Participant string   `json:"participant"`
+			Participant string   `json:"validator"`
 			OK          bool     `json:"ok"`
 			IDs         []string `json:"dar_ids"`
 			Error       string   `json:"error"`
@@ -366,7 +366,7 @@ func (j *journey) watch(p project) {
 	events := j.web.Subscribe("/api/dar/watch/events?instance=" + name)
 	p.setVersion("4.0.0")
 	watch := j.StartCLI("watch.log", "localnet", "dar", "watch", "--instance", name,
-		"--participant", "app-provider", "--project", p.dir, "--publish-to", j.web.URL())
+		"--validator", "app-provider", "--project", p.dir, "--publish-to", j.web.URL())
 	uploaded := func(dar archive) {
 		j.Helper()
 		j.requireUsable(dar, "app-provider")
