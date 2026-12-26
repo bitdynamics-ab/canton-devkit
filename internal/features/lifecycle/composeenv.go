@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -109,9 +110,9 @@ func profilesFromComposeFiles(files []string) []string {
 		}
 		switch base {
 		case "observability.yaml":
-			if !seen[ObservabilityProfileName] {
-				out = append(out, ObservabilityProfileName)
-				seen[ObservabilityProfileName] = true
+			if !seen[sidecars.ObservabilityProfile] {
+				out = append(out, sidecars.ObservabilityProfile)
+				seen[sidecars.ObservabilityProfile] = true
 			}
 		case "tokens-v2.yaml":
 			if !seen[TokensV2ProfileName] {

@@ -18,11 +18,11 @@ func TestSSEProgress_PublishesTypedStepEvents(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 32)
 
-	p := NewSSEProgress(hub, "demo", types.OperationUp)
+	p := NewSSEProgress(hub, "demo", opBuild)
 	p.StartStep(StepPreflight, "")
-	p.UpdateStep(StepStartServices, "11/15 containers up", 71)
-	p.FinishStep(StepStartServices, "")
-	p.FailStep(StepWaitHealthy, "Timed out", errors.New("ctx done"))
+	p.UpdateStep(stepShown, "11/15 containers up", 71)
+	p.FinishStep(stepShown, "")
+	p.FailStep(stepQuiet, "Timed out", errors.New("ctx done"))
 	p.Warn("dev secret in use")
 	p.Done("LocalNet ready")
 
@@ -53,9 +53,9 @@ func TestSSEProgress_PublishesTypedStepEvents(t *testing.T) {
 
 	want := []got{
 		{kind: "step.started", step: "preflight"},
-		{kind: "step.progress", step: "start_services", detail: "11/15 containers up", percent: 71},
-		{kind: "step.finished", step: "start_services"},
-		{kind: "step.failed", step: "wait_healthy", summary: "Timed out", cause: "ctx done"},
+		{kind: "step.progress", step: "shown_step", detail: "11/15 containers up", percent: 71},
+		{kind: "step.finished", step: "shown_step"},
+		{kind: "step.failed", step: "quiet_step", summary: "Timed out", cause: "ctx done"},
 		{kind: "warn", message: "dev secret in use"},
 		{kind: "done", detail: "LocalNet ready"},
 	}
@@ -71,7 +71,7 @@ func TestSSEProgress_IDsMonotonic(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 64)
 
-	p := NewSSEProgress(hub, "demo", types.OperationUp)
+	p := NewSSEProgress(hub, "demo", opBuild)
 	for i := 0; i < 20; i++ {
 		p.Warn(fmt.Sprintf("msg%d", i))
 	}
@@ -98,7 +98,7 @@ func TestSSEProgress_OutErrEmitOutputEvents(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 32)
 
-	p := NewSSEProgress(hub, "demo", types.OperationUp)
+	p := NewSSEProgress(hub, "demo", opBuild)
 	if _, err := p.Out().Write([]byte("ledger ready\n")); err != nil {
 		t.Fatalf("Out write: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestSSEProgress_OutWriter_EmptyAndWhitespaceWritesSkipped(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 8)
 
-	p := NewSSEProgress(hub, "demo", types.OperationUp)
+	p := NewSSEProgress(hub, "demo", opBuild)
 	_, _ = p.Out().Write([]byte(""))
 	_, _ = p.Out().Write([]byte("\n"))
 	_, _ = p.Out().Write([]byte("\n\n"))
@@ -163,8 +163,8 @@ func TestSSEProgress_TopicNamespaced(t *testing.T) {
 	hub.EnableBuffering(TopicFor("alpha"), 8)
 	hub.EnableBuffering(TopicFor("beta"), 8)
 
-	pa := NewSSEProgress(hub, "alpha", types.OperationUp)
-	pb := NewSSEProgress(hub, "beta", types.OperationUp)
+	pa := NewSSEProgress(hub, "alpha", opBuild)
+	pb := NewSSEProgress(hub, "beta", opBuild)
 	pa.Warn("alpha-msg")
 	pb.Warn("beta-msg")
 
@@ -189,8 +189,8 @@ func TestSSEProgress_EventsCarryTheSharedEnvelope(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 8)
 
-	p := NewSSEProgress(hub, "demo", types.OperationSnapshot)
-	p.StartStep(Step("dump_database"), "")
+	p := NewSSEProgress(hub, "demo", opSave)
+	p.StartStep(stepDump, "")
 
 	ch, cancel := hub.SubscribeWithReplay(TopicFor("demo"))
 	defer cancel()
@@ -199,7 +199,7 @@ func TestSSEProgress_EventsCarryTheSharedEnvelope(t *testing.T) {
 	if err := json.Unmarshal(events[0].Data, &ev); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if ev.SchemaVersion != types.SchemaVersion || ev.Operation != types.OperationSnapshot ||
+	if ev.SchemaVersion != types.SchemaVersion || ev.Operation != opSave ||
 		ev.Instance != "demo" || ev.Seq != 1 || ev.Time == "" {
 		t.Errorf("envelope = %+v", ev)
 	}
@@ -213,7 +213,7 @@ func TestPublishCancelled_UsesTheSharedEvent(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(TopicFor("demo"), 8)
 
-	PublishCancelled(hub, "demo", "user cancelled")
+	PublishCancelled(hub, "demo", opBuild, "user cancelled")
 
 	ch, cancel := hub.SubscribeWithReplay(TopicFor("demo"))
 	defer cancel()

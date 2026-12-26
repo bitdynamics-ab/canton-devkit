@@ -75,7 +75,7 @@ func handleRecreateInstance(hub *stream.Hub) http.HandlerFunc {
 var recreateWork = realRecreateWork
 
 func realRecreateWork(ctx context.Context, hub *stream.Hub, name, version string) {
-	prog := progress.NewSSEProgress(hub, name, types.OperationUp)
+	prog := progress.NewSSEProgress(hub, name, upOperation.Name)
 
 	var downOut, downErr bytes.Buffer
 	downExit := RunDown(ctx, &downOut, &downErr,

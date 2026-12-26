@@ -37,8 +37,8 @@ func TestRunUp_RecordsSchemaV2Fields(t *testing.T) {
 	if s.DevKitVersion != buildinfo.Version() {
 		t.Errorf("devkit_version = %q", s.DevKitVersion)
 	}
-	if s.HostBinding == nil || s.HostBinding.Mode != registry.HostBindingLoopback || s.Host == nil || s.Host.Kind != registry.HostKindLocal {
-		t.Errorf("host_binding/host = %+v/%+v", s.HostBinding, s.Host)
+	if s.HostBinding == nil || s.HostBinding.Mode != registry.HostBindingLoopback {
+		t.Errorf("host_binding = %+v", s.HostBinding)
 	}
 
 	generators := map[string]string{}
@@ -63,9 +63,9 @@ func TestRunUp_RecordsSchemaV2Fields(t *testing.T) {
 	for _, st := range s.LastUpTimings {
 		steps = append(steps, st.Step)
 	}
-	for _, want := range []progress.Step{progress.StepResolveVersion, progress.StepAcquireLock, progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy, progress.StepCaptureJWTs} {
-		if !slices.Contains(steps, string(want)) {
-			t.Errorf("last_up_timings missing %s: %v", want, steps)
+	for _, want := range []progress.Step{stepResolveVersion, stepAcquireLock, stepFetchSplice, stepPersistState, stepStartServices, stepWaitHealthy, stepCaptureJWTs} {
+		if !slices.Contains(steps, want.Name) {
+			t.Errorf("last_up_timings missing %s: %v", want.Name, steps)
 		}
 	}
 
@@ -78,13 +78,16 @@ func TestRunUp_RecordsSchemaV2Fields(t *testing.T) {
 	}
 }
 
-func TestSidecarProfilesMatchObservabilityProfiles(t *testing.T) {
-	want := []string{ObservabilityProfileName, PrometheusProfileName, GrafanaProfileName}
-	got := registry.SidecarProfiles()
-	slices.Sort(want)
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		t.Errorf("registry.SidecarProfiles() = %v, want the observability profiles %v", got, want)
+func TestOnlyTopologyProfilesChangeTheFingerprint(t *testing.T) {
+	topologyProfiles := []string{TokensV2ProfileName}
+	fingerprint := func(profiles ...string) string {
+		return registry.BuiltinTopology("0.10.2", profiles, nil, nil).Fingerprint
+	}
+	for _, p := range Feature().Profiles {
+		changes := fingerprint(p) != fingerprint()
+		if want := slices.Contains(topologyProfiles, p); changes != want {
+			t.Errorf("profile %q changes the topology fingerprint = %v, want %v; list a sidecar in sidecars.Profiles, or a topology profile in this test", p, changes, want)
+		}
 	}
 }
 

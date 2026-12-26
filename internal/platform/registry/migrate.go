@@ -25,9 +25,6 @@ func ensureV2(s *State) {
 	if s.HostBinding == nil {
 		s.HostBinding = &HostBinding{Mode: HostBindingLoopback}
 	}
-	if s.Host == nil {
-		s.Host = &Host{Kind: HostKindLocal}
-	}
 	s.Topology.SyncBuiltinParticipants(s.Ports, s.Credentials)
 }
 

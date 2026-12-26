@@ -86,7 +86,7 @@ func runDownWithProgress(ctx context.Context, prog progress.Progress, opts *Down
 	if err := releaseSharedObservability(ctx, state); err != nil {
 		_, _ = fmt.Fprintf(errw, "Warning: shared observability: %s\n", err)
 	}
-	steps.Start(progress.StepStopServices, state.ComposeProject)
+	steps.Start(stepStopServices, state.ComposeProject)
 	if err := runner.Stop(ctx, false); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose down — retry once the host is idle")

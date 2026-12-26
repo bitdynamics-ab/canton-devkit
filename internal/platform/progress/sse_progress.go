@@ -43,11 +43,11 @@ func publish(hub *stream.Hub, topic string, ev types.ProgressEvent) {
 	})
 }
 
-func PublishCancelled(hub *stream.Hub, name, reason string) {
+func PublishCancelled(hub *stream.Hub, name string, op types.Operation, reason string) {
 	publish(hub, TopicFor(name), types.ProgressEvent{
 		SchemaVersion: types.SchemaVersion,
 		Time:          time.Now().UTC().Format(time.RFC3339Nano),
-		Operation:     types.OperationUp,
+		Operation:     op,
 		Instance:      name,
 		Kind:          types.ProgressCancelled,
 		Reason:        reason,

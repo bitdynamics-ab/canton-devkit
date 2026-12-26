@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 func TestExpandObservabilityProfiles(t *testing.T) {
@@ -39,14 +40,14 @@ func TestExpandObservabilityProfiles(t *testing.T) {
 }
 
 func TestObservabilityProfileConstants(t *testing.T) {
-	if ObservabilityProfileName != "observability" {
-		t.Errorf("ObservabilityProfileName = %q; legacy users rely on this exact string", ObservabilityProfileName)
+	if sidecars.ObservabilityProfile != "observability" {
+		t.Errorf("sidecars.ObservabilityProfile = %q; legacy users rely on this exact string", sidecars.ObservabilityProfile)
 	}
-	if PrometheusProfileName != "prometheus" {
-		t.Errorf("PrometheusProfileName = %q; want %q", PrometheusProfileName, "prometheus")
+	if sidecars.PrometheusProfile != "prometheus" {
+		t.Errorf("sidecars.PrometheusProfile = %q; want %q", sidecars.PrometheusProfile, "prometheus")
 	}
-	if GrafanaProfileName != "grafana" {
-		t.Errorf("GrafanaProfileName = %q; want %q", GrafanaProfileName, "grafana")
+	if sidecars.GrafanaProfile != "grafana" {
+		t.Errorf("sidecars.GrafanaProfile = %q; want %q", sidecars.GrafanaProfile, "grafana")
 	}
 }
 

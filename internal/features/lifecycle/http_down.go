@@ -11,7 +11,6 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -55,7 +54,7 @@ func handleDownInstance(hub *stream.Hub) http.HandlerFunc {
 		defer cancel()
 
 		var errBuf bytes.Buffer
-		prog, finish := progress.StartOperation(hub, name, types.OperationDown, &errBuf, jobs.Active(name))
+		prog, finish := progress.StartOperation(hub, name, downOperation.Name, &errBuf, jobs.Active(name))
 		exit := runDownWithProgress(ctx, prog, &DownOptions{
 			Name: name,
 		})

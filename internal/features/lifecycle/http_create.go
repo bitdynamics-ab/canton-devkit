@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
@@ -119,7 +120,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 		if req.PortBase != 0 {
 			nPorts := len(uiports.EnvVars())
 			for _, p := range req.Profiles {
-				if p == ObservabilityProfileName {
+				if p == sidecars.ObservabilityProfile {
 					nPorts += len(ObservabilityPortEnvVars())
 				}
 			}
@@ -143,7 +144,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			defer hub.ClearBuffer(topic)
 			defer jobs.Unregister(req.Name)
 
-			prog := progress.NewSSEProgress(hub, req.Name, types.OperationUp)
+			prog := progress.NewSSEProgress(hub, req.Name, upOperation.Name)
 			exitCode := runUp(jobCtx, prog, opts)
 			log.Printf("create instance %q: exit_code=%d", req.Name, exitCode)
 		}()

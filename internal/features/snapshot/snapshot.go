@@ -163,7 +163,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 				"Run `localnet up %s` first.", name, name)
 	}
 
-	steps.Start(progress.StepQuiesce, state.ComposeProject)
+	steps.Start(stepQuiesce, state.ComposeProject)
 	pg, err := archiverFn.ResolvePostgres(ctx, state.ComposeProject)
 	if err != nil {
 		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("locate Postgres for %q: %w", state.ComposeProject, err))
@@ -181,7 +181,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 	defer resume()
 	_, _ = fmt.Fprintln(out, term.Step(term.StepCheck, "Paused writers", "consistent capture", ""))
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Dumping Postgres", pg.Container, ""))
-	steps.Start(progress.StepDumpDatabase, pg.Container)
+	steps.Start(stepDumpDatabase, pg.Container)
 
 	tmp := dest + ".tmp"
 	f, err := os.Create(tmp)
@@ -221,7 +221,7 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 		},
 	}
 
-	steps.Start(progress.StepWriteArchive, dest)
+	steps.Start(stepWriteArchive, dest)
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
 
@@ -358,7 +358,7 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 	failf := func(code int, format string, args ...any) (*restoredDatabase, error) {
 		return nil, exitcode.ExitCodeError(steps.Exitf(code, format, args...))
 	}
-	steps.Start(progress.StepValidateArchive, src)
+	steps.Start(stepValidateArchive, src)
 
 	f, err := os.Open(src)
 	if err != nil {
@@ -476,7 +476,7 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 
 	volume := toWrite.ComposeProject + "_" + meta.Database.VolumeSuffix
 	_, _ = fmt.Fprintln(out, term.Step(term.StepBusy, "Restoring database", volume, ""))
-	steps.Start(progress.StepRestoreDatabase, volume)
+	steps.Start(stepRestoreDatabase, volume)
 
 	hasher := sha256.New()
 	tee := io.TeeReader(io.LimitReader(tr, hdr.Size), hasher)

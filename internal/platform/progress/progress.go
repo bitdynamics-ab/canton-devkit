@@ -4,53 +4,23 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
-
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/term"
 )
 
-type Step string
-
-const (
-	StepResolveVersion Step = "resolve_version"
-	StepAcquireLock    Step = "acquire_lock"
-	StepPreflight      Step = "preflight"
-	StepFetchSplice    Step = "fetch_splice"
-	StepPersistState   Step = "persist_state"
-	StepStartServices  Step = "start_services"
-	StepWaitHealthy    Step = "wait_healthy"
-	StepCaptureJWTs    Step = "capture_jwts"
-)
-
-const (
-	StepStopServices    Step = "stop_services"
-	StepQuiesce         Step = "quiesce"
-	StepDumpDatabase    Step = "dump_database"
-	StepWriteArchive    Step = "write_archive"
-	StepValidateArchive Step = "validate_archive"
-	StepRestoreDatabase Step = "restore_database"
-)
-
-func DownSteps() []Step { return []Step{StepPreflight, StepStopServices} }
-
-func SnapshotSteps() []Step {
-	return []Step{StepPreflight, StepQuiesce, StepDumpDatabase, StepWriteArchive}
+type Step struct {
+	Name        string
+	Label       string
+	ShownInText bool
 }
 
-func RestoreSteps() []Step { return []Step{StepPreflight, StepValidateArchive, StepRestoreDatabase} }
-
-func UpSteps() []Step {
-	return []Step{
-		StepResolveVersion,
-		StepAcquireLock,
-		StepPreflight,
-		StepFetchSplice,
-		StepPersistState,
-		StepStartServices,
-		StepWaitHealthy,
-		StepCaptureJWTs,
-	}
+type Operation struct {
+	Name  types.Operation
+	Steps []Step
 }
+
+var StepPreflight = Step{Name: "preflight", Label: "Running preflight checks", ShownInText: true}
 
 type Progress interface {
 	StartStep(step Step, detail string)
@@ -77,35 +47,11 @@ func NewTextProgress(out, errw io.Writer) *TextProgress {
 	}
 }
 
-var stepLabel = map[Step]string{
-	StepResolveVersion: "Resolving version + adapter",
-	StepAcquireLock:    "Acquiring instance lock",
-	StepPreflight:      "Running preflight checks",
-	StepFetchSplice:    "Fetching Splice LocalNet",
-	StepPersistState:   "Persisting state + writing overlay",
-	StepStartServices:  "Starting services",
-	StepWaitHealthy:    "Waiting for services to become healthy",
-	StepCaptureJWTs:    "Capturing JWTs · registering endpoints",
-
-	StepStopServices:    "Stopping services",
-	StepQuiesce:         "Pausing writers",
-	StepDumpDatabase:    "Dumping Postgres",
-	StepWriteArchive:    "Writing archive",
-	StepValidateArchive: "Validating archive",
-	StepRestoreDatabase: "Restoring database",
-}
-
-var textVisibleSteps = map[Step]bool{
-	StepPreflight:     true,
-	StepStartServices: true,
-	StepWaitHealthy:   true,
-}
-
 func (t *TextProgress) StartStep(step Step, detail string) {
-	if !textVisibleSteps[step] {
+	if !step.ShownInText {
 		return
 	}
-	label := labelFor(step)
+	label := step.Label
 	if !t.tty {
 		if detail == "" {
 			_, _ = fmt.Fprintf(t.OutW, "%s...\n", label)
@@ -155,15 +101,6 @@ func (t *TextProgress) Done(detail string) {
 func (t *TextProgress) Out() io.Writer { return t.OutW }
 
 func (t *TextProgress) Err() io.Writer { return t.ErrW }
-
-func StepLabel(step Step) string { return labelFor(step) }
-
-func labelFor(step Step) string {
-	if l, ok := stepLabel[step]; ok {
-		return l
-	}
-	return string(step)
-}
 
 type NopProgress struct{}
 

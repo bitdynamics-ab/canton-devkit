@@ -24,21 +24,12 @@ func TestTextProgress_StartStep_Styled_RendersSection(t *testing.T) {
 	}
 }
 
-func TestTextProgress_StartStep_Styled_NonVisibleSteps_NoEmit(t *testing.T) {
-	silent := []Step{
-		StepResolveVersion, StepAcquireLock, StepFetchSplice,
-		StepPersistState, StepCaptureJWTs,
-	}
-	for _, s := range silent {
-		t.Run(string(s), func(t *testing.T) {
-			var out, errw bytes.Buffer
-			p := styledProgress(&out, &errw)
-			p.StartStep(s, "")
-			if got := out.String(); got != "" {
-				t.Errorf("silent step %s emitted output in TTY mode:\n%s",
-					s, got)
-			}
-		})
+func TestTextProgress_StartStep_Styled_NonVisibleStep_NoEmit(t *testing.T) {
+	var out, errw bytes.Buffer
+	p := styledProgress(&out, &errw)
+	p.StartStep(stepQuiet, "")
+	if got := out.String(); got != "" {
+		t.Errorf("silent step emitted output in TTY mode:\n%s", got)
 	}
 }
 

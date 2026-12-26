@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
@@ -43,6 +44,14 @@ func Profiles() []string {
 		profiles = append(profiles, f.Profiles...)
 	}
 	return profiles
+}
+
+func Operations() []progress.Operation {
+	var operations []progress.Operation
+	for _, f := range features() {
+		operations = append(operations, f.Operations...)
+	}
+	return operations
 }
 
 func StartBackground(ctx context.Context) {

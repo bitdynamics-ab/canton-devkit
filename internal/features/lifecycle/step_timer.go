@@ -25,7 +25,7 @@ func (t *stepTimer) StartStep(step progress.Step, detail string) {
 
 func (t *stepTimer) FinishStep(step progress.Step, detail string) {
 	if at, ok := t.started[step]; ok {
-		t.timings = append(t.timings, registry.StepTiming{Step: string(step), Ms: t.now().Sub(at).Milliseconds()})
+		t.timings = append(t.timings, registry.StepTiming{Step: step.Name, Ms: t.now().Sub(at).Milliseconds()})
 		delete(t.started, step)
 	}
 	t.Progress.FinishStep(step, detail)

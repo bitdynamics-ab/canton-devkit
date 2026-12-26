@@ -2,13 +2,6 @@ package types
 
 type Operation string
 
-const (
-	OperationUp       Operation = "up"
-	OperationDown     Operation = "down"
-	OperationSnapshot Operation = "snapshot"
-	OperationRestore  Operation = "restore"
-)
-
 type ProgressKind string
 
 const (

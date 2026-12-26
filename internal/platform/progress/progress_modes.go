@@ -33,17 +33,14 @@ func ValidateProgressMode(mode string) error {
 	return fmt.Errorf("--progress must be one of text,json,github (got %q)", mode)
 }
 
-func NewProgress(mode string, op types.Operation, instance string, out, errw io.Writer) Progress {
+func NewProgress(mode string, op types.Operation, instance string, text Progress) Progress {
 	switch mode {
 	case ProgressModeJSON:
-		return NewJSONProgress(op, instance, out)
+		return NewJSONProgress(op, instance, text.Out())
 	case ProgressModeGitHub:
-		return NewGitHubProgress(out, errw)
+		return NewGitHubProgress(text.Out(), text.Err())
 	}
-	if op == types.OperationUp {
-		return NewTextProgress(out, errw)
-	}
-	return NewOperationTextProgress(out, errw)
+	return text
 }
 
 func NewJSONProgress(op types.Operation, instance string, w io.Writer) *EventProgress {
@@ -87,7 +84,7 @@ func (g *GitHubProgress) StartStep(step Step, detail string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.closeGroup()
-	title := labelFor(step)
+	title := step.Label
 	if detail != "" {
 		title += " (" + detail + ")"
 	}
@@ -113,7 +110,7 @@ func (g *GitHubProgress) FailStep(step Step, summary string, cause error) {
 	if cause != nil {
 		message += ": " + cause.Error()
 	}
-	_, _ = fmt.Fprintf(g.OutW, "::error title=%s::%s\n", escapeWorkflowProperty(labelFor(step)), escapeWorkflowData(message))
+	_, _ = fmt.Fprintf(g.OutW, "::error title=%s::%s\n", escapeWorkflowProperty(step.Label), escapeWorkflowData(message))
 }
 
 func (g *GitHubProgress) Warn(message string) {
@@ -145,11 +142,11 @@ func (g *GitHubProgress) Out() io.Writer { return g.OutW }
 func (g *GitHubProgress) Err() io.Writer { return g.ErrW }
 
 func (g *GitHubProgress) closeGroup() {
-	if g.open == "" {
+	if g.open == (Step{}) {
 		return
 	}
 	_, _ = fmt.Fprintln(g.OutW, "::endgroup::")
-	g.open = ""
+	g.open = Step{}
 }
 
 var workflowDataEscaper = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")

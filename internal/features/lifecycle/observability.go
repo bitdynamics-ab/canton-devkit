@@ -122,16 +122,16 @@ func syncObservabilityProfiles(existing []string, prom, graf bool) []string {
 	out := make([]string, 0, len(existing)+2)
 	for _, p := range existing {
 		switch p {
-		case ObservabilityProfileName, PrometheusProfileName, GrafanaProfileName:
+		case sidecars.ObservabilityProfile, sidecars.PrometheusProfile, sidecars.GrafanaProfile:
 		default:
 			out = append(out, p)
 		}
 	}
 	if prom {
-		out = append(out, PrometheusProfileName)
+		out = append(out, sidecars.PrometheusProfile)
 	}
 	if graf {
-		out = append(out, GrafanaProfileName)
+		out = append(out, sidecars.GrafanaProfile)
 	}
 	if len(out) == 0 {
 		return nil
@@ -141,9 +141,9 @@ func syncObservabilityProfiles(existing []string, prom, graf bool) []string {
 
 func observabilityUpProfiles(service string) []string {
 	if service == "grafana" {
-		return []string{PrometheusProfileName, GrafanaProfileName}
+		return []string{sidecars.PrometheusProfile, sidecars.GrafanaProfile}
 	}
-	return []string{PrometheusProfileName}
+	return []string{sidecars.PrometheusProfile}
 }
 
 func observabilityUpArgs(project string, envFiles, composeFiles []string, service string) []string {

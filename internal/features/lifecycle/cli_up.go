@@ -55,8 +55,8 @@ Supported Splice versions: %s
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := progress.NewProgress(progressMode, types.OperationUp, opts.Name,
-				cmd.OutOrStdout(), cmd.ErrOrStderr())
+			prog := progress.NewProgress(progressMode, upOperation.Name, opts.Name,
+				progress.NewTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			return exitcode.AsExitError(
 				RunUp(cmd.Context(), prog, opts))
 		},

@@ -40,19 +40,19 @@ func NewEventProgress(op types.Operation, instance string, sink EventSink) *Even
 }
 
 func (p *EventProgress) StartStep(step Step, detail string) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressStepStarted, Step: string(step), Detail: detail}, step, true)
+	p.emit(types.ProgressEvent{Kind: types.ProgressStepStarted, Step: step.Name, Detail: detail}, step, true)
 }
 
 func (p *EventProgress) UpdateStep(step Step, detail string, percent int) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressStepProgress, Step: string(step), Detail: detail, Percent: percent}, "", false)
+	p.emit(types.ProgressEvent{Kind: types.ProgressStepProgress, Step: step.Name, Detail: detail, Percent: percent}, Step{}, false)
 }
 
 func (p *EventProgress) FinishStep(step Step, detail string) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressStepFinished, Step: string(step), Detail: detail}, step, false)
+	p.emit(types.ProgressEvent{Kind: types.ProgressStepFinished, Step: step.Name, Detail: detail}, step, false)
 }
 
 func (p *EventProgress) FailStep(step Step, summary string, cause error) {
-	ev := types.ProgressEvent{Kind: types.ProgressStepFailed, Step: string(step), Summary: summary}
+	ev := types.ProgressEvent{Kind: types.ProgressStepFailed, Step: step.Name, Summary: summary}
 	if cause != nil {
 		ev.Cause = cause.Error()
 		ev.ErrorCode = CodeOf(cause)
@@ -61,15 +61,15 @@ func (p *EventProgress) FailStep(step Step, summary string, cause error) {
 }
 
 func (p *EventProgress) Warn(message string) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressWarn, Message: message}, "", false)
+	p.emit(types.ProgressEvent{Kind: types.ProgressWarn, Message: message}, Step{}, false)
 }
 
 func (p *EventProgress) Done(detail string) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressDone, Detail: detail}, "", false)
+	p.emit(types.ProgressEvent{Kind: types.ProgressDone, Detail: detail}, Step{}, false)
 }
 
 func (p *EventProgress) Result(result any) {
-	p.emit(types.ProgressEvent{Kind: types.ProgressResult, Result: result}, "", false)
+	p.emit(types.ProgressEvent{Kind: types.ProgressResult, Result: result}, Step{}, false)
 }
 
 func (p *EventProgress) Out() io.Writer { return p.out }
@@ -80,7 +80,7 @@ func (p *EventProgress) emit(ev types.ProgressEvent, timed Step, starting bool) 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
-	if timed != "" {
+	if timed != (Step{}) {
 		if starting {
 			p.started[timed] = now
 		} else if at, ok := p.started[timed]; ok {
@@ -109,6 +109,6 @@ func (w *eventOutput) Write(b []byte) (int, error) {
 	if len(text) == 0 {
 		return len(b), nil
 	}
-	w.p.emit(types.ProgressEvent{Kind: types.ProgressOutput, Stream: w.stream, Text: string(text)}, "", false)
+	w.p.emit(types.ProgressEvent{Kind: types.ProgressOutput, Stream: w.stream, Text: string(text)}, Step{}, false)
 	return len(b), nil
 }

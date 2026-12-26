@@ -237,7 +237,7 @@ func TestInstanceEvents_StreamsBufferedEvents(t *testing.T) {
 	defer hub.Close()
 	hub.EnableBuffering(progress.TopicFor("alpha"), 32)
 
-	prog := progress.NewSSEProgress(hub, "alpha", types.OperationUp)
+	prog := progress.NewSSEProgress(hub, "alpha", upOperation.Name)
 	prog.Warn("first")
 	prog.Warn("second")
 

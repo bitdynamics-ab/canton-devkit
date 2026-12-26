@@ -3,7 +3,6 @@ package snapshot
 import (
 	"fmt"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -54,8 +53,8 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := progress.NewProgress(progressMode, types.OperationSnapshot, name,
-				cmd.OutOrStdout(), cmd.ErrOrStderr())
+			prog := progress.NewProgress(progressMode, snapshotOperation.Name, name,
+				progress.NewOperationTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			return exitcode.AsExitError(
 				runSnapshotWithProgress(cmd.Context(), prog, name, to))
 		},
@@ -110,8 +109,8 @@ database.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := progress.NewProgress(progressMode, types.OperationRestore, name,
-				cmd.OutOrStdout(), cmd.ErrOrStderr())
+			prog := progress.NewProgress(progressMode, restoreOperation.Name, name,
+				progress.NewOperationTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			return exitcode.AsExitError(
 				runRestoreWithProgress(cmd.Context(), prog, deps, name, from, force))
 		},

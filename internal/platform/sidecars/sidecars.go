@@ -2,6 +2,16 @@ package sidecars
 
 import "errors"
 
+const (
+	ObservabilityProfile = "observability"
+	PrometheusProfile    = "prometheus"
+	GrafanaProfile       = "grafana"
+)
+
+func Profiles() []string {
+	return []string{ObservabilityProfile, PrometheusProfile, GrafanaProfile}
+}
+
 type State struct {
 	Prometheus     bool
 	Grafana        bool

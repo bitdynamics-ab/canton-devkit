@@ -50,7 +50,7 @@ func TestSnapshotAndRestore_JSONProgress(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out bytes.Buffer
-	prog := progress.NewJSONProgress(types.OperationSnapshot, "demo", &out)
+	prog := progress.NewJSONProgress(snapshotOperation.Name, "demo", &out)
 	if code := runSnapshotWithProgress(context.Background(), prog, "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code = %d\n%s", code, out.String())
 	}
@@ -76,7 +76,7 @@ func TestSnapshotAndRestore_JSONProgress(t *testing.T) {
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)
 	installFake(t, &fakeArchiver{})
 	out.Reset()
-	prog = progress.NewJSONProgress(types.OperationRestore, "demo", &out)
+	prog = progress.NewJSONProgress(restoreOperation.Name, "demo", &out)
 	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", dest, false); code != exitcode.ExitSuccess {
 		t.Fatalf("restore code = %d\n%s", code, out.String())
 	}
@@ -94,13 +94,13 @@ func TestSnapshot_JSONProgressFailsTheActiveStep(t *testing.T) {
 	installFake(t, &fakeArchiver{DumpErr: errors.New("pg_dumpall boom")})
 
 	var out bytes.Buffer
-	prog := progress.NewJSONProgress(types.OperationSnapshot, "demo", &out)
+	prog := progress.NewJSONProgress(snapshotOperation.Name, "demo", &out)
 	if code := runSnapshotWithProgress(context.Background(), prog, "demo", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code = %d", code)
 	}
 	events := decodeEvents(t, &out)
 	last := events[len(events)-1]
-	if last.Kind != types.ProgressStepFailed || last.Step != string(progress.StepDumpDatabase) ||
+	if last.Kind != types.ProgressStepFailed || last.Step != stepDumpDatabase.Name ||
 		last.Summary != "Dumping Postgres failed" || !strings.Contains(last.Cause, "pg_dumpall boom") {
 		t.Errorf("last event = %+v", last)
 	}
@@ -110,14 +110,14 @@ func TestRestore_JSONProgressFailsValidation(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	installFake(t, &fakeArchiver{})
 	var out bytes.Buffer
-	prog := progress.NewJSONProgress(types.OperationRestore, "demo", &out)
+	prog := progress.NewJSONProgress(restoreOperation.Name, "demo", &out)
 	missing := filepath.Join(t.TempDir(), "missing.tgz")
 	if code := runRestoreWithProgress(context.Background(), prog, registryDeps(), "demo", missing, false); code != exitcode.ExitUserError {
 		t.Fatalf("code = %d", code)
 	}
 	events := decodeEvents(t, &out)
 	last := events[len(events)-1]
-	if last.Kind != types.ProgressStepFailed || last.Step != string(progress.StepValidateArchive) {
+	if last.Kind != types.ProgressStepFailed || last.Step != stepValidateArchive.Name {
 		t.Errorf("last event = %+v", last)
 	}
 	if got := structured(events); !strings.HasPrefix(got, "step.started:preflight step.finished:preflight step.started:validate_archive") {
