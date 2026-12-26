@@ -29,8 +29,8 @@ func Install(s Sink) {
 	clear(onceSet)
 }
 
-func Inc(chart, bucket string) {
-	if !allowed(chart, bucket) {
+func inc(chart, bucket string) {
+	if bucket == "" {
 		return
 	}
 	mu.Lock()
@@ -44,7 +44,7 @@ var (
 	onceSet = map[string]struct{}{}
 )
 
-func IncOnce(chart, bucket string) {
+func incOnce(chart, bucket string) {
 	key := chart + "\x00" + bucket
 	onceMu.Lock()
 	if _, seen := onceSet[key]; seen {
@@ -53,7 +53,7 @@ func IncOnce(chart, bucket string) {
 	}
 	onceSet[key] = struct{}{}
 	onceMu.Unlock()
-	Inc(chart, bucket)
+	inc(chart, bucket)
 }
 
 func Persist() {

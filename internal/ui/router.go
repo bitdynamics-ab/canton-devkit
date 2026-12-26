@@ -124,14 +124,14 @@ func WithSkipOriginCheck(skip bool) RouterOption {
 
 // withFeatureTelemetry records which Web UI screens a `localnet ui`
 // session touched (adoption signal). Recorded once per feature per
-// process via telemetry.IncOnce, so the Explorer/Metrics polling loops
+// process via telemetry.RecordScreen, so the Explorer/Metrics polling loops
 // don't inflate the count — the signal is "this screen was used this
 // session," not request volume. Maps the request path prefix to a
-// coarse, allow-listed feature name; unknown paths record nothing.
+// coarse, fixed feature name; unknown paths record nothing.
 func withFeatureTelemetry(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f := featureForPath(r.Method, r.URL.Path); f != "" {
-			telemetry.IncOnce("dpm/ui_feature", f)
+			telemetry.RecordScreen(f)
 		}
 		next.ServeHTTP(w, r)
 	})

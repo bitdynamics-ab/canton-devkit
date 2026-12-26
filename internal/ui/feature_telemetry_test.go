@@ -54,13 +54,9 @@ func TestFeatureForPath(t *testing.T) {
 		"/api/instances/demo/validators":   "instances",
 		"/api/instances/demo/containers/x": "instances",
 	}
-	counted := screenCounter(t)
 	for path, want := range cases {
 		if got := featureForPath(http.MethodGet, path); got != want {
 			t.Errorf("featureForPath(%q) = %q, want %q", path, got, want)
-		}
-		if want != "" && !counted(want) {
-			t.Errorf("%s: dpm/ui_feature drops %q: add it to uiFeatures in internal/platform/telemetry/allowlist.go", path, want)
 		}
 	}
 }
@@ -79,7 +75,7 @@ func TestWithFeatureTelemetry_RecordsAndPassesThrough(t *testing.T) {
 	// A feature path and an infra path both pass through unchanged;
 	// telemetry is a no-op here (no sink installed) so we assert only
 	// transparency — the recording itself is covered in the telemetry
-	// package's IncOnce test.
+	// package's incOnce test.
 	for _, path := range []string{"/api/dars", "/api/version"} {
 		reached = false
 		rec := httptest.NewRecorder()

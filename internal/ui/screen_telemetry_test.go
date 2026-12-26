@@ -18,17 +18,6 @@ type recordingSink map[string]bool
 func (s recordingSink) Inc(chart, bucket string) { s[chart+" "+bucket] = true }
 func (recordingSink) Persist()                   {}
 
-func screenCounter(t *testing.T) func(name string) bool {
-	t.Helper()
-	recorded := recordingSink{}
-	telemetry.Install(recorded)
-	t.Cleanup(func() { telemetry.Install(nil) })
-	return func(name string) bool {
-		telemetry.Inc("dpm/ui_feature", name)
-		return recorded["dpm/ui_feature "+name]
-	}
-}
-
 func TestFrontend_EveryScreenIsCounted(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "shell", "routes.ts"))
 	if err != nil {
@@ -51,11 +40,10 @@ func TestFrontend_EveryScreenIsCounted(t *testing.T) {
 	}
 	for _, screen := range screens {
 		if len(requests[screen[1]]) == 0 {
-			t.Errorf("screen %s has no request here: add one, and its counter name to featureForPath and to uiFeatures in internal/platform/telemetry/allowlist.go", screen[1])
+			t.Errorf("screen %s has no request here: add one, and its counter name to featureForPath in internal/ui/router.go", screen[1])
 		}
 	}
 
-	counted := screenCounter(t)
 	mux := http.NewServeMux()
 	app.Mount(mux, nil)
 	for screen, counters := range requests {
@@ -68,9 +56,37 @@ func TestFrontend_EveryScreenIsCounted(t *testing.T) {
 			if got != want {
 				t.Errorf("screen %s: %s counts as %q, want %q", screen, request, got, want)
 			}
-			if !counted(got) {
-				t.Errorf("screen %s: dpm/ui_feature drops %q: add it to uiFeatures in internal/platform/telemetry/allowlist.go", screen, got)
-			}
+		}
+	}
+}
+
+func TestWithFeatureTelemetry_NeverRecordsURLValues(t *testing.T) {
+	const userText = "private-user-value"
+	surface, err := os.ReadFile(filepath.Join("..", "..", "SURFACE.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := regexp.MustCompile(`(?m)^(GET|POST|PUT|PATCH|DELETE) (/api/\S+)$`).FindAllStringSubmatch(string(surface), -1)
+	if len(routes) == 0 {
+		t.Fatal("SURFACE.txt: no API routes found")
+	}
+	segment := regexp.MustCompile(`\{[^}]+\}`)
+	recorded := recordingSink{}
+	telemetry.Install(recorded)
+	t.Cleanup(func() { telemetry.Install(nil) })
+
+	handler := withFeatureTelemetry(http.NotFoundHandler())
+	for _, route := range routes {
+		path := segment.ReplaceAllString(route[2], userText)
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(route[1], path+"?name="+userText, nil))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(route[1], path+"/"+userText, nil))
+	}
+	if len(recorded) == 0 {
+		t.Fatal("no screen was recorded")
+	}
+	for counter := range recorded {
+		if strings.Contains(counter, userText) {
+			t.Errorf("counter %q contains a value from the URL", counter)
 		}
 	}
 }

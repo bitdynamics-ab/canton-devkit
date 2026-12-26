@@ -2,7 +2,7 @@ package telemetry
 
 import "runtime"
 
-func RecordInstallOnce() {
+func recordInstallOnce() {
 	c := loadConsent()
 	if c.InstallCounted {
 		return
@@ -14,7 +14,7 @@ func RecordInstallOnce() {
 	if os == "" {
 		return
 	}
-	Inc("dpm/install", os)
+	inc("dpm/install", os)
 	c.InstallCounted = true
 	_ = saveConsent(c)
 }

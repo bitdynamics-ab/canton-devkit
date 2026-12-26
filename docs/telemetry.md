@@ -34,17 +34,18 @@ Precedence (highest first): `DO_NOT_TRACK` → `DPM_TELEMETRY` → config file
 
 ## What is collected — counters only
 
-A closed, compile-time-enforced allow-list of fourteen counters. Each is a
-`chart` with a small set of `buckets`; we keep daily **counts** per
-bucket and nothing else:
+Each counter is a `chart` with a small set of `buckets`; we keep daily
+**counts** per bucket and nothing else. Bucket names come from
+canton-devkit itself, never from what you type: a command is counted by
+the name `--help` shows, without its arguments or flags.
 
 | Counter | Buckets |
 |---|---|
 | `dpm/install` | `linux` `darwin` `windows` — **once per machine** on the first non-CI run (a device-count proxy; no identifier) |
 | `dpm/install_surface` | `apt` — **once per machine** when a package-manager install hook records the distribution surface |
-| `dpm/command` | the `localnet` command name (`up` `start` `stop` `down` `restart` `pause` `resume` `remove` `snapshot` `restore` `status` `logs` `env` `creds` `list` `doctor` `refresh` `versions` `ui` `container` `contracts` `tx` `dar` `token` `metrics` `observability` `skills` `config` `validators`) |
+| `dpm/command` | the `localnet` command name (`up`, `down`, `dar`, `token`, …), as listed by `localnet --help` |
 | `dpm/command_exit` | `<verb>/ok` or `<verb>/fail` |
-| `dpm/token_action` | the `localnet token` subcommand name (`activity` `allocate` `allocations` `balance` `balances` `burn` `create` `demo` `faucet` `identity` `ls` `mint` `party` `summary` `transfer` `transfers`) — CIP-0112 flow visibility |
+| `dpm/token_action` | the `localnet token` subcommand name (`create`, `mint`, `transfer`, …), as listed by `localnet token --help` — CIP-0112 flow visibility |
 | `dpm/ui_feature` | Web UI screen touched per session (`dar` `explorer` `metrics` `tokens` `skills` `backup` `doctor` `instances`) |
 | `dpm/channel` | `stable` `nightly` `dev` |
 | `dpm/os` | `linux` `darwin` `windows` |
@@ -100,7 +101,7 @@ construction — the model is counters, not events — no:
 - instance / project / compose names, party ids, contract ids
 - DAR names/hashes, package/module names
 - JWT audiences/issuers/fingerprints, ports, endpoints, file paths
-- command arguments beyond the verb, error messages, stack traces
+- command arguments, flag names or flag values, error messages, stack traces
 - timestamps finer than the aggregation period (a calendar day),
   environment variables, hostnames
 
