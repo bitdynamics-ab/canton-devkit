@@ -12,7 +12,6 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
@@ -68,7 +67,8 @@ normal path needs — and SIGKILLs containers that won't stop.`,
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			prog := progress.NewProgress(progressMode, types.OperationDown, name, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			prog := progress.NewProgress(progressMode, downOperation.Name, name,
+				progress.NewOperationTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			return exitcode.AsExitError(
 				runDownCommandWithProgress(cmd.Context(), prog, downCommandOptions{Name: name, Force: force}))
 		},
@@ -177,7 +177,7 @@ func runDownCommandWithProgress(ctx context.Context, prog progress.Progress, opt
 	if err := releaseSharedObservability(ctx, state); err != nil {
 		_, _ = fmt.Fprintf(errw, "warning: shared observability: %s\n", err)
 	}
-	steps.Start(progress.StepStopServices, state.ComposeProject)
+	steps.Start(stepStopServices, state.ComposeProject)
 	if err := stop(ctx, state); err != nil {
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprintln(errw, term.Errorc(

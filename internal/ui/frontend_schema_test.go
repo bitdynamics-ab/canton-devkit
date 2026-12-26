@@ -1,16 +1,18 @@
 package ui
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/app"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 )
 
 // TestFrontend_SchemaVersionMatchesTypes is the cross-language parity
@@ -99,75 +101,63 @@ func TestFrontend_TrackedDistIsPlaceholder(t *testing.T) {
 	}
 }
 
-func TestFrontend_StepNamesMatch(t *testing.T) {
+func TestFrontend_ProgressVocabularyMatchesTheFeatures(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
 	if err != nil {
 		t.Skipf("frontend/src/api.ts not readable: %v", err)
 	}
-	want := make([]string, 0, len(progress.UpSteps()))
-	for _, s := range progress.UpSteps() {
-		want = append(want, string(s))
+	block := func(pattern string) string {
+		t.Helper()
+		m := regexp.MustCompile(`(?s)` + pattern).FindStringSubmatch(string(src))
+		if m == nil {
+			t.Fatalf("frontend/src/api.ts: no match for %s", pattern)
+		}
+		return m[1]
+	}
+	quoted := func(body string) []string {
+		var names []string
+		for _, m := range regexp.MustCompile(`"([a-z_]+)"`).FindAllStringSubmatch(body, -1) {
+			names = append(names, m[1])
+		}
+		return names
 	}
 
-	union := regexp.MustCompile(`(?s)export type StepName =(.*?);`).FindStringSubmatch(string(src))
-	if union == nil {
-		t.Fatal("frontend/src/api.ts: StepName union not found")
-	}
-	order := regexp.MustCompile(`(?s)export const STEP_ORDER: StepName\[\] = \[(.*?)\];`).FindStringSubmatch(string(src))
-	if order == nil {
-		t.Fatal("frontend/src/api.ts: STEP_ORDER not found")
-	}
-	quoted := regexp.MustCompile(`"([a-z_]+)"`)
-	for label, block := range map[string]string{"StepName": union[1], "STEP_ORDER": order[1]} {
-		var got []string
-		for _, m := range quoted.FindAllStringSubmatch(block, -1) {
-			got = append(got, m[1])
-		}
-		if strings.Join(got, ",") != strings.Join(want, ",") {
-			t.Errorf("frontend %s = %v, want progress.UpSteps() = %v", label, got, want)
-		}
-	}
-}
-
-func TestFrontend_OperationStepsMatch(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
-	if err != nil {
-		t.Skipf("frontend/src/api.ts not readable: %v", err)
-	}
-	var want []string
-	seen := map[progress.Step]bool{}
-	for _, steps := range [][]progress.Step{progress.DownSteps(), progress.SnapshotSteps(), progress.RestoreSteps()} {
-		for _, s := range steps {
-			if !seen[s] {
-				seen[s] = true
-				want = append(want, string(s))
+	var operations, upSteps, operationSteps []string
+	labels := map[string]string{}
+	for _, op := range app.Operations() {
+		operations = append(operations, string(op.Name))
+		for _, step := range op.Steps {
+			if op.Name == "up" {
+				upSteps = append(upSteps, step.Name)
+				continue
 			}
+			if _, seen := labels[step.Name]; !seen {
+				operationSteps = append(operationSteps, step.Name)
+			}
+			labels[step.Name] = step.Label
 		}
 	}
 
-	union := regexp.MustCompile(`(?s)export type OperationStepName =(.*?);`).FindStringSubmatch(string(src))
-	if union == nil {
-		t.Fatal("frontend/src/api.ts: OperationStepName union not found")
-	}
-	var got []string
-	for _, m := range regexp.MustCompile(`"([a-z_]+)"`).FindAllStringSubmatch(union[1], -1) {
-		got = append(got, m[1])
-	}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("frontend OperationStepName = %v, want %v", got, want)
+	for _, tc := range []struct {
+		name string
+		got  []string
+		want []string
+	}{
+		{"ProgressOperation", quoted(block(`export type ProgressOperation =(.*?);`)), operations},
+		{"StepName", quoted(block(`export type StepName =(.*?);`)), upSteps},
+		{"STEP_ORDER", quoted(block(`export const STEP_ORDER: StepName\[\] = \[(.*?)\];`)), upSteps},
+		{"OperationStepName", quoted(block(`export type OperationStepName =(.*?);`)), operationSteps},
+	} {
+		if !slices.Equal(tc.got, tc.want) {
+			t.Errorf("frontend %s = %v, want %v as declared in the features' feature.go", tc.name, tc.got, tc.want)
+		}
 	}
 
-	labels := regexp.MustCompile(`(?s)export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = \{(.*?)\};`).FindStringSubmatch(string(src))
-	if labels == nil {
-		t.Fatal("frontend/src/api.ts: OPERATION_STEP_LABELS not found")
-	}
 	gotLabels := map[string]string{}
-	for _, m := range regexp.MustCompile(`([a-z_]+): "([^"]+)"`).FindAllStringSubmatch(labels[1], -1) {
+	for _, m := range regexp.MustCompile(`([a-z_]+): "([^"]+)"`).FindAllStringSubmatch(block(`export const OPERATION_STEP_LABELS: Record<OperationStepName, string> = \{(.*?)\};`), -1) {
 		gotLabels[m[1]] = m[2]
 	}
-	for _, step := range want {
-		if wantLabel := progress.StepLabel(progress.Step(step)); gotLabels[step] != wantLabel {
-			t.Errorf("OPERATION_STEP_LABELS[%s] = %q, want %q", step, gotLabels[step], wantLabel)
-		}
+	if !maps.Equal(gotLabels, labels) {
+		t.Errorf("frontend OPERATION_STEP_LABELS = %v, want %v", gotLabels, labels)
 	}
 }

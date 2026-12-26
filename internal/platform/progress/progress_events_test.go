@@ -17,7 +17,7 @@ func recordEvents(op types.Operation, instance string) (*EventProgress, *[]types
 }
 
 func TestEventProgress_StampsEnvelopeAndSequence(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationUp, "demo")
+	p, got, _ := recordEvents(opBuild, "demo")
 	p.StartStep(StepPreflight, "")
 	p.Warn("dev secret")
 	p.Done("ready")
@@ -29,7 +29,7 @@ func TestEventProgress_StampsEnvelopeAndSequence(t *testing.T) {
 		if ev.Seq != uint64(i+1) {
 			t.Errorf("event %d seq = %d, want %d", i, ev.Seq, i+1)
 		}
-		if ev.SchemaVersion != types.SchemaVersion || ev.Operation != types.OperationUp || ev.Instance != "demo" {
+		if ev.SchemaVersion != types.SchemaVersion || ev.Operation != opBuild || ev.Instance != "demo" {
 			t.Errorf("event %d envelope = %+v", i, ev)
 		}
 		if ev.Time != "2026-12-04T10:00:00Z" {
@@ -45,14 +45,14 @@ func TestEventProgress_StampsEnvelopeAndSequence(t *testing.T) {
 }
 
 func TestEventProgress_TimesStepsFromStartToFinish(t *testing.T) {
-	p, got, clock := recordEvents(types.OperationUp, "demo")
-	p.StartStep(StepStartServices, "")
+	p, got, clock := recordEvents(opBuild, "demo")
+	p.StartStep(stepShown, "")
 	*clock = clock.Add(1500 * time.Millisecond)
-	p.FinishStep(StepStartServices, "")
-	p.StartStep(StepWaitHealthy, "")
+	p.FinishStep(stepShown, "")
+	p.StartStep(stepQuiet, "")
 	*clock = clock.Add(250 * time.Millisecond)
 	code := "CONTAINER_UNHEALTHY"
-	p.FailStep(StepWaitHealthy, "timed out", WithCode(errors.New("canton unhealthy"), code))
+	p.FailStep(stepQuiet, "timed out", WithCode(errors.New("canton unhealthy"), code))
 
 	finished, failed := (*got)[1], (*got)[3]
 	if finished.ElapsedMs != 1500 {
@@ -67,15 +67,15 @@ func TestEventProgress_TimesStepsFromStartToFinish(t *testing.T) {
 }
 
 func TestEventProgress_FinishWithoutStartHasNoElapsed(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationDown, "demo")
-	p.FinishStep(Step("stop_services"), "")
+	p, got, _ := recordEvents(opSave, "demo")
+	p.FinishStep(stepShown, "")
 	if (*got)[0].ElapsedMs != 0 {
 		t.Errorf("elapsed_ms = %d, want 0", (*got)[0].ElapsedMs)
 	}
 }
 
 func TestEventProgress_OutputWritersEmitTrimmedLines(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationUp, "demo")
+	p, got, _ := recordEvents(opBuild, "demo")
 	_, _ = p.Out().Write([]byte("ledger ready\n"))
 	_, _ = p.Err().Write([]byte("\n\n"))
 	_, _ = p.Err().Write([]byte("warning: slow disk\n"))
@@ -92,7 +92,7 @@ func TestEventProgress_OutputWritersEmitTrimmedLines(t *testing.T) {
 }
 
 func TestEventProgress_ResultCarriesPayload(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationSnapshot, "demo")
+	p, got, _ := recordEvents(opSave, "demo")
 	p.Result(types.Snapshot{Instance: "demo"})
 	if (*got)[0].Kind != types.ProgressResult {
 		t.Fatalf("kind = %q", (*got)[0].Kind)
@@ -103,7 +103,7 @@ func TestEventProgress_ResultCarriesPayload(t *testing.T) {
 	}
 }
 func TestEventProgress_OutputStripsANSI(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationUp, "demo")
+	p, got, _ := recordEvents(opBuild, "demo")
 	_, _ = p.Out().Write([]byte("\x1b[1;32m✓\x1b[0m Stopping services\n"))
 	if (*got)[0].Text != "✓ Stopping services" {
 		t.Errorf("text = %q", (*got)[0].Text)

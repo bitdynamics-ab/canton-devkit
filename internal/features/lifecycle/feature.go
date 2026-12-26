@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 	"github.com/spf13/cobra"
 )
 
@@ -25,7 +27,8 @@ func Feature() feature.Feature {
 			{Section: feature.Developing, Rank: 30, Summary: "inspect, restart, and tail individual containers", New: feature.Static(ContainerCommand)},
 		},
 		Mount:      func(mux *http.ServeMux, h feature.HTTP) { Mount(mux, h.Hub, h.Profiles) },
-		Profiles:   []string{ObservabilityProfileName, PrometheusProfileName, GrafanaProfileName, TokensV2ProfileName},
+		Profiles:   append(sidecars.Profiles(), TokensV2ProfileName),
+		Operations: []progress.Operation{upOperation, downOperation},
 		Background: StartReconciler,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 	"github.com/spf13/cobra"
 )
@@ -45,6 +46,7 @@ type Feature struct {
 	Commands   []Command
 	Mount      func(*http.ServeMux, HTTP)
 	Profiles   []string
+	Operations []progress.Operation
 	Background func(context.Context)
 }
 

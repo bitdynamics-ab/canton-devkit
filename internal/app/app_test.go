@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/feature"
 	"github.com/spf13/cobra"
 )
@@ -53,6 +54,21 @@ func TestProfilesAreDistinct(t *testing.T) {
 			t.Errorf("compose profile %q is declared by more than one feature", p)
 		}
 		seen[p] = true
+	}
+}
+
+func TestOperationsAreDistinctAndLabelled(t *testing.T) {
+	seen := map[types.Operation]bool{}
+	for _, op := range Operations() {
+		if op.Name == "" || seen[op.Name] {
+			t.Errorf("operation %q is unnamed or declared by more than one feature", op.Name)
+		}
+		seen[op.Name] = true
+		for _, step := range op.Steps {
+			if step.Name == "" || step.Label == "" {
+				t.Errorf("operation %s has a step without a name or label: %+v", op.Name, step)
+			}
+		}
 	}
 }
 

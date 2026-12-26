@@ -11,28 +11,28 @@ import (
 )
 
 func TestOperationSteps_StartFinishesThePreviousStep(t *testing.T) {
-	p, got, _ := recordEvents(types.OperationSnapshot, "demo")
+	p, got, _ := recordEvents(opSave, "demo")
 	steps := NewOperationSteps(p)
-	steps.Start(StepAcquireLock, "")
-	steps.Start(StepQuiesce, "canton-demo")
+	steps.Start(stepQuiet, "")
+	steps.Start(stepShown, "canton-demo")
 	steps.Done("saved")
 
 	want := []struct {
 		kind types.ProgressKind
 		step Step
 	}{
-		{types.ProgressStepStarted, StepAcquireLock},
-		{types.ProgressStepFinished, StepAcquireLock},
-		{types.ProgressStepStarted, StepQuiesce},
-		{types.ProgressStepFinished, StepQuiesce},
-		{types.ProgressDone, ""},
+		{types.ProgressStepStarted, stepQuiet},
+		{types.ProgressStepFinished, stepQuiet},
+		{types.ProgressStepStarted, stepShown},
+		{types.ProgressStepFinished, stepShown},
+		{types.ProgressDone, Step{}},
 	}
 	if len(*got) != len(want) {
 		t.Fatalf("got %d events, want %d: %+v", len(*got), len(want), *got)
 	}
 	for i, w := range want {
-		if (*got)[i].Kind != w.kind || (*got)[i].Step != string(w.step) {
-			t.Errorf("event %d = %s/%s, want %s/%s", i, (*got)[i].Kind, (*got)[i].Step, w.kind, w.step)
+		if (*got)[i].Kind != w.kind || (*got)[i].Step != w.step.Name {
+			t.Errorf("event %d = %s/%s, want %s/%s", i, (*got)[i].Kind, (*got)[i].Step, w.kind, w.step.Name)
 		}
 	}
 }
@@ -41,17 +41,17 @@ func TestOperationSteps_ExitWritesTheErrorAndFailsTheActiveStep(t *testing.T) {
 	var errw bytes.Buffer
 	var failed []string
 	prog := &recordingProgress{err: &errw, onFail: func(step Step, summary string, cause error) {
-		failed = append(failed, string(step)+"|"+summary+"|"+cause.Error())
+		failed = append(failed, step.Name+"|"+summary+"|"+cause.Error())
 	}}
 	steps := NewOperationSteps(prog)
-	steps.Start(StepDumpDatabase, "postgres")
+	steps.Start(stepDump, "postgres")
 	if code := steps.Exit(exitcode.ExitRuntimeFailure, errors.New("dump database: exit 1")); code != exitcode.ExitRuntimeFailure {
 		t.Errorf("code = %d", code)
 	}
 	if errw.String() != "dump database: exit 1\n" {
 		t.Errorf("stderr = %q", errw.String())
 	}
-	if len(failed) != 1 || failed[0] != "dump_database|Dumping Postgres failed|dump database: exit 1" {
+	if len(failed) != 1 || failed[0] != "dump_step|Dumping data failed|dump database: exit 1" {
 		t.Errorf("failed = %v", failed)
 	}
 	steps.Done("")

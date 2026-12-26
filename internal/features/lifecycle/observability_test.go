@@ -59,20 +59,20 @@ func TestSyncObservabilityProfiles(t *testing.T) {
 		want     []string
 	}{
 		{"enable both from empty", nil, true, true,
-			[]string{GrafanaProfileName, PrometheusProfileName}},
-		{"disable both", []string{ObservabilityProfileName}, false, false, nil},
+			[]string{sidecars.GrafanaProfile, sidecars.PrometheusProfile}},
+		{"disable both", []string{sidecars.ObservabilityProfile}, false, false, nil},
 		{"umbrella collapses to prometheus when grafana disabled",
-			[]string{ObservabilityProfileName}, true, false,
-			[]string{PrometheusProfileName}},
+			[]string{sidecars.ObservabilityProfile}, true, false,
+			[]string{sidecars.PrometheusProfile}},
 		{"preserves non-observability profile (tokens-v2)",
-			[]string{TokensV2ProfileName, ObservabilityProfileName}, true, true,
-			[]string{GrafanaProfileName, PrometheusProfileName, TokensV2ProfileName}},
+			[]string{TokensV2ProfileName, sidecars.ObservabilityProfile}, true, true,
+			[]string{sidecars.GrafanaProfile, sidecars.PrometheusProfile, TokensV2ProfileName}},
 		{"tokens-v2 survives full observability disable",
-			[]string{TokensV2ProfileName, PrometheusProfileName}, false, false,
+			[]string{TokensV2ProfileName, sidecars.PrometheusProfile}, false, false,
 			[]string{TokensV2ProfileName}},
 		{"no duplicate when prometheus already present",
-			[]string{PrometheusProfileName}, true, false,
-			[]string{PrometheusProfileName}},
+			[]string{sidecars.PrometheusProfile}, true, false,
+			[]string{sidecars.PrometheusProfile}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestSetObservability_NoOpDisablePersists(t *testing.T) {
 	seeded := registry.NewState(name, "0.6.4")
 	seeded.Status = registry.StatusRunning
 	seeded.Ports = map[string]int{"app_user_ui": 12345}
-	seeded.Profiles = []string{ObservabilityProfileName}
+	seeded.Profiles = []string{sidecars.ObservabilityProfile}
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestSetObservability_ReadyErrorLeavesStateUntouched(t *testing.T) {
 	const name = "stopped"
 	seeded := registry.NewState(name, "0.6.4")
 	seeded.Status = registry.StatusStopped
-	seeded.Profiles = []string{ObservabilityProfileName}
+	seeded.Profiles = []string{sidecars.ObservabilityProfile}
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestSetObservability_ReadyErrorLeavesStateUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-read: %v", err)
 	}
-	if len(fresh.Profiles) != 1 || fresh.Profiles[0] != ObservabilityProfileName {
+	if len(fresh.Profiles) != 1 || fresh.Profiles[0] != sidecars.ObservabilityProfile {
 		t.Fatalf("profiles = %v, want untouched", fresh.Profiles)
 	}
 }
@@ -234,12 +234,12 @@ func TestObservabilityUpArgs_GrafanaKeepsPrometheusInProfileSet(t *testing.T) {
 
 	graf := observabilityUpArgs(project, envFiles, composeFiles, "grafana")
 	grafProfiles := activeProfiles(graf)
-	if !grafProfiles[PrometheusProfileName] {
+	if !grafProfiles[sidecars.PrometheusProfile] {
 		t.Errorf("grafana up is missing --profile %s; grafana's depends_on would break the project.\nargs=%v",
-			PrometheusProfileName, graf)
+			sidecars.PrometheusProfile, graf)
 	}
-	if !grafProfiles[GrafanaProfileName] {
-		t.Errorf("grafana up is missing --profile %s.\nargs=%v", GrafanaProfileName, graf)
+	if !grafProfiles[sidecars.GrafanaProfile] {
+		t.Errorf("grafana up is missing --profile %s.\nargs=%v", sidecars.GrafanaProfile, graf)
 	}
 	if !slices.Contains(graf, "--no-deps") {
 		t.Errorf("grafana up must pass --no-deps so activating the prometheus profile does not drag prometheus up.\nargs=%v", graf)
@@ -253,10 +253,10 @@ func TestObservabilityUpArgs_GrafanaKeepsPrometheusInProfileSet(t *testing.T) {
 
 	prom := observabilityUpArgs(project, envFiles, composeFiles, "prometheus")
 	promProfiles := activeProfiles(prom)
-	if !promProfiles[PrometheusProfileName] {
-		t.Errorf("prometheus up is missing --profile %s.\nargs=%v", PrometheusProfileName, prom)
+	if !promProfiles[sidecars.PrometheusProfile] {
+		t.Errorf("prometheus up is missing --profile %s.\nargs=%v", sidecars.PrometheusProfile, prom)
 	}
-	if promProfiles[GrafanaProfileName] {
+	if promProfiles[sidecars.GrafanaProfile] {
 		t.Errorf("prometheus up should not activate the grafana profile.\nargs=%v", prom)
 	}
 	if !slices.Contains(prom, "--no-deps") {

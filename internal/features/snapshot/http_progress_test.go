@@ -107,7 +107,7 @@ func TestSnapshot_LeavesAnActiveJobsReplayBufferAlone(t *testing.T) {
 	srv, hub := snapshotMuxWithHub(t, deps)
 	topic := progress.TopicFor("busy")
 	hub.EnableBuffering(topic, progress.BufferCap)
-	progress.NewSSEProgress(hub, "busy", types.OperationUp).StartStep("start_services", "")
+	progress.NewSSEProgress(hub, "busy", types.Operation("up")).StartStep(progress.Step{Name: "start_services"}, "")
 
 	resp, err := http.Post(srv.URL+"/api/instances/busy/snapshot", "application/octet-stream", nil)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestSnapshot_LeavesAnActiveJobsReplayBufferAlone(t *testing.T) {
 	select {
 	case ev := <-ch:
 		var pe types.ProgressEvent
-		if err := json.Unmarshal(ev.Data, &pe); err != nil || pe.Operation != types.OperationUp || pe.Step != "start_services" {
+		if err := json.Unmarshal(ev.Data, &pe); err != nil || pe.Operation != types.Operation("up") || pe.Step != "start_services" {
 			t.Errorf("first replayed event = %s (%v), want the up job's start_services", ev.Data, err)
 		}
 	case <-time.After(2 * time.Second):

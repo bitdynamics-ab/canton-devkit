@@ -28,7 +28,7 @@ func handleCancelUp(hub *stream.Hub) http.HandlerFunc {
 			return
 		}
 
-		progress.PublishCancelled(hub, name, "user requested via DELETE")
+		progress.PublishCancelled(hub, name, upOperation.Name, "user requested via DELETE")
 
 		jobs.Cancel(name)
 

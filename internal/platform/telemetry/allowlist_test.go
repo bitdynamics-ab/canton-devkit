@@ -135,22 +135,51 @@ func isIncOnceCall(call *ast.CallExpr) bool {
 	return false
 }
 
-func TestAllowlist_RefusesBucketsNothingRecords(t *testing.T) {
-	for _, c := range [][2]string{
-		{"dpm/command", "check"},
-		{"dpm/command", "diagnose"},
-		{"dpm/command", "validators"},
-		{"dpm/command", "network"},
-		{"dpm/command_exit", "check/fail"},
-		{"dpm/ui_feature", "validators"},
-		{"dpm/ui_feature", "health"},
-		{"dpm/ui_feature", "diagnostics"},
-		{"dpm/ui_feature", "networks"},
-		{"dpm/ui_feature", "pqs"},
-		{"dpm/ui_feature", "topology"},
+func TestAllowListedCommandsExist(t *testing.T) {
+	surface, err := os.ReadFile(filepath.Join(repoRoot(t), "SURFACE.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := map[string]bool{}
+	for _, line := range strings.Split(string(surface), "\n") {
+		command, _, _ := strings.Cut(line, " [")
+		commands[strings.TrimSuffix(command, " (hidden)")] = true
+	}
+	for parent, names := range map[string][]string{
+		"canton-devkit localnet":       commandVerbs,
+		"canton-devkit localnet token": tokenActions,
 	} {
-		if allowed(c[0], c[1]) {
-			t.Errorf("allowed(%q,%q) = true, want false", c[0], c[1])
+		for _, name := range names {
+			if command := parent + " " + name; !commands[command] {
+				t.Errorf("%q is allow-listed but SURFACE.txt has no command %q; add it with the command", name, command)
+			}
+		}
+	}
+}
+
+func TestAllowListedScreensAreRecorded(t *testing.T) {
+	router, err := parser.ParseFile(token.NewFileSet(), filepath.Join(repoRoot(t), "internal", "ui", "router.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := map[string]bool{}
+	for _, decl := range router.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "featureForPath" {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			if ret, ok := n.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+				if name, lit := stringLit(ret.Results[0]); lit {
+					recorded[name] = true
+				}
+			}
+			return true
+		})
+	}
+	for _, name := range uiFeatures {
+		if !recorded[name] {
+			t.Errorf("screen %q is allow-listed but featureForPath in internal/ui/router.go never returns it", name)
 		}
 	}
 }

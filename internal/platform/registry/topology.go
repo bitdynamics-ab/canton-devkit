@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 const (
@@ -25,7 +27,6 @@ const (
 	HostBindingLoopback = "loopback"
 	HostBindingAll      = "all"
 	HostBindingIP       = "ip"
-	HostKindLocal       = "local"
 
 	DefaultParticipant = "app-provider"
 
@@ -76,11 +77,6 @@ type HostBinding struct {
 	IP   string `json:"ip,omitempty"`
 }
 
-type Host struct {
-	Kind string `json:"kind"`
-	Ref  string `json:"ref,omitempty"`
-}
-
 type GeneratedFile struct {
 	Path      string `json:"path"`
 	SHA256    string `json:"sha256"`
@@ -105,10 +101,6 @@ var builtinParticipants = []builtinParticipant{
 	{name: "app-user", kind: ParticipantKindValidator, prefix: 2, uiPortKey: "app_user_ui", ans: true},
 	{name: "sv", kind: ParticipantKindSV, prefix: 4, uiPortKey: "sv_ui"},
 }
-
-var sidecarProfiles = []string{"observability", "prometheus", "grafana"}
-
-func SidecarProfiles() []string { return slices.Clone(sidecarProfiles) }
 
 var participantPortKeys = map[string]string{
 	PortLedger: "participant_ledger_",
@@ -236,6 +228,7 @@ func TopologyFingerprint(spliceVersion string, profiles []string, t *Topology) s
 }
 
 func topologyProfiles(profiles []string) []string {
+	sidecarProfiles := sidecars.Profiles()
 	out := make([]string, 0, len(profiles))
 	for _, p := range profiles {
 		if slices.Contains(sidecarProfiles, p) || slices.Contains(out, p) {

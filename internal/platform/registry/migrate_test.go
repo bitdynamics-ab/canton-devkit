@@ -75,9 +75,6 @@ func TestMigrateV1_KeepsLegacyMapsAndSynthesisesBuiltins(t *testing.T) {
 	if s.HostBinding == nil || s.HostBinding.Mode != HostBindingLoopback {
 		t.Errorf("host_binding = %+v", s.HostBinding)
 	}
-	if s.Host == nil || s.Host.Kind != HostKindLocal {
-		t.Errorf("host = %+v", s.Host)
-	}
 }
 
 func TestMigrateV1_DoesNotMutateInput(t *testing.T) {

@@ -16,7 +16,6 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -69,7 +68,7 @@ func handleSnapshot(hub *stream.Hub, deps Deps) http.HandlerFunc {
 		var errBuf bytes.Buffer
 		ctx, cancel := context.WithTimeout(r.Context(), snapshotTimeout)
 		defer cancel()
-		prog, finish := progress.StartOperation(hub, name, types.OperationSnapshot, &errBuf, deps.JobActive(name))
+		prog, finish := progress.StartOperation(hub, name, snapshotOperation.Name, &errBuf, deps.JobActive(name))
 		exit := runSnapshotWithProgress(ctx, prog, name, tmpPath)
 		finish()
 		if exit != exitcode.ExitSuccess {
@@ -156,7 +155,7 @@ func handleRestore(hub *stream.Hub, deps Deps) http.HandlerFunc {
 		var errBuf bytes.Buffer
 		ctx, cancel := context.WithTimeout(r.Context(), restoreTimeout)
 		defer cancel()
-		prog, finish := progress.StartOperation(hub, name, types.OperationRestore, &errBuf, deps.JobActive(name))
+		prog, finish := progress.StartOperation(hub, name, restoreOperation.Name, &errBuf, deps.JobActive(name))
 		exit := runRestoreWithProgress(ctx, prog, deps, name, tmpPath, force)
 		finish()
 		if exit != exitcode.ExitSuccess {

@@ -18,19 +18,19 @@ func (s *OperationSteps) Start(step Step, detail string) {
 }
 
 func (s *OperationSteps) Finish(detail string) {
-	if s.active == "" {
+	if s.active == (Step{}) {
 		return
 	}
 	s.prog.FinishStep(s.active, detail)
-	s.active = ""
+	s.active = Step{}
 }
 
 func (s *OperationSteps) Fail(summary string, cause error) {
 	if summary == "" {
-		summary = labelFor(s.active) + " failed"
+		summary = s.active.Label + " failed"
 	}
 	s.prog.FailStep(s.active, summary, cause)
-	s.active = ""
+	s.active = Step{}
 }
 
 func (s *OperationSteps) Exit(code int, err error) int {

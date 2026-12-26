@@ -21,7 +21,6 @@
   ],
   "project_dir": "/home/dev/.canton-devkit/cache/splice-0.8.1-5ad4e2f0",
   "data_dir": "/home/dev/.canton-devkit/localnet/fixture",
-  "port_block_start": 0,
   "ports": {
     "app_provider_ui": 51190,
     "app_user_ui": 51189,
@@ -171,9 +170,6 @@
   },
   "host_binding": {
     "mode": "loopback"
-  },
-  "host": {
-    "kind": "local"
   },
   "status": "stopped"
 }

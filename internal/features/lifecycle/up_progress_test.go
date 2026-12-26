@@ -15,7 +15,7 @@ import (
 func TestRunUp_JSONProgressWritesOnlyProgressEvents(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	var out bytes.Buffer
-	prog := progress.NewJSONProgress(types.OperationUp, "ndjson", &out)
+	prog := progress.NewJSONProgress(upOperation.Name, "ndjson", &out)
 	if code := runUpWithProgress(t, "ndjson", splice.LatestAlias, prog, &composeRunnerStub{}); code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d\n%s", code, out.String())
 	}
@@ -40,7 +40,7 @@ func TestRunUp_JSONProgressWritesOnlyProgressEvents(t *testing.T) {
 	finished := map[string]bool{}
 	var result *types.Instance
 	for i, ev := range events {
-		if ev.Seq != uint64(i+1) || ev.Operation != types.OperationUp || ev.Instance != "ndjson" || ev.SchemaVersion != types.SchemaVersion {
+		if ev.Seq != uint64(i+1) || ev.Operation != upOperation.Name || ev.Instance != "ndjson" || ev.SchemaVersion != types.SchemaVersion {
 			t.Errorf("event %d envelope = %+v", i, ev)
 		}
 		switch ev.Kind {
@@ -58,9 +58,9 @@ func TestRunUp_JSONProgressWritesOnlyProgressEvents(t *testing.T) {
 			}
 		}
 	}
-	for _, step := range []progress.Step{progress.StepResolveVersion, progress.StepAcquireLock, progress.StepFetchSplice, progress.StepPersistState, progress.StepStartServices, progress.StepWaitHealthy} {
-		if !started[string(step)] || !finished[string(step)] {
-			t.Errorf("step %s started=%v finished=%v", step, started[string(step)], finished[string(step)])
+	for _, step := range []progress.Step{stepResolveVersion, stepAcquireLock, stepFetchSplice, stepPersistState, stepStartServices, stepWaitHealthy} {
+		if !started[step.Name] || !finished[step.Name] {
+			t.Errorf("step %s started=%v finished=%v", step.Name, started[step.Name], finished[step.Name])
 		}
 	}
 	if result == nil || result.Name != "ndjson" {

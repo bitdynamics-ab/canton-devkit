@@ -14,10 +14,10 @@ func TestStepTimer_RecordsFinishedStepsOnly(t *testing.T) {
 	timer.StartStep(progress.StepPreflight, "")
 	clock = clock.Add(300 * time.Millisecond)
 	timer.FinishStep(progress.StepPreflight, "")
-	timer.StartStep(progress.StepStartServices, "")
-	timer.FailStep(progress.StepStartServices, "boom", nil)
+	timer.StartStep(stepStartServices, "")
+	timer.FailStep(stepStartServices, "boom", nil)
 	got := timer.Timings()
-	if len(got) != 1 || got[0].Step != string(progress.StepPreflight) || got[0].Ms != 300 {
+	if len(got) != 1 || got[0].Step != progress.StepPreflight.Name || got[0].Ms != 300 {
 		t.Errorf("timings = %+v", got)
 	}
 }

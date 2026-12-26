@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 )
 
 func MaterializeObservabilityOverlay(dataDir, projectDir string, warnw io.Writer) (string, error) {
@@ -114,12 +115,6 @@ func rewriteObservabilityMounts(composeFile, root string) error {
 	return nil
 }
 
-const ObservabilityProfileName = "observability"
-
-const PrometheusProfileName = "prometheus"
-
-const GrafanaProfileName = "grafana"
-
 func ValidateProfiles(profiles, known []string) error {
 	for _, p := range profiles {
 		if !slices.Contains(known, p) {
@@ -133,12 +128,12 @@ func ValidateProfiles(profiles, known []string) error {
 func ExpandObservabilityProfiles(profiles []string) (prometheus, grafana bool) {
 	for _, p := range profiles {
 		switch p {
-		case ObservabilityProfileName:
+		case sidecars.ObservabilityProfile:
 			prometheus = true
 			grafana = true
-		case PrometheusProfileName:
+		case sidecars.PrometheusProfile:
 			prometheus = true
-		case GrafanaProfileName:
+		case sidecars.GrafanaProfile:
 			grafana = true
 		}
 	}

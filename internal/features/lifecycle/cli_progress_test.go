@@ -70,7 +70,7 @@ func TestDown_JSONProgressStreamsSteps(t *testing.T) {
 		if err := dec.Decode(&ev); err != nil {
 			t.Fatalf("stdout line is not a ProgressEvent: %v\n%s", err, sc.Text())
 		}
-		if ev.Operation != types.OperationDown || ev.Instance != "p2json" {
+		if ev.Operation != downOperation.Name || ev.Instance != "p2json" {
 			t.Errorf("envelope = %+v", ev)
 		}
 		if ev.Kind != types.ProgressOutput {
@@ -95,7 +95,7 @@ func TestDown_JSONProgressReportsFailure(t *testing.T) {
 	installStopper(t, func(context.Context, *registry.State) error { return errors.New("compose exploded") })
 
 	var out bytes.Buffer
-	prog := progress.NewJSONProgress(types.OperationDown, "p2fail", &out)
+	prog := progress.NewJSONProgress(downOperation.Name, "p2fail", &out)
 	if code := runDownCommandWithProgress(context.Background(), prog, downCommandOptions{Name: "p2fail"}); code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code = %d", code)
 	}
@@ -110,7 +110,7 @@ func TestDown_JSONProgressReportsFailure(t *testing.T) {
 			last = ev
 		}
 	}
-	if last.Kind != types.ProgressStepFailed || last.Step != string(progress.StepStopServices) || last.Cause != "compose exploded" {
+	if last.Kind != types.ProgressStepFailed || last.Step != stepStopServices.Name || last.Cause != "compose exploded" {
 		t.Errorf("last structured event = %+v", last)
 	}
 }

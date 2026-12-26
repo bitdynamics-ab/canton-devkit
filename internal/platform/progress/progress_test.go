@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 )
 
@@ -22,16 +21,10 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 			want:   "Running preflight checks...\n",
 		},
 		{
-			name:   "start_services, no detail",
-			step:   StepStartServices,
+			name:   "feature step, no detail",
+			step:   stepShown,
 			detail: "",
-			want:   "Starting services...\n",
-		},
-		{
-			name:   "wait_healthy, no detail",
-			step:   StepWaitHealthy,
-			detail: "",
-			want:   "Waiting for services to become healthy...\n",
+			want:   "Working in the open...\n",
 		},
 		{
 			name:   "preflight with detail (hypothetical future use)",
@@ -56,27 +49,11 @@ func TestTextProgress_StartStepOutput(t *testing.T) {
 }
 
 func TestTextProgress_StartStepSilentSteps(t *testing.T) {
-	silent := []Step{
-		StepResolveVersion,
-		StepAcquireLock,
-		StepFetchSplice,
-		StepPersistState,
-		StepCaptureJWTs,
-	}
-	for _, s := range silent {
-		t.Run(string(s), func(t *testing.T) {
-			var out, errw bytes.Buffer
-			p := &TextProgress{OutW: &out, ErrW: &errw}
-			p.StartStep(s, "any detail")
-			if out.Len() != 0 {
-				t.Errorf("Step %q is supposed to be silent in CLI; got %q",
-					s, out.String())
-			}
-			if errw.Len() != 0 {
-				t.Errorf("Step %q stderr should be empty; got %q",
-					s, errw.String())
-			}
-		})
+	var out, errw bytes.Buffer
+	p := &TextProgress{OutW: &out, ErrW: &errw}
+	p.StartStep(stepQuiet, "any detail")
+	if out.Len() != 0 || errw.Len() != 0 {
+		t.Errorf("a step without ShownInText printed out=%q errw=%q", out.String(), errw.String())
 	}
 }
 
@@ -104,7 +81,7 @@ func TestTextProgress_FailStep(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errw bytes.Buffer
 			p := &TextProgress{OutW: &out, ErrW: &errw}
-			p.FailStep(StepStartServices, tc.summary, tc.cause)
+			p.FailStep(stepShown, tc.summary, tc.cause)
 			if got := errw.String(); got != tc.want {
 				t.Errorf("stderr = %q, want %q", got, tc.want)
 			}
@@ -147,8 +124,8 @@ func TestTextProgress_WarnPrefix(t *testing.T) {
 func TestTextProgress_UpdateAndFinishAreNoops(t *testing.T) {
 	var out, errw bytes.Buffer
 	p := &TextProgress{OutW: &out, ErrW: &errw}
-	p.UpdateStep(StepStartServices, "11/15 containers up", 71)
-	p.FinishStep(StepStartServices, "all healthy")
+	p.UpdateStep(stepShown, "11/15 containers up", 71)
+	p.FinishStep(stepShown, "all healthy")
 	if out.Len() != 0 || errw.Len() != 0 {
 		t.Errorf("expected CLI silence on UpdateStep/FinishStep; out=%q errw=%q",
 			out.String(), errw.String())
@@ -186,42 +163,5 @@ func TestNopProgress_DoesNothing(t *testing.T) {
 	}
 	if _, err := io.WriteString(p.Err(), "x"); err != nil {
 		t.Errorf("Err should accept writes silently: %v", err)
-	}
-}
-
-func TestStepConstants_AllHaveLabels(t *testing.T) {
-	want := []Step{
-		StepResolveVersion,
-		StepAcquireLock,
-		StepPreflight,
-		StepFetchSplice,
-		StepPersistState,
-		StepStartServices,
-		StepWaitHealthy,
-		StepCaptureJWTs,
-		StepStopServices,
-		StepQuiesce,
-		StepDumpDatabase,
-		StepWriteArchive,
-		StepValidateArchive,
-		StepRestoreDatabase,
-	}
-	for _, s := range want {
-		if _, ok := stepLabel[s]; !ok {
-			t.Errorf("Step %q has no label entry in stepLabel; add one to keep CLI output structured", s)
-		}
-	}
-	if len(stepLabel) != len(want) {
-		var extras []string
-		known := make(map[Step]bool, len(want))
-		for _, s := range want {
-			known[s] = true
-		}
-		for k := range stepLabel {
-			if !known[k] {
-				extras = append(extras, string(k))
-			}
-		}
-		t.Errorf("stepLabel has extras not in the Step constants: %s", strings.Join(extras, ", "))
 	}
 }

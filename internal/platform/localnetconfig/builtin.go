@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
 //go:embed builtin/*.yaml
 var builtinFiles embed.FS
 
-var builtinNames = []string{"default", "multi-sync"}
+var builtinNames = []string{registry.TopologyProfileDefault, registry.TopologyProfileMultiSync}
 
 func Builtins() []string {
 	return slices.Clone(builtinNames)

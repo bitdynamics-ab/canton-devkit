@@ -44,8 +44,7 @@ type State struct {
 	ProjectDir string `json:"project_dir"`
 	DataDir    string `json:"data_dir"`
 
-	PortBlockStart int            `json:"port_block_start"`
-	Ports          map[string]int `json:"ports"`
+	Ports map[string]int `json:"ports"`
 
 	AlphaProtocolEnabled bool `json:"alpha_protocol_enabled"`
 
@@ -61,13 +60,11 @@ type State struct {
 
 	Topology       *Topology       `json:"topology,omitempty"`
 	HostBinding    *HostBinding    `json:"host_binding,omitempty"`
-	Host           *Host           `json:"host,omitempty"`
 	GeneratedFiles []GeneratedFile `json:"generated_files,omitempty"`
 	DevKitVersion  string          `json:"devkit_version,omitempty"`
 	LastUpTimings  []StepTiming    `json:"last_up_timings,omitempty"`
 
-	Status            Status `json:"status"`
-	LastHealthCheckAt string `json:"last_health_check_at,omitempty"`
+	Status Status `json:"status"`
 }
 
 type TokenRef struct {

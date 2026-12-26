@@ -15,6 +15,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -58,14 +59,14 @@ func TestValidateProfiles(t *testing.T) {
 	}{
 		{"nil ok", nil, false},
 		{"empty ok", []string{}, false},
-		{"observability ok", []string{ObservabilityProfileName}, false},
-		{"per-component ok", []string{PrometheusProfileName, GrafanaProfileName}, false},
+		{"observability ok", []string{sidecars.ObservabilityProfile}, false},
+		{"per-component ok", []string{sidecars.PrometheusProfile, sidecars.GrafanaProfile}, false},
 		{"tokens-v2 ok", []string{TokensV2ProfileName}, false},
 		{"all known ok", Feature().Profiles, false},
 		{"typo rejected", []string{"observabilty"}, true},
 		{"arbitrary rejected", []string{"production"}, true},
 		{"underscore variant rejected", []string{"tokens_v2"}, true},
-		{"one bad among good", []string{ObservabilityProfileName, "nope"}, true},
+		{"one bad among good", []string{sidecars.ObservabilityProfile, "nope"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,7 +77,7 @@ func TestValidateProfiles(t *testing.T) {
 			if tc.wantErr {
 				msg := err.Error()
 				if !strings.Contains(msg, "unknown profile") ||
-					!strings.Contains(msg, ObservabilityProfileName) {
+					!strings.Contains(msg, sidecars.ObservabilityProfile) {
 					t.Errorf("error message not actionable: %q", msg)
 				}
 			}
@@ -125,7 +126,7 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	const name = "survivor"
 	seeded := registry.NewState(name, splice.LatestAlias)
 	seeded.Status = registry.StatusStopped
-	seeded.Profiles = append(append([]string(nil), base...), ObservabilityProfileName)
+	seeded.Profiles = append(append([]string(nil), base...), sidecars.ObservabilityProfile)
 	seeded.Ports = map[string]int{}
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed prior state: %v", err)
@@ -154,7 +155,7 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("registry.Read: %v", err)
 	}
-	if !slices.Contains(state.Profiles, ObservabilityProfileName) {
+	if !slices.Contains(state.Profiles, sidecars.ObservabilityProfile) {
 		t.Errorf("re-up dropped the inherited observability profile: state.Profiles = %v", state.Profiles)
 	}
 	for _, b := range base {
@@ -166,7 +167,7 @@ func TestRunUp_InheritsOptInProfilesOnReup(t *testing.T) {
 		t.Errorf("state.Profiles len = %d, want %d (base + observability, no doubling): %v", got, want, state.Profiles)
 	}
 	combined := out.String() + errBuf.String()
-	if !strings.Contains(combined, "re-enabling profiles") || !strings.Contains(combined, ObservabilityProfileName) {
+	if !strings.Contains(combined, "re-enabling profiles") || !strings.Contains(combined, sidecars.ObservabilityProfile) {
 		t.Errorf("expected a re-enabling-profiles notice naming the opt-in; got:\n%s", combined)
 	}
 }
@@ -179,7 +180,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 	const name = "override"
 	seeded := registry.NewState(name, splice.LatestAlias)
 	seeded.Status = registry.StatusStopped
-	seeded.Profiles = append(append([]string(nil), base...), ObservabilityProfileName)
+	seeded.Profiles = append(append([]string(nil), base...), sidecars.ObservabilityProfile)
 	seeded.Ports = map[string]int{}
 	if err := registry.Write(seeded); err != nil {
 		t.Fatalf("seed prior state: %v", err)
@@ -212,7 +213,7 @@ func TestRunUp_ExplicitProfilesOverrideStoredOnReup(t *testing.T) {
 	if !slices.Contains(state.Profiles, TokensV2ProfileName) {
 		t.Errorf("explicit profile not applied: state.Profiles = %v", state.Profiles)
 	}
-	if slices.Contains(state.Profiles, ObservabilityProfileName) {
+	if slices.Contains(state.Profiles, sidecars.ObservabilityProfile) {
 		t.Errorf("explicit --profile must override the stored set, not merge it: state.Profiles = %v", state.Profiles)
 	}
 }
@@ -255,7 +256,7 @@ func seedStoppedWithSavedProfiles(t *testing.T, name string) []string {
 	if err != nil {
 		t.Fatalf("read seeded state: %v", err)
 	}
-	state.Profiles = append(adapterBaseProfiles(t), ObservabilityProfileName)
+	state.Profiles = append(adapterBaseProfiles(t), sidecars.ObservabilityProfile)
 	if err := registry.Write(state); err != nil {
 		t.Fatalf("write seeded profiles: %v", err)
 	}
