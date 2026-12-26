@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 var execLookPath = exec.LookPath
@@ -40,11 +44,19 @@ func seedStatusInstance(t *testing.T, name string, status registry.Status) {
 	}
 }
 
-func installFakeStatusProber(t *testing.T, fn func(ctx context.Context, st *registry.State) ([]types.ServiceStatus, error)) {
+func installFakeStatusProber(t *testing.T, fn func(ctx context.Context, st *registry.State) ([]types.ServiceStatus, []ContainerHealth, error)) {
 	t.Helper()
 	prev := statusProberFn
 	statusProberFn = fn
 	t.Cleanup(func() { statusProberFn = prev })
+}
+
+func healthyCoreContainers() []ContainerHealth {
+	var out []ContainerHealth
+	for _, service := range splice.CoreServices() {
+		out = append(out, ContainerHealth{Service: service, State: "running", Health: "healthy"})
+	}
+	return out
 }
 
 func TestStatus_NotFoundIsUserError(t *testing.T) {
@@ -62,11 +74,11 @@ func TestStatus_NotFoundIsUserError(t *testing.T) {
 func TestStatus_TableRendersHeaderAndSections(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
 		return []types.ServiceStatus{
 			{Name: "canton-domain", State: "healthy", Image: "splice/canton:0.6.4", Ports: "4400, 4401"},
 			{Name: "participant-alice", State: "syncing", Image: "splice/participant:0.6.4", Ports: "4441"},
-		}, nil
+		}, healthyCoreContainers(), nil
 	})
 
 	var out, errBuf bytes.Buffer
@@ -85,8 +97,8 @@ func TestStatus_TableRendersHeaderAndSections(t *testing.T) {
 func TestStatus_SoftFailsOnProberError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusStopped)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, errors.New("docker daemon unreachable")
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, errors.New("docker daemon unreachable")
 	})
 
 	var out, errBuf bytes.Buffer
@@ -102,11 +114,138 @@ func TestStatus_SoftFailsOnProberError(t *testing.T) {
 	}
 }
 
+func TestStatus_StateFollowsObservedContainers(t *testing.T) {
+	coreIn := func(state string) []ContainerHealth {
+		out := healthyCoreContainers()
+		for i := range out {
+			out[i].State, out[i].Health = state, ""
+		}
+		return out
+	}
+	withExtra := func(extra ContainerHealth) []ContainerHealth {
+		return append(healthyCoreContainers(), extra)
+	}
+	cases := []struct {
+		name     string
+		recorded registry.Status
+		probed   []ContainerHealth
+		want     registry.Status
+	}{
+		{"recovered from partial", registry.StatusPartial, healthyCoreContainers(), registry.StatusRunning},
+		{"recovered from failed", registry.StatusFailed, healthyCoreContainers(), registry.StatusRunning},
+		{"one container paused", registry.StatusRunning, withExtra(ContainerHealth{Service: "scan-web-ui", State: "paused"}), registry.StatusPartial},
+		{"completed one-shot", registry.StatusRunning, withExtra(ContainerHealth{Service: "multi-sync-startup", State: "exited"}), registry.StatusRunning},
+		{"failed one-shot", registry.StatusRunning, withExtra(ContainerHealth{Service: "multi-sync-startup", State: "exited", ExitCode: 1}), registry.StatusPartial},
+		{"containers removed elsewhere", registry.StatusRunning, nil, registry.StatusStopped},
+		{"creating", registry.StatusCreating, healthyCoreContainers()[:1], registry.StatusCreating},
+		{"stopping", registry.StatusStopping, coreIn("exited"), registry.StatusStopping},
+		{"stopped", registry.StatusStopped, coreIn("exited"), registry.StatusStopped},
+		{"paused", registry.StatusPaused, coreIn("paused"), registry.StatusPaused},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			seedStatusInstance(t, "demo", c.recorded)
+			installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+				return nil, c.probed, nil
+			})
+			installFakeUIProbe(t, func(context.Context, string, string) error { return nil })
+
+			got, err := CollectStatus(context.Background(), "demo", true)
+			if err != nil {
+				t.Fatalf("CollectStatus: %v", err)
+			}
+			if got.Status != string(c.want) {
+				t.Errorf("Status = %q, want %q", got.Status, c.want)
+			}
+			if hasUptime := got.Uptime != ""; hasUptime != (c.want == registry.StatusRunning) {
+				t.Errorf("Uptime = %q with status %q", got.Uptime, got.Status)
+			}
+			if after := readState(t, "demo"); after.Status != c.recorded {
+				t.Errorf("recorded status = %q after a read, want %q", after.Status, c.recorded)
+			}
+		})
+	}
+}
+
+func TestStatus_KeepsRecordedStateWithoutLiveData(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedStatusInstance(t, "demo", registry.StatusPartial)
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, errors.New("docker daemon unreachable")
+	})
+
+	for _, live := range []bool{true, false} {
+		got, err := CollectStatus(context.Background(), "demo", live)
+		if err != nil {
+			t.Fatalf("CollectStatus(live=%v): %v", live, err)
+		}
+		if got.Status != string(registry.StatusPartial) {
+			t.Errorf("live=%v: Status = %q, want the recorded partial", live, got.Status)
+		}
+	}
+}
+
+func TestStatus_KeepsRecordedStateWhileJobActive(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	jobsReset()
+	t.Cleanup(jobsReset)
+	seedStatusInstance(t, "demo", registry.StatusStopped)
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, healthyCoreContainers(), nil
+	})
+	jobs.Register("demo", func() {})
+
+	got, err := CollectStatus(context.Background(), "demo", true)
+	if err != nil {
+		t.Fatalf("CollectStatus: %v", err)
+	}
+	if got.Status != string(registry.StatusStopped) {
+		t.Errorf("Status = %q, want the recorded stopped while a job runs", got.Status)
+	}
+}
+
+func TestStatus_StateLineMatchesServiceTable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as the docker binary")
+	}
+	bin := t.TempDir()
+	script := `#!/bin/sh
+printf 'demo-canton\trunning\thealthy\tcanton\t[]\tcanton\t0\n'
+printf 'demo-splice\trunning\thealthy\tsplice\t[]\tsplice\t0\n'
+printf 'demo-postgres\trunning\thealthy\tpostgres\t[]\tpostgres\t0\n'
+printf 'demo-nginx\trunning\t\tnginx\t[]\tnginx\t0\n'
+printf 'demo-multi-sync-startup\texited\t\tcanton\t[]\tmulti-sync-startup\t0\n'
+`
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake docker: %v", err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedStatusInstance(t, "demo", registry.StatusPartial)
+	installFakeStatusProber(t, defaultStatusProber)
+	installFakeUIProbe(t, func(context.Context, string, string) error { return nil })
+
+	var out, errBuf bytes.Buffer
+	if code := RunStatus(context.Background(), &out, &errBuf, &StatusOptions{Name: "demo", Format: "table"}); code != exitcode.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr=%q", code, errBuf.String())
+	}
+	body := out.String()
+	if strings.Contains(body, "partial") {
+		t.Errorf("every service is healthy or completed, yet the output says partial\n%s", body)
+	}
+	for _, want := range []string{"State ● healthy", "✓ completed"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("output missing %q\n%s", want, body)
+		}
+	}
+}
+
 func TestStatus_JSONShape(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return []types.ServiceStatus{{Name: "canton-domain", State: "healthy", Image: "splice/canton:0.6.4"}}, nil
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return []types.ServiceStatus{{Name: "canton-domain", State: "healthy", Image: "splice/canton:0.6.4"}}, healthyCoreContainers(), nil
 	})
 
 	var out, errBuf bytes.Buffer
@@ -135,7 +274,9 @@ func TestStatus_JSONShape(t *testing.T) {
 func TestStatus_AlwaysIncludesJWT(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) { return nil, nil })
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, nil
+	})
 
 	got, err := CollectStatus(context.Background(), "demo", true)
 	if err != nil {
@@ -150,9 +291,9 @@ func TestStatus_NoLiveSkipsProber(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusStopped)
 	called := false
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
 		called = true
-		return nil, nil
+		return nil, nil, nil
 	})
 
 	var out, errBuf bytes.Buffer
@@ -198,8 +339,8 @@ func TestStatus_NoLiveWarning_JSONStdoutClean(t *testing.T) {
 func TestStatus_SoftFailSetsLiveProbeFailedInJSON(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, errors.New("docker daemon unreachable")
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, errors.New("docker daemon unreachable")
 	})
 
 	var out, errBuf bytes.Buffer
@@ -222,8 +363,8 @@ func TestStatus_SoftFailSetsLiveProbeFailedInJSON(t *testing.T) {
 func TestStatus_UIUnreachableWarnsWithRemediation(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return []types.ServiceStatus{{Name: "nginx", State: "healthy", Image: "nginx"}}, nil
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return []types.ServiceStatus{{Name: "nginx", State: "healthy", Image: "nginx"}}, healthyCoreContainers(), nil
 	})
 	installFakeUIProbe(t, func(_ context.Context, rawURL, _ string) error {
 		if rawURL == "http://localhost:4485" {
@@ -254,8 +395,8 @@ func TestStatus_UIUnreachableWarnsWithRemediation(t *testing.T) {
 func TestStatus_UIReachableRendersNoWarning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, nil
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, healthyCoreContainers(), nil
 	})
 	installFakeUIProbe(t, func(context.Context, string, string) error { return nil })
 
@@ -274,8 +415,8 @@ func TestStatus_UIReachableRendersNoWarning(t *testing.T) {
 func TestStatus_JSONCarriesReachability(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, nil
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, healthyCoreContainers(), nil
 	})
 	installFakeUIProbe(t, func(context.Context, string, string) error { return io.EOF })
 
@@ -304,8 +445,8 @@ func TestStatus_JSONCarriesReachability(t *testing.T) {
 func TestStatus_UIProbeSkippedWhenNotRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusStopped)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, nil
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, nil
 	})
 	called := false
 	installFakeUIProbe(t, func(context.Context, string, string) error { called = true; return nil })
@@ -322,8 +463,8 @@ func TestStatus_UIProbeSkippedWhenNotRunning(t *testing.T) {
 func TestStatus_UIProbeSkippedWhenDockerQueryFails(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedStatusInstance(t, "demo", registry.StatusRunning)
-	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, error) {
-		return nil, errors.New("docker daemon unreachable")
+	installFakeStatusProber(t, func(context.Context, *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
+		return nil, nil, errors.New("docker daemon unreachable")
 	})
 	called := false
 	installFakeUIProbe(t, func(context.Context, string, string) error { called = true; return nil })
@@ -459,7 +600,7 @@ func TestStatusProber_UsesComposeRunnerSeam(t *testing.T) {
 		t.Skipf("docker not on PATH: %v", err)
 	}
 	s := &registry.State{ComposeProject: "definitely-does-not-exist-" + t.Name(), ProjectDir: t.TempDir()}
-	_, err := defaultStatusProber(context.Background(), s)
+	_, _, err := defaultStatusProber(context.Background(), s)
 	if err != nil && !strings.Contains(err.Error(), "docker compose ps") {
 		t.Errorf("error should carry ComposeRunner.Ps's wrap prefix, got: %v", err)
 	}

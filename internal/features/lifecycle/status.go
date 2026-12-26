@@ -29,7 +29,7 @@ type StatusOptions struct {
 	NoLive bool
 }
 
-var statusProberFn func(ctx context.Context, state *registry.State) ([]types.ServiceStatus, error)
+var statusProberFn func(ctx context.Context, state *registry.State) ([]types.ServiceStatus, []ContainerHealth, error)
 
 func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusOptions) int {
 	inst, err := CollectStatus(ctx, opts.Name, !opts.NoLive)
@@ -96,13 +96,16 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 		if prober == nil {
 			prober = defaultStatusProber
 		}
-		svcs, perr := prober(ctx, s)
+		svcs, probed, perr := prober(ctx, s)
 		if perr != nil {
 			inst.LiveProbeFailed = true
 			inst.Services = nil
 		} else {
 			inst.Services = svcs
-			if s.Status == registry.StatusRunning {
+			status := observedStatus(s, probed)
+			inst.Status = string(status)
+			inst.Uptime = uptimeSince(s.CreatedAt, status)
+			if status == registry.StatusRunning {
 				probeUIEndpoints(ctx, s, inst.Endpoints)
 			}
 		}
@@ -111,17 +114,18 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 	return inst, nil
 }
 
-func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.ServiceStatus, error) {
+func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.ServiceStatus, []ContainerHealth, error) {
 	runner := &docker.ComposeRunner{
 		ProjectName: s.ComposeProject,
 		WorkDir:     s.ProjectDir,
 	}
 	out, err := runner.Ps(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	oneShot := oneShotSet(s)
 	var svcs []types.ServiceStatus
+	var probed []ContainerHealth
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r")
@@ -133,6 +137,12 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 			continue
 		}
 		exitCode, _ := strconv.Atoi(stringAt(parts, 6))
+		probed = append(probed, ContainerHealth{
+			Service:  stringAt(parts, 5),
+			State:    parts[1],
+			Health:   parts[2],
+			ExitCode: exitCode,
+		})
 		svcs = append(svcs, types.ServiceStatus{
 			Name:  trimContainerPrefix(parts[0], s.ContainerPrefix),
 			State: serviceState(parts[1], parts[2], exitCode, oneShot[stringAt(parts, 5)]),
@@ -141,7 +151,7 @@ func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.Servic
 		})
 	}
 	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
-	return svcs, nil
+	return svcs, probed, nil
 }
 
 func formatPublishedPorts(publishersJSON string) string {

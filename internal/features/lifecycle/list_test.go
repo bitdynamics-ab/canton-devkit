@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,6 +208,50 @@ func TestRunListIncludesStoppedAndFailed(t *testing.T) {
 	}
 	if byName["broken"] != string(registry.StatusFailed) {
 		t.Errorf("broken status = %q, want failed", byName["broken"])
+	}
+}
+
+func TestRunListStatusFollowsObservedContainers(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedListInstance(t, "recovered", registry.StatusPartial, nil)
+	seedListInstance(t, "paused", registry.StatusPaused, nil)
+	seedListInstance(t, "unprobed", registry.StatusPartial, nil)
+
+	orig := reconcileContainersList
+	t.Cleanup(func() { reconcileContainersList = orig })
+	reconcileContainersList = func(_ context.Context, project string) ([]ContainerHealth, error) {
+		switch project {
+		case "canton-unprobed":
+			return nil, errors.New("docker daemon unreachable")
+		case "canton-paused":
+			return []ContainerHealth{{Service: "canton", State: "paused"}}, nil
+		}
+		return healthyCoreContainers(), nil
+	}
+
+	var out, errw bytes.Buffer
+	if code := RunList(context.Background(), &out, &errw, &ListOptions{Format: "json"}); code != exitcode.ExitSuccess {
+		t.Fatalf("RunList exit = %d; stderr=%s", code, errw.String())
+	}
+	var got types.ListResponse
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v\nbody=%s", err, out.String())
+	}
+	want := map[string]registry.Status{
+		"recovered": registry.StatusRunning,
+		"paused":    registry.StatusPaused,
+		"unprobed":  registry.StatusPartial,
+	}
+	if len(got.Instances) != len(want) {
+		t.Fatalf("instances = %+v, want %d", got.Instances, len(want))
+	}
+	for _, in := range got.Instances {
+		if in.Status != string(want[in.Name]) {
+			t.Errorf("%s status = %q, want %q", in.Name, in.Status, want[in.Name])
+		}
+	}
+	if after := readState(t, "recovered"); after.Status != registry.StatusPartial {
+		t.Errorf("recorded status = %q after a read, want partial", after.Status)
 	}
 }
 
