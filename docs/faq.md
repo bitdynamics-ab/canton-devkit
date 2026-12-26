@@ -74,7 +74,7 @@ unsupported platforms. See the compatibility matrix in
 ### Can my browser app call the JSON Ledger API directly?
 
 Yes, from any origin and with an `Authorization` header. Use the
-`CANTON_<ROLE>_JSON_LEDGER_API_URL` values from `localnet env`. An
+`CANTON_<VALIDATOR>_JSON_LEDGER_API_URL` values from `localnet env`. An
 instance created by an older DevKit needs another `localnet up` first.
 
 LocalNet tokens are signed with a public dev secret, so any website you
