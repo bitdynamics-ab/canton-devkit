@@ -34,11 +34,11 @@ test('buildEntries keeps mapped sources and auto-publishes unmapped ones', () =>
 
 test('buildEntries skips do-not-publish (internal/process) docs', () => {
   const { bySrc, warnings } = buildEntries(
-    ['faq.md', 'original-devkit-proposal.md'],
+    ['faq.md', 'internal-notes.md'],
     MAP,
-    ['original-devkit-proposal.md'],
+    ['internal-notes.md'],
   );
-  assert.ok(!bySrc.has('original-devkit-proposal.md'));
+  assert.ok(!bySrc.has('internal-notes.md'));
   assert.equal(warnings.length, 0);
 });
 
