@@ -29,11 +29,7 @@ func TestFrontend_SchemaVersionMatchesTypes(t *testing.T) {
 	// from `go test ./internal/ui/...` regardless of cwd.
 	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
 	if err != nil {
-		// Frontend dir may legitimately be absent in some build
-		// modes (a future Go-only release variant). Skip rather
-		// than fail; production CI runs full `make frontend`
-		// before this and the file will be present.
-		t.Skipf("frontend/src/api.ts not readable, skipping (cwd-relative path): %v", err)
+		t.Fatalf("frontend/src/api.ts: %v", err)
 	}
 
 	re := regexp.MustCompile(`(?m)^export const SCHEMA_VERSION\s*=\s*(\d+)`)
@@ -104,7 +100,7 @@ func TestFrontend_TrackedDistIsPlaceholder(t *testing.T) {
 func TestFrontend_ProgressVocabularyMatchesTheFeatures(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api.ts"))
 	if err != nil {
-		t.Skipf("frontend/src/api.ts not readable: %v", err)
+		t.Fatalf("frontend/src/api.ts: %v", err)
 	}
 	block := func(pattern string) string {
 		t.Helper()
