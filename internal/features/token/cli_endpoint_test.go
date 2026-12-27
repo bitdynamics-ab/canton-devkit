@@ -39,7 +39,7 @@ func TestResolveEndpoint_ExplicitOverrideWins(t *testing.T) {
 	var errBuf bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&errBuf)
-	got, err := resolveEndpoint(cmd, "demo", "app-user", "myhost:6001")
+	got, err := resolveEndpoint(cmd, registryDeps(), "demo", "app-user", "myhost:6001")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestResolveEndpoint_ResolvesFromInstance(t *testing.T) {
 	var errBuf bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&errBuf)
-	got, err := resolveEndpoint(cmd, "demo", "app-user", "")
+	got, err := resolveEndpoint(cmd, registryDeps(), "demo", "app-user", "")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestResolveEndpoint_MissingPortDiagnostic(t *testing.T) {
 	var errBuf bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&errBuf)
-	got, err := resolveEndpoint(cmd, "demo", "app-user", "")
+	got, err := resolveEndpoint(cmd, registryDeps(), "demo", "app-user", "")
 	if err == nil {
 		t.Fatal("want an error when no ledger port is captured")
 	}
@@ -97,7 +97,7 @@ func TestResolveEndpoint_MissingPortDiagnostic(t *testing.T) {
 
 func TestTokenLs_OfflineFallbackToRecorded(t *testing.T) {
 	seedTokenInstance(t, "demo")
-	cmd := buildList()
+	cmd := buildList(registryDeps())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--instance", "demo"})
@@ -112,7 +112,7 @@ func TestTokenLs_OfflineFallbackToRecorded(t *testing.T) {
 
 func TestTokenLs_OfflineJSONUsesSharedResponse(t *testing.T) {
 	seedTokenInstance(t, "demo")
-	cmd := buildList()
+	cmd := buildList(registryDeps())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--instance", "demo", "--format", "json"})
@@ -133,7 +133,7 @@ func TestTokenLs_OfflineJSONUsesSharedResponse(t *testing.T) {
 
 func TestTokenLs_EmptyOfflineJSONKeepsTokensArray(t *testing.T) {
 	seedInstanceWithLedgerPort(t, "empty", 0)
-	cmd := buildList()
+	cmd := buildList(registryDeps())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--instance", "empty", "--format", "json"})
@@ -154,7 +154,7 @@ func TestTokenLs_EmptyOfflineJSONKeepsTokensArray(t *testing.T) {
 
 func TestAllocationWithdraw_ResolvesEndpoint(t *testing.T) {
 	seedTokenInstance(t, "demo")
-	cmd := buildAllocations()
+	cmd := buildAllocations(registryDeps())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -170,7 +170,7 @@ func TestAllocationWithdraw_ResolvesEndpoint(t *testing.T) {
 func TestAllocationAction_PassesResolvedEndpointToRunner(t *testing.T) {
 	seedInstanceWithLedgerPorts(t, "demo", map[string]int{DefaultRole: 7501})
 	var got AllocationActionOptions
-	cmd := buildAllocationAction("withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
+	cmd := buildAllocationAction(registryDeps(), "withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
 		got = opts
 		return nil
 	})
@@ -189,15 +189,11 @@ func TestAllocationAction_PassesResolvedEndpointToRunner(t *testing.T) {
 
 func TestPartyList_AttemptsBestEffortEndpointResolution(t *testing.T) {
 	seedInstanceWithLedgerPort(t, "demo", 0)
-	prev := resolveLedgerEndpointFn
 	called := false
-	resolveLedgerEndpointFn = func(instance, role string) string {
-		called = instance == "demo" && role == DefaultRole
-		return ""
-	}
-	t.Cleanup(func() { resolveLedgerEndpointFn = prev })
-
-	cmd := buildPartyList(registryDeps())
+	cmd := buildPartyList(liveDeps(func(name string) (*registry.State, error) {
+		called = name == "demo"
+		return registry.Read(name)
+	}))
 	cmd.SetOut(io.Discard)
 	cmd.SetArgs([]string{"--instance", "demo"})
 	if err := cmd.Execute(); err != nil {
@@ -214,7 +210,7 @@ func TestResolveEndpoint_InstanceOnly_EndpointOptional(t *testing.T) {
 	var errBuf bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&errBuf)
-	got, err := resolveEndpoint(cmd, "demo", "", "")
+	got, err := resolveEndpoint(cmd, registryDeps(), "demo", "", "")
 	if err != nil {
 		t.Fatalf("instance-only resolve: %v", err)
 	}
@@ -240,7 +236,7 @@ func TestResolveEndpoint_InstanceAndRole_EndpointOptional(t *testing.T) {
 		"app-user":     "localhost:7001",
 	}
 	for role, want := range cases {
-		got, err := resolveEndpoint(&cobra.Command{SilenceUsage: true}, "demo", role, "")
+		got, err := resolveEndpoint(&cobra.Command{SilenceUsage: true}, registryDeps(), "demo", role, "")
 		if err != nil {
 			t.Fatalf("resolve role %q: %v", role, err)
 		}
@@ -257,7 +253,7 @@ func TestTokenVerb_RunsWithInstanceFlagOnly(t *testing.T) {
 	seedInstanceWithLedgerPorts(t, "demo", map[string]int{DefaultRole: 6001})
 
 	var got AllocationActionOptions
-	cmd := buildAllocationAction("withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
+	cmd := buildAllocationAction(registryDeps(), "withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
 		got = opts
 		return nil
 	})
@@ -278,7 +274,7 @@ func TestTokenVerb_RunsWithInstanceAndRole(t *testing.T) {
 	})
 
 	var got AllocationActionOptions
-	cmd := buildAllocationAction("withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
+	cmd := buildAllocationAction(registryDeps(), "withdraw", "test", func(_ context.Context, _ io.Writer, opts AllocationActionOptions) error {
 		got = opts
 		return nil
 	})

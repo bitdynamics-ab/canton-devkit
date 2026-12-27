@@ -230,7 +230,7 @@ func TestTransferBetweenValidatorsActsAsHostedPartiesAndDisclosesTheRest(t *test
 				sender, receiver = receiver, sender
 			}
 			err := RunTransfer(context.Background(), nil, TransferOptions{
-				Instance: "xv-transfer", Instrument: "APP", From: tc.from, To: tc.to, Amount: "5",
+				Instance: "xv-transfer", Endpoints: recordedEndpoints("xv-transfer"), Instrument: "APP", From: tc.from, To: tc.to, Amount: "5",
 				AutoAccept: true, Role: "app-provider", Insecure: true,
 			})
 			if err != nil {
@@ -248,7 +248,7 @@ func TestAcceptBetweenValidatorsRunsOnTheReceivers(t *testing.T) {
 			t.Run(issuer+" party "+party, func(t *testing.T) {
 				provider, user := startTwoValidators(t, "xv-accept", issuer)
 				err := RunAccept(context.Background(), nil, AcceptOptions{
-					Instance: "xv-accept", TransferInstructionID: "offer", Party: party,
+					Instance: "xv-accept", Endpoints: recordedEndpoints("xv-accept"), TransferInstructionID: "offer", Party: party,
 					Role: "app-provider", Insecure: true,
 				})
 				if err != nil {
@@ -266,7 +266,7 @@ func TestAcceptBetweenValidatorsRunsOnTheReceivers(t *testing.T) {
 func TestTransferPlanReadsTheSendersValidator(t *testing.T) {
 	startTwoValidators(t, "xv-plan", aliceParty)
 	plan, err := RunTransferPlan(context.Background(), TransferOptions{
-		Instance: "xv-plan", Instrument: "APP", From: "bob", To: "alice", Amount: "5", Role: "app-provider", Insecure: true,
+		Instance: "xv-plan", Endpoints: recordedEndpoints("xv-plan"), Instrument: "APP", From: "bob", To: "alice", Amount: "5", Role: "app-provider", Insecure: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +296,7 @@ func TestTransferSubmitsOnTheSendersValidatorUnlessAnEndpointIsGiven(t *testing.
 			})()
 			var out bytes.Buffer
 			err := RunTransfer(context.Background(), &out, TransferOptions{
-				Instance: "xv-route", Instrument: "XYZ", From: tc.from, To: "alice", Amount: "5",
+				Instance: "xv-route", Endpoints: recordedEndpoints("xv-route"), Instrument: "XYZ", From: tc.from, To: "alice", Amount: "5",
 				Role: "app-provider", Endpoint: tc.endpoint, Token: "provider-jwt",
 			})
 			if err != nil {
@@ -329,7 +329,7 @@ func TestAllocateRunsOnTheAuthorizersValidator(t *testing.T) {
 	provider, user := startTwoValidators(t, "xv-allocate", aliceParty)
 	id, err := RunAllocate(context.Background(), nil, AllocationOptions{
 		Instance: "xv-allocate", Instrument: "APP", From: "bob", To: "alice", Amount: "5",
-		Role: "app-provider", Endpoint: ResolveLedgerEndpoint("xv-allocate", "app-provider"), Insecure: true,
+		Role: "app-provider", Endpoint: recordedEndpoint(t, "xv-allocate", "app-provider"), Endpoints: recordedEndpoints("xv-allocate"), Insecure: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +359,7 @@ func TestAllocationActionsRunWhereTheActingPartyIs(t *testing.T) {
 			provider.executor, user.executor = tc.executor, tc.executor
 			err := tc.run(context.Background(), nil, AllocationActionOptions{
 				Instance: "xv-action", AllocationID: "allocation", Party: tc.party,
-				Role: "app-provider", Endpoint: ResolveLedgerEndpoint("xv-action", "app-provider"), Insecure: true,
+				Role: "app-provider", Endpoint: recordedEndpoint(t, "xv-action", "app-provider"), Endpoints: recordedEndpoints("xv-action"), Insecure: true,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -378,7 +378,7 @@ func TestAllocationActionsRunWhereTheActingPartyIs(t *testing.T) {
 
 func burnFromBob(instance string) error {
 	return RunBurn(context.Background(), nil, BurnOptions{
-		Instance: instance, Instrument: "APP", From: "bob", Amount: "5", Role: "app-provider", Insecure: true,
+		Instance: instance, Endpoints: recordedEndpoints(instance), Instrument: "APP", From: "bob", Amount: "5", Role: "app-provider", Insecure: true,
 	})
 }
 
@@ -416,7 +416,7 @@ func TestBurnAwayFromTheIssuerSaysWhereTheAmountIsWhenAStepFails(t *testing.T) {
 func TestBurnBesideTheIssuerIsOneSubmission(t *testing.T) {
 	provider, user := startTwoValidators(t, "xv-burn-one", builtinIssuer)
 	err := RunBurn(context.Background(), nil, BurnOptions{
-		Instance: "xv-burn-one", Instrument: "APP", From: "alice", Amount: "5", Role: "app-user", Insecure: true,
+		Instance: "xv-burn-one", Endpoints: recordedEndpoints("xv-burn-one"), Instrument: "APP", From: "alice", Amount: "5", Role: "app-user", Insecure: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -436,7 +436,7 @@ func TestAcceptFallsBackToTheRegistryWithoutTokenRules(t *testing.T) {
 		return nil
 	})()
 	err := RunAccept(context.Background(), nil, AcceptOptions{
-		Instance: "xv-amulet", TransferInstructionID: "offer", Role: "app-provider", Insecure: true,
+		Instance: "xv-amulet", Endpoints: recordedEndpoints("xv-amulet"), TransferInstructionID: "offer", Role: "app-provider", Insecure: true,
 	})
 	if err != nil || !fellBack {
 		t.Errorf("err = %v, used the registry = %v", err, fellBack)
@@ -445,23 +445,26 @@ func TestAcceptFallsBackToTheRegistryWithoutTokenRules(t *testing.T) {
 
 func TestContractsMayArriveLateOnTheOtherValidator(t *testing.T) {
 	shortContractWait(t)
-	action := AllocationActionOptions{Instance: "xv-late", AllocationID: "allocation", Role: "app-user", Insecure: true}
+	action := func(s *regstate.State) AllocationActionOptions {
+		return AllocationActionOptions{
+			Instance: "xv-late", AllocationID: "allocation", Role: "app-user", Insecure: true,
+			Endpoint: fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"]), Endpoints: recordedEndpoints("xv-late"),
+		}
+	}
 	for name, run := range map[string]func(*regstate.State) error{
 		"transfer with auto-accept": func(*regstate.State) error {
 			return RunTransfer(context.Background(), nil, TransferOptions{
-				Instance: "xv-late", Instrument: "APP", From: "alice", To: "bob", Amount: "5", AutoAccept: true, Role: "app-provider", Insecure: true,
+				Instance: "xv-late", Instrument: "APP", From: "alice", To: "bob", Amount: "5", AutoAccept: true, Role: "app-provider", Insecure: true, Endpoints: recordedEndpoints("xv-late"),
 			})
 		},
 		"accept": func(*regstate.State) error {
-			return RunAccept(context.Background(), nil, AcceptOptions{Instance: "xv-late", TransferInstructionID: "offer", Party: "bob", Role: "app-provider", Insecure: true})
+			return RunAccept(context.Background(), nil, AcceptOptions{Instance: "xv-late", TransferInstructionID: "offer", Party: "bob", Role: "app-provider", Insecure: true, Endpoints: recordedEndpoints("xv-late")})
 		},
 		"withdraw": func(s *regstate.State) error {
-			action.Endpoint = fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"])
-			return RunAllocationWithdraw(context.Background(), nil, action)
+			return RunAllocationWithdraw(context.Background(), nil, action(s))
 		},
 		"cancel": func(s *regstate.State) error {
-			action.Endpoint = fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"])
-			return RunAllocationCancel(context.Background(), nil, action)
+			return RunAllocationCancel(context.Background(), nil, action(s))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

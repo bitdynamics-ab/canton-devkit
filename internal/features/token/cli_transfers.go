@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildTransfers() *cobra.Command {
+func buildTransfers(deps Deps) *cobra.Command {
 	var opts ListPendingTransfersOptions
 	var format string
 	cmd := &cobra.Command{
@@ -26,7 +26,7 @@ receiver). Each row's OFFER id is what 'transfer accept --id' takes.
 dial a different participant.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}

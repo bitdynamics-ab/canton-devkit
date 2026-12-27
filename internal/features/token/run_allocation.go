@@ -27,6 +27,8 @@ type AllocationOptions struct {
 	Role        string
 	Insecure    bool
 	RegistryURL string
+
+	Endpoints endpointLookup
 }
 
 type AllocationActionOptions struct {
@@ -39,6 +41,8 @@ type AllocationActionOptions struct {
 	Role        string
 	Insecure    bool
 	RegistryURL string
+
+	Endpoints endpointLookup
 }
 
 type ListAllocationsOptions struct {
@@ -93,8 +97,13 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 		Insecure: opts.Insecure,
 		Instance: opts.Instance,
 		Role:     opts.Role,
+
+		Endpoints: opts.Endpoints,
 	}
-	conn = announceSubmitConn(out, "allocate", "authorizer", conn, opts.Instance, opts.From)
+	conn, err = announceSubmitConn(out, "allocate", "authorizer", conn, opts.Instance, opts.From)
+	if err != nil {
+		return "", err
+	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return "", err
@@ -297,8 +306,13 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		Insecure: opts.Insecure,
 		Instance: opts.Instance,
 		Role:     opts.Role,
+
+		Endpoints: opts.Endpoints,
 	}
-	conn = submitConnForParty(conn, opts.Instance, opts.Party)
+	conn, err := submitConnForParty(conn, opts.Instance, opts.Party)
+	if err != nil {
+		return err
+	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return err
@@ -347,7 +361,10 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		return fmt.Errorf("%s: allocation %s view carries no %s actors", verb, opts.AllocationID, verb)
 	}
 
-	submit := announceSubmitConn(out, verb, actor, conn, opts.Instance, actors[0])
+	submit, err := announceSubmitConn(out, verb, actor, conn, opts.Instance, actors[0])
+	if err != nil {
+		return err
+	}
 	submitClient, err := ledgers.client(ctx, submit)
 	if err != nil {
 		return fmt.Errorf("dial the %s's validator %s: %w", actor, submit.Role, err)
@@ -359,7 +376,10 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 	}
 	actAs := dedupParties(append(append([]string{}, actors...), admin))
 	var disclosed []*lapiv2.DisclosedContract
-	authorizerConn := connForParty(submit, opts.Instance, av.Authorizer)
+	authorizerConn, err := connForParty(submit, opts.Instance, av.Authorizer)
+	if err != nil {
+		return err
+	}
 	if issuerConn.Endpoint != submit.Endpoint || authorizerConn.Endpoint != submit.Endpoint {
 		authorizerClient, err := ledgers.client(ctx, authorizerConn)
 		if err != nil {

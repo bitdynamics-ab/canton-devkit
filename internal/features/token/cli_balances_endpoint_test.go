@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildBalances_EndpointOptional(t *testing.T) {
-	cmd := buildBalances()
+	cmd := buildBalances(registryDeps())
 
 	ep := cmd.Flags().Lookup("endpoint")
 	if ep == nil {

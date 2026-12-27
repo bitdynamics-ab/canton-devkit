@@ -68,15 +68,12 @@ func TestRunTransferPlanValidatesBeforeDial(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			resolver := func(string, string) string {
+			tc.opts.Endpoints = func(string) (string, error) {
 				panic("invalid preview must not resolve an endpoint")
 			}
 			if tc.valid {
-				resolver = func(string, string) string { return "" }
+				tc.opts.Endpoints = fixedEndpoint("")
 			}
-			prevResolve := resolveTransferPlanEndpoint
-			resolveTransferPlanEndpoint = resolver
-			t.Cleanup(func() { resolveTransferPlanEndpoint = prevResolve })
 
 			_, err := RunTransferPlan(context.Background(), tc.opts)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

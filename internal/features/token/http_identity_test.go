@@ -1,7 +1,9 @@
 package token
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -81,32 +83,32 @@ func TestTokenIdentity_MissingInstanceIs400(t *testing.T) {
 
 func TestTokenReadPaths_ThreadRole(t *testing.T) {
 	seedForTokens(t, "demo")
+	setLedgerPort(t, "demo", DefaultRole, 3901)
+	setLedgerPort(t, "demo", "app-user", 2901)
 
-	var gotRole string
-	prev := liveLedgerEndpoint
-	liveLedgerEndpoint = func(_, role string) string {
-		gotRole = role
-		return ""
+	var dialed LedgerConn
+	prev := dialLedgerFn
+	dialLedgerFn = func(_ context.Context, conn LedgerConn) (LedgerClient, func(), error) {
+		dialed = conn
+		return nil, func() {}, errors.New("dial intercepted")
 	}
-	t.Cleanup(func() { liveLedgerEndpoint = prev })
+	t.Cleanup(func() { dialLedgerFn = prev })
 
 	srv := tokensSrv(t)
-
-	paths := []string{
-		"/api/tokens?instance=demo&role=app-provider",
-		"/api/tokens/matrix?instance=demo&role=app-provider",
-		"/api/tokens/RTK/summary?instance=demo&role=app-provider",
-		"/api/tokens/RTK/activity?instance=demo&role=app-provider",
-	}
-	for _, p := range paths {
-		gotRole = ""
-		resp, err := http.Get(srv.URL + p)
+	for _, path := range []string{
+		"/api/tokens",
+		"/api/tokens/matrix",
+		"/api/tokens/RTK/summary",
+		"/api/tokens/RTK/activity",
+	} {
+		dialed = LedgerConn{}
+		resp, err := http.Get(srv.URL + path + "?instance=demo&role=app-user")
 		if err != nil {
-			t.Fatalf("GET %s: %v", p, err)
+			t.Fatalf("GET %s: %v", path, err)
 		}
 		_ = resp.Body.Close()
-		if gotRole != "app-provider" {
-			t.Errorf("%s: role threaded to endpoint resolver = %q, want app-provider", p, gotRole)
+		if dialed.Role != "app-user" || dialed.Endpoint != "localhost:2901" {
+			t.Errorf("%s dialed %s as %s, want app-user on localhost:2901", path, dialed.Endpoint, dialed.Role)
 		}
 	}
 }

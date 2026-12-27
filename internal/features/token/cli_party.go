@@ -44,7 +44,7 @@ Web UI party manager.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.Alias = args[0]
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
@@ -83,11 +83,11 @@ func buildPartyList(deps Deps) *cobra.Command {
 		Short:   "List registered party aliases",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			found, err := endpointOrRecorded(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
-			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
+			opts.Endpoint, opts.Role = found.Endpoint, found.Role
 			parties, err := RunPartyList(cmd.Context(), deps, opts)
 			if err != nil {
 				return err

@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildAllocate() *cobra.Command {
+func buildAllocate(deps Deps) *cobra.Command {
 	var opts AllocationOptions
 	var format string
 	cmd := &cobra.Command{
@@ -30,12 +30,13 @@ settle command on either surface — release an allocation with
 ` + "`token allocations withdraw|cancel`" + ` instead.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
+			opts.Endpoints = resolved.Endpoints
 			id, err := RunAllocate(cmd.Context(), cmd.OutOrStdout(), opts)
 			if errors.Is(err, ErrNeedsV2LocalNet) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())

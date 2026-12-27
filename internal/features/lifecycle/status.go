@@ -30,9 +30,10 @@ type StatusOptions struct {
 }
 
 type runtimeView struct {
-	status   registry.Status
-	live     string
-	services []types.ServiceStatus
+	status      registry.Status
+	live        string
+	services    []types.ServiceStatus
+	cantonPorts map[int]int
 }
 
 var statusProberFn = defaultStatusProber
@@ -63,23 +64,28 @@ func inspectRuntime(ctx context.Context, s *registry.State) (runtimeView, error)
 }
 
 func LiveState(ctx context.Context, name string) (*registry.State, error) {
-	release, err := registry.Lock(name)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
 	s, err := registry.Read(name)
 	if err != nil {
 		return nil, err
 	}
-	if jobs.Active(name) || s.Status == registry.StatusCreating || s.Status == registry.StatusStopping {
-		return nil, fmt.Errorf("instance %q is busy", name)
+	if s.Status == registry.StatusCreating || s.Status == registry.StatusStopping {
+		return nil, fmt.Errorf("instance %q is %s", name, s.Status)
 	}
 	view, err := probeRuntime(ctx, s)
 	if err != nil {
 		return nil, fmt.Errorf("inspect instance %q: %w", name, err)
 	}
 	s.Status = view.status
+	if s.Ports == nil {
+		s.Ports = map[string]int{}
+	}
+	for key, internal := range cantonParticipantPorts(participants.List(s)) {
+		if port := view.cantonPorts[internal]; port > 0 {
+			s.Ports[key] = port
+		} else {
+			delete(s.Ports, key)
+		}
+	}
 	return s, nil
 }
 
@@ -200,6 +206,9 @@ func parseRuntime(s *registry.State, out string) (runtimeView, error) {
 		}
 		c := ContainerHealth{Service: parts[5], State: parts[1], Health: parts[2], ExitCode: exitCode, OneShot: oneShot[parts[5]]}
 		containers = append(containers, c)
+		if c.Service == "canton" {
+			view.cantonPorts = publishedPorts(parts[4])
+		}
 		switch c.State {
 		case "running", "paused", "restarting":
 			view.live = "yes"
@@ -219,15 +228,32 @@ func parseRuntime(s *registry.State, out string) (runtimeView, error) {
 	return view, nil
 }
 
-func formatPublishedPorts(publishersJSON string) string {
-	var publishers []struct {
-		PublishedPort int `json:"PublishedPort"`
-	}
+type portPublisher struct {
+	TargetPort    int `json:"TargetPort"`
+	PublishedPort int `json:"PublishedPort"`
+}
+
+func parsePublishers(publishersJSON string) []portPublisher {
+	var publishers []portPublisher
 	if err := json.Unmarshal([]byte(publishersJSON), &publishers); err != nil {
-		return ""
+		return nil
 	}
+	return publishers
+}
+
+func publishedPorts(publishersJSON string) map[int]int {
+	out := map[int]int{}
+	for _, p := range parsePublishers(publishersJSON) {
+		if p.PublishedPort > 0 {
+			out[p.TargetPort] = p.PublishedPort
+		}
+	}
+	return out
+}
+
+func formatPublishedPorts(publishersJSON string) string {
 	var ports []int
-	for _, p := range publishers {
+	for _, p := range parsePublishers(publishersJSON) {
 		if p.PublishedPort > 0 && !slices.Contains(ports, p.PublishedPort) {
 			ports = append(ports, p.PublishedPort)
 		}

@@ -61,10 +61,15 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 	}
 
 	conn := LedgerConn{
-		Endpoint: opts.Endpoint,
-		Insecure: opts.Insecure,
-		Instance: opts.Instance,
-		Role:     opts.Role,
+		Endpoint:  opts.Endpoint,
+		Insecure:  opts.Insecure,
+		Instance:  opts.Instance,
+		Role:      opts.Role,
+		Endpoints: opts.Endpoints,
+	}
+	acceptConn, err := connForParty(conn, opts.Instance, opts.To)
+	if err != nil {
+		return err
 	}
 	client, cleanup, err := dialSenderFn(ctx, conn)
 	if err != nil {
@@ -91,7 +96,6 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 	})
 
 	acceptClient := client
-	acceptConn := connForParty(conn, opts.Instance, opts.To)
 	if acceptConn.Role != conn.Role {
 		var acceptCleanup func()
 		acceptClient, acceptCleanup, err = dialLedgerConcreteFn(ctx, acceptConn)
@@ -116,8 +120,12 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 	conn := LedgerConn{
 		Endpoint: opts.Endpoint, Token: opts.Token,
 		Insecure: opts.Insecure, Instance: opts.Instance, Role: opts.Role,
+		Endpoints: opts.Endpoints,
 	}
-	issuerConn := connForParty(conn, opts.Instance, ref.IssuerParty)
+	issuerConn, err := connForParty(conn, opts.Instance, ref.IssuerParty)
+	if err != nil {
+		return err
+	}
 	if issuerConn.Endpoint != conn.Endpoint {
 		return burnThroughIssuer(ctx, out, opts, ref, issuerConn)
 	}
@@ -140,6 +148,7 @@ func burnThroughIssuer(ctx context.Context, out io.Writer, opts BurnOptions, ref
 		Instance: opts.Instance, Instrument: opts.Instrument,
 		From: opts.From, To: ref.IssuerParty, Amount: opts.Amount, AutoAccept: true,
 		Endpoint: opts.Endpoint, Token: opts.Token, Role: opts.Role, Insecure: opts.Insecure,
+		Endpoints: opts.Endpoints,
 	}, ref)
 	if err != nil && offer != "" {
 		return fmt.Errorf("nothing was burned, and %s stays locked in the pending offer %s to the issuer: %w", opts.Amount, offer, err)

@@ -20,8 +20,13 @@ import (
 
 func tokensSrv(t *testing.T) *httptest.Server {
 	t.Helper()
+	return tokensSrvWith(t, registryDeps())
+}
+
+func tokensSrvWith(t *testing.T, deps Deps) *httptest.Server {
+	t.Helper()
 	mux := http.NewServeMux()
-	Mount(mux, registryDeps())
+	Mount(mux, deps)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -29,10 +34,6 @@ func tokensSrv(t *testing.T) *httptest.Server {
 
 func seedForTokens(t *testing.T, name string) {
 	t.Helper()
-	prevEndpoint := liveLedgerEndpoint
-	liveLedgerEndpoint = func(string, string) string { return "" }
-	t.Cleanup(func() { liveLedgerEndpoint = prevEndpoint })
-
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState(name, "0.6.4")
 	s.ComposeProject = "canton-" + name
@@ -223,12 +224,10 @@ func TestTokens_ResponsesEchoEndpointAndRole(t *testing.T) {
 		t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 		s := registry.NewState("demo", "0.6.4")
 		s.Status = registry.StatusRunning
+		s.Ports["participant_ledger_app-user"] = 6001
 		if err := registry.Write(s); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
-		prev := liveLedgerEndpoint
-		liveLedgerEndpoint = func(_, role string) string { return "localhost:6001" }
-		t.Cleanup(func() { liveLedgerEndpoint = prev })
 		srv := tokensSrv(t)
 
 		list := getMeta(t, srv.URL+"/api/tokens?instance=demo&role=app-user")
@@ -272,9 +271,7 @@ func TestTokens_MintUnsupportedOnInstrument(t *testing.T) {
 	}
 	_ = cr.Body.Close()
 
-	prev := liveLedgerEndpoint
-	liveLedgerEndpoint = func(string, string) string { return "localhost:1" }
-	t.Cleanup(func() { liveLedgerEndpoint = prev })
+	setLedgerPort(t, "demo", DefaultRole, 1)
 
 	mint := `{"to":"bob","amount":"5"}`
 	resp, err := http.Post(srv.URL+"/api/tokens/RTK/mint?instance=demo", "application/json", strings.NewReader(mint))
@@ -540,13 +537,9 @@ func TestHandleTokenTransfer_ReturnsInstructionID(t *testing.T) {
 }
 
 func TestHandleTokenTransferPlan_InvalidAmountReturnsStructuredError(t *testing.T) {
-	prevEndpoint := liveLedgerEndpoint
-	liveLedgerEndpoint = func(string, string) string {
+	srv := tokensSrvWith(t, liveDeps(func(string) (*registry.State, error) {
 		panic("invalid preview must not resolve an endpoint")
-	}
-	t.Cleanup(func() { liveLedgerEndpoint = prevEndpoint })
-
-	srv := tokensSrv(t)
+	}))
 	body := bytes.NewBufferString(`{"from":"alice::fingerprint","to":"bob::fingerprint","amount":"not a number"}`)
 	resp, err := http.Post(srv.URL+"/api/tokens/TOK/transfer?instance=demo&plan=1", "application/json", body)
 	if err != nil {

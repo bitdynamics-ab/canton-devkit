@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildList() *cobra.Command {
+func buildList(deps Deps) *cobra.Command {
 	var opts BalanceOptions
 	var format string
 	cmd := &cobra.Command{
@@ -27,11 +27,11 @@ Web UI instrument list.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
-			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			found, err := endpointOrRecorded(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
-			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
+			opts.Endpoint, opts.Role = found.Endpoint, found.Role
 			resp, err := ListInstruments(cmd.Context(), opts)
 			if err != nil {
 				return err

@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildAllocations() *cobra.Command {
+func buildAllocations(deps Deps) *cobra.Command {
 	var opts ListAllocationsOptions
 	var format string
 	cmd := &cobra.Command{
@@ -28,7 +28,7 @@ and whether it is committed (funds locked until the settlement deadline).
 Web UI.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
@@ -92,10 +92,10 @@ Web UI.`,
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")
 
-	cmd.AddCommand(buildAllocationAction("withdraw",
+	cmd.AddCommand(buildAllocationAction(deps, "withdraw",
 		"Withdraw a V2 allocation (committed: only after its settlement deadline)",
 		RunAllocationWithdraw))
-	cmd.AddCommand(buildAllocationAction("cancel",
+	cmd.AddCommand(buildAllocationAction(deps, "cancel",
 		"Cancel a V2 allocation",
 		RunAllocationCancel))
 	return cmd
@@ -103,19 +103,20 @@ Web UI.`,
 
 type allocationActionFn func(context.Context, io.Writer, AllocationActionOptions) error
 
-func buildAllocationAction(verb, short string, run allocationActionFn) *cobra.Command {
+func buildAllocationAction(deps Deps, verb, short string, run allocationActionFn) *cobra.Command {
 	var opts AllocationActionOptions
 	cmd := &cobra.Command{
 		Use:   verb,
 		Short: short,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
+			opts.Endpoints = resolved.Endpoints
 			err = run(cmd.Context(), cmd.OutOrStdout(), opts)
 			if errors.Is(err, ErrNeedsV2LocalNet) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())

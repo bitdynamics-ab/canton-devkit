@@ -290,10 +290,7 @@ func sortedUnique(in []string) []string {
 func RunBalanceMatrix(ctx context.Context, opts BalanceOptions) (*BalanceMatrix, error) {
 	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
-		if opts.Endpoint == "" {
-			return nil, fmt.Errorf("instance %q has no reachable participant ledger port — is it running? run localnet up %s, or pass --endpoint host:port", opts.Instance, opts.Instance)
-		}
+		return nil, fmt.Errorf("instance %q has no reachable participant ledger port — is it running? run localnet up %s, or pass --endpoint host:port", opts.Instance, opts.Instance)
 	}
 	ws, err := scanWorkspace(ctx, opts)
 	if err != nil {

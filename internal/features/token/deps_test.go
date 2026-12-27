@@ -2,6 +2,7 @@ package token
 
 import (
 	"context"
+	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -73,4 +74,27 @@ func registryDeps() Deps {
 			return ref, err
 		},
 	}
+}
+
+func liveDeps(live func(name string) (*registry.State, error)) Deps {
+	deps := registryDeps()
+	deps.LiveState = func(_ context.Context, name string) (*registry.State, error) { return live(name) }
+	return deps
+}
+
+func recordedEndpoints(instance string) endpointLookup {
+	return registryDeps().endpoints(context.Background(), instance)
+}
+
+func recordedEndpoint(t *testing.T, instance, role string) string {
+	t.Helper()
+	endpoint, err := recordedEndpoints(instance).find(role)
+	if err != nil || endpoint == "" {
+		t.Fatalf("no endpoint for %s on %s: %v", role, instance, err)
+	}
+	return endpoint
+}
+
+func fixedEndpoint(endpoint string) endpointLookup {
+	return func(string) (string, error) { return endpoint, nil }
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildBalance() *cobra.Command {
+func buildBalance(deps Deps) *cobra.Command {
 	var opts BalanceOptions
 	var format string
 	cmd := &cobra.Command{
@@ -37,11 +37,11 @@ row came from. With --party, filter to a single party; with
 --instrument, filter to a single instrument (by symbol or raw id).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			found, err := endpointOrRecorded(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
-			opts.Role = resolved.Role
+			opts.Endpoint, opts.Role = found.Endpoint, found.Role
 			rows, truncated, err := RunBalance(cmd.Context(), nil, opts)
 			if err != nil {
 				return err
@@ -58,7 +58,7 @@ row came from. With --party, filter to a single party; with
 				enc.SetIndent("", "  ")
 				return enc.Encode(types.TokenHoldingsResponse{
 					SchemaVersion:    types.SchemaVersion,
-					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: resolved.Endpoint, Role: opts.Role, Validator: opts.Role},
+					ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: opts.Endpoint, Role: opts.Role, Validator: opts.Role},
 					Source:           types.HoldingSource(src),
 					Holdings:         toHoldings(rows),
 					Truncated:        truncated,

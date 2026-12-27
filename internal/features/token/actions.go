@@ -44,6 +44,8 @@ type MintOptions struct {
 	Endpoint string
 	Role     string
 	Insecure bool
+
+	Endpoints endpointLookup
 }
 type TransferOptions struct {
 	Instance   string
@@ -63,6 +65,8 @@ type TransferOptions struct {
 	Role        string
 	Insecure    bool
 	RegistryURL string
+
+	Endpoints endpointLookup
 }
 type AcceptOptions struct {
 	Instance              string
@@ -77,6 +81,8 @@ type AcceptOptions struct {
 	Role        string
 	Insecure    bool
 	RegistryURL string
+
+	Endpoints endpointLookup
 }
 type BurnOptions struct {
 	Instance   string
@@ -88,6 +94,8 @@ type BurnOptions struct {
 	Token    string
 	Role     string
 	Insecure bool
+
+	Endpoints endpointLookup
 }
 type BalanceOptions struct {
 	Instance   string
@@ -133,7 +141,10 @@ func RunMint(ctx context.Context, out io.Writer, opts MintOptions) error {
 	}
 	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
+		var err error
+		if opts.Endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return err
+		}
 	}
 	if opts.Endpoint == "" {
 		emit(out, "mint", map[string]any{
@@ -175,7 +186,10 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 	}
 	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
+		var err error
+		if opts.Endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return err
+		}
 	}
 	if opts.Endpoint == "" {
 		emit(out, "transfer", map[string]any{
@@ -183,8 +197,11 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 		})
 		return ErrNeedsV2LocalNet
 	}
-	submit := announceSubmitConn(out, "transfer", "sender",
-		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
+	submit, err := announceSubmitConn(out, "transfer", "sender",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token, Endpoints: opts.Endpoints}, opts.Instance, opts.From)
+	if err != nil {
+		return err
+	}
 	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
@@ -217,6 +234,7 @@ func runTransferOffLedger(ctx context.Context, out io.Writer, opts TransferOptio
 			Party:                 opts.To,
 			Gen:                   gen,
 			Endpoint:              opts.Endpoint,
+			Endpoints:             opts.Endpoints,
 			Token:                 opts.Token,
 			Role:                  opts.Role,
 			Insecure:              opts.Insecure,
@@ -241,7 +259,10 @@ func RunAccept(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 	opts.Party = ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
 	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
+		var err error
+		if opts.Endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return err
+		}
 	}
 	if opts.Endpoint == "" {
 		emit(out, "transfer accept", map[string]any{
@@ -249,8 +270,11 @@ func RunAccept(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 		})
 		return ErrNeedsV2LocalNet
 	}
-	submit := announceSubmitConn(out, "accept", "receiver",
-		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.Party)
+	submit, err := announceSubmitConn(out, "accept", "receiver",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token, Endpoints: opts.Endpoints}, opts.Instance, opts.Party)
+	if err != nil {
+		return err
+	}
 	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 	if handled, err := runAcceptOnLedgerFn(ctx, out, opts); handled || err != nil {
 		return err
@@ -272,7 +296,10 @@ func RunBurn(ctx context.Context, out io.Writer, opts BurnOptions) error {
 	}
 	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
+		var err error
+		if opts.Endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return err
+		}
 	}
 	if opts.Endpoint == "" {
 		emit(out, "burn", map[string]any{
@@ -283,8 +310,11 @@ func RunBurn(ctx context.Context, out io.Writer, opts BurnOptions) error {
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	if ref.Status == "on-ledger" {
-		submit := announceSubmitConn(out, "burn", "holder",
-			LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
+		submit, err := announceSubmitConn(out, "burn", "holder",
+			LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token, Endpoints: opts.Endpoints}, opts.Instance, opts.From)
+		if err != nil {
+			return err
+		}
 		opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 		return runBurnLive(ctx, out, opts, ref)
 	}
@@ -300,9 +330,6 @@ func RunBalance(ctx context.Context, out io.Writer, opts BalanceOptions) ([]Bala
 		return nil, false, errors.New("instance is required")
 	}
 	opts.Party = ResolveAlias(aliasMapForInstance(opts.Instance), opts.Party)
-	if opts.Endpoint == "" {
-		opts.Endpoint = ResolveLedgerEndpoint(opts.Instance, opts.Role)
-	}
 	if opts.Endpoint != "" {
 		return runBalanceLive(ctx, opts)
 	}
@@ -335,7 +362,7 @@ func RunBalance(ctx context.Context, out io.Writer, opts BalanceOptions) ([]Bala
 }
 
 func BalanceSource(opts BalanceOptions) HoldingSource {
-	if opts.Endpoint != "" || ResolveLedgerEndpoint(opts.Instance, opts.Role) != "" {
+	if opts.Endpoint != "" {
 		return SourceLedger
 	}
 	return SourceRegistry

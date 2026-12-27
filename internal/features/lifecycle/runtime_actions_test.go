@@ -68,6 +68,45 @@ func TestLiveStateAfterSnapshotRecovery(t *testing.T) {
 	}
 }
 
+func TestLiveStateReadsPortsFromDockerWithoutTheLock(t *testing.T) {
+	seedRunningInstance(t, "demo")
+	s, err := registry.Read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Ports["participant_ledger_app-provider"] = 1111
+	s.Ports["participant_ledger_app-user"] = 2222
+	s.Ports["app_user_ui"] = 3333
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteOverlayEnv(s.DataDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	fakeRuntimeDocker(t)
+	t.Setenv("OBSERVATION", strings.Replace(composeRows("running"), "[]",
+		`[{"TargetPort":3901,"PublishedPort":61999},{"TargetPort":2901,"PublishedPort":0}]`, 1))
+	release, err := registry.Lock("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	live, err := LiveState(t.Context(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := live.Ports["participant_ledger_app-provider"]; got != 61999 {
+		t.Errorf("moved port = %d, want 61999", got)
+	}
+	if got, ok := live.Ports["participant_ledger_app-user"]; ok {
+		t.Errorf("kept port %d that Docker no longer publishes", got)
+	}
+	if got := live.Ports["app_user_ui"]; got != 3333 {
+		t.Errorf("unrelated port = %d, want 3333", got)
+	}
+}
+
 func TestRuntimeViewThenHTTPAction(t *testing.T) {
 	for _, tc := range []struct {
 		action, observed, command string
