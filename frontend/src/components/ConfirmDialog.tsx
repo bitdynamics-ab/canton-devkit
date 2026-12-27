@@ -2,7 +2,7 @@
 //   if (!(await confirmDialog({ title, body, confirmLabel, danger }))) return;
 // A single ConfirmHost (mounted in App) handles the dispatched event.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { W, wMono, wSans, R, EASE, FAST, fs } from "../tokens";
 import { Button } from "./Button";
 
@@ -31,9 +31,12 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
 
 export function ConfirmHost() {
   const [p, setP] = useState<Pending | null>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
 
   useEffect(() => {
     function onReq(e: Event) {
+      opener.current = document.activeElement;
       setP((e as CustomEvent<Pending>).detail);
     }
     window.addEventListener(EVENT, onReq);
@@ -41,10 +44,16 @@ export function ConfirmHost() {
   }, []);
 
   useEffect(() => {
-    if (!p) return;
+    if (!p || !footer.current) return;
+    const [cancel, confirm] = footer.current.querySelectorAll("button");
+    (p.danger ? cancel : confirm).focus();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") settle(false);
-      else if (e.key === "Enter") settle(true);
+      else if (e.key === "Enter" && e.repeat) e.preventDefault();
+      else if (e.key === "Tab") {
+        e.preventDefault();
+        (document.activeElement === cancel ? confirm : cancel).focus();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -53,6 +62,7 @@ export function ConfirmHost() {
 
   if (!p) return null;
   function settle(ok: boolean) {
+    if (opener.current instanceof HTMLElement) opener.current.focus();
     p?.resolve(ok);
     setP(null);
   }
@@ -111,6 +121,7 @@ export function ConfirmHost() {
           )}
         </div>
         <div
+          ref={footer}
           style={{
             display: "flex",
             justifyContent: "flex-end",
