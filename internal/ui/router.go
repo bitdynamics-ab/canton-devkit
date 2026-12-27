@@ -4,12 +4,10 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/app"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 )
 
 // NewRouter wires the Web UI HTTP surface:
@@ -77,7 +75,7 @@ func NewRouter(assets http.Handler, hub *stream.Hub, opts ...RouterOption) http.
 			withSkipOriginCheck(cfg.skipOriginCheck,
 				withCommonHeaders(
 					withOriginCheck(
-						withFeatureTelemetry(mux))))))
+						withScreenTelemetry(mux, app.Screens()))))))
 }
 
 // routerConfig accumulates NewRouter options.
@@ -120,94 +118,6 @@ func WithSkipOriginCheck(skip bool) RouterOption {
 	return func(c *routerConfig) {
 		c.skipOriginCheck = skip
 	}
-}
-
-// withFeatureTelemetry records which Web UI screens a `localnet ui`
-// session touched (adoption signal). Recorded once per feature per
-// process via telemetry.RecordScreen, so the Explorer/Metrics polling loops
-// don't inflate the count — the signal is "this screen was used this
-// session," not request volume. Maps the request path prefix to a
-// coarse, fixed feature name; unknown paths record nothing.
-func withFeatureTelemetry(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if f := featureForPath(r.Method, r.URL.Path); f != "" {
-			telemetry.RecordScreen(f)
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// featureForPath maps an /api/* request path to the Web UI feature it
-// belongs to. Returns "" for infra endpoints (version, auth, healthz,
-// preflight, SSE) and the asset bundle, which aren't adoption signals.
-//
-// Most feature endpoints live under /api/instances/{name}/<sub>/...
-// (handlers use Go 1.22 ServeMux path-value patterns), so the per-
-// instance sub-resource is checked BEFORE the /api/instances
-// catch-all — otherwise DAR/Explorer/etc. calls would be silently
-// counted as "instances" and underreport their feature adoption.
-func featureForPath(method, path string) string {
-	if sub := instanceSubResource(path); sub != "" {
-		switch sub {
-		case "dar":
-			return "dar"
-		case "contracts", "transactions":
-			return "explorer"
-		case "metrics":
-			return "metrics"
-		case "tokens":
-			return "tokens"
-		case "skills":
-			return "skills"
-		case "snapshot":
-			return "backup"
-		}
-		// Anything else under an instance (status, env, logs,
-		// containers, down, up, recreate, …) is instance lifecycle.
-		return "instances"
-	}
-	switch {
-	case strings.HasPrefix(path, "/api/dars"), strings.HasPrefix(path, "/api/dar/"):
-		return "dar"
-	case strings.HasPrefix(path, "/api/contracts"), strings.HasPrefix(path, "/api/transactions"):
-		return "explorer"
-	case strings.HasPrefix(path, "/api/metrics"):
-		return "metrics"
-	case strings.HasPrefix(path, "/api/tokens"):
-		return "tokens"
-	case strings.HasPrefix(path, "/api/skills"):
-		return "skills"
-	case strings.HasPrefix(path, "/api/doctor"):
-		return "doctor"
-	case method == http.MethodPost && path == "/api/instances/restore":
-		return "backup"
-	case strings.HasPrefix(path, "/api/instances"):
-		return "instances"
-	}
-	return ""
-}
-
-// instanceSubResource returns the sub-resource segment for paths of
-// the form /api/instances/{name}/<sub-resource>... For
-// /api/instances/demo/dar/abc/inspect it returns "dar"; for
-// /api/instances/demo (no sub-resource) it returns ""; for
-// anything not under /api/instances/ it returns "".
-func instanceSubResource(path string) string {
-	const prefix = "/api/instances/"
-	if !strings.HasPrefix(path, prefix) {
-		return ""
-	}
-	rest := path[len(prefix):]
-	// Skip the {name} segment.
-	slash := strings.IndexByte(rest, '/')
-	if slash < 0 {
-		return ""
-	}
-	sub := rest[slash+1:]
-	if slash2 := strings.IndexByte(sub, '/'); slash2 >= 0 {
-		return sub[:slash2]
-	}
-	return sub
 }
 
 // statusRecorder wraps http.ResponseWriter to capture the final status

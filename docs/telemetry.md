@@ -16,7 +16,7 @@ canton-devkit telemetry preview
 
 ## On by default (opt-out)
 
-Telemetry is **on by default**. The first time you run an operational
+Telemetry is **on by default**. The first time you run a `localnet`
 command in an interactive terminal, a one-time notice explains this.
 Turn telemetry off any time — your choice persists:
 

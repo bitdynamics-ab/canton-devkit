@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
@@ -43,12 +42,14 @@ func (a *App) Run(args []string) int {
 	a.mode, args = detectMode(args)
 	invocation.SetViaDPM(a.mode == ViaDPM)
 
+	root := a.buildRoot()
 	if a.telemetry && telemetry.IsEnabled() {
 		telemetry.Install(telemetry.NewSink(telemetry.Channel()))
-		telemetry.MaybeNotice(a.err, firstVerb(args), interactive())
+		if cmd, _, err := root.Find(args); err == nil {
+			telemetry.MaybeNotice(a.err, cmd, interactive())
+		}
 	}
 
-	root := a.buildRoot()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
 
@@ -68,23 +69,6 @@ func (a *App) Run(args []string) int {
 		telemetry.Persist()
 	}
 	return code
-}
-
-func firstVerb(args []string) string {
-	seenLocalnet := false
-	for _, a := range args {
-		if strings.HasPrefix(a, "-") {
-			continue
-		}
-		if !seenLocalnet {
-			if a == "localnet" {
-				seenLocalnet = true
-			}
-			continue
-		}
-		return a
-	}
-	return ""
 }
 
 func interactive() bool {

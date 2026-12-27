@@ -32,6 +32,8 @@ cannot see:
                    registry package
   retyped list     a list does not spell out names that another package
                    already exports as constants
+  typed names      a list, map, switch or call in shared code does not spell
+                   out three or more command, route or feature names
 
 `
 
@@ -41,6 +43,9 @@ const (
 	progressPkg = platformDir + "progress"
 	typesPkg    = platformDir + "api/types"
 	registryPkg = platformDir + "registry"
+
+	surfaceFile   = "SURFACE.txt"
+	maxTypedNames = 2
 )
 
 func main() {
@@ -98,11 +103,16 @@ func check(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	names, err := surfaceNames(m.root)
+	if err != nil {
+		return nil, err
+	}
 	violations := slices.Concat(
 		m.sharedByOneFeature(step, operation, operationName),
 		m.unwiredOperations(operation),
 		m.unusedStateFields(state),
 		m.retypedLists(),
+		m.typedNames(names),
 	)
 	slices.Sort(violations)
 	return violations, nil

@@ -26,6 +26,9 @@ func Feature() feature.Feature {
 			{Section: feature.Lifecycle, Rank: 170, Summary: "refresh saved instance status from running services", New: feature.Static(RefreshCommand)},
 			{Section: feature.Developing, Rank: 30, Summary: "inspect, restart, and tail individual containers", New: feature.Static(ContainerCommand)},
 		},
+		Screens: []feature.Screen{
+			{Name: "instances", Pages: []string{"/", "/wallet"}, Routes: []string{"/api/instances"}},
+		},
 		Mount:      func(mux *http.ServeMux, h feature.HTTP) { Mount(mux, h.Hub, h.Profiles) },
 		Profiles:   append(sidecars.Profiles(), TokensV2ProfileName),
 		Operations: []progress.Operation{upOperation, downOperation},
