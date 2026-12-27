@@ -116,7 +116,7 @@ Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps
 - `internal/features/<f>/`, package `<f>`, one package.
 - `feature.go` is reserved: `func Feature() feature.Feature` returns the `internal/platform/feature` contract. It lists each top-level command with its `localnet --help` section, rank, and summary, the `Mount` for its routes, the compose profiles it owns (`localnet up --profile` accepts every feature's), the progress operations it reports, and any work that runs while `localnet ui` serves. Rank orders the help within a section, so pick one no other command in that section uses.
 - `go generate ./internal/app` runs `scripts/dune/wire`, which reads every `feature.go` and rewrites `internal/app/features_gen.go`. Commit that file; a test fails when it is stale. Wiring a feature edits no other file.
-- Usage counters pick up a new `localnet` command or `localnet token` subcommand from the command tree. A new Web UI screen needs its API path in `featureForPath` in `internal/ui/router.go`, and a new navigation entry needs a row in `internal/ui/screen_telemetry_test.go`. Never pass telemetry a value the user typed, such as an argument, a flag value or an instance name.
+- Usage counters need no telemetry edit. Commands and `localnet token` subcommands are read from the command tree. A feature with a Web UI screen lists it under `Screens` in `feature.go`: the counter name, its navigation pages, and the API routes that mean the screen is in use. The longest matching route wins, so a new route under `/api/instances` counts as `instances` until a screen claims it.
 - `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command.
 - A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own entry in `feature.go`, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
 - `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs.
@@ -134,8 +134,9 @@ Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps
 1. **The conventional path takes fewer decisions than a shortcut.** Run `make feature NAME=<f>`. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
 3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` or `registry.Delete` themselves, and never locate its files with `registry.PathFor` or `registry.DataDirFor`.
-4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits. `go run ./scripts/dune/check` (part of `make test`) fails on a progress step or operation in platform that fewer than two features use, a `registry.State` field that only the registry touches, and a list that retypes another package's exported constants.
-5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
+4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits. `go run ./scripts/dune/check` (part of `make test`) fails on a progress step or operation in platform that fewer than two features use, a `registry.State` field that only the registry touches, a list that retypes another package's exported constants, and shared code that types out three or more command, route or feature names.
+5. **Declare a name once and derive every other use.** Read commands from the command tree, and everything else from what each `feature.go` declares. If a test exists only to keep two Go lists equal, delete one list.
+6. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
 
 If you catch yourself giving the same review comment twice, encode it as a lint rule, type, test, or generator instead.
 
@@ -155,6 +156,7 @@ When a check, filter, permission, or cleanup meets a case it does not recognise,
 - Do not hide errors from a safety step (`|| true`, `2>/dev/null`, an ignored `err`).
 - Add a test for an unrecognised input and one for a failure.
 - If the safe path costs too much, say so in the PR and let the reviewer decide.
+- Protect private data where it enters: accept only fixed values, and do not rely on a list to filter it later. Never pass telemetry a value the user typed, such as an argument, a flag value or an instance name.
 
 ### CLI ↔ Web UI parity
 
