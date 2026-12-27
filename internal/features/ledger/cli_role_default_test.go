@@ -2,7 +2,7 @@ package ledger
 
 import "testing"
 
-func TestExplorerCLIRoleFlags_DefaultAppProvider(t *testing.T) {
+func TestExplorerCLIValidatorFlags_LeaveTheDefaultToTheInstance(t *testing.T) {
 	builders := []struct {
 		name string
 		flag func() string
@@ -14,8 +14,8 @@ func TestExplorerCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 	}
 	for _, tc := range builders {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.flag(); got != "app-provider" {
-				t.Errorf("--validator default = %q, want app-provider", got)
+			if got := tc.flag(); got != "" {
+				t.Errorf("--validator default = %q, want none", got)
 			}
 		})
 	}

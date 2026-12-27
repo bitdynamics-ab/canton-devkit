@@ -17,9 +17,9 @@ func buildIdentity() *cobra.Command {
 		Use:   "identity",
 		Short: "List act-as identities (validators) for the instance's token commands",
 		Long: `Show the validators a LocalNet bring-up issues tokens for — the identities
-every token verb can act as via --validator. The default identity is
-app-provider, matching the per-verb --validator default and the Web UI's
-identity switcher.
+every token verb can act as via --validator. The default identity is the
+instance's default validator, matching the per-verb --validator default and
+the Web UI's identity switcher.
 
 Switching identity is done per command with --validator; this verb
 enumerates the available choices and (with --validator) marks the active one.`,
@@ -29,9 +29,7 @@ enumerates the available choices and (with --validator) marks the active one.`,
 			if role != "" && !slices.Contains(identities, role) {
 				return fmt.Errorf("--validator must be one of %v (got %q)", identities, role)
 			}
-			if role == "" {
-				role = DefaultRole
-			}
+			role = roleOrDefault(instance, role)
 			out := cmd.OutOrStdout()
 			if format == "json" {
 				enc := json.NewEncoder(out)
@@ -57,7 +55,7 @@ enumerates the available choices and (with --validator) marks the active one.`,
 		},
 	}
 	cmd.Flags().StringVar(&instance, "instance", "", "Instance whose validators to list (default: the built-in validators).")
-	validatorflag.Var(cmd.Flags(), &role, "", "Validator to mark as the active identity (default app-provider).")
+	validatorflag.Var(cmd.Flags(), &role, "", "Validator to mark as the active identity (default: the instance's default validator).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	return cmd
 }

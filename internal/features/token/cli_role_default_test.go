@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestCLIRoleFlags_DefaultAppProvider(t *testing.T) {
+func TestCLIValidatorFlags_LeaveTheDefaultToTheInstance(t *testing.T) {
 	roleDefault := func(c *cobra.Command) string {
 		if f := c.Flags().Lookup("validator"); f != nil {
 			return f.DefValue
@@ -54,8 +54,8 @@ func TestCLIRoleFlags_DefaultAppProvider(t *testing.T) {
 	}
 	for _, tc := range builders {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.flag(); got != DefaultRole {
-				t.Errorf("--validator default = %q, want %q", got, DefaultRole)
+			if got := tc.flag(); got != "" {
+				t.Errorf("--validator default = %q, want none", got)
 			}
 		})
 	}

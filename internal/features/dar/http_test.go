@@ -472,6 +472,11 @@ func TestDARUpload_ParticipantFields(t *testing.T) {
 		{"agreeing lists", map[string][]string{"validators": {"app-user"}, "roles": {"app-user"}}, http.StatusOK, `"role": "app-user"`},
 		{"disagreeing lists", map[string][]string{"validators": {"app-user"}, "roles": {"sv"}}, http.StatusBadRequest, "validators and roles disagree"},
 		{"disagreeing single", map[string][]string{"validator": {"app-user"}, "role": {"sv"}}, http.StatusBadRequest, "validator and role disagree"},
+		{"unknown validator", map[string][]string{"validator": {"bank"}}, http.StatusBadRequest, `unknown validator \"bank\" on instance \"demo\" (validators: app-provider, app-user, sv)`},
+		{"empty validators", map[string][]string{"validators": {""}}, http.StatusBadRequest, "no target validators selected"},
+		{"roles without a name", map[string][]string{"roles": {" , "}}, http.StatusBadRequest, "no target validators selected"},
+		{"empty role", map[string][]string{"role": {""}}, http.StatusOK, `"validator": "app-provider"`},
+		{"no field", nil, http.StatusOK, `"validator": "app-provider"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
