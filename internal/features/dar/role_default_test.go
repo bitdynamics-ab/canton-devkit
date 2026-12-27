@@ -8,13 +8,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestDARConnectRole_DefaultAppProvider(t *testing.T) {
+func TestDARConnectValidator_LeavesTheDefaultToTheInstance(t *testing.T) {
 	var f connectFlags
 	cmd := &cobra.Command{Use: "test"}
 	f.register(cmd)
 	got := cmd.Flags().Lookup("validator").DefValue
-	if got != "app-provider" {
-		t.Errorf("--validator default = %q, want app-provider", got)
+	if got != "" {
+		t.Errorf("--validator default = %q, want none", got)
 	}
 }
 
@@ -37,6 +37,10 @@ func TestDARConnectResolve_UsesTheInstanceParticipants(t *testing.T) {
 	cfg, err := (&connectFlags{Instance: "gen", Role: "alpha"}).resolve()
 	if err != nil || cfg.Host != "localhost:61102" || cfg.Token != "jwt-alpha" {
 		t.Errorf("resolve(alpha) = %+v, %v", cfg, err)
+	}
+
+	if cfg, err := (&connectFlags{Instance: "gen"}).resolve(); err != nil || cfg.Host != "localhost:61102" {
+		t.Errorf("resolve() without a validator = %+v, %v", cfg, err)
 	}
 
 	_, err = (&connectFlags{Instance: "gen", Role: "app-provider"}).resolve()

@@ -49,7 +49,7 @@ func (r *CreateResult) Response() types.TokenCreateResponse {
 }
 
 func firstLocalPartyForRole(opts CreateOptions, role string) (string, error) {
-	role = roleOrDefault(role)
+	role = roleOrDefault(opts.Instance, role)
 	ctx := context.Background()
 	client, cleanup, err := dialLedgerFn(ctx, LedgerConn{
 		Endpoint: opts.Endpoint,
@@ -77,7 +77,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 	if opts.Endpoint == "" || strings.Contains(issuer, "::") {
 		return issuer, nil
 	}
-	role := roleOrDefault(opts.Role)
+	role := roleOrDefault(opts.Instance, opts.Role)
 	identities := Identities(opts.Instance)
 	switch {
 	case issuer == "":
@@ -97,7 +97,7 @@ func resolveCreateIssuer(opts CreateOptions) (string, error) {
 
 func RunCreate(out io.Writer, deps Deps, opts CreateOptions) (*CreateResult, error) {
 	if opts.Endpoint != "" {
-		opts.Role = roleOrDefault(opts.Role)
+		opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	}
 	issuer, err := resolveCreateIssuer(opts)
 	if err != nil {
