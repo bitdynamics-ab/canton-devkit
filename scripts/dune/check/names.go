@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -109,4 +110,49 @@ func listedValues(n ast.Node) []ast.Node {
 		}
 	}
 	return values
+}
+
+func (m *module) countedNames() ([]*types.Named, error) {
+	var counted []*types.Named
+	for _, pkg := range m.pkgs {
+		if m.dir(pkg) != telemetryPkg {
+			continue
+		}
+		for _, name := range pkg.Types.Scope().Names() {
+			fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
+			if !ok || !strings.HasPrefix(name, "Record") {
+				continue
+			}
+			for param := range fn.Signature().Params().Variables() {
+				named, ok := param.Type().(*types.Named)
+				if ok && types.Identical(named.Underlying(), types.Typ[types.String]) {
+					counted = append(counted, named)
+				}
+			}
+		}
+	}
+	if len(counted) == 0 {
+		return nil, fmt.Errorf("%s has no Record function that takes a named string type; update scripts/dune/check with its new home", telemetryPkg)
+	}
+	return counted, nil
+}
+
+func (m *module) convertedNames(counted []*types.Named) []string {
+	var out []string
+	for _, pkg := range m.pkgs {
+		for _, file := range pkg.Syntax {
+			ast.Inspect(file, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || !pkg.TypesInfo.Types[call.Fun].IsType() {
+					return true
+				}
+				converted := pkg.TypesInfo.Types[call]
+				if converted.Value == nil && isAny(converted.Type, counted...) {
+					out = append(out, m.report(pkg, call, "converts a string to %s at runtime; telemetry counts these names, so use a constant that no user input can reach", types.TypeString(converted.Type, (*types.Package).Name)))
+				}
+				return true
+			})
+		}
+	}
+	return out
 }

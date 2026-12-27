@@ -182,7 +182,7 @@ func TestDoctor_CategoriserUpstreamNames(t *testing.T) {
 	bucket := map[string]string{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			bucket[c.Label] = sec.Title
+			bucket[string(c.Label)] = sec.Title
 		}
 	}
 	expect := map[string]string{
@@ -224,7 +224,7 @@ func TestDoctor_CategoriserBuckets(t *testing.T) {
 	bucket := map[string]string{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			bucket[c.Label] = sec.Title
+			bucket[string(c.Label)] = sec.Title
 		}
 	}
 	cases := map[string]string{
@@ -266,7 +266,7 @@ func TestResultToken(t *testing.T) {
 	got := map[string]string{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			got[c.Label] = c.Result
+			got[string(c.Label)] = c.Result
 		}
 	}
 	want := map[string]string{

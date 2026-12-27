@@ -26,7 +26,7 @@ func TestForVersion_UsesSharedAdapterAndStampsVersionFields(t *testing.T) {
 	bucket := map[string]string{}
 	for _, sec := range report.Sections {
 		for _, c := range sec.Checks {
-			bucket[c.Label] = sec.Title
+			bucket[string(c.Label)] = sec.Title
 		}
 	}
 	if bucket["Docker memory"] != "Resources" {

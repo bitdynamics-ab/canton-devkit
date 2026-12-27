@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 const preflightCheckTimeout = 10 * time.Second
@@ -40,7 +42,7 @@ func (s Status) String() string {
 }
 
 type CheckResult struct {
-	Name        string
+	Name        types.CheckName
 	Status      Status
 	Detail      string
 	Remediation string
@@ -159,6 +161,6 @@ func runHostChecks(opts Options) []CheckResult {
 	return out
 }
 
-func skip(name, reason string) CheckResult {
+func skip(name types.CheckName, reason string) CheckResult {
 	return CheckResult{Name: name, Status: StatusSkipped, Detail: reason}
 }

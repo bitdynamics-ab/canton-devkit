@@ -134,7 +134,7 @@ Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps
 1. **The conventional path takes fewer decisions than a shortcut.** Run `make feature NAME=<f>`. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
 3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` or `registry.Delete` themselves, and never locate its files with `registry.PathFor` or `registry.DataDirFor`.
-4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits. `go run ./scripts/dune/check` (part of `make test`) fails on a progress step or operation in platform that fewer than two features use, a `registry.State` field that only the registry touches, a list that retypes another package's exported constants, and shared code that types out three or more command, route or feature names.
+4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits. `go run ./scripts/dune/check` (part of `make test`) fails on a progress step or operation in platform that fewer than two features use, a `registry.State` field that only the registry touches, a list that retypes another package's exported constants, shared code that types out three or more command, route or feature names, and a runtime string converted to a name that telemetry counts.
 5. **Declare a name once and derive every other use.** Read commands from the command tree, and everything else from what each `feature.go` declares. If a test exists only to keep two Go lists equal, delete one list.
 6. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
 
@@ -156,7 +156,7 @@ When a check, filter, permission, or cleanup meets a case it does not recognise,
 - Do not hide errors from a safety step (`|| true`, `2>/dev/null`, an ignored `err`).
 - Add a test for an unrecognised input and one for a failure.
 - If the safe path costs too much, say so in the PR and let the reviewer decide.
-- Protect private data where it enters: accept only fixed values, and do not rely on a list to filter it later. Never pass telemetry a value the user typed, such as an argument, a flag value or an instance name.
+- Protect private data where it enters: accept only fixed values, and do not rely on a list to filter it later. A telemetry `Record` function for a fixed name takes a named string type, as `RecordScreen` does, so passing a string variable does not compile. Never pass telemetry a value the user typed, such as an argument, a flag value or an instance name.
 
 ### CLI ↔ Web UI parity
 

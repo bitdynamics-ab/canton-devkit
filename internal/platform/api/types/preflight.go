@@ -13,10 +13,12 @@ type PreflightSection struct {
 	Checks []PreflightCheck `json:"checks"`
 }
 
+type CheckName string
+
 type PreflightCheck struct {
-	Label       string   `json:"label"`
-	Result      string   `json:"result"`
-	Detail      string   `json:"detail,omitempty"`
-	Elapsed     string   `json:"elapsed,omitempty"`
-	Remediation []string `json:"remediation,omitempty"`
+	Label       CheckName `json:"label"`
+	Result      string    `json:"result"`
+	Detail      string    `json:"detail,omitempty"`
+	Elapsed     string    `json:"elapsed,omitempty"`
+	Remediation []string  `json:"remediation,omitempty"`
 }

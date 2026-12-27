@@ -77,7 +77,7 @@ func TestHandleDoctor_OKReturnsReportWithDoctorOnlyChecks(t *testing.T) {
 	labels := map[string]bool{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			labels[c.Label] = true
+			labels[string(c.Label)] = true
 		}
 	}
 	if !labels["Platform support"] {

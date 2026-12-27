@@ -21,7 +21,7 @@ func TestFromDocker_CategorisesUpstreamNames(t *testing.T) {
 	bucket := map[string]string{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			bucket[c.Label] = sec.Title
+			bucket[string(c.Label)] = sec.Title
 		}
 	}
 	want := map[string]string{
@@ -54,7 +54,7 @@ func TestFromDocker_ResultTokensAndRemediation(t *testing.T) {
 	}{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			got[c.Label] = struct {
+			got[string(c.Label)] = struct {
 				result      string
 				remediation []string
 			}{result: c.Result, remediation: c.Remediation}

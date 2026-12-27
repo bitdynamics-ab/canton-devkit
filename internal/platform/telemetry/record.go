@@ -3,6 +3,7 @@ package telemetry
 import (
 	"slices"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/spf13/cobra"
 )
 
@@ -37,8 +38,10 @@ func localnetCommand(cmd *cobra.Command) (name, tokenAction string) {
 	return names[1], tokenAction
 }
 
-func RecordScreen(name string) {
-	incOnce("dpm/ui_feature", name)
+type ScreenName string
+
+func RecordScreen(name ScreenName) {
+	incOnce("dpm/ui_feature", string(name))
 }
 
 func RecordDocker(engine, composeVersion string) {
@@ -46,6 +49,6 @@ func RecordDocker(engine, composeVersion string) {
 	inc("dpm/compose_version_bucket", composeBucket(composeVersion))
 }
 
-func RecordDoctorFailure(checkLabel string) {
-	inc("dpm/doctor_fail", slug(checkLabel))
+func RecordDoctorFailure(name types.CheckName) {
+	inc("dpm/doctor_fail", slug(string(name)))
 }

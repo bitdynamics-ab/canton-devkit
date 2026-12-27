@@ -85,7 +85,7 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 		for _, c := range sec.Checks {
 			rows = append(rows, []string{
 				stepGlyph(c.Result),
-				term.Textc(c.Label),
+				term.Textc(string(c.Label)),
 				term.Dimc(c.Detail),
 			})
 		}
@@ -110,7 +110,7 @@ func writeDoctorTable(w io.Writer, rep types.PreflightReport) {
 				continue
 			}
 			remediations = append(remediations, remediationBlock{
-				label: c.Label,
+				label: string(c.Label),
 				steps: c.Remediation,
 			})
 			switch c.Result {

@@ -57,8 +57,8 @@ func TestCollectDoctor_AppendsDoctorAdvisories(t *testing.T) {
 	result := map[string]string{}
 	for _, sec := range rep.Sections {
 		for _, c := range sec.Checks {
-			bucket[c.Label] = sec.Title
-			result[c.Label] = c.Result
+			bucket[string(c.Label)] = sec.Title
+			result[string(c.Label)] = c.Result
 		}
 	}
 	if bucket["Platform support"] != "System" || result["Platform support"] != "pass" {
@@ -130,7 +130,7 @@ func findPreflightCheck(t *testing.T, rep types.PreflightReport, label string) t
 	t.Helper()
 	for _, sec := range rep.Sections {
 		for _, check := range sec.Checks {
-			if check.Label == label {
+			if string(check.Label) == label {
 				return check
 			}
 		}
