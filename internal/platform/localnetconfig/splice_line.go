@@ -1,11 +1,11 @@
-package render
+package localnetconfig
 
 import (
 	"fmt"
 	"strings"
 )
 
-type Shape struct {
+type SpliceLine struct {
 	Major                 string
 	AdminAPIClientConfig  bool
 	CantonHealthHTTP      bool
@@ -16,7 +16,7 @@ type Shape struct {
 
 const foldLatestProtocolVersion = "fold(ProtocolVersion.latest)"
 
-var shapes = []Shape{
+var spliceLines = []SpliceLine{
 	{Major: "0.9", ProtocolVersionFold: foldLatestProtocolVersion},
 	{Major: "0.10", AdminAPIClientConfig: true, CantonHealthHTTP: true, ProtocolVersionFold: foldLatestProtocolVersion},
 	{
@@ -29,13 +29,21 @@ var shapes = []Shape{
 	},
 }
 
-func ShapeFor(major string) (Shape, error) {
-	majors := make([]string, len(shapes))
-	for i, s := range shapes {
-		if s.Major == major {
-			return s, nil
+func SpliceLineFor(tag string) (SpliceLine, error) {
+	major := SpliceMajor(tag)
+	for _, l := range spliceLines {
+		if l.Major == major {
+			return l, nil
 		}
-		majors[i] = s.Major
 	}
-	return Shape{}, fmt.Errorf("LocalNet config files cannot be rendered for Splice %s (supported: %s)", major, strings.Join(majors, ", "))
+	return SpliceLine{}, fmt.Errorf("%s cannot be used with LocalNet config files (supported: Splice %s)", tag, supportedLines())
+}
+
+func supportedLines() string {
+	majors := make([]string, len(spliceLines))
+	for i, l := range spliceLines {
+		majors[i] = l.Major
+	}
+	last := len(majors) - 1
+	return strings.Join(majors[:last], ", ") + " and " + majors[last]
 }

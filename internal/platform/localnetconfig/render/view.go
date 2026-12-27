@@ -46,7 +46,7 @@ type expectView struct {
 }
 
 type view struct {
-	Shape             Shape
+	Line              localnetconfig.SpliceLine
 	Instance          string
 	Audience          string
 	LedgerUser        string
@@ -70,8 +70,8 @@ func roleOn(p *types.LocalNetConfigPlan, name string) bool {
 	return false
 }
 
-func newView(p *types.LocalNetConfigPlan, s Shape) view {
-	v := view{Shape: s, Instance: p.Instance, Audience: Audience, LedgerUser: LedgerUser, DBConnections: dbConnections}
+func newView(p *types.LocalNetConfigPlan, line localnetconfig.SpliceLine) view {
+	v := view{Line: line, Instance: p.Instance, Audience: Audience, LedgerUser: LedgerUser, DBConnections: dbConnections}
 	for _, role := range []string{localnetconfig.AppProvider, localnetconfig.AppUser} {
 		if roleOn(p, role) {
 			v.OnboardingSecrets = append(v.OnboardingSecrets, envkey.Segment(role)+"_VALIDATOR_ONBOARDING_SECRET")

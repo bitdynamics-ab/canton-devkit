@@ -146,8 +146,13 @@ func initSpliceVersion() string {
 	if _, ok := DefaultSpliceVersion(); ok {
 		return ""
 	}
-	candidate, _ := newestIn(splice.Supported(), qualificationTargets)
-	return candidate
+	catalogued := splice.Supported()
+	for i := len(catalogued) - 1; i >= 0; i-- {
+		if _, err := SpliceLineFor(catalogued[i]); err == nil {
+			return catalogued[i]
+		}
+	}
+	return ""
 }
 
 func BuiltinsReport() types.LocalNetConfigBuiltinsResponse {

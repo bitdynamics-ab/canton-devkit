@@ -1,6 +1,6 @@
 {{- range .Validators}}
 canton.participants.{{.Name}} = ${_participant} {
-{{- with $.Shape.ParticipantIdentifier}}
+{{- with $.Line.ParticipantIdentifier}}
   init.identity.identifier.name = {{q .}}
 {{- end}}
   storage.config.properties.databaseName = {{q .ParticipantDB}}
@@ -48,11 +48,11 @@ canton.sequencers.{{.Sequencer}} {
     config.storage = ${_storage} {
       config.properties {
         databaseName = {{q .SeqDB}}
-        currentSchema = {{if $.Shape.BFTSequencer}}{{q .SeqDB}}{{else}}{{q (print .SeqDB "-driver")}}{{end}}
+        currentSchema = {{if $.Line.BFTSequencer}}{{q .SeqDB}}{{else}}{{q (print .SeqDB "-driver")}}{{end}}
       }
       parameters.max-connections = {{$.DBConnections}}
     }
-{{- if $.Shape.BFTSequencer}}
+{{- if $.Line.BFTSequencer}}
     config.initial-network {
       server-endpoint {
         address = "0.0.0.0"

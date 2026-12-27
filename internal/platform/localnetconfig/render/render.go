@@ -89,11 +89,11 @@ func Render(plan *types.LocalNetConfigPlan, dir string, up Upstream) (*Rendered,
 	if plan.UpstreamEquivalent {
 		return out, nil
 	}
-	shape, err := ShapeFor(localnetconfig.SpliceMajor(plan.SpliceVersion))
+	line, err := localnetconfig.SpliceLineFor(plan.SpliceVersion)
 	if err != nil {
 		return nil, err
 	}
-	v := newView(plan, shape)
+	v := newView(plan, line)
 	for _, r := range plan.UpstreamRoles {
 		if !r.On {
 			out.OverlayEnv[envkey.Segment(r.Name)+"_PROFILE"] = "off"

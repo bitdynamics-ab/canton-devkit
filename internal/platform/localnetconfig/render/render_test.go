@@ -258,7 +258,7 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 	plan.Instance = "lab"
 	for major, tag := range map[string]string{"0.8": "0.8.4", "0.12": "0.12.0"} {
 		plan.SpliceVersion = tag
-		want := "LocalNet config files cannot be rendered for Splice " + major + " (supported: 0.9, 0.10, 0.11)"
+		want := tag + " cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"
 		if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
 			t.Errorf("%s: err = %v", major, err)
 		}

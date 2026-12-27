@@ -98,8 +98,8 @@ var fieldRules = map[string]schema{
 	"File.name": {"pattern": registry.InstanceNamePattern.String()},
 	"File.spliceVersion": {
 		"pattern":     releaseTag.String(),
-		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", listed(supportedLines)),
-		"examples":    qualificationTargets,
+		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", supportedLines()),
+		"examples":    qualifiedVersions,
 	},
 	"File.basePort":               {"minimum": minBasePort, "maximum": maxBasePort},
 	"Auth.mode":                   {"enum": []string{AuthUnsafeHS256}},
