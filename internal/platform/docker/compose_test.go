@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -692,6 +693,154 @@ func TestSpliceContainerName(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+const spliceStartingSnapshot = "gate-canton\trunning\thealthy\tcanton\t0\n" +
+	"gate-postgres\trunning\thealthy\tpostgres\t0\n" +
+	"gate-splice\trunning\tstarting\tsplice\t0\n"
+
+func spliceProbeRecorder(healthCheckExit, readyzExit int) *scriptedRecorder {
+	return configuredProbeRecorder(`["CMD","bash","/app/health-check.sh"]`, map[string]int{"bash /app/health-check.sh": healthCheckExit}, readyzExit)
+}
+
+func configuredProbeRecorder(healthCheck string, checkExits map[string]int, readyzExit int) *scriptedRecorder {
+	return &scriptedRecorder{script: func(argv []string) (string, int) {
+		if len(argv) > 3 && slices.Equal(argv[:3], []string{"docker", "exec", "gate-splice"}) {
+			if exit, ok := checkExits[strings.Join(argv[3:], " ")]; ok {
+				return "", exit
+			}
+		}
+		switch {
+		case slices.Equal(argv, []string{"docker", "container", "inspect", "--format", "{{json .Config.Healthcheck.Test}}", "gate-splice"}):
+			if healthCheck == "" {
+				return "", 1
+			}
+			return healthCheck, 0
+		case len(argv) > 4 && slices.Equal(argv[:4], []string{"docker", "exec", "gate-splice", "curl"}):
+			return "", readyzExit
+		case slices.Contains(argv, "ps"):
+			return spliceStartingSnapshot, 0
+		}
+		return "", 1
+	}}
+}
+
+func execCalls(rec *scriptedRecorder) [][]string {
+	var out [][]string
+	for _, argv := range rec.argvs {
+		if len(argv) > 1 && argv[1] == "exec" {
+			out = append(out, argv)
+		}
+	}
+	return out
+}
+
+func TestWaitForHealthyEndsWhenTheSpliceHealthCheckPasses(t *testing.T) {
+	skipIfNoShell(t)
+	rec := spliceProbeRecorder(0, 127)
+	c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.WaitForHealthy(ctx); err != nil {
+		t.Fatalf("WaitForHealthy: %v", err)
+	}
+	want := [][]string{{"docker", "exec", "gate-splice", "bash", "/app/health-check.sh"}}
+	if got := execCalls(rec); !reflect.DeepEqual(got, want) {
+		t.Fatalf("exec calls = %v, want %v", got, want)
+	}
+}
+
+func TestWaitForHealthyKeepsWaitingWhileTheSpliceHealthCheckFails(t *testing.T) {
+	skipIfNoShell(t)
+	rec := spliceProbeRecorder(1, 127)
+	c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	err := c.WaitForHealthy(ctx)
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("WaitForHealthy = %v, want a timeout", err)
+	}
+	if len(execCalls(rec)) == 0 {
+		t.Fatal("the splice probe never ran")
+	}
+}
+
+func TestWaitForHealthyFallsBackToValidatorReadyz(t *testing.T) {
+	skipIfNoShell(t)
+	rec := spliceProbeRecorder(1, 0)
+	c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.WaitForHealthy(ctx); err != nil {
+		t.Fatalf("WaitForHealthy: %v", err)
+	}
+	want := [][]string{
+		{"docker", "exec", "gate-splice", "bash", "/app/health-check.sh"},
+		{"docker", "exec", "gate-splice", "curl", "-sf", "-o", "/dev/null", "http://localhost:2903/api/validator/readyz"},
+	}
+	if got := execCalls(rec); !reflect.DeepEqual(got, want) {
+		t.Fatalf("exec calls = %v, want %v", got, want)
+	}
+}
+
+const generatedValidatorsCheck = `["CMD","bash","/app/devkit/health-check.sh"]`
+
+func TestWaitForHealthyRunsTheHealthCheckOfTheContainer(t *testing.T) {
+	skipIfNoShell(t)
+	runners := map[string]ComposeRunner{
+		"up and restart": {ProjectName: "p", WorkDir: ".", ComposeFiles: []string{"compose.yaml", "compose.localnet.yaml"}, Profiles: []string{"sv", "app-provider"}},
+		"start":          {ProjectName: "p", WorkDir: "."},
+	}
+	for what, runner := range runners {
+		for _, tc := range []struct {
+			name        string
+			healthCheck string
+			exits       map[string]int
+			readyzExit  int
+			healthy     bool
+		}{
+			{"a generated validator is still starting", generatedValidatorsCheck, map[string]int{"bash /app/devkit/health-check.sh": 1, "bash /app/health-check.sh": 0}, 0, false},
+			{"a generated validator is still starting without app-user", generatedValidatorsCheck, map[string]int{"bash /app/devkit/health-check.sh": 1, "bash /app/health-check.sh": 0}, 7, false},
+			{"every validator is up without app-user", generatedValidatorsCheck, map[string]int{"bash /app/devkit/health-check.sh": 0, "bash /app/health-check.sh": 0}, 7, true},
+			{"a shell health check", `["CMD-SHELL","wget -q localhost:9103"]`, map[string]int{"/bin/sh -c wget -q localhost:9103": 0}, 7, true},
+			{"the container cannot be inspected", "", map[string]int{"bash /app/health-check.sh": 0}, 0, false},
+			{"no health check", `["NONE"]`, map[string]int{"bash /app/health-check.sh": 0}, 0, false},
+		} {
+			t.Run(what+"/"+tc.name, func(t *testing.T) {
+				rec := configuredProbeRecorder(tc.healthCheck, tc.exits, tc.readyzExit)
+				c := runner
+				c.commandFn = rec.factory
+				timeout := 5 * time.Second
+				if !tc.healthy {
+					timeout = 300 * time.Millisecond
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), timeout)
+				defer cancel()
+				if err := c.WaitForHealthy(ctx); (err == nil) != tc.healthy {
+					t.Fatalf("WaitForHealthy = %v, want healthy %v; exec calls %v", err, tc.healthy, execCalls(rec))
+				}
+			})
+		}
+	}
+}
+
+func TestWaitForHealthyDoesNotProbeSpliceWhileAnotherServiceStarts(t *testing.T) {
+	skipIfNoShell(t)
+	rec := &scriptedRecorder{script: func(argv []string) (string, int) {
+		if slices.Contains(argv, "ps") {
+			return "gate-canton\trunning\tstarting\tcanton\t0\n" + "gate-splice\trunning\tstarting\tsplice\t0\n", 0
+		}
+		return "", 0
+	}}
+	c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := c.WaitForHealthy(ctx); err == nil {
+		t.Fatal("WaitForHealthy returned while canton was still starting")
+	}
+	if got := execCalls(rec); len(got) != 0 {
+		t.Fatalf("probed splice while canton was starting: %v", got)
 	}
 }
 
