@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 
 const goldenRoot = "/devkit/data/lab/localnetconfig"
 
-var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2"}
+var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2", "0.11": "0.11.0"}
 
 var goldenCases = []struct {
 	name string
@@ -188,15 +189,63 @@ func TestRenderGolden(t *testing.T) {
 func TestRenderedConfigIsReplayable(t *testing.T) {
 	up := upstreamFixture(t)
 	for _, tc := range goldenCases {
-		r, err := Render(planFor(t, "0.10.2", tc.src), goldenRoot, up)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range r.Files {
-			if strings.Contains(string(f.Data), "+=") {
-				t.Errorf("%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, f.Path)
+		for _, tag := range majorTags {
+			r, err := Render(planFor(t, tag, tc.src), goldenRoot, up)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range r.Files {
+				if strings.Contains(string(f.Data), "+=") {
+					t.Errorf("%s/%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, tag, f.Path)
+				}
 			}
 		}
+	}
+}
+
+func TestGeneratedNodesFollowTheSpliceRelease(t *testing.T) {
+	const src = `dedicatedSynchronizers: {settlement: {}}
+validators:
+  - {name: bank, synchronizers: [{name: settlement}]}
+  - {name: exchange, synchronizers: [{name: settlement}]}
+`
+	const identifier = `init.identity.identifier.name = "participant"`
+	for tag, want := range map[string]struct {
+		identifiers   int
+		sequencerType string
+		otherType     string
+		schema        string
+		protocol      string
+	}{
+		"0.10.6": {0, "type = reference", "type = BFT", `currentSchema = "devkit-sequencer-settlement-driver"`, "(ProtocolVersion.latest)"},
+		"0.11.0": {2, "type = BFT", "type = reference", `currentSchema = "devkit-sequencer-settlement"`, "(ProtocolVersion.v37)"},
+	} {
+		t.Run(tag, func(t *testing.T) {
+			plan := planFor(t, tag, src)
+			r, err := Render(plan, goldenRoot, Upstream{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := renderedTree(r)
+			canton, console := string(files[CantonConf]), string(files[ConsoleScript])
+			if got := strings.Count(canton, identifier); got != want.identifiers {
+				t.Errorf("%d participants set %s, want %d", got, identifier, want.identifiers)
+			}
+			if !strings.Contains(canton, want.sequencerType) || strings.Contains(canton, want.otherType) {
+				t.Errorf("sequencer is not %q:\n%s", want.sequencerType, canton)
+			}
+			if !strings.Contains(canton, want.schema) {
+				t.Errorf("canton.conf lacks %s", want.schema)
+			}
+			if !strings.Contains(console, want.protocol) {
+				t.Errorf("the synchronizer bootstrap does not default to %s", want.protocol)
+			}
+			sync := plan.Synchronizers[slices.IndexFunc(plan.Synchronizers, func(s types.LocalNetConfigSynchronizer) bool { return s.Name == "settlement" })]
+			peer := "external-port = " + strconv.Itoa(sync.Ports.BFTPeer)
+			if got := strings.Contains(canton, peer); got != (want.sequencerType == "type = BFT") {
+				t.Errorf("%s present = %v", peer, got)
+			}
+		})
 	}
 }
 
@@ -207,15 +256,18 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 		t.Errorf("no instance: err = %v", err)
 	}
 	plan.Instance = "lab"
-	plan.SpliceVersion = "0.8.4"
-	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
-		t.Errorf("0.8: err = %v", err)
+	for major, tag := range map[string]string{"0.8": "0.8.4", "0.12": "0.12.0"} {
+		plan.SpliceVersion = tag
+		want := "LocalNet config files cannot be rendered for Splice " + major + " (supported: 0.9, 0.10, 0.11)"
+		if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v", major, err)
+		}
 	}
 }
 
 func TestRenderOfAnUpstreamLayoutWorksOnAnySplice(t *testing.T) {
 	plan := planFor(t, "0.10.2", "validators: [{name: app-provider}, {name: app-user}]\n")
-	plan.SpliceVersion = "0.11.0"
+	plan.SpliceVersion = "0.12.0"
 	r, err := Render(plan, goldenRoot, Upstream{})
 	if err != nil {
 		t.Fatal(err)

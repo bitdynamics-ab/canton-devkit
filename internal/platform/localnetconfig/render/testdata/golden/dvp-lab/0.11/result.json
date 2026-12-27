@@ -1,0 +1,24 @@
+{
+  "files": {
+    "alpha-protocol-version.env": "-rw-r--r--",
+    "canton/health-check.sh": "-rwxr-xr-x",
+    "canton/localnet.conf": "-rw-r--r--",
+    "compose.localnet.yaml": "-rw-r--r--",
+    "console/app.conf": "-rw-r--r--",
+    "console/devkit-tokens.sh": "-rwxr-xr-x",
+    "console/synchronizers.sc": "-rw-r--r--",
+    "nginx/devkit-validators.conf": "-rw-r--r--",
+    "splice/health-check.sh": "-rwxr-xr-x",
+    "splice/localnet.conf": "-rw-r--r--"
+  },
+  "overlay_env": {
+    "ALPHA_PROTOCOL_VERSION_ENV": "/devkit/data/lab/localnetconfig/alpha-protocol-version.env"
+  },
+  "profiles": [
+    "sv",
+    "app-provider",
+    "app-user",
+    "swagger-ui",
+    "multi-sync"
+  ]
+}

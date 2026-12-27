@@ -1,5 +1,5 @@
 val devkitProtocolVersion =
-  sys.env.get("CANTON_PROTOCOL_VERSION").filter(_.nonEmpty).fold(ProtocolVersion.latest)(ProtocolVersion.tryCreate)
+  sys.env.get("CANTON_PROTOCOL_VERSION").filter(_.nonEmpty).{{.Shape.ProtocolVersionFold}}(ProtocolVersion.tryCreate)
 {{- if .FlagParticipants}}
 
 val devkitParticipants = Seq({{range $i, $p := .FlagParticipants}}{{if $i}}, {{end}}{{ref $p}}{{end}})

@@ -52,7 +52,7 @@ validators:
     partys: []
 `)
 	code, out, _ := runCLI(t, "validate", path)
-	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2, 0.10.3, 0.10.4)\n" +
+	want := path + ":2:1: warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4, 0.10.6, 0.11.0; qualified: 0.10.2, 0.10.3, 0.10.4)\n" +
 		path + `:5:5: error: validators[0].partys: unknown key (did you mean "parties"?)` + "\n" +
 		"1 error, 1 warning\n"
 	if code != 1 || out != want {
@@ -310,7 +310,7 @@ func TestPlan_ReportsIssuesAndFailsOnErrors(t *testing.T) {
 	dir := t.TempDir()
 	warned := writeConfigFile(t, dir, "version: 1\nspliceVersion: 0.10.1\n")
 	code, out, _ := runCLI(t, "plan", warned)
-	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2, 0.10.3, 0.10.4)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
+	if lines := planLines(out); code != 0 || !strings.HasSuffix(lines[0], "warning: spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4, 0.10.6, 0.11.0; qualified: 0.10.2, 0.10.3, 0.10.4)") || lines[1] != "" || !strings.HasPrefix(lines[2], "unnamed LocalNet · Splice 0.10.1") {
 		t.Errorf("warned: exit %d\n%s", code, out)
 	}
 	invalid := filepath.Join(dir, "invalid.yaml")

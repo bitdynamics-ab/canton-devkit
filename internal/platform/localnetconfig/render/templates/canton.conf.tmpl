@@ -1,5 +1,8 @@
 {{- range .Validators}}
 canton.participants.{{.Name}} = ${_participant} {
+{{- with $.Shape.ParticipantIdentifier}}
+  init.identity.identifier.name = {{q .}}
+{{- end}}
   storage.config.properties.databaseName = {{q .ParticipantDB}}
   storage.parameters.max-connections = {{$.DBConnections}}
   monitoring {
@@ -45,11 +48,25 @@ canton.sequencers.{{.Sequencer}} {
     config.storage = ${_storage} {
       config.properties {
         databaseName = {{q .SeqDB}}
-        currentSchema = {{q (print .SeqDB "-driver")}}
+        currentSchema = {{if $.Shape.BFTSequencer}}{{q .SeqDB}}{{else}}{{q (print .SeqDB "-driver")}}{{end}}
       }
       parameters.max-connections = {{$.DBConnections}}
     }
+{{- if $.Shape.BFTSequencer}}
+    config.initial-network {
+      server-endpoint {
+        address = "0.0.0.0"
+        port = {{.Ports.BFTPeer}}
+        external-address = canton
+        external-port = {{.Ports.BFTPeer}}
+        external-tls-config.enabled = false
+      }
+      peer-endpoints = []
+    }
+    type = BFT
+{{- else}}
     type = reference
+{{- end}}
   }
 }
 
