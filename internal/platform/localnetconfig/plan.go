@@ -330,6 +330,7 @@ func PlanDigest(plan *types.LocalNetConfigPlan) string {
 	c := *plan
 	c.Digest = ""
 	c.Memory = types.LocalNetConfigMemory{}
+	c.UpstreamEquivalent = false
 	c.Packages = make([]types.LocalNetConfigPackagePlan, len(plan.Packages))
 	for i, pkg := range plan.Packages {
 		pkg.DARs = slices.Clone(pkg.DARs)
