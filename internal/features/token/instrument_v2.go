@@ -10,6 +10,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 	regstate "github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 )
@@ -90,7 +91,7 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 	})
 
 	acceptClient := client
-	acceptConn := resolveAcceptConn(conn, opts.Instance, opts.To)
+	acceptConn := connForParty(conn, opts.Instance, opts.To)
 	if acceptConn.Role != conn.Role {
 		var acceptCleanup func()
 		acceptClient, acceptCleanup, err = dialLedgerConcreteFn(ctx, acceptConn)
@@ -113,19 +114,61 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 		Endpoint: opts.Endpoint, Token: opts.Token,
 		Insecure: opts.Insecure, Instance: opts.Instance, Role: opts.Role,
 	}
-	client, cleanup, err := dialLedger(ctx, conn)
+	issuerConn := connForParty(conn, opts.Instance, ref.IssuerParty)
+	if issuerConn.Endpoint != conn.Endpoint {
+		return burnThroughIssuer(ctx, out, opts, ref, issuerConn)
+	}
+	archived, change, err := archiveHoldings(ctx, conn, opts.From, opts.Amount, ref)
 	if err != nil {
 		return err
+	}
+	emit(out, "burn complete", map[string]any{
+		"instrument": ref.Symbol, "from": opts.From, "amount": opts.Amount,
+		"holdings_archived": archived, "change": change,
+	})
+	return nil
+}
+
+func burnThroughIssuer(ctx context.Context, out io.Writer, opts BurnOptions, ref regstate.TokenRef, issuerConn LedgerConn) error {
+	emit(out, "burn: moving the amount to the issuer first", map[string]any{
+		"issuer": ref.IssuerParty, "validator": issuerConn.Role,
+	})
+	offer, err := runTransferOnLedgerFn(ctx, out, TransferOptions{
+		Instance: opts.Instance, Instrument: opts.Instrument,
+		From: opts.From, To: ref.IssuerParty, Amount: opts.Amount, AutoAccept: true,
+		Endpoint: opts.Endpoint, Token: opts.Token, Role: opts.Role, Insecure: opts.Insecure,
+	}, ref)
+	if err != nil && offer != "" {
+		return fmt.Errorf("nothing was burned, and %s stays locked in the pending offer %s to the issuer: %w", opts.Amount, offer, err)
+	}
+	if err != nil {
+		return fmt.Errorf("nothing was burned: move %s to the issuer: %w", opts.Amount, err)
+	}
+	if _, _, err := archiveHoldings(ctx, issuerConn, ref.IssuerParty, opts.Amount, ref); err != nil {
+		return fmt.Errorf("the issuer now holds the %s from %s, but it is not burned; to finish, run "+
+			"`"+invocation.Name()+" localnet token burn --instance %s --instrument %s --from %s --amount %s`: %w",
+			opts.Amount, opts.From, opts.Instance, opts.Instrument, ref.IssuerParty, opts.Amount, err)
+	}
+	emit(out, "burn complete", map[string]any{
+		"instrument": ref.Symbol, "from": opts.From, "amount": opts.Amount,
+	})
+	return nil
+}
+
+func archiveHoldings(ctx context.Context, conn LedgerConn, owner, amount string, ref regstate.TokenRef) (int, string, error) {
+	client, cleanup, err := dialLedger(ctx, conn)
+	if err != nil {
+		return 0, "", err
 	}
 	defer cleanup()
 
-	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
+	holdings, err := listSenderHoldings(ctx, client, owner, ref.InstrumentID)
 	if err != nil {
-		return fmt.Errorf("list holdings for %s: %w", opts.From, err)
+		return 0, "", fmt.Errorf("list holdings for %s: %w", owner, err)
 	}
-	picked, change, err := computeBurn(holdings, opts.Amount)
+	picked, change, err := computeBurn(holdings, amount)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	admin := inferAdminFromHoldings(picked)
 	if admin == "" {
@@ -134,7 +177,7 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 
 	pkgID, err := resolvePackageID(ctx, client, "splice-test-token-v2")
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	_, hMod, hEntity := splitInterfaceID(TestTokenV2HoldingTemplateID)
 	holdingTID := &lapiv2.Identifier{PackageId: pkgID, ModuleName: hMod, EntityName: hEntity}
@@ -165,15 +208,11 @@ func runBurnLive(ctx context.Context, out io.Writer, opts BurnOptions, ref regst
 
 	actAs := burnActAs(picked, admin)
 	if _, err := submitForTransactionMulti(ctx, client, actAs, commands, nil,
-		createdContractFormat(opts.From, "")); err != nil {
-		return fmt.Errorf("archive holdings (burn): %w", err)
+		createdContractFormat(owner, "")); err != nil {
+		return 0, "", fmt.Errorf("archive holdings (burn): %w", err)
 	}
 
-	emit(out, "burn complete", map[string]any{
-		"instrument": ref.Symbol, "from": opts.From, "amount": opts.Amount,
-		"holdings_archived": len(picked), "change": change,
-	})
-	return nil
+	return len(picked), change, nil
 }
 
 func computeBurn(holdings []holdingRef, amount string) ([]holdingRef, string, error) {

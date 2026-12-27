@@ -187,6 +187,9 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 		})
 		return ErrNeedsV2LocalNet
 	}
+	submit := announceSubmitConn(out, "transfer", "sender",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
+	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	if ref.Status == "on-ledger" {
@@ -252,6 +255,9 @@ func RunAccept(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 		})
 		return ErrNeedsV2LocalNet
 	}
+	submit := announceSubmitConn(out, "accept", "receiver",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.Party)
+	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 	if handled, err := runAcceptOnLedgerFn(ctx, out, opts); handled || err != nil {
 		return err
 	}
@@ -285,6 +291,9 @@ func RunBurn(ctx context.Context, out io.Writer, opts BurnOptions) error {
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	if ref.Status == "on-ledger" {
+		submit := announceSubmitConn(out, "burn", "holder",
+			LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
+		opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 		return runBurnLive(ctx, out, opts, ref)
 	}
 	emit(out, "burn", map[string]any{

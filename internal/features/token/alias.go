@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -73,13 +74,30 @@ func aliasMapForInstance(instance string) map[string]registry.PartyRef {
 	return state.Parties
 }
 
-func receiverRole(instance, partyID string) string {
-	for _, ref := range aliasMapForInstance(instance) {
+func hostingRole(instance, partyID string) string {
+	if instance == "" {
+		return ""
+	}
+	state, err := registry.Read(instance)
+	if err != nil {
+		return ""
+	}
+	for _, ref := range state.Parties {
 		if ref.PartyID == partyID {
 			return ref.Role
 		}
 	}
-	return ""
+	role := ""
+	for _, name := range participants.Names(state) {
+		if strings.HasPrefix(partyID, builtinPartyPrefix(name)) && len(name) > len(role) {
+			role = name
+		}
+	}
+	return role
+}
+
+func builtinPartyPrefix(validator string) string {
+	return strings.ReplaceAll(validator, "-", "_") + "_"
 }
 
 func PartyAliasMap(instance string) map[string]string {

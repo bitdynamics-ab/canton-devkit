@@ -51,16 +51,16 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		return "", err
 	}
 	defer cleanup()
+	ledgers := newValidatorClients(conn, client)
+	defer ledgers.close()
 
 	admin := ref.IssuerParty
-	tokenRulesCID, err := findTokenRules(ctx, client, admin)
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
 	if err != nil {
-		return "", fmt.Errorf("look up TokenRules: %w", err)
+		return "", err
 	}
-	if tokenRulesCID == "" {
-		return "", fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
-			"run `localnet token create --endpoint ...` first", admin)
-	}
+	tokenRulesCID := tokenRules.GetContractId()
+	issuerApart := issuerConn.Endpoint != conn.Endpoint
 
 	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
 	if err != nil {
@@ -105,6 +105,11 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 
 	senderParties := accountPartiesOf(admin, senderAcct.Owner, senderAcct.Provider)
 	factoryActAs := dedupParties(append(append([]string{}, senderParties...), admin))
+	var factoryDisclosed []*lapiv2.DisclosedContract
+	if issuerApart {
+		factoryActAs = senderParties
+		factoryDisclosed = []*lapiv2.DisclosedContract{tokenRules}
+	}
 
 	if opts.Atomic && opts.AutoAccept && !opts.NoWait {
 		return runTransferOnLedgerBatched(
@@ -114,7 +119,7 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	}
 
 	resp, err := exerciseTestTokenTransferFactory(
-		ctx, client, tokenRulesCID, factoryActAs, senderParties, transferArgs, accountConfigCIDs,
+		ctx, client, tokenRulesCID, factoryActAs, senderParties, transferArgs, accountConfigCIDs, factoryDisclosed,
 	)
 	if err != nil {
 		return "", fmt.Errorf("exercise on-ledger TransferFactory_Transfer: %w", err)
@@ -127,19 +132,23 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	})
 
 	if opts.AutoAccept && !opts.NoWait && instructionID != "" {
-		acceptClient := client
-		var acceptCleanup func()
-		if aconn := resolveAcceptConn(conn, opts.Instance, opts.To); aconn.Role != opts.Role {
-			acceptClient, acceptCleanup, err = dialLedgerConcreteFn(ctx, aconn)
-			if err != nil {
-				return instructionID, fmt.Errorf("dial receiver participant for accept: %w", err)
-			}
-			defer acceptCleanup()
+		receiverConn := connForParty(conn, opts.Instance, opts.To)
+		acceptClient, err := ledgers.client(ctx, receiverConn)
+		if err != nil {
+			return instructionID, fmt.Errorf("dial receiver participant for accept: %w", err)
 		}
 		receiverParties := accountPartiesOf(admin, opts.To, "")
 		acceptActAs := dedupParties(append(append(append([]string{}, senderParties...), receiverParties...), admin))
+		var acceptDisclosed []*lapiv2.DisclosedContract
+		if issuerApart || receiverConn.Endpoint != conn.Endpoint {
+			acceptDisclosed, err = transferAcceptDisclosures(ctx, tokenRules, client, senderAcct.Owner, instructionID, accountConfigCIDs)
+			if err != nil {
+				return instructionID, fmt.Errorf("auto-accept on-ledger transfer %s: %w", instructionID, err)
+			}
+			acceptActAs = receiverParties
+		}
 		if err := acceptTestTokenTransfer(
-			ctx, acceptClient, instructionID, acceptActAs, receiverParties, tokenRulesCID, accountConfigCIDs,
+			ctx, acceptClient, instructionID, acceptActAs, receiverParties, tokenRulesCID, accountConfigCIDs, acceptDisclosed,
 		); err != nil {
 			return instructionID, fmt.Errorf("auto-accept on-ledger transfer %s: %w", instructionID, err)
 		}
@@ -164,6 +173,8 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		return false, nil
 	}
 	defer cleanup()
+	ledgers := newValidatorClients(conn, client)
+	defer ledgers.close()
 
 	parties, _ := client.ResolveActAndReadParties(ctx)
 	if opts.Party != "" {
@@ -173,10 +184,15 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	if !ok || admin == "" {
 		return false, nil
 	}
-	tokenRulesCID, err := findTokenRules(ctx, client, admin)
-	if err != nil || tokenRulesCID == "" {
-		return false, nil
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
+	if err != nil {
+		issuerElsewhere := issuerConn.Endpoint != conn.Endpoint
+		if !issuerElsewhere {
+			err = nil
+		}
+		return issuerElsewhere, err
 	}
+	tokenRulesCID := tokenRules.GetContractId()
 
 	var configCIDs []string
 	for _, a := range []tokenAccount{sender, receiver} {
@@ -190,21 +206,29 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		configCIDs = append(configCIDs, cid)
 	}
 
-	acceptClient := client
-	var acceptCleanup func()
-	if aconn := resolveAcceptConn(conn, opts.Instance, receiver.Owner); aconn.Role != opts.Role {
-		var aerr error
-		acceptClient, acceptCleanup, aerr = dialLedgerConcreteFn(ctx, aconn)
-		if aerr != nil {
-			return true, fmt.Errorf("dial receiver participant for accept: %w", aerr)
-		}
-		defer acceptCleanup()
+	receiverConn := connForParty(conn, opts.Instance, receiver.Owner)
+	acceptClient, err := ledgers.client(ctx, receiverConn)
+	if err != nil {
+		return true, fmt.Errorf("dial receiver participant for accept: %w", err)
 	}
 	actors := accountPartiesOf(admin, receiver.Owner, receiver.Provider)
 	actAs := dedupParties(append(append(
 		append([]string{}, accountPartiesOf(admin, sender.Owner, sender.Provider)...),
 		actors...), admin))
-	if err := acceptTestTokenTransfer(ctx, acceptClient, opts.TransferInstructionID, actAs, actors, tokenRulesCID, configCIDs); err != nil {
+	var disclosed []*lapiv2.DisclosedContract
+	senderConn := connForParty(conn, opts.Instance, sender.Owner)
+	if issuerConn.Endpoint != receiverConn.Endpoint || senderConn.Endpoint != receiverConn.Endpoint {
+		senderClient, err := ledgers.client(ctx, senderConn)
+		if err != nil {
+			return true, fmt.Errorf("dial the sender's validator %s: %w", senderConn.Role, err)
+		}
+		disclosed, err = transferAcceptDisclosures(ctx, tokenRules, senderClient, sender.Owner, opts.TransferInstructionID, configCIDs)
+		if err != nil {
+			return true, err
+		}
+		actAs = actors
+	}
+	if err := acceptTestTokenTransfer(ctx, acceptClient, opts.TransferInstructionID, actAs, actors, tokenRulesCID, configCIDs, disclosed); err != nil {
 		return true, fmt.Errorf("exercise on-ledger TransferInstruction_Accept: %w", err)
 	}
 	emit(out, "accept: submitted", map[string]any{
@@ -304,6 +328,7 @@ func exerciseTestTokenTransferFactory(
 	actors []string,
 	transferArgs registry.TransferArgs,
 	accountConfigCIDs []string,
+	disclosed []*lapiv2.DisclosedContract,
 ) (*lapiv2.SubmitAndWaitForTransactionResponse, error) {
 	choiceArg := testTokenTransferFactoryArg(transferArgs, actors, tokenRulesCID, accountConfigCIDs)
 	pkg, mod, entity := splitInterfaceID(TransferFactoryInterfaceV2)
@@ -317,7 +342,7 @@ func exerciseTestTokenTransferFactory(
 			},
 		},
 	}
-	return submitForTransactionMulti(ctx, client, actAs, []*lapiv2.Command{exercise}, nil,
+	return submitForTransactionMulti(ctx, client, actAs, []*lapiv2.Command{exercise}, disclosed,
 		transferInstructionTxFormat(actAs[0], genV2))
 }
 
@@ -329,6 +354,7 @@ func acceptTestTokenTransfer(
 	actors []string,
 	tokenRulesCID string,
 	accountConfigCIDs []string,
+	disclosed []*lapiv2.DisclosedContract,
 ) error {
 	choiceArg := testTokenAcceptArg(actors, tokenRulesCID, accountConfigCIDs)
 	pkg, mod, entity := splitInterfaceID(TransferInstructionInterfaceV2)
@@ -342,7 +368,7 @@ func acceptTestTokenTransfer(
 			},
 		},
 	}
-	_, err := submitForTransactionMulti(ctx, client, actAs, []*lapiv2.Command{exercise}, nil,
+	_, err := submitForTransactionMulti(ctx, client, actAs, []*lapiv2.Command{exercise}, disclosed,
 		createdContractFormat(actAs[0], ""))
 	return err
 }

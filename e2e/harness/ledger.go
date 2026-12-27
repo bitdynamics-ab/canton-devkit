@@ -36,7 +36,34 @@ func (l Ledger) Authenticate() error {
 	return nil
 }
 
+type activeContract struct {
+	id       string
+	argument any
+}
+
 func (l Ledger) Holdings(party string) ([]Holding, error) {
+	active, err := l.activeContracts(party)
+	if err != nil {
+		return nil, err
+	}
+	var holdings []Holding
+	for _, contract := range active {
+		if amount, ok := findAmount(contract.argument); ok {
+			holdings = append(holdings, Holding{ContractID: contract.id, Amount: amount})
+		}
+	}
+	slices.SortFunc(holdings, func(a, b Holding) int {
+		return bytes.Compare([]byte(a.ContractID), []byte(b.ContractID))
+	})
+	return holdings, nil
+}
+
+func (l Ledger) HasContract(party, id string) (bool, error) {
+	active, err := l.activeContracts(party)
+	return slices.ContainsFunc(active, func(c activeContract) bool { return c.id == id }), err
+}
+
+func (l Ledger) activeContracts(party string) ([]activeContract, error) {
 	var end struct {
 		Offset int64 `json:"offset"`
 	}
@@ -66,20 +93,15 @@ func (l Ledger) Holdings(party string) ([]Holding, error) {
 	if err := l.call(http.MethodPost, "/v2/state/active-contracts", request, &active); err != nil {
 		return nil, err
 	}
-	var holdings []Holding
+	var contracts []activeContract
 	for _, entry := range active {
-		contract := entry.ContractEntry.JSActiveContract
-		if contract == nil {
-			continue
-		}
-		if amount, ok := findAmount(contract.CreatedEvent.CreateArgument); ok {
-			holdings = append(holdings, Holding{ContractID: contract.CreatedEvent.ContractID, Amount: amount})
+		if contract := entry.ContractEntry.JSActiveContract; contract != nil {
+			contracts = append(contracts, activeContract{
+				id: contract.CreatedEvent.ContractID, argument: contract.CreatedEvent.CreateArgument,
+			})
 		}
 	}
-	slices.SortFunc(holdings, func(a, b Holding) int {
-		return bytes.Compare([]byte(a.ContractID), []byte(b.ContractID))
-	})
-	return holdings, nil
+	return contracts, nil
 }
 
 func (l Ledger) HasPackage(id string) (bool, error) {
@@ -175,7 +197,8 @@ func (l Ledger) call(method, path string, body, into any) error {
 func findAmount(value any) (string, bool) {
 	switch v := value.(type) {
 	case map[string]any:
-		if amount, ok := v["amount"].(string); ok {
+		for _, label := range []string{"amount", "initialAmount"} {
+			amount, _ := v[label].(string)
 			if r, ok := new(big.Rat).SetString(amount); ok {
 				return r.RatString(), true
 			}

@@ -26,6 +26,10 @@ is the account parties + admin, all operator-controlled on LocalNet) and
 returns any change. Supply = sum of holdings, so this removes the burned
 amount from circulation. --from accepts an alias.
 
+When the holder and the issuer are on different validators, no single
+validator can sign for both. The amount is then transferred to the issuer
+and burned there, in separate transactions.
+
 Burning is IRREVERSIBLE — the holding is consumed and the supply is
 reduced. The command asks for confirmation before proceeding; pass --yes
 to skip the prompt (required when running non-interactively / in CI).`,
@@ -64,7 +68,7 @@ to skip the prompt (required when running non-interactively / in CI).`,
 		"Skip the irreversible-burn confirmation prompt (required for non-interactive / CI use)")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the live burn dials.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT authenticates the burn.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator to submit on. A holder known to be on another validator is submitted there.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	_ = cmd.MarkFlagRequired("instance")
 	_ = cmd.MarkFlagRequired("instrument")

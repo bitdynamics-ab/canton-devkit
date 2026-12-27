@@ -70,34 +70,33 @@ screen (CLI ↔ UI parity).
 
 ```bash
 INST=v2
-EP=localhost:63340   # CANTON_PARTICIPANT_LEDGER_APP_PROVIDER_PORT from `localnet env`
 
 # 1. Name a couple of parties (allocates + grants rights, records alias)
-canton-devkit localnet token party new alice --instance $INST --endpoint $EP --validator app-provider
-canton-devkit localnet token party new bob   --instance $INST --endpoint $EP --validator app-user
-canton-devkit localnet token party ls        --instance $INST --endpoint $EP
+canton-devkit localnet token party new alice --instance $INST
+canton-devkit localnet token party new bob   --instance $INST
+canton-devkit localnet token party ls        --instance $INST
 
 # 2. Create your own native V2 instrument (auto-uploads and vets the test-token DARs on every participant)
-canton-devkit localnet token create --instance $INST --endpoint $EP --non-interactive \
+canton-devkit localnet token create --instance $INST --non-interactive \
   --name "Retail Token" --symbol RTK --decimals 6 --initial-supply 1000000 --issuer alice
 
 # 3. Mint supply to a party
-canton-devkit localnet token mint --instance $INST --endpoint $EP \
+canton-devkit localnet token mint --instance $INST \
   --instrument RTK --to bob --amount 1000
 
 # 4. See everyone's balances at a glance
-canton-devkit localnet token balances --instance $INST --endpoint $EP
+canton-devkit localnet token balances --instance $INST
 
 # 5. Transfer (--auto-accept settles in one step on LocalNet)
-canton-devkit localnet token transfer --instance $INST --endpoint $EP \
+canton-devkit localnet token transfer --instance $INST \
   --instrument RTK --from bob --to alice --amount 250 --auto-accept
 
 # 6. Inspect one instrument
-canton-devkit localnet token summary  --instance $INST --endpoint $EP --instrument RTK
-canton-devkit localnet token activity --instance $INST --endpoint $EP --instrument RTK
+canton-devkit localnet token summary  --instance $INST --instrument RTK
+canton-devkit localnet token activity --instance $INST --instrument RTK
 
 # 7. Burn supply (archives the holder's holdings; returns change)
-canton-devkit localnet token burn --instance $INST --endpoint $EP \
+canton-devkit localnet token burn --instance $INST \
   --instrument RTK --from bob --amount 100
 ```
 
@@ -122,6 +121,24 @@ Add `--format json` to any read command (`balance`, `balances`,
 | `token summary` | Supply / holder count / holding-contract count + holder distribution for one instrument. |
 | `token activity` | Mint/transfer/burn history for one instrument, reconstructed from the ledger. |
 | `token party new\|ls\|rm` | Manage the party alias registry. |
+
+---
+
+## Parties on different validators
+
+`token party new --validator app-user` puts a party on another validator.
+The sender, the receiver and the issuer can each be on a different one:
+
+- A transfer runs on the validator that hosts the sender, and an accept on
+  the one that hosts the receiver, even when `--validator` names another
+  one. The output says so when it switches.
+- `token burn` and `token allocate` run on the validator that hosts the
+  holder. `token allocations withdraw` runs on the authorizer's, and `cancel`
+  on the executor's.
+- With your own `--endpoint`, the command runs there instead.
+- Burning needs both the holder and the issuer. When they are on different
+  validators, `token burn` transfers the amount to the issuer and burns it
+  there. If the second step fails, the error says how to finish.
 
 ---
 

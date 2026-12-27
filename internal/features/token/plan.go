@@ -58,6 +58,7 @@ func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, 
 		Instance: opts.Instance,
 		Role:     opts.Role,
 	}
+	conn = submitConnForParty(conn, opts.Instance, opts.From)
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return nil, err

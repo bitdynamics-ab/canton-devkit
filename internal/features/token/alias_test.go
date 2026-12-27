@@ -26,26 +26,26 @@ func seedPartyInstance(t *testing.T, name string) {
 	}
 }
 
-func TestReceiverRole_KnownParty(t *testing.T) {
+func TestHostingRole_KnownParty(t *testing.T) {
 	seedPartyInstance(t, "rr-test")
-	if got := receiverRole("rr-test", "bob::1220fa"); got != "app-user" {
+	if got := hostingRole("rr-test", "bob::1220fa"); got != "app-user" {
 		t.Errorf("bob: got %q, want app-user", got)
 	}
-	if got := receiverRole("rr-test", "alice::1220ab"); got != "app-provider" {
+	if got := hostingRole("rr-test", "alice::1220ab"); got != "app-provider" {
 		t.Errorf("alice: got %q, want app-provider", got)
 	}
 }
 
-func TestReceiverRole_UnknownParty(t *testing.T) {
+func TestHostingRole_UnknownParty(t *testing.T) {
 	seedPartyInstance(t, "rr-test2")
-	if got := receiverRole("rr-test2", "carol::9999"); got != "" {
+	if got := hostingRole("rr-test2", "carol::9999"); got != "" {
 		t.Errorf("unknown: got %q, want empty", got)
 	}
 }
 
-func TestReceiverRole_UnknownInstance(t *testing.T) {
+func TestHostingRole_UnknownInstance(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	if got := receiverRole("no-such-instance", "bob::1220fa"); got != "" {
+	if got := hostingRole("no-such-instance", "bob::1220fa"); got != "" {
 		t.Errorf("unknown instance: got %q, want empty", got)
 	}
 }

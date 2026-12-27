@@ -74,6 +74,7 @@ jobs:
           CGO_ENABLED=0 go test -c -o bin/observability.test ./e2e/observability
           CGO_ENABLED=0 go test -c -o bin/dpm.test ./e2e/dpm
           CGO_ENABLED=0 go test -c -o bin/dar.test ./e2e/dar
+          CGO_ENABLED=0 go test -c -o bin/token.test ./e2e/token
           CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
           cp SURFACE.txt packaging/component.yaml.tmpl scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
@@ -109,6 +110,9 @@ jobs:
           - journey: dar
             suite: dar
             test: TestDAR
+          - journey: token
+            suite: token
+            test: TestToken
     steps:
       - name: Download build
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
