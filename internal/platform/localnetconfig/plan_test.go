@@ -132,6 +132,23 @@ func TestPlanUpstreamEquivalence(t *testing.T) {
 	}
 }
 
+func TestPlanDigestIgnoresAPriorPriority(t *testing.T) {
+	const raised = "version: 1\ndedicatedSynchronizers: {app-synchronizer: {}}\nvalidators: [{name: app-provider, synchronizers: [{name: app-synchronizer, priority: 5}]}, {name: app-user, synchronizers: [{name: app-synchronizer}]}]\n"
+	lowered := strings.Replace(raised, "priority: 5", "priority: 0", 1)
+	first := planOK(t, raised, PlanInput{})
+	fresh := planOK(t, lowered, PlanInput{})
+	after := planOK(t, lowered, PlanInput{Prior: first})
+	if after.UpstreamEquivalent {
+		t.Error("lowering a priority must still render its reset")
+	}
+	if after.Digest != fresh.Digest {
+		t.Errorf("digest = %s after a raised priority, %s without one", after.Digest, fresh.Digest)
+	}
+	if after.Digest == first.Digest {
+		t.Error("changing a priority must change the digest")
+	}
+}
+
 func TestPlanKeepsPriorSlots(t *testing.T) {
 	first := planOK(t, "version: 1\ndedicatedSynchronizers: {a: {}, b: {}}\nvalidators: [{name: x}, {name: y}]\n", PlanInput{})
 	next := planOK(t, "version: 1\ndedicatedSynchronizers: {c: {}, b: {}}\nvalidators: [{name: z}, {name: y}, {name: x}]\n", PlanInput{Prior: first})
