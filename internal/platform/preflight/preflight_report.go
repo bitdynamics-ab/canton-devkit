@@ -30,11 +30,11 @@ func FromDocker(dockerRep *docker.Report) types.PreflightReport {
 			check.Remediation = splitPreflightLines(c.Remediation)
 		}
 		switch {
-		case isResourceCheck(c.Name):
+		case isResourceCheck(string(c.Name)):
 			resources.Checks = append(resources.Checks, check)
-		case isNetworkCheck(c.Name):
+		case isNetworkCheck(string(c.Name)):
 			network.Checks = append(network.Checks, check)
-		case isSystemCheck(c.Name):
+		case isSystemCheck(string(c.Name)):
 			system.Checks = append(system.Checks, check)
 		default:
 			other.Checks = append(other.Checks, check)

@@ -34,15 +34,18 @@ cannot see:
                    already exports as constants
   typed names      a list, map, switch or call in shared code does not spell
                    out three or more command, route or feature names
+  fixed name       a string type that a telemetry Record function takes holds
+                   constants, never a string converted at runtime
 
 `
 
 const (
-	platformDir = "internal/platform/"
-	featuresDir = "internal/features/"
-	progressPkg = platformDir + "progress"
-	typesPkg    = platformDir + "api/types"
-	registryPkg = platformDir + "registry"
+	platformDir  = "internal/platform/"
+	featuresDir  = "internal/features/"
+	progressPkg  = platformDir + "progress"
+	typesPkg     = platformDir + "api/types"
+	registryPkg  = platformDir + "registry"
+	telemetryPkg = platformDir + "telemetry"
 
 	surfaceFile   = "SURFACE.txt"
 	maxTypedNames = 2
@@ -103,6 +106,10 @@ func check(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	counted, err := m.countedNames()
+	if err != nil {
+		return nil, err
+	}
 	names, err := surfaceNames(m.root)
 	if err != nil {
 		return nil, err
@@ -113,6 +120,7 @@ func check(root string) ([]string, error) {
 		m.unusedStateFields(state),
 		m.retypedLists(),
 		m.typedNames(names),
+		m.convertedNames(counted),
 	)
 	slices.Sort(violations)
 	return violations, nil

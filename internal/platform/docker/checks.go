@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 )
 
 func checkDockerCLI() CheckResult {
@@ -225,7 +227,7 @@ func checkDiskSpace(path string, minBytes uint64) CheckResult {
 }
 
 func checkHostPrereqs() CheckResult {
-	name := "Host prerequisites (" + runtime.GOOS + ")"
+	const name types.CheckName = "Host prerequisites (" + types.CheckName(runtime.GOOS) + ")"
 	switch runtime.GOOS {
 	case "linux":
 		return CheckResult{Name: name, Status: StatusOK, Detail: "ensure user is in `docker` group if daemon access fails"}

@@ -48,6 +48,20 @@ GET /healthz
 	"internal/platform/api/types/types.go": `package types
 
 type Operation string
+
+type CheckName string
+`,
+	"internal/platform/telemetry/record.go": `package telemetry
+
+import "example.com/fixture/internal/platform/api/types"
+
+type ScreenName string
+
+func RecordScreen(ScreenName) {}
+
+func RecordFailure(types.CheckName) {}
+
+func RecordEngine(string) {}
 `,
 	"internal/platform/progress/progress.go": `package progress
 
@@ -194,6 +208,28 @@ func TestCheck(t *testing.T) {
 			file: "internal/features/up/verbs.go",
 			body: "package up\n\nvar verbs = []string{\"up\", \"token\", \"mint\"}\n",
 		},
+		{
+			name: "check name made from a variable",
+			file: "internal/features/up/checks.go",
+			body: "package up\n\nimport \"example.com/fixture/internal/platform/api/types\"\n\nfunc check(instance string) types.CheckName {\n\treturn \"Port of \" + types.CheckName(instance)\n}\n",
+			want: "internal/features/up/checks.go:6: converts a string to types.CheckName at runtime",
+		},
+		{
+			name: "screen name made from a variable",
+			file: "internal/ui/screens.go",
+			body: "package ui\n\nimport \"example.com/fixture/internal/platform/telemetry\"\n\nfunc screen(path string) telemetry.ScreenName { return (telemetry.ScreenName)(path) }\n",
+			want: "internal/ui/screens.go:5: converts a string to telemetry.ScreenName at runtime",
+		},
+		{
+			name: "runtime conversion to a type telemetry does not count",
+			file: "internal/features/up/checks.go",
+			body: "package up\n\nimport \"example.com/fixture/internal/platform/api/types\"\n\nfunc name(s string) types.Operation { return types.Operation(s) }\n",
+		},
+		{
+			name: "check name made from constants",
+			file: "internal/features/up/checks.go",
+			body: "package up\n\nimport (\n\t\"runtime\"\n\n\t\"example.com/fixture/internal/platform/api/types\"\n)\n\nconst host types.CheckName = \"Host \" + types.CheckName(runtime.GOOS)\n\nfunc text() string { return string(host) }\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -248,5 +284,16 @@ func TestCheckFailsWithoutSurfaceNames(t *testing.T) {
 	}
 	if _, err := surfaceNames(t.TempDir()); err == nil {
 		t.Error("a missing surface file must fail")
+	}
+}
+
+func TestCheckFailsWhenTelemetryTakesNoNamedStrings(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range fixture {
+		dunetest.WriteFile(t, filepath.Join(root, name), body)
+	}
+	dunetest.WriteFile(t, filepath.Join(root, "internal/platform/telemetry/record.go"), "package telemetry\n\nfunc RecordScreen(string) {}\n")
+	if _, err := check(root); err == nil || !strings.Contains(err.Error(), "internal/platform/telemetry has no Record function") {
+		t.Errorf("err = %v, want it to name the telemetry package", err)
 	}
 }

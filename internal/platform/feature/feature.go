@@ -6,6 +6,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/telemetry"
 	"github.com/spf13/cobra"
 )
 
@@ -43,7 +44,7 @@ type Command struct {
 }
 
 type Screen struct {
-	Name   string
+	Name   telemetry.ScreenName
 	Pages  []string
 	Routes []string
 }

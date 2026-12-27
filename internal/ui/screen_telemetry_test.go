@@ -53,7 +53,7 @@ func TestFrontend_EveryPageBelongsToAScreen(t *testing.T) {
 	if len(inNav) == 0 {
 		t.Fatal("frontend/src/shell/routes.ts: no NAV entries found")
 	}
-	declared := map[string]string{}
+	declared := map[string]telemetry.ScreenName{}
 	for _, screen := range app.Screens() {
 		for _, page := range screen.Pages {
 			if other, ok := declared[page]; ok {
@@ -74,7 +74,7 @@ func TestFrontend_EveryPageBelongsToAScreen(t *testing.T) {
 
 func TestScreens_EveryDeclaredRouteIsMounted(t *testing.T) {
 	routes := apiRoutes(t)
-	owner := map[string]string{}
+	owner := map[string]telemetry.ScreenName{}
 	for _, screen := range app.Screens() {
 		if len(screen.Routes) == 0 {
 			t.Errorf("screen %s declares no routes, so it is never counted", screen.Name)
@@ -97,7 +97,7 @@ func TestScreens_EveryDeclaredRouteIsMounted(t *testing.T) {
 }
 
 func TestScreenTelemetry_CountsTheScreenThatOwnsTheRoute(t *testing.T) {
-	cases := map[string]string{
+	cases := map[string]telemetry.ScreenName{
 		"GET /api/dar/watch/events":               "dar",
 		"GET /api/doctor":                         "doctor",
 		"GET /api/skills":                         "skills",

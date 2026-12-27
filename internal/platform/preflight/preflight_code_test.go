@@ -3,6 +3,7 @@ package preflight
 import (
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 )
 
@@ -10,10 +11,10 @@ func TestCode(t *testing.T) {
 	mk := func(results ...docker.CheckResult) *docker.Report {
 		return &docker.Report{Results: results}
 	}
-	fail := func(name string) docker.CheckResult {
+	fail := func(name types.CheckName) docker.CheckResult {
 		return docker.CheckResult{Name: name, Status: docker.StatusFail}
 	}
-	pass := func(name string) docker.CheckResult {
+	pass := func(name types.CheckName) docker.CheckResult {
 		return docker.CheckResult{Name: name, Status: docker.StatusOK}
 	}
 
