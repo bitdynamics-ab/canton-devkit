@@ -42,6 +42,27 @@ func readDisclosed(ctx context.Context, c contractEventReader, reader, cid strin
 	}, ce.GetCreateArguments(), nil
 }
 
+func discloseWithRules(
+	ctx context.Context,
+	tokenRules *lapiv2.DisclosedContract,
+	ownerLedger contractEventReader,
+	owner string,
+	cids []string,
+) ([]*lapiv2.DisclosedContract, error) {
+	if tokenRules == nil {
+		return nil, fmt.Errorf("the issuer's validator returned no TokenRules to disclose")
+	}
+	out := []*lapiv2.DisclosedContract{tokenRules}
+	for _, cid := range cids {
+		disc, _, err := readDisclosed(ctx, ownerLedger, owner, cid)
+		if err != nil {
+			return nil, fmt.Errorf("read contract %s as %s: %w", cid, owner, err)
+		}
+		out = append(out, disc)
+	}
+	return out, nil
+}
+
 func transferAcceptDisclosures(
 	ctx context.Context,
 	tokenRules *lapiv2.DisclosedContract,
@@ -49,22 +70,11 @@ func transferAcceptDisclosures(
 	sender, instructionID string,
 	accountConfigCIDs []string,
 ) ([]*lapiv2.DisclosedContract, error) {
-	if tokenRules == nil {
-		return nil, fmt.Errorf("the issuer's validator returned no TokenRules to disclose")
-	}
 	_, offer, err := readDisclosed(ctx, senderLedger, sender, instructionID)
 	if err != nil {
 		return nil, fmt.Errorf("read transfer instruction %s as %s: %w", instructionID, sender, err)
 	}
-	out := []*lapiv2.DisclosedContract{tokenRules}
-	for _, cid := range append(offerInputHoldings(offer), accountConfigCIDs...) {
-		disc, _, err := readDisclosed(ctx, senderLedger, sender, cid)
-		if err != nil {
-			return nil, fmt.Errorf("read contract %s as %s: %w", cid, sender, err)
-		}
-		out = append(out, disc)
-	}
-	return out, nil
+	return discloseWithRules(ctx, tokenRules, senderLedger, sender, append(offerInputHoldings(offer), accountConfigCIDs...))
 }
 
 func offerInputHoldings(offer *lapiv2.Record) []string {

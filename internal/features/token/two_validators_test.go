@@ -3,6 +3,7 @@ package token
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"slices"
@@ -35,6 +36,8 @@ type fakeValidator struct {
 	owner     string
 	issuer    string
 	hosted    []string
+	executor  string
+	refuse    string
 	submitted []*lapiv2.Commands
 }
 
@@ -51,10 +54,18 @@ func (v *fakeValidator) ListUserRights(context.Context, *adminv2.ListUserRightsR
 func (v *fakeValidator) ListKnownPackages(context.Context, *adminv2.ListKnownPackagesRequest) (*adminv2.ListKnownPackagesResponse, error) {
 	return &adminv2.ListKnownPackagesResponse{PackageDetails: []*adminv2.PackageDetails{
 		{Name: "splice-api-token-holding-v2", PackageId: "holding-pkg"},
+		{Name: "splice-test-token-v2", PackageId: "test-token-pkg"},
 	}}, nil
 }
 
 func (v *fakeValidator) GetActiveContracts(req *lapiv2.GetActiveContractsRequest, stream grpc.ServerStreamingServer[lapiv2.GetActiveContractsResponse]) error {
+	if req.GetEventFormat().GetFiltersForAnyParty() != nil {
+		return stream.Send(&lapiv2.GetActiveContractsResponse{ContractEntry: &lapiv2.GetActiveContractsResponse_ActiveContract{
+			ActiveContract: &lapiv2.ActiveContract{CreatedEvent: &lapiv2.CreatedEvent{
+				ContractId: "allocation", InterfaceViews: []*lapiv2.InterfaceView{v.allocationView()},
+			}},
+		}})
+	}
 	asked := req.GetEventFormat().GetFiltersByParty()
 	if !slices.ContainsFunc(v.hosted, func(party string) bool { return asked[party] != nil }) {
 		return nil
@@ -67,6 +78,20 @@ func (v *fakeValidator) GetActiveContracts(req *lapiv2.GetActiveContractsRequest
 		}})
 	}
 	return stream.Send(holdingContract(v.owner, "APP", v.issuer, "100"))
+}
+
+func (v *fakeValidator) allocationView() *lapiv2.InterfaceView {
+	return &lapiv2.InterfaceView{
+		InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.AllocationV2", EntityName: "Allocation"},
+		ViewValue: recordOf(recordValue([]field{
+			{"settlement", recordValue([]field{{"executors", listValue([]string{v.executor}, partyValue)}})},
+			{"allocation", recordValue([]field{
+				{"admin", partyValue(v.issuer)},
+				{"authorizer", buildAccountRecord(registry.NewOwnedAccount(bobParty))},
+			})},
+			{"holdingCids", listValue([]string{"locked"}, contractIDValue)},
+		})),
+	}
 }
 
 func (v *fakeValidator) GetEventsByContractId(_ context.Context, req *lapiv2.GetEventsByContractIdRequest) (*lapiv2.GetEventsByContractIdResponse, error) {
@@ -83,6 +108,9 @@ func (v *fakeValidator) GetEventsByContractId(_ context.Context, req *lapiv2.Get
 }
 
 func (v *fakeValidator) SubmitAndWaitForTransaction(_ context.Context, req *lapiv2.SubmitAndWaitForTransactionRequest) (*lapiv2.SubmitAndWaitForTransactionResponse, error) {
+	if v.refuse != "" && strings.Contains(prototext.Format(req.GetCommands()), v.refuse) {
+		return nil, errors.New("refused")
+	}
 	v.submitted = append(v.submitted, req.GetCommands())
 	return &lapiv2.SubmitAndWaitForTransactionResponse{Transaction: &lapiv2.Transaction{Events: []*lapiv2.Event{
 		{Event: &lapiv2.Event_Created{Created: &lapiv2.CreatedEvent{
@@ -90,6 +118,7 @@ func (v *fakeValidator) SubmitAndWaitForTransaction(_ context.Context, req *lapi
 			TemplateId: &lapiv2.Identifier{ModuleName: "Splice.Testing.Tokens.TestTokenV2", EntityName: "TokenTransferOffer"},
 			InterfaceViews: []*lapiv2.InterfaceView{
 				{InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.TransferInstructionV2", EntityName: "TransferInstruction"}},
+				{InterfaceId: &lapiv2.Identifier{ModuleName: "Splice.Api.Token.AllocationV2", EntityName: "Allocation"}},
 			},
 		}}},
 	}}}, nil
@@ -142,14 +171,19 @@ func requireSubmission(t *testing.T, v *fakeValidator, actAs, disclosed []string
 	if len(v.submitted) != 1 {
 		t.Fatalf("%d submissions on the validator of %s, want one", len(v.submitted), v.owner)
 	}
+	requireCommands(t, v.submitted[0], actAs, disclosed)
+}
+
+func requireCommands(t *testing.T, cmds *lapiv2.Commands, actAs, disclosed []string) {
+	t.Helper()
 	var ids []string
-	for _, d := range v.submitted[0].GetDisclosedContracts() {
+	for _, d := range cmds.GetDisclosedContracts() {
 		if len(d.GetCreatedEventBlob()) == 0 {
 			t.Errorf("%s is disclosed without its blob", d.GetContractId())
 		}
 		ids = append(ids, d.GetContractId())
 	}
-	if got := v.submitted[0].GetActAs(); !slices.Equal(got, actAs) {
+	if got := cmds.GetActAs(); !slices.Equal(got, actAs) {
 		t.Errorf("acts as %v, want %v", got, actAs)
 	}
 	if !slices.Equal(ids, disclosed) {
@@ -267,5 +301,123 @@ func TestHostingRoleRecognizesBuiltinParties(t *testing.T) {
 		if got := hostingRole("xv-builtin", party); got != want {
 			t.Errorf("hostingRole(%s) = %q, want %q", party, got, want)
 		}
+	}
+}
+
+func TestAllocateRunsOnTheAuthorizersValidator(t *testing.T) {
+	provider, user := startTwoValidators(t, "xv-allocate", aliceParty)
+	id, err := RunAllocate(context.Background(), nil, AllocationOptions{
+		Instance: "xv-allocate", Instrument: "APP", From: "bob", To: "alice", Amount: "5",
+		Role: "app-provider", Endpoint: ResolveLedgerEndpoint("xv-allocate", "app-provider"), Insecure: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id == "" || len(provider.submitted) != 0 {
+		t.Errorf("id = %q with %d submissions on app-provider, want an id and none", id, len(provider.submitted))
+	}
+	requireSubmission(t, user, []string{bobParty}, []string{"rules"})
+}
+
+func TestAllocationActionsRunWhereTheActingPartyIs(t *testing.T) {
+	cases := []struct {
+		name     string
+		run      func(context.Context, io.Writer, AllocationActionOptions) error
+		executor string
+		party    string
+		onUser   bool
+	}{
+		{"withdraw as the authorizer", RunAllocationWithdraw, aliceParty, "", true},
+		{"withdraw with --party", RunAllocationWithdraw, aliceParty, "bob", true},
+		{"cancel as an executor beside the issuer", RunAllocationCancel, aliceParty, "", false},
+		{"cancel as an executor beside the authorizer", RunAllocationCancel, bobParty, "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			provider, user := startTwoValidators(t, "xv-action", aliceParty)
+			provider.executor, user.executor = tc.executor, tc.executor
+			err := tc.run(context.Background(), nil, AllocationActionOptions{
+				Instance: "xv-action", AllocationID: "allocation", Party: tc.party,
+				Role: "app-provider", Endpoint: ResolveLedgerEndpoint("xv-action", "app-provider"), Insecure: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			acting, other := provider, user
+			if tc.onUser {
+				acting, other = user, provider
+			}
+			if len(other.submitted) != 0 {
+				t.Errorf("%d submissions on the validator of %s, want none", len(other.submitted), other.owner)
+			}
+			requireSubmission(t, acting, []string{acting.owner}, []string{"rules", "locked"})
+		})
+	}
+}
+
+func burnFromBob(instance string) error {
+	return RunBurn(context.Background(), nil, BurnOptions{
+		Instance: instance, Instrument: "APP", From: "bob", Amount: "5", Role: "app-provider", Insecure: true,
+	})
+}
+
+func TestBurnAwayFromTheIssuerMovesTheAmountToTheIssuerFirst(t *testing.T) {
+	provider, user := startTwoValidators(t, "xv-burn", aliceParty)
+	if err := burnFromBob("xv-burn"); err != nil {
+		t.Fatal(err)
+	}
+	requireSubmission(t, user, []string{bobParty}, []string{"rules"})
+	if len(provider.submitted) != 2 {
+		t.Fatalf("%d submissions on the issuer's validator, want the accept and the burn", len(provider.submitted))
+	}
+	requireCommands(t, provider.submitted[0], []string{aliceParty}, []string{"rules", "locked"})
+	requireCommands(t, provider.submitted[1], []string{aliceParty}, nil)
+	if got := provider.submitted[1].GetCommands()[0].GetExercise().GetChoice(); got != "Archive" {
+		t.Errorf("last choice on the issuer's validator = %q, want Archive", got)
+	}
+}
+
+func TestBurnAwayFromTheIssuerSaysWhereTheAmountIsWhenAStepFails(t *testing.T) {
+	for refuse, want := range map[string]string{
+		"TransferInstruction_Accept": "nothing was burned, and 5 stays locked in the pending offer offer to the issuer",
+		"Archive":                    "localnet token burn --instance xv-burn-fail --instrument APP --from " + aliceParty + " --amount 5",
+	} {
+		t.Run(refuse, func(t *testing.T) {
+			provider, _ := startTwoValidators(t, "xv-burn-fail", aliceParty)
+			provider.refuse = refuse
+			if err := burnFromBob("xv-burn-fail"); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestBurnBesideTheIssuerIsOneSubmission(t *testing.T) {
+	provider, user := startTwoValidators(t, "xv-burn-one", builtinIssuer)
+	err := RunBurn(context.Background(), nil, BurnOptions{
+		Instance: "xv-burn-one", Instrument: "APP", From: "alice", Amount: "5", Role: "app-user", Insecure: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireSubmission(t, provider, []string{aliceParty, builtinIssuer}, nil)
+	if len(user.submitted) != 0 {
+		t.Errorf("%d submissions on app-user, want none", len(user.submitted))
+	}
+}
+
+func TestAcceptFallsBackToTheRegistryWithoutTokenRules(t *testing.T) {
+	provider, _ := startTwoValidators(t, "xv-amulet", "DSO::1220dd")
+	provider.hosted = nil
+	fellBack := false
+	defer swapAcceptOffLedger(func(context.Context, io.Writer, AcceptOptions) error {
+		fellBack = true
+		return nil
+	})()
+	err := RunAccept(context.Background(), nil, AcceptOptions{
+		Instance: "xv-amulet", TransferInstructionID: "offer", Role: "app-provider", Insecure: true,
+	})
+	if err != nil || !fellBack {
+		t.Errorf("err = %v, used the registry = %v", err, fellBack)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,6 +69,16 @@ func submitConnForParty(conn LedgerConn, instance, partyID string) LedgerConn {
 	return connForParty(conn, instance, partyID)
 }
 
+func announceSubmitConn(out io.Writer, verb, party string, conn LedgerConn, instance, partyID string) LedgerConn {
+	submit := submitConnForParty(conn, instance, partyID)
+	if submit.Role != conn.Role {
+		emit(out, verb+": using the "+party+"'s validator", map[string]any{
+			"validator": submit.Role, "endpoint": submit.Endpoint,
+		})
+	}
+	return submit
+}
+
 type validatorClients struct {
 	clients map[string]*ledger.Client
 	closers []func()
@@ -88,6 +99,23 @@ func (v *validatorClients) client(ctx context.Context, conn LedgerConn) (*ledger
 	v.clients[conn.Endpoint] = c
 	v.closers = append(v.closers, closeClient)
 	return c, nil
+}
+
+func (v *validatorClients) tokenRules(ctx context.Context, conn LedgerConn, admin string) (*lapiv2.DisclosedContract, LedgerConn, error) {
+	issuerConn := connForParty(conn, conn.Instance, admin)
+	client, err := v.client(ctx, issuerConn)
+	if err != nil {
+		return nil, issuerConn, fmt.Errorf("dial the issuer's validator %s: %w", issuerConn.Role, err)
+	}
+	cid, rules, err := findTokenRulesDisclosedFn(ctx, client, admin)
+	if err != nil {
+		return nil, issuerConn, fmt.Errorf("look up TokenRules: %w", err)
+	}
+	if cid == "" {
+		return nil, issuerConn, fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
+			"run `localnet token create --endpoint ...` first", admin)
+	}
+	return rules, issuerConn, nil
 }
 
 func (v *validatorClients) close() {

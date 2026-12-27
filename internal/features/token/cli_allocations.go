@@ -129,7 +129,7 @@ func buildAllocationAction(verb, short string, run allocationActionFn) *cobra.Co
 	cmd.Flags().StringVar(&opts.Party, "party", "", "Party exercising the choice. Defaults to the JWT's first granted party.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Empty auto-resolves from the instance.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT authenticates the submit.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator to look the allocation up on. The choice is submitted where the acting party is, when that is known.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&opts.RegistryURL, "registry-url", "", "Token registry base URL. Empty auto-derives from the instance's SV UI port.")
 	_ = cmd.MarkFlagRequired("instance")

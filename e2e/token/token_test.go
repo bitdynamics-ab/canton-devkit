@@ -28,6 +28,8 @@ var hosts = map[string]string{
 	"bob":    "app-user",
 	"bella":  "app-user",
 	"carol":  "sv",
+	"dave":   "app-provider",
+	"dana":   "app-user",
 }
 
 type journey struct {
@@ -89,6 +91,13 @@ func TestToken(t *testing.T) {
 	} {
 		j.Step(r.String(), func() { j.transferAndAccept(r) })
 	}
+
+	for _, holder := range []string{"alice", "bob"} {
+		j.Step("allocate, withdraw and cancel for "+holder+" on "+hosts[holder], func() { j.allocateAndRelease(holder) })
+		j.Step("burn from "+holder+" on "+hosts[holder], func() { j.burn(holder) })
+	}
+
+	j.Step("Amulet moves between validators", j.moveAmulet)
 }
 
 func (j *journey) up() {
@@ -126,7 +135,7 @@ func (j *journey) transferAndAccept(r route) {
 	}
 	j.settles(r, "CLI --auto-accept", func() (*harness.Call, error) {
 		return cliError(j.TryCLI(append(submit, "--auto-accept")...))
-	})
+	}, "1")
 	for _, acceptor := range []string{hosts[r.to], r.validator} {
 		j.settles(r, "CLI accept on "+acceptor, func() (*harness.Call, error) {
 			if call, err := cliError(j.TryCLI(append(submit, "--no-wait")...)); err != nil {
@@ -138,12 +147,17 @@ func (j *journey) transferAndAccept(r route) {
 			}
 			return cliError(j.TryCLI("localnet", "token", "transfer", "accept", "--instance", name,
 				"--id", offer, "--party", r.to, "--validator", acceptor))
-		})
+		}, "1")
 	}
 	path := "/api/tokens/" + symbol + "/transfer?instance=" + name + "&validator=" + r.validator
 	body := map[string]any{"from": r.from, "to": r.to, "amount": "1"}
 	j.settles(r, "Web plan and auto_accept", func() (*harness.Call, error) {
-		plan := j.web.Post(path+"&plan=1", body)
+		data, err := json.Marshal(body)
+		j.Must(err)
+		plan := j.web.Do(http.MethodPost, path+"&plan=1", "application/json", strings.NewReader(string(data)))
+		if plan.Status != http.StatusOK {
+			return plan.Call, fmt.Errorf("plan: HTTP %d: %s", plan.Status, plan.Body)
+		}
 		var preview struct {
 			Plan struct {
 				Sufficient bool `json:"sufficient"`
@@ -155,7 +169,7 @@ func (j *journey) transferAndAccept(r route) {
 		}
 		body["auto_accept"] = true
 		return j.post(path, body)
-	})
+	}, "1")
 	j.settles(r, "Web accept", func() (*harness.Call, error) {
 		delete(body, "auto_accept")
 		body["no_wait"] = true
@@ -168,10 +182,139 @@ func (j *journey) transferAndAccept(r route) {
 		}
 		return j.post("/api/tokens/transfers/"+url.PathEscape(offer)+"/accept?instance="+name+
 			"&validator="+hosts[r.to]+"&party="+url.QueryEscape(j.parties[r.to]), map[string]any{})
+	}, "1")
+}
+
+func (j *journey) allocateAndRelease(holder string) {
+	j.Helper()
+	release := func(label, executor, action string, viaWeb bool) {
+		j.Helper()
+		before, err := j.balance(holder)
+		j.Must(err)
+		id, allocate, err := j.allocate(holder, executor, viaWeb)
+		if err != nil {
+			j.Errorf("%s, allocate: %v", label, err)
+			return
+		}
+		j.Must(j.hasAllocation(holder, id, true))
+		allocate.Verified("the allocation is on the holder's validator")
+		var call *harness.Call
+		if viaWeb {
+			call, err = j.post("/api/tokens/allocations/"+url.PathEscape(id)+"/"+action+"?instance="+name, map[string]any{})
+		} else {
+			call, err = cliError(j.TryCLI("localnet", "token", "allocations", action, "--instance", name, "--allocation", id))
+		}
+		if err != nil {
+			j.Errorf("%s, %s: %v", label, action, err)
+			return
+		}
+		j.Eventually(settle, "the allocation is gone", func() error { return j.hasAllocation(holder, id, false) })
+		j.requireBalance(holder, before)
+		call.Verified("the allocation is gone and the holder has the amount back")
+		j.Logf("%s: settled", label)
+	}
+	release("CLI withdraw", "", "withdraw", false)
+	release("CLI cancel", "", "cancel", false)
+	release("CLI cancel by an executor on sv", "carol", "cancel", false)
+	release("Web withdraw", "", "withdraw", true)
+	release("Web cancel by an executor on sv", "carol", "cancel", true)
+}
+
+func (j *journey) allocate(holder, executor string, viaWeb bool) (string, *harness.Call, error) {
+	j.Helper()
+	var created struct {
+		ID string `json:"allocation_id"`
+	}
+	if viaWeb {
+		body, err := json.Marshal(map[string]any{"from": holder, "to": "amy", "amount": "1", "executor": executor})
+		j.Must(err)
+		resp := j.web.Do(http.MethodPost, "/api/tokens/"+symbol+"/allocate?instance="+name, "application/json", strings.NewReader(string(body)))
+		if resp.Status/100 != 2 {
+			return "", resp.Call, fmt.Errorf("HTTP %d: %s", resp.Status, resp.Body)
+		}
+		resp.Decode(j.Harness, &created)
+		return created.ID, resp.Call, nil
+	}
+	result := j.TryCLI("localnet", "token", "allocate", "--instance", name, "--instrument", symbol,
+		"--from", holder, "--to", "amy", "--amount", "1", "--executor", executor, "--format", "json")
+	if call, err := cliError(result); err != nil {
+		return "", call, err
+	}
+	result.Decode(j.Harness, &created)
+	return created.ID, result.Call, nil
+}
+
+func (j *journey) hasAllocation(holder, id string, want bool) error {
+	got, err := j.ledgers[hosts[holder]].HasContract(j.parties[holder], id)
+	if err == nil && got != want {
+		err = fmt.Errorf("allocation %s on the ledger: %t, want %t", id, got, want)
+	}
+	return err
+}
+
+func (j *journey) burn(holder string) {
+	j.Helper()
+	burns := func(how string, run func() (*harness.Call, error)) {
+		j.Helper()
+		before, err := j.balance(holder)
+		j.Must(err)
+		issuerBefore, err := j.balance("issuer")
+		j.Must(err)
+		call, err := run()
+		if err != nil {
+			j.Errorf("burn from %s, %s: %v", holder, how, err)
+			return
+		}
+		j.requireBalance(holder, before.Sub(before, rat("2")))
+		j.requireBalance("issuer", issuerBefore)
+		call.Verified("the holder lost the amount and the issuer did not gain it")
+		j.Logf("%s: settled", how)
+	}
+	burns("CLI", func() (*harness.Call, error) {
+		return cliError(j.TryCLI("localnet", "token", "burn", "--instance", name,
+			"--instrument", symbol, "--from", holder, "--amount", "2", "--yes"))
+	})
+	burns("Web", func() (*harness.Call, error) {
+		return j.post("/api/tokens/"+symbol+"/burn?instance="+name, map[string]any{"from": holder, "amount": "2"})
 	})
 }
 
-func (j *journey) settles(r route, how string, run func() (*harness.Call, error)) {
+func (j *journey) moveAmulet() {
+	j.Helper()
+	const validator = "app-provider"
+	var list struct {
+		Validators []struct {
+			Name   string `json:"name"`
+			UIPort int    `json:"ui_port"`
+		} `json:"validators"`
+	}
+	j.CLI("localnet", "validators", "--name", name, "--format", "json").Decode(j.Harness, &list)
+	for _, v := range list.Validators {
+		if v.Name == validator {
+			wallet := fmt.Sprintf("http://wallet.%s.%s.localhost:%d", validator, name, v.UIPort)
+			j.Eventually(settle, "the wallet taps Amulet", func() error {
+				return harness.TapAmulet(wallet, validator, j.ledgers[validator].Token, "100")
+			})
+		}
+	}
+	for _, to := range []string{"dave", "dana"} {
+		j.settles(route{from: validator, to: to, validator: validator}, "faucet to "+to, func() (*harness.Call, error) {
+			return cliError(j.TryCLI("localnet", "token", "faucet", to, "500", "--instance", name, "--instrument", "Amulet"))
+		}, "500")
+	}
+	for _, r := range []route{{"dave", "dana", validator}, {"dana", "dave", validator}} {
+		j.settles(r, r.from+" to "+r.to+", CLI", func() (*harness.Call, error) {
+			return cliError(j.TryCLI("localnet", "token", "transfer", "--instance", name, "--instrument", "Amulet",
+				"--from", r.from, "--to", r.to, "--amount", "1", "--auto-accept"))
+		}, "1")
+		j.settles(r, r.from+" to "+r.to+", Web", func() (*harness.Call, error) {
+			return j.post("/api/tokens/Amulet/transfer?instance="+name,
+				map[string]any{"from": r.from, "to": r.to, "amount": "1", "auto_accept": true})
+		}, "1")
+	}
+}
+
+func (j *journey) settles(r route, how string, run func() (*harness.Call, error), amount string) {
 	j.Helper()
 	before, err := j.balance(r.to)
 	j.Must(err)
@@ -180,7 +323,7 @@ func (j *journey) settles(r route, how string, run func() (*harness.Call, error)
 		j.Errorf("%s, %s: %v", r, how, err)
 		return
 	}
-	j.requireBalance(r.to, before.Add(before, rat("1")))
+	j.requireBalance(r.to, before.Add(before, rat(amount)))
 	call.Verified("the receiver has the amount on its own validator")
 	j.Logf("%s: settled", how)
 }

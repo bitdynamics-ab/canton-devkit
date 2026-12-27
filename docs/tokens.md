@@ -132,8 +132,13 @@ The sender, the receiver and the issuer can each be on a different one:
 - A transfer runs on the validator that hosts the sender, and an accept on
   the one that hosts the receiver, even when `--validator` names another
   one. The output says so when it switches.
+- `token burn` and `token allocate` run on the validator that hosts the
+  holder. `token allocations withdraw` runs on the authorizer's, and `cancel`
+  on the executor's.
 - With your own `--endpoint`, the command runs there instead.
-- `token burn` and `token allocate` still run on `--validator`.
+- Burning needs both the holder and the issuer. When they are on different
+  validators, `token burn` transfers the amount to the issuer and burns it
+  there. If the second step fails, the error says how to finish.
 
 ---
 

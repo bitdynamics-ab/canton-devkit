@@ -97,8 +97,8 @@ func TestTransferAcceptDisclosuresFailWhenALockedHoldingIsGone(t *testing.T) {
 	}
 }
 
-func TestTransferAcceptDisclosuresNeedTokenRules(t *testing.T) {
-	_, err := transferAcceptDisclosures(context.Background(), nil, &contractEventsLedger{}, "sender::1220", "offer", nil)
+func TestDiscloseWithRulesNeedsTokenRules(t *testing.T) {
+	_, err := discloseWithRules(context.Background(), nil, &contractEventsLedger{}, "sender::1220", nil)
 	if err == nil || !strings.Contains(err.Error(), "no TokenRules") {
 		t.Fatalf("err = %v, want a missing TokenRules error", err)
 	}

@@ -187,12 +187,8 @@ func RunTransfer(ctx context.Context, out io.Writer, opts TransferOptions) error
 		})
 		return ErrNeedsV2LocalNet
 	}
-	submit := submitConnForParty(LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
-	if submit.Role != opts.Role {
-		emit(out, "transfer: using the sender's validator", map[string]any{
-			"validator": submit.Role, "endpoint": submit.Endpoint,
-		})
-	}
+	submit := announceSubmitConn(out, "transfer", "sender",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
 	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
@@ -259,12 +255,8 @@ func RunAccept(ctx context.Context, out io.Writer, opts AcceptOptions) error {
 		})
 		return ErrNeedsV2LocalNet
 	}
-	submit := submitConnForParty(LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.Party)
-	if submit.Role != opts.Role {
-		emit(out, "accept: using the receiver's validator", map[string]any{
-			"validator": submit.Role, "endpoint": submit.Endpoint,
-		})
-	}
+	submit := announceSubmitConn(out, "accept", "receiver",
+		LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.Party)
 	opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 	if handled, err := runAcceptOnLedgerFn(ctx, out, opts); handled || err != nil {
 		return err
@@ -299,6 +291,9 @@ func RunBurn(ctx context.Context, out io.Writer, opts BurnOptions) error {
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	if ref.Status == "on-ledger" {
+		submit := announceSubmitConn(out, "burn", "holder",
+			LedgerConn{Endpoint: opts.Endpoint, Role: opts.Role, Token: opts.Token}, opts.Instance, opts.From)
+		opts.Endpoint, opts.Role, opts.Token = submit.Endpoint, submit.Role, submit.Token
 		return runBurnLive(ctx, out, opts, ref)
 	}
 	emit(out, "burn", map[string]any{

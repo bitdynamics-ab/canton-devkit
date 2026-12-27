@@ -55,20 +55,12 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	defer ledgers.close()
 
 	admin := ref.IssuerParty
-	issuerConn := connForParty(conn, opts.Instance, admin)
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
+	if err != nil {
+		return "", err
+	}
+	tokenRulesCID := tokenRules.GetContractId()
 	issuerApart := issuerConn.Endpoint != conn.Endpoint
-	issuerClient, err := ledgers.client(ctx, issuerConn)
-	if err != nil {
-		return "", fmt.Errorf("dial the issuer's validator %s: %w", issuerConn.Role, err)
-	}
-	tokenRulesCID, tokenRulesDisc, err := findTokenRulesDisclosedFn(ctx, issuerClient, admin)
-	if err != nil {
-		return "", fmt.Errorf("look up TokenRules: %w", err)
-	}
-	if tokenRulesCID == "" {
-		return "", fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
-			"run `localnet token create --endpoint ...` first", admin)
-	}
 
 	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
 	if err != nil {
@@ -116,7 +108,7 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 	var factoryDisclosed []*lapiv2.DisclosedContract
 	if issuerApart {
 		factoryActAs = senderParties
-		factoryDisclosed = []*lapiv2.DisclosedContract{tokenRulesDisc}
+		factoryDisclosed = []*lapiv2.DisclosedContract{tokenRules}
 	}
 
 	if opts.Atomic && opts.AutoAccept && !opts.NoWait {
@@ -149,7 +141,7 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		acceptActAs := dedupParties(append(append(append([]string{}, senderParties...), receiverParties...), admin))
 		var acceptDisclosed []*lapiv2.DisclosedContract
 		if issuerApart || receiverConn.Endpoint != conn.Endpoint {
-			acceptDisclosed, err = transferAcceptDisclosures(ctx, tokenRulesDisc, client, senderAcct.Owner, instructionID, accountConfigCIDs)
+			acceptDisclosed, err = transferAcceptDisclosures(ctx, tokenRules, client, senderAcct.Owner, instructionID, accountConfigCIDs)
 			if err != nil {
 				return instructionID, fmt.Errorf("auto-accept on-ledger transfer %s: %w", instructionID, err)
 			}
@@ -192,15 +184,15 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	if !ok || admin == "" {
 		return false, nil
 	}
-	issuerConn := connForParty(conn, opts.Instance, admin)
-	issuerClient, err := ledgers.client(ctx, issuerConn)
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
 	if err != nil {
-		return true, fmt.Errorf("dial the issuer's validator %s: %w", issuerConn.Role, err)
+		issuerElsewhere := issuerConn.Endpoint != conn.Endpoint
+		if !issuerElsewhere {
+			err = nil
+		}
+		return issuerElsewhere, err
 	}
-	tokenRulesCID, tokenRulesDisc, err := findTokenRulesDisclosedFn(ctx, issuerClient, admin)
-	if err != nil || tokenRulesCID == "" {
-		return false, nil
-	}
+	tokenRulesCID := tokenRules.GetContractId()
 
 	var configCIDs []string
 	for _, a := range []tokenAccount{sender, receiver} {
@@ -230,7 +222,7 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		if err != nil {
 			return true, fmt.Errorf("dial the sender's validator %s: %w", senderConn.Role, err)
 		}
-		disclosed, err = transferAcceptDisclosures(ctx, tokenRulesDisc, senderClient, sender.Owner, opts.TransferInstructionID, configCIDs)
+		disclosed, err = transferAcceptDisclosures(ctx, tokenRules, senderClient, sender.Owner, opts.TransferInstructionID, configCIDs)
 		if err != nil {
 			return true, err
 		}
