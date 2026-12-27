@@ -149,12 +149,14 @@
             ],
             "properties": {
               "dar": {
+                "minLength": 1,
                 "type": "string"
               },
               "name": {
                 "type": "string"
               },
               "project": {
+                "minLength": 1,
                 "type": "string"
               },
               "uploadTo": {
@@ -287,7 +289,26 @@
                     "sequencer",
                     "mediator",
                     "app-sequencer",
-                    "app-mediator"
+                    "app-mediator",
+                    "bootstrap",
+                    "com",
+                    "console",
+                    "health",
+                    "help",
+                    "interp",
+                    "java",
+                    "logging",
+                    "mediators",
+                    "nodes",
+                    "package",
+                    "participants",
+                    "println",
+                    "pruning",
+                    "repair",
+                    "scala",
+                    "sequencers",
+                    "sys",
+                    "utils"
                   ]
                 },
                 "pattern": "^[a-z][a-z0-9-]*$",
