@@ -258,7 +258,7 @@ func (j *journey) burn(holder string) {
 		j.Helper()
 		before, err := j.balance(holder)
 		j.Must(err)
-		issuerBefore, err := j.balance("issuer")
+		supply, err := j.supplySeenByIssuer()
 		j.Must(err)
 		call, err := run()
 		if err != nil {
@@ -266,8 +266,15 @@ func (j *journey) burn(holder string) {
 			return
 		}
 		j.requireBalance(holder, before.Sub(before, rat("2")))
-		j.requireBalance("issuer", issuerBefore)
-		call.Verified("the holder lost the amount and the issuer did not gain it")
+		supply.Sub(supply, rat("2"))
+		j.Eventually(settle, "the total supply is "+supply.RatString(), func() error {
+			got, err := j.supplySeenByIssuer()
+			if err == nil && got.Cmp(supply) != 0 {
+				err = fmt.Errorf("the supply is %s", got.RatString())
+			}
+			return err
+		})
+		call.Verified("the holder's balance and the total supply both drop by the amount")
 		j.Logf("%s: settled", how)
 	}
 	burns("CLI", func() (*harness.Call, error) {
@@ -368,6 +375,8 @@ func (j *journey) balance(alias string) (*big.Rat, error) {
 	}
 	return sum, nil
 }
+
+func (j *journey) supplySeenByIssuer() (*big.Rat, error) { return j.balance("issuer") }
 
 func (j *journey) requireBalance(alias string, want *big.Rat) {
 	j.Helper()
