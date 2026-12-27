@@ -11,7 +11,7 @@ func TestRecordInstallOnce_FiresOncePerMachine(t *testing.T) {
 	Install(NewSink("dev"))
 
 	for i := 0; i < 5; i++ {
-		RecordInstallOnce()
+		recordInstallOnce()
 	}
 	Persist()
 
@@ -33,7 +33,7 @@ func TestRecordInstallOnce_SkipsCI(t *testing.T) {
 	t.Setenv("CI", "true")
 	Install(NewSink("dev"))
 
-	RecordInstallOnce()
+	recordInstallOnce()
 	Persist()
 
 	agg, _ := PreviewCurrentPeriod()
@@ -42,16 +42,5 @@ func TestRecordInstallOnce_SkipsCI(t *testing.T) {
 	}
 	if loadConsent().InstallCounted {
 		t.Error("InstallCounted should stay false under CI (ephemeral host)")
-	}
-}
-
-func TestAllowlist_Install(t *testing.T) {
-	for _, os := range []string{"linux", "darwin", "windows"} {
-		if !allowed("dpm/install", os) {
-			t.Errorf("allowed(dpm/install, %s) = false, want true", os)
-		}
-	}
-	if allowed("dpm/install", "plan9") {
-		t.Error("non-allow-listed install bucket accepted")
 	}
 }

@@ -5,7 +5,7 @@
 -- so ingestion SUMS count on conflict — machine A's up=5 and machine B's
 -- up=3 for the same day aggregate to 8.
 --
--- Zero-PII: every column is either a coarse time bucket, an allow-listed
+-- Zero-PII: every column is either a coarse time bucket, a CLI-defined
 -- counter name, or an integer. No identifiers, no timestamps finer than
 -- the period, no free-form text from clients beyond the constrained
 -- period/chart/bucket strings.

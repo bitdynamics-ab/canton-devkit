@@ -64,51 +64,10 @@ func (a *App) Run(args []string) int {
 	}
 
 	if a.telemetry && telemetry.IsEnabled() {
-		verb := localnetVerb(cmd)
-		if verb != "" {
-			telemetry.Inc("dpm/command", verb)
-			outcome := "ok"
-			if code != 0 {
-				outcome = "fail"
-			}
-			telemetry.Inc("dpm/command_exit", verb+"/"+outcome)
-			if verb == "token" {
-				if act := tokenAction(cmd); act != "" {
-					telemetry.Inc("dpm/token_action", act)
-				}
-			}
-			telemetry.RecordContext()
-			telemetry.RecordInstallOnce()
-		}
+		telemetry.RecordCommand(cmd, code == 0)
 		telemetry.Persist()
 	}
 	return code
-}
-
-func localnetVerb(cmd interface{ CommandPath() string }) string {
-	if cmd == nil {
-		return ""
-	}
-	parts := strings.Fields(cmd.CommandPath())
-	for i, p := range parts {
-		if p == "localnet" && i+1 < len(parts) {
-			return parts[i+1]
-		}
-	}
-	return ""
-}
-
-func tokenAction(cmd interface{ CommandPath() string }) string {
-	if cmd == nil {
-		return ""
-	}
-	parts := strings.Fields(cmd.CommandPath())
-	for i, p := range parts {
-		if p == "token" && i+1 < len(parts) {
-			return parts[i+1]
-		}
-	}
-	return ""
 }
 
 func firstVerb(args []string) string {

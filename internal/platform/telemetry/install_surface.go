@@ -1,7 +1,7 @@
 package telemetry
 
 func RecordInstallSurfaceOnce(surface string) bool {
-	if !allowed("dpm/install_surface", surface) {
+	if surface != "apt" {
 		return false
 	}
 	if detectCI() {
@@ -14,7 +14,7 @@ func RecordInstallSurfaceOnce(surface string) bool {
 	if c.InstallSurfaceCounted[surface] {
 		return false
 	}
-	Inc("dpm/install_surface", surface)
+	inc("dpm/install_surface", surface)
 	c.InstallSurfaceCounted[surface] = true
 	_ = saveConsent(c)
 	return true

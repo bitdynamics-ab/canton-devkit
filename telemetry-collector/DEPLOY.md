@@ -266,7 +266,7 @@ Restore: `gunzip -c backup.sql.gz | docker compose exec -T postgres psql -U post
 
 ### 2g. Privacy / compliance
 
-The pipeline is zero-PII by construction (allow-listed counter names,
+The pipeline is zero-PII by construction (the CLI's own counter names,
 coarse period buckets, integers — no IDs, IPs are not stored, bodies are
 never logged) and **opt-out** with a first-run notice. If you distribute
 binaries that report to your collector, link a short privacy note from

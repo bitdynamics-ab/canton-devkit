@@ -26,12 +26,12 @@ func Channel() string {
 	}
 }
 
-func RecordContext() {
-	Inc("dpm/channel", Channel())
-	Inc("dpm/os", normOS(runtime.GOOS))
-	Inc("dpm/arch", normArch(runtime.GOARCH))
-	Inc("dpm/ci", boolStr(detectCI()))
-	Inc("dpm/llm_agent", detectAgent())
+func recordContext() {
+	inc("dpm/channel", Channel())
+	inc("dpm/os", normOS(runtime.GOOS))
+	inc("dpm/arch", normArch(runtime.GOARCH))
+	inc("dpm/ci", boolStr(detectCI()))
+	inc("dpm/llm_agent", detectAgent())
 }
 
 func normOS(goos string) string {
@@ -79,7 +79,7 @@ func detectAgent() string {
 	}
 }
 
-func ComposeBucket(version string) string {
+func composeBucket(version string) string {
 	v := strings.TrimPrefix(strings.TrimSpace(version), "v")
 	maj, min, ok := majorMinor(v)
 	if !ok || maj < 2 {
@@ -110,7 +110,7 @@ func majorMinor(v string) (int, int, bool) {
 	return maj, min, true
 }
 
-func NormEngine(e string) string {
+func normEngine(e string) string {
 	switch e {
 	case "docker", "colima", "orbstack", "podman", "other":
 		return e
@@ -121,7 +121,7 @@ func NormEngine(e string) string {
 	}
 }
 
-func Slug(label string) string {
+func slug(label string) string {
 	var b strings.Builder
 	prevHyphen := false
 	for _, r := range strings.ToLower(label) {

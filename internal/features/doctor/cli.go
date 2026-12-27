@@ -60,7 +60,7 @@ ExitPreflightFail semantics).`,
 				for _, sec := range rep.Sections {
 					for _, ch := range sec.Checks {
 						if ch.Result == "fail" {
-							telemetry.Inc("dpm/doctor_fail", telemetry.Slug(ch.Label))
+							telemetry.RecordDoctorFailure(ch.Label)
 						}
 					}
 				}

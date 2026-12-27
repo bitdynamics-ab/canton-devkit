@@ -151,7 +151,7 @@ Or use Metabase's per-chart **Export → CSV / Excel / JSON**.
 
 ## Privacy
 
-The payload is zero-PII by construction (the CLI sends only allow-listed
+The payload is zero-PII by construction (the CLI sends only its own
 counter names, coarse period buckets, and integers — no IDs, no paths, no
 timestamps finer than the period). The collector stores exactly that and
 adds nothing. It never logs request bodies.

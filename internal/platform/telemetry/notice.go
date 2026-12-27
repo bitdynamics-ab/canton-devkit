@@ -3,17 +3,18 @@ package telemetry
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 )
 
-var noticeOperationalVerbs = set("up", "down", "restart", "status", "doctor", "remove", "clean", "snapshot", "restore")
+var noticeOperationalVerbs = []string{"up", "down", "restart", "status", "doctor", "remove", "clean", "snapshot", "restore"}
 
 func MaybeNotice(w io.Writer, verb string, interactive bool) bool {
 	if !interactive {
 		return false
 	}
-	if _, ok := noticeOperationalVerbs[verb]; !ok {
+	if !slices.Contains(noticeOperationalVerbs, verb) {
 		return false
 	}
 	on, _ := Enabled()
