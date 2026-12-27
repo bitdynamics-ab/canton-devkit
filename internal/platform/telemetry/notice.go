@@ -3,18 +3,16 @@ package telemetry
 import (
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
+	"github.com/spf13/cobra"
 )
 
-var noticeOperationalVerbs = []string{"up", "down", "restart", "status", "doctor", "remove", "clean", "snapshot", "restore"}
-
-func MaybeNotice(w io.Writer, verb string, interactive bool) bool {
+func MaybeNotice(w io.Writer, cmd *cobra.Command, interactive bool) bool {
 	if !interactive {
 		return false
 	}
-	if !slices.Contains(noticeOperationalVerbs, verb) {
+	if name, _ := localnetCommand(cmd); name == "" {
 		return false
 	}
 	on, _ := Enabled()

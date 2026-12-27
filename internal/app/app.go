@@ -46,6 +46,14 @@ func Profiles() []string {
 	return profiles
 }
 
+func Screens() []feature.Screen {
+	var screens []feature.Screen
+	for _, f := range features() {
+		screens = append(screens, f.Screens...)
+	}
+	return screens
+}
+
 func Operations() []progress.Operation {
 	var operations []progress.Operation
 	for _, f := range features() {

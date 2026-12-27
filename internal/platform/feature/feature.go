@@ -42,8 +42,15 @@ type Command struct {
 	New     func(CLI) *cobra.Command
 }
 
+type Screen struct {
+	Name   string
+	Pages  []string
+	Routes []string
+}
+
 type Feature struct {
 	Commands   []Command
+	Screens    []Screen
 	Mount      func(*http.ServeMux, HTTP)
 	Profiles   []string
 	Operations []progress.Operation
