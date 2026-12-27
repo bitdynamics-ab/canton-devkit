@@ -217,3 +217,39 @@ func TestObservabilityEnable_MapsEngineErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestObservabilityToggleUsesLiveStatus(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	seedObsInstance(t, "demo", registry.StatusPartial, map[string]int{})
+	live, probeErr := registry.StatusRunning, error(nil)
+	toggled := false
+	deps := stubDeps(t)
+	deps.LiveState = func(_ context.Context, name string) (*registry.State, error) {
+		s := registry.NewState(name, "0.6.4")
+		s.Status = live
+		return s, probeErr
+	}
+	deps.SetObservability = func(context.Context, string, bool, bool, io.Writer, func(*registry.State) error) (sidecars.Result, error) {
+		toggled = true
+		return sidecars.Result{}, nil
+	}
+	enable := func() error {
+		toggled = false
+		cmd := Command(deps)
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs([]string{"enable", "--name", "demo"})
+		return cmd.Execute()
+	}
+	if err := enable(); err != nil || !toggled {
+		t.Fatalf("refused a running instance: err=%v toggled=%t", err, toggled)
+	}
+	live = registry.StatusStopped
+	if err := enable(); err == nil || toggled {
+		t.Fatalf("toggled a stopped instance: err=%v", err)
+	}
+	live, probeErr = registry.StatusRunning, errors.New("daemon down")
+	if err := enable(); err == nil || toggled {
+		t.Fatalf("toggled without checking Docker: err=%v", err)
+	}
+}

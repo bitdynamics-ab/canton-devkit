@@ -100,7 +100,7 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 	}
 
 	if opts.DryRun {
-		return dryRunRemoveOne(out, errw, opts, name, indexed)
+		return dryRunRemoveOne(ctx, out, errw, opts, name, indexed)
 	}
 
 	if !indexed {
@@ -129,7 +129,11 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 		return exitcode.ExitRuntimeFailure
 	}
 
-	running := state.Status == registry.StatusRunning
+	running, err := hasLiveContainers(ctx, state)
+	if err != nil && !opts.Force {
+		_, _ = fmt.Fprintf(errw, "%s\n", uncheckedRefusal(name, err))
+		return exitcode.ExitUserError
+	}
 	if running && !opts.Force {
 		if opts.ConfirmStop == nil {
 			_, _ = fmt.Fprintf(errw, "%s\n", runningRefusedMessage(name))
@@ -200,6 +204,19 @@ func removeOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveO
 	return exitcode.ExitSuccess
 }
 
+func hasLiveContainers(ctx context.Context, state *registry.State) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, reconcilePerInstanceTimeout)
+	defer cancel()
+	return liveContainersExist(ctx, state.ComposeProject, listProjectContainers)
+}
+
+func uncheckedRefusal(name string, cause error) string {
+	return fmt.Sprintf(
+		"%s: refusing to remove, because DevKit cannot check whether it is running: %s. "+
+			"Retry once Docker answers, or pass --force to remove it anyway.",
+		name, cause)
+}
+
 func runningRefusedMessage(name string) string {
 	return fmt.Sprintf(
 		"%s is running — refusing to remove. Run `localnet down %s` first, "+
@@ -220,7 +237,7 @@ func removeIndexHasEntry(name string) (bool, error) {
 	return false, nil
 }
 
-func dryRunRemoveOne(out io.Writer, errw io.Writer, opts *RemoveOptions, name string, indexed bool) int {
+func dryRunRemoveOne(ctx context.Context, out io.Writer, errw io.Writer, opts *RemoveOptions, name string, indexed bool) int {
 	if !indexed {
 		_, _ = fmt.Fprintf(out, "No instance named %q is registered. Nothing to remove.\n", name)
 		return exitcode.ExitSuccess
@@ -236,7 +253,11 @@ func dryRunRemoveOne(out io.Writer, errw io.Writer, opts *RemoveOptions, name st
 		return exitcode.ExitRuntimeFailure
 	}
 
-	running := state.Status == registry.StatusRunning
+	running, err := hasLiveContainers(ctx, state)
+	if err != nil && !opts.Force {
+		_, _ = fmt.Fprintf(errw, "%s\n", uncheckedRefusal(name, err))
+		return exitcode.ExitUserError
+	}
 	if running && !opts.Force && opts.ConfirmStop == nil {
 		_, _ = fmt.Fprintf(errw, "%s\n", runningRefusedMessage(name))
 		return exitcode.ExitUserError

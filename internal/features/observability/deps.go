@@ -9,6 +9,7 @@ import (
 )
 
 type Deps struct {
+	LiveState                    func(context.Context, string) (*registry.State, error)
 	ReadObservabilityState       func(state *registry.State) sidecars.State
 	SetObservability             func(ctx context.Context, instance string, wantProm, wantGraf bool, logw io.Writer, ready func(*registry.State) error) (sidecars.Result, error)
 	InstanceObservabilityEnabled func(instance string) bool

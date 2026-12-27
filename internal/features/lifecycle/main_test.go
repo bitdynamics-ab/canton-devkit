@@ -4,16 +4,33 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network/networktest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
+
+func containersMatchingSavedStatus(_ context.Context, project string) ([]containers.Info, error) {
+	s, err := registry.Read(strings.TrimPrefix(project, "canton-"))
+	if err != nil {
+		return nil, err
+	}
+	if s.Status == registry.StatusRunning {
+		var out []containers.Info
+		for _, service := range splice.CoreServices() {
+			out = append(out, containers.Info{Service: service, State: "running"})
+		}
+		return out, nil
+	}
+	return nil, nil
+}
 
 func TestMain(m *testing.M) {
 	root, err := os.MkdirTemp("", "devkit-handlers-tests-*")
@@ -36,6 +53,8 @@ func TestMain(m *testing.M) {
 	runUp = func(context.Context, progress.Progress, *UpOptions) int {
 		return exitcode.ExitSuccess
 	}
+
+	listProjectContainers = containersMatchingSavedStatus
 
 	code := m.Run()
 	_ = os.RemoveAll(root)

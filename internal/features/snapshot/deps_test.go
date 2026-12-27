@@ -14,6 +14,7 @@ import (
 
 func registryDeps() Deps {
 	return Deps{
+		LiveState: func(_ context.Context, name string) (*registry.State, error) { return registry.Read(name) },
 		RestoreState: func(name string, restore func() (*registry.State, error)) error {
 			release, err := registry.Lock(name)
 			if err != nil {

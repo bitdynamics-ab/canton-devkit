@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func Command() *cobra.Command {
+func Command(deps Deps) *cobra.Command {
 	var name, to, progressMode string
 	cmd := &cobra.Command{
 		Use:   "snapshot [name]",
@@ -56,7 +56,7 @@ so the snapshot is application-consistent, not merely crash-consistent.`,
 			prog := progress.NewProgress(progressMode, snapshotOperation.Name, name,
 				progress.NewOperationTextProgress(cmd.OutOrStdout(), cmd.ErrOrStderr()))
 			return exitcode.AsExitError(
-				runSnapshotWithProgress(cmd.Context(), prog, name, to))
+				runSnapshotWithProgress(cmd.Context(), prog, deps, name, to))
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Instance to snapshot. Can also be passed as a positional argument.")

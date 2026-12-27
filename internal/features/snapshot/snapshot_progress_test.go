@@ -51,7 +51,7 @@ func TestSnapshotAndRestore_JSONProgress(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out bytes.Buffer
 	prog := progress.NewJSONProgress(snapshotOperation.Name, "demo", &out)
-	if code := runSnapshotWithProgress(context.Background(), prog, "demo", dest); code != exitcode.ExitSuccess {
+	if code := runSnapshotWithProgress(context.Background(), prog, registryDeps(), "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code = %d\n%s", code, out.String())
 	}
 	events := decodeEvents(t, &out)
@@ -95,7 +95,7 @@ func TestSnapshot_JSONProgressFailsTheActiveStep(t *testing.T) {
 
 	var out bytes.Buffer
 	prog := progress.NewJSONProgress(snapshotOperation.Name, "demo", &out)
-	if code := runSnapshotWithProgress(context.Background(), prog, "demo", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitRuntimeFailure {
+	if code := runSnapshotWithProgress(context.Background(), prog, registryDeps(), "demo", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitRuntimeFailure {
 		t.Fatalf("code = %d", code)
 	}
 	events := decodeEvents(t, &out)
@@ -131,7 +131,7 @@ func TestProgressFlag_RejectsUnknownMode(t *testing.T) {
 		build func() *cobra.Command
 		args  []string
 	}{
-		"snapshot": {Command, []string{"p2", "--to", "x.tgz", "--progress", "xml"}},
+		"snapshot": {func() *cobra.Command { return Command(registryDeps()) }, []string{"p2", "--to", "x.tgz", "--progress", "xml"}},
 		"restore":  {func() *cobra.Command { return RestoreCommand(registryDeps()) }, []string{"p2", "--from", "x.tgz", "--progress", "xml"}},
 	}
 	for name, c := range cases {

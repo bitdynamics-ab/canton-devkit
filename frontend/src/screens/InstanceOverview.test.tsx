@@ -269,6 +269,30 @@ describe("InstanceOverview — header + actions", () => {
       ).toBe(true),
     );
   });
+
+  it.each(["partial", "failed", "paused"])(
+    "Remove on a %s instance warns that it stops containers and forces the DELETE",
+    async (status) => {
+      const { calls } = setupFetch({ instanceStatus: status });
+      render(
+        <>
+          <InstanceOverview name="demo" statusHint={status} />
+          <ConfirmHost />
+        </>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: /^Remove instance$/ }));
+      const dialog = await screen.findByRole("dialog");
+      expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+      fireEvent.click(within(dialog).getByRole("button", { name: /^stop and remove$/i }));
+      await waitFor(() =>
+        expect(
+          calls.some(
+            (c) => c.url.endsWith("/api/instances/demo?force=true") && c.method === "DELETE",
+          ),
+        ).toBe(true),
+      );
+    },
+  );
 });
 
 describe("InstanceOverview — monitoring gate", () => {

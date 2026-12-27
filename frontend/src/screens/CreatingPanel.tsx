@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   STEP_LABELS,
+  ApiError,
   cancelInstanceUp,
   removeInstance,
   type StepName,
 } from "../api";
 import { W, wMono, tint, R, fs } from "../tokens";
 import { Button } from "../components/Button";
+import { confirmDialog } from "../components/ConfirmDialog";
 import { Dot, IcAlert, IcCheck, IcCopy, IcRefresh, IcX } from "../components/icons";
 import { StatusBadge } from "../components/StatusBadge";
 import {
@@ -78,10 +80,24 @@ export function CreatingPanel({ name, splice, ports, onRefresh }: Props) {
   async function onScrub() {
     try {
       await removeInstance(name);
-      onRefresh();
-    } catch {
-      onRefresh();
+    } catch (e) {
+      const refused =
+        e instanceof ApiError &&
+        (e.code === "INSTANCE_RUNNING" || e.code === "DOCKER_PROBE_FAILED");
+      if (
+        refused &&
+        (await confirmDialog({
+          title: "Stop and permanently remove instance?",
+          body: `${e.message}. Removing it deletes ${name}'s containers, Docker volumes, ledger data, and registry state. This cannot be undone.`,
+          detail: `dpm localnet remove --name ${name} --force`,
+          confirmLabel: "Stop and remove",
+          danger: true,
+        }))
+      ) {
+        await removeInstance(name, true).catch(() => undefined);
+      }
     }
+    onRefresh();
   }
 
   const steps = visibleSteps(progress);

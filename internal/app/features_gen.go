@@ -29,6 +29,7 @@ func features() []feature.Feature {
 		ledger.Feature(),
 		lifecycle.Feature(),
 		observability.Feature(observability.Deps{
+			LiveState:                    lifecycle.LiveState,
 			ReadObservabilityState:       lifecycle.ReadObservabilityState,
 			SetObservability:             lifecycle.SetObservability,
 			InstanceObservabilityEnabled: lifecycle.InstanceObservabilityEnabled,
@@ -37,6 +38,7 @@ func features() []feature.Feature {
 		}),
 		skills.Feature(),
 		snapshot.Feature(snapshot.Deps{
+			LiveState:    lifecycle.LiveState,
 			RestoreState: lifecycle.RestoreState,
 			JobActive:    lifecycle.JobActive,
 		}),

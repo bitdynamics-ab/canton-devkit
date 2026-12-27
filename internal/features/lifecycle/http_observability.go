@@ -77,10 +77,15 @@ func handleObservabilityToggle() http.HandlerFunc {
 		defer cancel()
 
 		var state *registry.State
+		var observed registry.Status
 		var logBuf bytes.Buffer
 		res, err := SetObservability(ctx, name, wantProm, wantGraf, &logBuf, func(locked *registry.State) error {
 			state = locked
-			if locked.Status != registry.StatusRunning {
+			view, err := probeRuntime(ctx, locked)
+			if err != nil {
+				return err
+			}
+			if observed = view.status; observed != registry.StatusRunning {
 				return errInstanceNotRunning
 			}
 			return nil
@@ -106,7 +111,7 @@ func handleObservabilityToggle() http.HandlerFunc {
 		case errors.Is(err, errInstanceNotRunning):
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_NOT_RUNNING",
-				"instance "+name+" is not running (status="+string(state.Status)+")",
+				"instance "+name+" is not running (status="+string(observed)+")",
 				"bring it up first via POST /api/instances/"+name+"/up")
 			return
 		case err != nil:
