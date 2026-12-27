@@ -90,7 +90,7 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 	})
 
 	acceptClient := client
-	acceptConn := resolveAcceptConn(conn, opts.Instance, opts.To)
+	acceptConn := connForParty(conn, opts.Instance, opts.To)
 	if acceptConn.Role != conn.Role {
 		var acceptCleanup func()
 		acceptClient, acceptCleanup, err = dialLedgerConcreteFn(ctx, acceptConn)
