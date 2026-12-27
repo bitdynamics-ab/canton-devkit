@@ -41,6 +41,7 @@ func features() []feature.Feature {
 			JobActive:    lifecycle.JobActive,
 		}),
 		token.Feature(token.Deps{
+			LiveState:     lifecycle.LiveState,
 			PutParty:      lifecycle.PutParty,
 			DeleteParty:   lifecycle.DeleteParty,
 			SeedRoleParty: lifecycle.SeedRoleParty,

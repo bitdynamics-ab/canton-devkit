@@ -62,6 +62,27 @@ func inspectRuntime(ctx context.Context, s *registry.State) (runtimeView, error)
 	return view, nil
 }
 
+func LiveState(ctx context.Context, name string) (*registry.State, error) {
+	release, err := registry.Lock(name)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	s, err := registry.Read(name)
+	if err != nil {
+		return nil, err
+	}
+	if jobs.Active(name) || s.Status == registry.StatusCreating || s.Status == registry.StatusStopping {
+		return nil, fmt.Errorf("instance %q is busy", name)
+	}
+	view, err := probeRuntime(ctx, s)
+	if err != nil {
+		return nil, fmt.Errorf("inspect instance %q: %w", name, err)
+	}
+	s.Status = view.status
+	return s, nil
+}
+
 func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusOptions) int {
 	inst, err := CollectStatus(ctx, opts.Name, !opts.NoLive)
 	if err != nil {

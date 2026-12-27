@@ -129,6 +129,10 @@ func ResolveLedgerEndpoint(instance, role string) string {
 	if err != nil {
 		return ""
 	}
+	return ledgerEndpoint(state, role)
+}
+
+func ledgerEndpoint(state *registry.State, role string) string {
 	if state.Status != registry.StatusRunning {
 		return ""
 	}

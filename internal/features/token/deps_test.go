@@ -1,6 +1,10 @@
 package token
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+import (
+	"context"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+)
 
 func registryDeps() Deps {
 	update := func(instance string, mutate func(*registry.State) (bool, error)) (bool, error) {
@@ -15,6 +19,7 @@ func registryDeps() Deps {
 		return true, registry.Write(state)
 	}
 	return Deps{
+		LiveState: func(_ context.Context, name string) (*registry.State, error) { return registry.Read(name) },
 		PutParty: func(instance string, create func(*registry.State) (registry.PartyRef, error)) (registry.PartyRef, error) {
 			var ref registry.PartyRef
 			_, err := update(instance, func(state *registry.State) (bool, error) {

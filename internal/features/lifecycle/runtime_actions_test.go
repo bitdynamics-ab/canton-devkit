@@ -40,6 +40,34 @@ esac
 	return log
 }
 
+func TestLiveStateAfterSnapshotRecovery(t *testing.T) {
+	seedRunningInstance(t, "demo")
+	s, err := registry.Read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Status = registry.StatusPartial
+	if err := registry.Write(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteOverlayEnv(s.DataDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	fakeRuntimeDocker(t)
+	t.Setenv("OBSERVATION", composeRows("running"))
+	live, err := LiveState(t.Context(), "demo")
+	if err != nil || live.Status != registry.StatusRunning {
+		t.Fatalf("expected live running state after recovery, error = %v", err)
+	}
+	if saved := readState(t, "demo"); saved.Status != registry.StatusPartial {
+		t.Fatalf("saved status = %s", saved.Status)
+	}
+	t.Setenv("FAIL_PROBE", "yes")
+	if live, err := LiveState(t.Context(), "demo"); err == nil || live != nil {
+		t.Fatal("returned saved state on probe failure")
+	}
+}
+
 func TestRuntimeViewThenHTTPAction(t *testing.T) {
 	for _, tc := range []struct {
 		action, observed, command string

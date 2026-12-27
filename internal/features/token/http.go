@@ -417,10 +417,9 @@ func handleTokensDemo(deps Deps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		res, err := runTokenDemo(r.Context(), nil, deps, DemoOptions{
+		res, err := RunDemo(r.Context(), nil, deps, DemoOptions{
 			Instance:      instance,
 			Role:          role,
-			Endpoint:      liveLedgerEndpoint(instance, role),
 			Insecure:      true,
 			Symbol:        req.Symbol,
 			InitialSupply: req.InitialSupply,
@@ -640,8 +639,6 @@ var runTokenTransfer = func(ctx context.Context, out io.Writer, opts TransferOpt
 var runTokenAccept = func(ctx context.Context, opts AcceptOptions) error {
 	return RunAccept(ctx, nil, opts)
 }
-
-var runTokenDemo = RunDemo
 
 func roleFromQuery(w http.ResponseWriter, r *http.Request, instance string) (string, bool) {
 	role, ok := participants.Query(w, r)

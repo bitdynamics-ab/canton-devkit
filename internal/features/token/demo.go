@@ -46,7 +46,17 @@ func RunDemo(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) (*
 		return nil, fmt.Errorf("demo: instance is required")
 	}
 	if opts.Endpoint == "" {
-		return nil, ErrNeedsV2LocalNet
+		state, err := deps.LiveState(ctx, opts.Instance)
+		if errors.Is(err, registry.ErrNotFound) {
+			return nil, ErrNeedsV2LocalNet
+		}
+		if err != nil {
+			return nil, err
+		}
+		opts.Endpoint = ledgerEndpoint(state, opts.Role)
+		if opts.Endpoint == "" {
+			return nil, ErrNeedsV2LocalNet
+		}
 	}
 	if demoV2Capable(opts.Instance) {
 		return runDemoV2(ctx, out, deps, applyDemoDefaults(opts))
