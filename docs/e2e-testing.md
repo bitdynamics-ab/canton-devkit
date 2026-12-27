@@ -54,16 +54,21 @@ set, a missing tool fails the journey.
   when a passing journey did this.
 - Run a flow that exists on both surfaces through both the CLI and the Web UI
   API.
-- Add the test to the matrix in `.github/workflows/e2e.yml`.
+- Add the test to the list in `e2e/matrix/main.go`.
 
 ## Continuous integration
 
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs each journey
 on its own GitHub-hosted runner:
 
-- nightly, and on demand
+- nightly, and on demand, on the newest patch of every Splice release line
+  from 0.8 on
 - on PRs that change `e2e/`, `packaging/`, or `internal/` (except tests, `testdata/`, and Markdown)
 - on any PR with the `run-e2e` label
+
+PRs use only the newest stable release. `e2e/matrix` reads the releases from
+the catalogue, so a new release or release line is picked up without a change
+to the workflow.
 
 The summary of each run lists the commands and routes in `SURFACE.txt` that a
 passing journey verified, and those that none did.

@@ -117,6 +117,22 @@ func TestNewestStable(t *testing.T) {
 	}
 }
 
+func TestNewestPerLine(t *testing.T) {
+	catalogue := []CatalogueVersion{
+		{Tag: "0.7.5"}, {Tag: "0.8.4"}, {Tag: "0.8.10"}, {Tag: "0.10.6"}, {Tag: "0.10.2"},
+		{Tag: "0.11.0", Channel: "stable"}, {Tag: "0.12.0", Channel: "alpha"}, {Tag: "token-standard-v2"},
+	}
+	got, err := NewestPerLine(catalogue, "0.8")
+	if want := []string{"0.11.0", "0.10.6", "0.8.10"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+	for _, from := range []string{"0.12", "latest", ""} {
+		if got, err := NewestPerLine(catalogue, from); err == nil {
+			t.Errorf("from %q picked %q", from, got)
+		}
+	}
+}
+
 func TestBuildReportKeepsUnverifiedCallsVisible(t *testing.T) {
 	used, checked := &Call{items: []string{"a"}}, &Call{items: []string{"b"}}
 	checked.Join(&Call{items: []string{"c"}}).Verified("works")

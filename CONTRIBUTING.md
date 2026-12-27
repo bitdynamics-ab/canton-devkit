@@ -216,7 +216,7 @@ Every Splice service sits behind a compose profile. With `-f` present, compose [
 `e2e/` drives the built binary against a real LocalNet and checks results through Docker, the ledger API, and HTTP. It never imports `internal/`.
 
 - One journey runs through both the CLI and the Web UI API, so a surface that drifts fails.
-- Journeys use the newest stable release in the Splice catalogue. Set `DEVKIT_E2E_SPLICE_VERSION` to use another one.
+- Journeys use the newest stable release in the Splice catalogue; nightly runs use the newest patch of every release line from 0.8 on. Set `DEVKIT_E2E_SPLICE_VERSION` to use another one.
 - A command or route in `SURFACE.txt` counts as covered only when a passing journey calls `Verified` on it after checking its effect. The workflow summary lists what is not covered.
 
 ```sh
