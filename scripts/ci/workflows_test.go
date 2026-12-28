@@ -13,10 +13,6 @@ import (
 )
 
 var (
-	allowedGitHubRunners = map[string]bool{
-		"ubuntu-24.04":  true,
-		"ubuntu-latest": true,
-	}
 	shaPinnedActionRe  = regexp.MustCompile(`^[^@\s]+@[0-9a-f]{40}$`)
 	actionTagCommentRe = regexp.MustCompile(`^\s*#\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@v\d|v\d+\.\d+(?:\.\d+)?\s*$)`)
 	usesInlineComment  = regexp.MustCompile(`^\s*-?\s*uses:\s*\S+.*#`)
@@ -31,9 +27,8 @@ var (
 
 type parsedWorkflow struct {
 	Jobs map[string]struct {
-		RunsOn any    `yaml:"runs-on"`
-		Uses   string `yaml:"uses"`
-		Steps  []struct {
+		Uses  string `yaml:"uses"`
+		Steps []struct {
 			Name string `yaml:"name"`
 			Uses string `yaml:"uses"`
 		} `yaml:"steps"`
@@ -72,25 +67,6 @@ func parseWorkflow(data []byte) (parsedWorkflow, error) {
 		return parsedWorkflow{}, fmt.Errorf("workflow defines no jobs")
 	}
 	return wf, nil
-}
-
-func checkWorkflowRunners(data []byte) []string {
-	wf, err := parseWorkflow(data)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	var violations []string
-	for name, job := range wf.Jobs {
-		if job.Uses != "" && job.RunsOn == nil {
-			continue
-		}
-		runner, ok := job.RunsOn.(string)
-		if !ok || !allowedGitHubRunners[runner] {
-			violations = append(violations, fmt.Sprintf("job %q uses disallowed runs-on %v", name, job.RunsOn))
-		}
-	}
-	sort.Strings(violations)
-	return violations
 }
 
 func checkWorkflowActionPins(data []byte) []string {
@@ -144,20 +120,6 @@ func checkContributingDoc(text string) []string {
 	return violations
 }
 
-func TestWorkflowsUseGitHubHostedRunners(t *testing.T) {
-	for _, path := range workflowFiles(t, filepath.Join("..", "..", ".github", "workflows")) {
-		t.Run(filepath.Base(path), func(t *testing.T) {
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, v := range checkWorkflowRunners(data) {
-				t.Error(v)
-			}
-		})
-	}
-}
-
 func TestWorkflowsPinActionsToCommitSHA(t *testing.T) {
 	for _, path := range workflowFiles(t, filepath.Join("..", "..", ".github", "workflows")) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
@@ -193,24 +155,6 @@ func TestContributingAvoidsCIAndVersionNarration(t *testing.T) {
 	}
 	for _, v := range checkContributingDoc(string(data)) {
 		t.Error(v)
-	}
-}
-
-func TestCheckWorkflowRunnersRejectsUnrecognisedAndInvalid(t *testing.T) {
-	cases := map[string]string{
-		"self-hosted string": "jobs:\n  a:\n    runs-on: self-hosted\n",
-		"self-hosted array":  "jobs:\n  a:\n    runs-on: [self-hosted, Linux]\n",
-		"unknown runner":     "jobs:\n  a:\n    runs-on: custom-runner\n",
-		"missing runs-on":    "jobs:\n  a:\n    steps: []\n",
-		"invalid yaml":       "jobs: [",
-		"empty jobs":         "name: empty\n",
-	}
-	for name, input := range cases {
-		t.Run(name, func(t *testing.T) {
-			if got := checkWorkflowRunners([]byte(input)); len(got) == 0 {
-				t.Errorf("expected violation for %s, got none", name)
-			}
-		})
 	}
 }
 

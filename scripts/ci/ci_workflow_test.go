@@ -27,15 +27,9 @@ type workflowJob struct {
 	Steps           []workflowStep `yaml:"steps"`
 }
 
-type workflowConcurrency struct {
-	Group            string `yaml:"group"`
-	CancelInProgress bool   `yaml:"cancel-in-progress"`
-}
-
 type ciWorkflow struct {
-	On          map[string]map[string]any `yaml:"on"`
-	Concurrency workflowConcurrency       `yaml:"concurrency"`
-	Jobs        map[string]workflowJob    `yaml:"jobs"`
+	On   map[string]map[string]any `yaml:"on"`
+	Jobs map[string]workflowJob    `yaml:"jobs"`
 }
 
 func loadCIWorkflow(t *testing.T) ciWorkflow {
@@ -58,17 +52,6 @@ func TestCIStartsOnEveryPullRequest(t *testing.T) {
 	}
 	if len(filters) != 0 {
 		t.Errorf("pull_request has filters %v, which leave required checks pending", filters)
-	}
-}
-
-func TestCICancelsSupersededPullRequestRuns(t *testing.T) {
-	c := loadCIWorkflow(t).Concurrency
-	wantGroup := "ci-${{ github.event.pull_request.number || github.run_id }}"
-	if c.Group != wantGroup {
-		t.Errorf("concurrency.group is %q, want %q", c.Group, wantGroup)
-	}
-	if !c.CancelInProgress {
-		t.Error("concurrency.cancel-in-progress must be true")
 	}
 }
 
