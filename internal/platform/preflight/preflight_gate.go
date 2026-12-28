@@ -12,15 +12,15 @@ import (
 
 const timeout = 30 * time.Second
 
-func Run(ctx context.Context, v splice.Version) types.PreflightReport {
+func Run(ctx context.Context, v splice.Version, needs types.LocalNetConfigMemory) types.PreflightReport {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	rpt := docker.RunPreflight(ctx, docker.Options{
 		DataDir:                registry.Root(),
 		MinDiskBytes:           docker.DefaultMinDiskBytes,
-		MinMemoryBytes:         splice.MinMemoryFor(v),
-		RecommendedMemoryBytes: splice.RecommendedMemoryFor(v),
+		MinMemoryBytes:         max(splice.MinMemoryFor(v), needs.MinBytes),
+		RecommendedMemoryBytes: max(splice.RecommendedMemoryFor(v), needs.RecommendedBytes),
 	})
 
 	return ForVersion(rpt, v)

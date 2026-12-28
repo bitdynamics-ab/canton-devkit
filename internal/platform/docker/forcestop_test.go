@@ -51,4 +51,7 @@ func TestForceStop_RemoveVolumes(t *testing.T) {
 	if !argvContains(rec.calls[0].Args, "--volumes") {
 		t.Errorf("ForceStop(true) must pass --volumes; got: %v", rec.calls[0].Args)
 	}
+	if !strings.HasSuffix(strings.Join(rec.calls[0].Args, " "), "--rmi local") {
+		t.Errorf("ForceStop(true) must remove the images Compose built; got: %v", rec.calls[0].Args)
+	}
 }

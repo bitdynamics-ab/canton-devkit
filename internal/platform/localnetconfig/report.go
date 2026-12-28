@@ -3,11 +3,9 @@ package localnetconfig
 import (
 	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -62,23 +60,11 @@ type Baseline struct {
 	Plan          *types.LocalNetConfigPlan
 	Basis         string
 	SpliceVersion string
-	RunsHere      bool
 	Project       DamlProject
 }
 
-func InstanceBaseline(name string) (Baseline, error) {
-	existing, err := registry.Read(name)
-	if errors.Is(err, registry.ErrNotFound) {
-		return Baseline{}, nil
-	}
-	if err != nil {
-		return Baseline{}, fmt.Errorf("its state cannot be read: %w", err)
-	}
-	return Baseline{Plan: ImplicitPlan(existing), Basis: BasisInferred, SpliceVersion: existing.SpliceVersion}, nil
-}
-
 func RemoteUnsupported(r *Remote) string {
-	return fmt.Sprintf("up runs a LocalNet on this machine only, not on %s; to run this LocalNet there, follow docs/remote-vps-walkthrough.md", r.Host)
+	return fmt.Sprintf("up starts a LocalNet on this machine only, not on %s; remove the remote block to start it here, or run DevKit on that server with a file that has none", r.Host)
 }
 
 func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse {
@@ -109,7 +95,7 @@ func PlanReport(data []byte, opts PlanOptions) types.LocalNetConfigPlanResponse 
 			Message:  fmt.Sprintf("the plan is not compared with instance %s: %v", instance, baseErr),
 		}))
 	}
-	if f.Remote != nil && !base.RunsHere {
+	if f.Remote != nil {
 		at := (&collector{positions: f.positions}).locate("remote.host")
 		resp.Issues = append(resp.Issues, apiIssue(Issue{Path: "remote.host", Line: at.Line, Column: at.Column, Severity: SeverityWarning, Code: CodeRemote, Message: RemoteUnsupported(f.Remote)}))
 	}

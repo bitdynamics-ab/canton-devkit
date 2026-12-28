@@ -82,7 +82,7 @@ func handleStartInstance(hub *stream.Hub) http.HandlerFunc {
 		}
 
 		existing, listErr := listContainers(r.Context(), state.ComposeProject)
-		if listErr == nil && len(existing) > 0 {
+		if listErr == nil && len(existing) > 0 && !lastUpUnfinished(state) {
 			ctx, cancel := context.WithTimeout(r.Context(), downTimeout)
 			defer cancel()
 			var outBuf, errBuf bytes.Buffer

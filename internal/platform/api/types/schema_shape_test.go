@@ -275,6 +275,8 @@ types.CreateInstanceRequest {
   profiles []string
   port_base int
   observability_mode string
+  config_yaml string
+  config_base_dir string
 }
 
 types.Credential {

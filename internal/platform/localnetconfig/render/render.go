@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	DirName           = "localnetconfig"
 	ComposeFile       = "compose.localnet.yaml"
 	CantonConf        = "canton/localnet.conf"
 	CantonHealthCheck = "canton/health-check.sh"
@@ -165,7 +164,7 @@ type Output struct {
 }
 
 func Materialize(in Input) (*Output, error) {
-	dir := filepath.Join(in.DataDir, DirName)
+	dir := filepath.Join(in.DataDir, localnetconfig.DirName)
 	r, err := Render(in.Plan, dir, in.Upstream)
 	if err != nil {
 		return nil, err
