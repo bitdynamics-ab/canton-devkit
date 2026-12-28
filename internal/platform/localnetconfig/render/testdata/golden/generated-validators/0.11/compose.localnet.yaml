@@ -1,0 +1,37 @@
+services:
+  postgres:
+    environment:
+      CREATE_DATABASE_DEVKIT_PARTICIPANT_BANK_A: "participant-bank-a"
+      CREATE_DATABASE_DEVKIT_PARTICIPANT_TRADER: "participant-trader"
+      CREATE_DATABASE_DEVKIT_VALIDATOR_BANK_A: "validator-bank-a"
+      CREATE_DATABASE_DEVKIT_VALIDATOR_TRADER: "validator-trader"
+  canton:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/canton"
+        target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+  splice:
+    environment:
+      ADDITIONAL_CONFIG_DEVKIT_LOCALNET: "include required(file(\"/app/devkit/localnet.conf\"))"
+      DEVKIT_TRADER_ONBOARDING_SECRET: "trader-validator-onboarding-secret"
+      DEVKIT_TRADER_PARTY_HINT: "trader_${PARTY_HINT}"
+      DEVKIT_BANK_A_ONBOARDING_SECRET: "bank-a-validator-onboarding-secret"
+      DEVKIT_BANK_A_PARTY_HINT: "bank_a_${PARTY_HINT}"
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/splice"
+        target: "/app/devkit"
+        read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "/app/devkit/health-check.sh"]
+  nginx:
+    volumes:
+      - type: bind
+        source: "/devkit/data/lab/localnetconfig/nginx/devkit-validators.conf"
+        target: "/etc/nginx/templates/devkit-validators.conf.template"
+        read_only: true

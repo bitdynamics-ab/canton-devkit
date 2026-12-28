@@ -4,7 +4,7 @@ canton.validator-apps.{{.Name}}-validator_backend = ${_validator_backend} {
   storage.config.properties.databaseName = {{q .ValidatorDB}}
   admin-api.port = {{.Ports.ValidatorAdmin}}
   participant-client {
-{{- if $.Shape.AdminAPIClientConfig}}
+{{- if $.Line.AdminAPIClientConfig}}
     admin-api.client-config.port = {{.Ports.Admin}}
 {{- else}}
     admin-api.port = {{.Ports.Admin}}
@@ -26,7 +26,7 @@ canton.validator-apps.{{.Name}}-validator_backend {
       audience = {{q $.Audience}}
       secret = "unsafe"
     }
-{{- if $.Shape.AdminAPIClientConfig}}
+{{- if $.Line.AdminAPIClientConfig}}
     admin-api.auth-config.type = "none"
 {{- end}}
   }

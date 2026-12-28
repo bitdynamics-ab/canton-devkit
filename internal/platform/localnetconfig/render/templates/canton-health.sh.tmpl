@@ -3,7 +3,7 @@ set -eou pipefail
 
 bash /app/health-check.sh
 {{- range .Validators}}
-{{- if $.Shape.CantonHealthHTTP}}
+{{- if $.Line.CantonHealthHTTP}}
 wget -Y off -q --tries=1 --timeout=5 -O /dev/null "http://127.0.0.1:{{.Ports.HTTPHealth}}/health/ready"
 {{- else}}
 grpc-health-probe -addr="localhost:{{.Ports.GRPCHealth}}"

@@ -51,7 +51,7 @@ func loaderIssues(src []byte) []Issue {
 		return issues
 	}
 	if f.SpliceVersion == "" {
-		f.SpliceVersion = qualificationTargets[0]
+		f.SpliceVersion = qualifiedVersions[0]
 	}
 	return append(issues, Validate(f, ValidateEnv{})...)
 }
