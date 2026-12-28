@@ -15,11 +15,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
-          # Full history so create-pull-request can rebuild the catalogue
-          # branch without a shallow --force-with-lease push.
           fetch-depth: 0
 
       - name: Enumerate new upstream tags
@@ -161,8 +158,6 @@ jobs:
 
       - name: Open PR with catalogue updates
         if: steps.add.outputs.changed == 'true'
-        # peter-evans/create-pull-request@v8.1.1 — >=v6.0.1 so a re-run can
-        # update an existing chore/refresh-splice-versions PR.
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
         with:
           commit-message: "chore: catalogue new Splice versions"
