@@ -1,7 +1,3 @@
-// Act-as identity (role) selection for the Tokens screen, threaded
-// through every token API call. Persisted per instance in localStorage
-// so a reload (and each instance) keeps its own last-used role.
-
 import { useCallback, useState } from "react";
 import type { Role } from "../api";
 
@@ -22,12 +18,8 @@ function read(instance: string): Role | null {
   return null;
 }
 
-// useIdentityRole returns the current act-as role for `instance` and a
-// setter that persists the choice. Re-keys on `instance` so selecting a
-// different instance loads that instance's stored role.
 export function useIdentityRole(instance: string): [Role | null, (r: Role) => void] {
   const [role, setRoleState] = useState<Role | null>(() => read(instance));
-  // Instance changed under us (topbar switch): reload its stored role.
   const [seenInstance, setSeenInstance] = useState(instance);
   if (seenInstance !== instance) {
     setSeenInstance(instance);
@@ -39,9 +31,7 @@ export function useIdentityRole(instance: string): [Role | null, (r: Role) => vo
       setRoleState(r);
       try {
         if (instance) window.localStorage.setItem(storageKey(instance), r);
-      } catch {
-        // Non-fatal: the selection still applies for this session.
-      }
+      } catch {}
     },
     [instance],
   );

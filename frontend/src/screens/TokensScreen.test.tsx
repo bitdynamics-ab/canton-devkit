@@ -555,7 +555,6 @@ describe("TokensScreen", () => {
     const calledWith = (needle: string) =>
       fetchMock.mock.calls.some(([u]) => String(u).includes(needle));
 
-    // Instruments load under the default identity first.
     await waitFor(
       () => expect(screen.queryAllByText(/Retail Token/).length).toBeGreaterThan(0),
       { timeout: 4000 },
@@ -563,12 +562,10 @@ describe("TokensScreen", () => {
     expect(calledWith("role=app-provider")).toBe(true);
     expect(calledWith("role=app-user")).toBe(false);
 
-    // Switch identity via the header segmented control.
     await user.click(
       await screen.findByRole("button", { name: /^app-user$/i }, { timeout: 4000 }),
     );
 
-    // The switch triggers a refetch of the token list under the new role.
     await waitFor(
       () => expect(calledWith("/api/tokens?instance=demo&role=app-user")).toBe(true),
       { timeout: 4000 },
