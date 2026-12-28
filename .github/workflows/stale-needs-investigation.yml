@@ -1,8 +1,5 @@
 name: Close inactive needs-investigation issues
 
-# Closes issues labeled "needs investigation" after 30 days with no activity.
-# The label is applied by humans; this workflow does not add it.
-
 on:
   schedule:
     - cron: "30 1 * * *"
@@ -14,13 +11,10 @@ permissions:
 jobs:
   stale:
     name: Close inactive needs-investigation issues
-    # GitHub-hosted: this job only calls the GitHub API via actions/stale;
-    # it does not need the self-hosted Docker/LocalNet environment.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Process stale issues
-        # actions/stale@v11.0.0
         uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93
         with:
           days-before-issue-stale: -1

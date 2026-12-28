@@ -1,47 +1,8 @@
 name: "E2E: DPM Installation"
 
-# Weekly read-only detective check that the published DPM component at
-# ghcr.io/bitdynamics-ab/canton-devkit is genuinely PUBLIC and usable.
-#
-# It proves three things:
-#   1. Anonymously pullable from GHCR (the package is really Public).
-#   2. Multi-arch in metadata — the OCI index advertises all three release
-#      platforms (linux/amd64, darwin/arm64, windows/amd64).
-#   3. Installable + runnable on linux/amd64 — `dpm install package`
-#      succeeds and `dpm localnet --help` runs the installed binary.
-#
-# A failed run means a regression: the package was flipped private, a
-# release broke the artifact, or a platform is missing from the index.
-#
-# Triggers:
-#   - schedule: Mondays 05:00 UTC. Offset from e2e (04:00),
-#     integration (03:00), and refresh-versions (Mon 06:00).
-#   - workflow_dispatch: manual trigger; optional `version` input.
-#
-# Platform: Linux/amd64 only (self-hosted Proxmox e2e runner). Functional
-# execution tests linux/amd64 only; the other two platforms are verified
-# at index-metadata level (reading the OCI index JSON), not by running
-# their binaries.
-#
-# Anonymity: the curl steps use only the self-fetched public pull token;
-# dpm uses its own auth config (not Docker credentials) and has no login
-# config for GHCR on this runner by default.
-#
-# Audit/compliance: read-only detective control monitoring intentional
-# public exposure of the package (ISO 27001 / Vanta evidence). Introduces
-# no credentials and no write scopes.
-#
-# Maintenance:
-#   - DPM_VERSION / DPM_LINUX_SHA256 are duplicated from release.yml.
-#     Bump them together. Keep in sync with release.yml.
-#   - The platform list in "Multi-arch metadata assertion" mirrors
-#     RELEASE_TARGETS in release.yml — keep in sync.
-#   - NS is hard-coded to bitdynamics-ab/canton-devkit.
-#     Update if the org/repo moves.
-
 on:
   schedule:
-    - cron: "0 5 * * 1" # Mon 05:00 UTC
+    - cron: "0 5 * * 1"
   workflow_dispatch:
     inputs:
       version:
@@ -50,16 +11,15 @@ on:
         default: "latest"
 
 permissions:
-  contents: read # read-only detective check — no packages:write
+  contents: read
 
 jobs:
   verify:
     name: e2e-test-dpm-installation
-    runs-on: [self-hosted, Linux, X64, proxmox, e2e]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       NS: bitdynamics-ab/canton-devkit
-      # Keep DPM_VERSION / DPM_LINUX_SHA256 in sync with release.yml.
       DPM_VERSION: "1.0.16"
       DPM_LINUX_SHA256: "387421d4b3d0e799f05cde1f5c2adc704acd2824796d436861602eb2be759874"
 
@@ -92,7 +52,6 @@ jobs:
       - name: Multi-arch metadata assertion
         run: |
           set -euo pipefail
-          # Platform list mirrors RELEASE_TARGETS in release.yml.
           for plat in linux/amd64 darwin/arm64 windows/amd64; do
             os="${plat%/*}"; arch="${plat#*/}"
             jq -e --arg os "$os" --arg arch "$arch" \
@@ -116,8 +75,6 @@ jobs:
           tar -xzf "$tar" -C "$bindir" dpm
           chmod 0755 "$bindir/dpm"
           echo "$bindir" >> "$GITHUB_PATH"
-          # Use absolute path — $GITHUB_PATH additions only take effect in
-          # subsequent steps, not in the same step where the echo is done.
           "$bindir/dpm" --version
 
       - name: Anonymous install + smoke test (linux/amd64)
@@ -139,7 +96,6 @@ jobs:
           EOF
           cd "$workdir"
           dpm install package
-          # success ⇒ linux/amd64 binary resolved, downloaded, registered, executable
           dpm localnet --help
 
       - name: Cleanup

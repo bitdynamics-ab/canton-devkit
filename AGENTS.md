@@ -6,11 +6,11 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). It is the source of truth for proje
 
 - Work on a feature branch off `main`; do not commit to `main`.
 - Match this repo's commit checks CI; authors should sign commits with their GitHub signing key before merge (see CONTRIBUTING "Commit signatures").
-- Encode CI check behavior in scripts/workflows. Do not expand CONTRIBUTING or AGENTS to narrate soft-fail / advisory mechanics unless asked.
+- Encode CI and code behavior in scripts, workflows, and tests. Keep `CONTRIBUTING.md` and `AGENTS.md` to rules and guidelines only; never narrate what code or CI workflows do, and remove existing narration when you touch a doc.
 - Before implementing or porting new CLI commands, flags, HTTP routes, or schema changes, confirm the public surface (names, flags, routes, breaking changes) first; do not treat an unshipped branch as the UX spec.
 - When a change alters CLI commands, flags, compose profiles, or HTTP routes, run `make surface` and commit `SURFACE.txt`.
 - When a change adds a filter, skip, permission, or deletion, state what happens to unrecognised input and on failure before implementing. Recommend the fail-safe option, even if the request implies the other one (see CONTRIBUTING "Fail safe by default").
-- Before review, run `/no-comments` on the diff.
+- Before review, run `/no-comments` on every file you touched (not only the changed lines), removing unnecessary pre-existing comments too.
 - Prefer the smallest change that satisfies CONTRIBUTING; do not expand scope.
 - DevKit Extension work follows the [approved proposal](https://github.com/canton-foundation/canton-dev-fund/blob/main/rfps/protocol-infrastructure-scalability-resilience/2026-09-BitDynamics-devkit-multi-synchronizer-proposal.md). Read the section and acceptance criteria for the feature first, and raise any conflict before implementing. The original DevKit proposal is delivered; do not track deviations from it.
 

@@ -66,6 +66,7 @@ func TestCodeChangedByPath(t *testing.T) {
 		"internal/platform/skills/docs/a.md": "true",
 		"schema/localnet.v1.schema.json":     "true",
 		"docs/design/mockups/a.jsx":          "true",
+		"CONTRIBUTING.md":                    "true",
 		"skills/README.md":                   "true",
 		"new-folder/data.json":               "true",
 		"docs/design/mockups/notes.md":       "false",

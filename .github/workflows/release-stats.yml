@@ -1,24 +1,10 @@
 name: Release stats
 
-# Regenerate standalone release download-statistics charts, then the
-# combined monthly total chart (standalone + DPM) used in the README.
-# Data sources for standalone are both release repos
-# (bitdynamics-ab/canton-devkit and bitdynamics-ab/homebrew-canton-devkit);
-# download counts are merged by tag. Uses the built-in GITHUB_TOKEN only —
-# no additional secrets required.
-#
-# Generated files are published to the `release-stats-data` branch (not
-# `main`) and the README embeds them via raw.githubusercontent.com URLs,
-# because the `main` branch ruleset requires all changes to go through a
-# pull request and this bot commit can't satisfy that.
-
 on:
   workflow_dispatch:
   schedule:
-    # Daily at 06:17 UTC (off-peak; avoids the top-of-hour cron surge).
     - cron: "17 6 * * *"
   workflow_run:
-    # Refresh promptly after a release publishes new assets.
     workflows: ["Release"]
     types:
       - completed
@@ -33,11 +19,10 @@ concurrency:
 jobs:
   regenerate:
     name: Regenerate download-stats charts
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        # actions/checkout@v7.0.0
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Seed history from release-stats-data branch
@@ -60,7 +45,6 @@ jobs:
           STATS_REPOS: bitdynamics-ab/canton-devkit bitdynamics-ab/homebrew-canton-devkit
         run: |
           bash scripts/release-stats.sh
-          # Combined monthly chart (standalone + DPM); needs both histories seeded above.
           bash scripts/total-download-stats.sh
 
       - name: Publish charts + snapshot to release-stats-data branch
@@ -80,10 +64,6 @@ jobs:
             docs/assets/package-downloads-history.jsonl
           )
 
-          # Stash the freshly generated files before switching branches —
-          # release-stats-data's tree is unrelated to main's, and main's
-          # working copy of these files (modified in place by the generator)
-          # must be reset or the branch switch below will refuse to proceed.
           tmp="$(mktemp -d)"
           for f in "${files[@]}"; do
             mkdir -p "${tmp}/$(dirname "${f}")"
@@ -110,7 +90,6 @@ jobs:
           done
 
           git add "${files[@]}"
-          # Drop superseded charts so the data branch does not keep stale SVGs.
           for stale in \
               docs/assets/release-downloads-by-version.svg \
               docs/assets/release-downloads-weekly.svg; do

@@ -23,7 +23,7 @@ unchanged() {
 
 range="$1...$2"
 
-if unchanged ':(top)' "${non_code_paths[@]}" && unchanged ':(top,glob)docs/design/mockups/**/*.jsx'; then
+if unchanged ':(top)' "${non_code_paths[@]}" && unchanged ':(top,glob)docs/design/mockups/**/*.jsx' && unchanged ':(top)CONTRIBUTING.md'; then
 	echo false
 else
 	echo true

@@ -9,16 +9,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     name: Detect code changes
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.detect.outputs.code }}
 
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           fetch-depth: 0
@@ -36,19 +39,16 @@ jobs:
     name: Build and test
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
 
       - name: Set up Go
-        # actions/setup-go@v6
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
           go-version-file: go.mod
-          cache: false
 
       - name: Validate install.sh syntax
         run: sh -n install.sh
@@ -60,24 +60,14 @@ jobs:
         run: go test ./...
 
   mockup-syntax:
-    # docs/design/mockups/*.jsx are acceptance specs. CI doesn't render
-    # them, but esbuild parses each file so a hand-edit that breaks the
-    # design-canvas viewer fails here rather than in a reviewer's
-    # browser. esbuild's `--loader=jsx` is the cheapest JSX-aware parser
-    # available; no node_modules install needed.
     name: Mockup JSX syntax
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
       - name: Set up Node
-        # actions/setup-node@v4
-        # Self-hosted runner has no Node by default; previous
-        # `node --check` step also failed silently here. Pin to the
-        # frontend's .nvmrc so all JS-touching jobs share one Node.
         uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
         with:
           node-version-file: frontend/.nvmrc
@@ -93,22 +83,18 @@ jobs:
     name: Lint
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
 
       - name: Set up Go
-        # actions/setup-go@v6
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
           go-version-file: go.mod
-          cache: false
 
       - name: Run golangci-lint
-        # golangci/golangci-lint-action@v9.2.0
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20
         with:
           version: v2.12.2
@@ -117,22 +103,18 @@ jobs:
     name: Lint boundaries
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
 
       - name: Set up Go
-        # actions/setup-go@v6
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
           go-version-file: go.mod
-          cache: false
 
       - name: Install golangci-lint
-        # golangci/golangci-lint-action@v9.2.0
         uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20
         with:
           version: v2.12.2
@@ -142,25 +124,16 @@ jobs:
         run: make lint-boundaries
 
   frontend:
-    # Frontend lint + typecheck + Vitest suite.
-    #
-    # Deliberately does NOT run `npm run build` — the production
-    # bundle goes through `make frontend` at release time
-    # (release.yml), which also runs `go build` and proves
-    # //go:embed picks it up. This job is the per-PR fast loop:
-    # tsc + vitest, ~30s on a warm runner.
     name: Frontend test
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
-        # actions/checkout@v5
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
 
       - name: Set up Node
-        # actions/setup-node@v4
         uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
         with:
           node-version-file: frontend/.nvmrc
