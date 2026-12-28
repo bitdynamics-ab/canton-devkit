@@ -1630,7 +1630,7 @@ function RecentActivity({ name }: { name: string }) {
           Recent activity
         </h3>
         <span style={{ color: W.dim, fontSize: fs.meta }}>
-          ledger events · as seen by the app-provider participant
+          ledger events · as seen by the {defaultValidator} validator
         </span>
         <Button
           variant="secondary"
