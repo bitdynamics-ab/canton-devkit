@@ -13,6 +13,7 @@ import (
 const (
 	TopologyProfileDefault   = "default"
 	TopologyProfileMultiSync = "multi-sync"
+	TopologyProfileCustom    = "custom"
 
 	ParticipantKindSV        = "sv"
 	ParticipantKindValidator = "validator"
@@ -42,6 +43,13 @@ type Topology struct {
 	Synchronizers      []Synchronizer `json:"synchronizers"`
 	DefaultParticipant string         `json:"default_participant"`
 	Fingerprint        string         `json:"fingerprint"`
+	ConfigSource       string         `json:"config_source,omitempty"`
+	ConfigBuiltin      string         `json:"config_builtin,omitempty"`
+	ConfigDirs         []string       `json:"config_dirs,omitempty"`
+	ConfigDigest       string         `json:"config_digest,omitempty"`
+	ConfigStarted      bool           `json:"config_started,omitempty"`
+	DamlProject        string         `json:"daml_project,omitempty"`
+	DamlProjectDefault bool           `json:"daml_project_default,omitempty"`
 }
 
 type Participant struct {
@@ -140,7 +148,7 @@ func BuiltinTopology(spliceVersion string, profiles []string, ports map[string]i
 			Synchronizers: []string{GlobalSynchronizerAlias},
 		})
 	}
-	t.SyncBuiltinParticipants(ports, creds)
+	t.SyncParticipants(ports, creds)
 	t.Fingerprint = TopologyFingerprint(spliceVersion, profiles, t)
 	return t
 }
@@ -163,19 +171,26 @@ func BuiltinInternalPorts(name string) map[string]int {
 	return nil
 }
 
-func (t *Topology) SyncBuiltinParticipants(ports map[string]int, creds map[string]Credential) {
+func (t *Topology) SyncParticipants(ports map[string]int, creds map[string]Credential) {
 	for i := range t.Participants {
 		p := &t.Participants[i]
-		if !p.Builtin {
-			continue
-		}
-		p.Ports = map[string]int{}
+		captured := map[string]int{}
 		for key, prefix := range participantPortKeys {
 			if port, ok := ports[prefix+p.Name]; ok {
-				p.Ports[key] = port
+				captured[key] = port
 			}
 		}
-		c := creds[p.Name]
+		c, signed := creds[p.Name]
+		if !p.Builtin {
+			if len(captured) > 0 {
+				p.Ports = captured
+			}
+			if signed {
+				p.Auth.JWT = c.JWT
+			}
+			continue
+		}
+		p.Ports = captured
 		p.Auth = ParticipantAuth{Mode: AuthModeLocalNetHS256, User: c.User, Audience: c.Audience, JWT: c.JWT}
 		for _, b := range builtinParticipants {
 			if b.name == p.Name {

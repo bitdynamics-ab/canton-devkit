@@ -60,6 +60,11 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 		return exitcode.ExitRuntimeFailure
 	}
 
+	if lastUpUnfinished(state) {
+		_, _ = fmt.Fprintf(errw, "The last up of %q did not finish. Run `localnet up %s` to finish it.\n", state.Name, state.Name)
+		return exitcode.ExitUserError
+	}
+
 	if len(opts.Services) > 0 {
 		if known, perr := listProjectContainers(ctx, state.ComposeProject); perr == nil && len(known) > 0 {
 			valid := make(map[string]bool, len(known))

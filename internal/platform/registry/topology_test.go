@@ -79,7 +79,7 @@ func TestTopologyFingerprint_IgnoresRuntimeValuesAndSidecars(t *testing.T) {
 	}
 }
 
-func TestSyncBuiltinParticipants_LeavesGeneratedParticipantsAlone(t *testing.T) {
+func TestSyncParticipants_KeepsWhatWasNotCapturedForGeneratedParticipants(t *testing.T) {
 	top := BuiltinTopology("0.10.2", baseProfiles, nil, nil)
 	top.Participants = append(top.Participants, Participant{
 		Name:  "provider",
@@ -87,10 +87,15 @@ func TestSyncBuiltinParticipants_LeavesGeneratedParticipantsAlone(t *testing.T) 
 		Ports: map[string]int{"ledger": 5901},
 		Auth:  ParticipantAuth{Mode: AuthModeLocalNetHS256, User: "provider-ledger-api-user"},
 	})
-	top.SyncBuiltinParticipants(map[string]int{"participant_ledger_provider": 9999}, nil)
+	top.SyncParticipants(map[string]int{"participant_ledger_other": 9999}, nil)
 	gen := top.Participants[3]
-	if gen.Ports["ledger"] != 5901 || gen.Auth.User != "provider-ledger-api-user" {
+	if gen.Ports["ledger"] != 5901 || gen.Auth.User != "provider-ledger-api-user" || gen.Auth.JWT != "" {
 		t.Errorf("generated participant was overwritten: %+v", gen)
+	}
+	top.SyncParticipants(map[string]int{"participant_ledger_provider": 9999}, map[string]Credential{"provider": {JWT: "signed"}})
+	gen = top.Participants[3]
+	if gen.Ports[PortLedger] != 9999 || gen.Auth.JWT != "signed" || gen.Auth.User != "provider-ledger-api-user" {
+		t.Errorf("captured ports and token are missing: %+v", gen)
 	}
 }
 
@@ -127,14 +132,14 @@ func TestBuiltinTopology_UIFlags(t *testing.T) {
 	}
 }
 
-func TestSyncBuiltinParticipants_RestoresUIFlagsOnEarlierRecords(t *testing.T) {
+func TestSyncParticipants_RestoresUIFlagsOnEarlierRecords(t *testing.T) {
 	topo := BuiltinTopology("0.10.4", nil, nil, nil)
 	for i := range topo.Participants {
 		topo.Participants[i].HasWalletUI = false
 		topo.Participants[i].HasANS = false
 	}
 	topo.Participants = append(topo.Participants, Participant{Name: "alpha"})
-	topo.SyncBuiltinParticipants(nil, nil)
+	topo.SyncParticipants(nil, nil)
 	for _, p := range topo.Participants {
 		switch p.Name {
 		case "alpha":

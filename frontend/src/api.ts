@@ -284,6 +284,8 @@ export interface CreateInstanceRequest {
   profiles?: string[];
   port_base?: number;
   observability_mode?: string;
+  config_yaml?: string;
+  config_base_dir?: string;
 }
 
 export interface CreateInstanceAcceptedResponse {

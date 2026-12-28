@@ -45,8 +45,8 @@ func buildEnvExport(name string) (apitypes.EnvExport, error) {
 	out.Vars["CANTON_VALIDATORS"] = strings.Join(participants.Names(state), ",")
 	out.Vars["CANTON_DEFAULT_VALIDATOR"] = defaultName
 	for _, p := range ps {
-		port := state.Ports[p.UIPortKey]
-		if p.UIPortKey == "" || port <= 0 {
+		port := state.Ports[participants.GatewayPortKey(p)]
+		if port <= 0 {
 			continue
 		}
 		jsonURL := fmt.Sprintf("http://%s:%d", vhost.RoleHost(vhost.ServiceJSONLedger, p.Name, name), port)

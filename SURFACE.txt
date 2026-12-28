@@ -138,7 +138,7 @@ canton-devkit localnet tx replay
 canton-devkit localnet ui
   flags: --allow-non-loopback, --host, --insecure-skip-origin-check, --port
 canton-devkit localnet up
-  flags: --allow-uncurated, --name, --observability-mode, --port-base, --profile, --progress, --version
+  flags: --allow-uncurated, -f, --file, --name, --observability-mode, --port-base, --profile, --progress, --version
 canton-devkit localnet validators
   flags: --format, --name
 canton-devkit localnet versions

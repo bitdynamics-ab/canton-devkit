@@ -84,7 +84,7 @@ func TestCreate_OversizedBodyRejected(t *testing.T) {
 	defer hub.Close()
 	handler := handleCreate(hub, Feature().Profiles)
 
-	bigName := strings.Repeat("a", 5000)
+	bigName := strings.Repeat("a", createBodyMax)
 	body := []byte(`{"name":"` + bigName + `"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/instances",
 		bytes.NewReader(body))
@@ -203,7 +203,7 @@ func TestCreate_UncuratedRunsPreflightGate(t *testing.T) {
 	defer func() { resolveForGate = origResolve }()
 
 	origPreflight := runPreflightForVersion
-	runPreflightForVersion = func(_ context.Context, v splice.Version) types.PreflightReport {
+	runPreflightForVersion = func(_ context.Context, v splice.Version, _ types.LocalNetConfigMemory) types.PreflightReport {
 		if v.Major != "0.6" {
 			t.Errorf("preflight got Major %q, want the resolved 0.6", v.Major)
 		}
