@@ -70,7 +70,7 @@ func withRecordingAcceptDial(t *testing.T) *[]LedgerConn {
 	return &dialed
 }
 
-func TestResolveAcceptConn_CrossParticipant(t *testing.T) {
+func TestConnForParty_CrossParticipant(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-test")
 
 	senderConn := LedgerConn{
@@ -79,7 +79,7 @@ func TestResolveAcceptConn_CrossParticipant(t *testing.T) {
 		Instance: "rac-test",
 		Insecure: true,
 	}
-	got := resolveAcceptConn(senderConn, "rac-test", "bob::1220fa")
+	got := connForParty(senderConn, "rac-test", "bob::1220fa")
 	if got.Role != "app-user" {
 		t.Errorf("role = %q, want app-user", got.Role)
 	}
@@ -88,7 +88,7 @@ func TestResolveAcceptConn_CrossParticipant(t *testing.T) {
 	}
 }
 
-func TestResolveAcceptConn_SameRole(t *testing.T) {
+func TestConnForParty_SameRole(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-same")
 
 	senderConn := LedgerConn{
@@ -97,7 +97,7 @@ func TestResolveAcceptConn_SameRole(t *testing.T) {
 		Instance: "rac-same",
 		Insecure: true,
 	}
-	got := resolveAcceptConn(senderConn, "rac-same", "alice::1220ab")
+	got := connForParty(senderConn, "rac-same", "alice::1220ab")
 	if got.Role != "app-provider" {
 		t.Errorf("role = %q, want app-provider", got.Role)
 	}
@@ -106,7 +106,7 @@ func TestResolveAcceptConn_SameRole(t *testing.T) {
 	}
 }
 
-func TestResolveAcceptConn_UnknownParty(t *testing.T) {
+func TestConnForParty_UnknownParty(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-unknown")
 
 	senderConn := LedgerConn{
@@ -114,7 +114,7 @@ func TestResolveAcceptConn_UnknownParty(t *testing.T) {
 		Role:     "app-provider",
 		Instance: "rac-unknown",
 	}
-	got := resolveAcceptConn(senderConn, "rac-unknown", "carol::9999")
+	got := connForParty(senderConn, "rac-unknown", "carol::9999")
 	if got.Role != "app-provider" {
 		t.Errorf("role = %q, want app-provider (fallback)", got.Role)
 	}

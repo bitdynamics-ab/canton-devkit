@@ -21,6 +21,7 @@ var localNetJourneys = []job{
 	{Name: "lifecycle-web", Suite: "lifecycle", Test: "TestLifecycleWeb"},
 	{Name: "observability-shared", Suite: "observability", Test: "TestObservabilityShared"},
 	{Name: "dar", Suite: "dar", Test: "TestDAR"},
+	{Name: "token", Suite: "token", Test: "TestToken"},
 }
 
 var otherJourneys = []job{
@@ -29,15 +30,15 @@ var otherJourneys = []job{
 
 func main() {
 	path := flag.String("catalogue", "internal/platform/splice/versions.json", "Splice version catalogue")
-	from := flag.String("from", "", "oldest release line to cover, such as 0.8; empty covers only the newest release")
+	lines := flag.Int("lines", 1, "how many of the newest release lines to cover")
 	flag.Parse()
-	if err := run(*path, *from); err != nil {
+	if err := run(*path, *lines); err != nil {
 		fmt.Fprintln(os.Stderr, "matrix:", err)
 		os.Exit(1)
 	}
 }
 
-func run(path, from string) error {
+func run(path string, lines int) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -48,29 +49,23 @@ func run(path, from string) error {
 	if err := json.Unmarshal(data, &catalogue); err != nil {
 		return err
 	}
-	jobs, err := plan(catalogue.Versions, from)
+	jobs, err := plan(catalogue.Versions, lines)
 	if err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string][]job{"include": jobs})
 }
 
-func plan(versions []harness.CatalogueVersion, from string) ([]job, error) {
-	newest, err := harness.NewestStable(versions)
+func plan(versions []harness.CatalogueVersion, lines int) ([]job, error) {
+	releases, err := harness.NewestPerLine(versions, lines)
 	if err != nil {
 		return nil, err
-	}
-	releases := []string{newest}
-	if from != "" {
-		if releases, err = harness.NewestPerLine(versions, from); err != nil {
-			return nil, err
-		}
 	}
 	var jobs []job
 	for _, release := range releases {
 		for _, j := range localNetJourneys {
 			j.Splice = release
-			if release != newest {
+			if release != releases[0] {
 				j.Name += "-" + release
 			}
 			jobs = append(jobs, j)

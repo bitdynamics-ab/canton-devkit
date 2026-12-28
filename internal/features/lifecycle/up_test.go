@@ -5,8 +5,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -284,6 +288,207 @@ func TestRunUp_RunningEntryStillRefusedWhenDockerCannotTell(t *testing.T) {
 				t.Errorf("output does not explain the refusal:\n%s", output)
 			}
 		})
+	}
+}
+
+func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
+	recorded := map[string]int{
+		"app_user_ui": 21000, "app_provider_ui": 21001, "sv_ui": 21002, "swagger_ui": 21003, "postgres": 21004,
+	}
+	for name, prior := range map[string]map[string]int{"known instance": recorded, "new instance": {}} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			if len(prior) > 0 {
+				state := registry.NewState("busy", "0.6.4")
+				state.Status = registry.StatusStopped
+				state.Ports = maps.Clone(prior)
+				if err := registry.Write(state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			taken, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = taken.Close() }()
+
+			projectDir := fakeSpliceProject(t)
+			var out bytes.Buffer
+			code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
+				Name:          "busy",
+				Version:       "0.6.4",
+				PortBase:      taken.Addr().(*net.TCPAddr).Port,
+				SkipPreflight: true,
+				FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
+					return projectDir, nil
+				},
+			})
+			if code != exitcode.ExitPreflightFail {
+				t.Fatalf("RunUp = %d, want %d\n%s", code, exitcode.ExitPreflightFail, out.String())
+			}
+			got, err := registry.Read("busy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(got.Ports, prior) || got.Status != registry.StatusFailed {
+				t.Errorf("recorded ports %v and status %q, want %v and %q", got.Ports, got.Status, prior, registry.StatusFailed)
+			}
+		})
+	}
+}
+
+func TestRunUp_StopsTheContainersLeftByAnUnfinishedOperation(t *testing.T) {
+	services := func(spliceHealth string) []containers.Info {
+		return []containers.Info{
+			{Service: "canton", State: "running", Health: "healthy"},
+			{Service: "postgres", State: "running", Health: "healthy"},
+			{Service: "nginx", State: "running", Health: "healthy"},
+			{Service: "splice", State: "running", Health: spliceHealth},
+		}
+	}
+	healthy, degraded := services("healthy"), services("unhealthy")
+	exited := []containers.Info{{Service: "canton", State: "exited", ExitCode: 137}}
+
+	for _, tc := range []struct {
+		name      string
+		status    registry.Status
+		live      []containers.Info
+		probeErr  error
+		stopErr   error
+		noProject bool
+		want      int
+		stops     bool
+	}{
+		{name: "creating", status: registry.StatusCreating, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "failed", status: registry.StatusFailed, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "failed without a recorded project", status: registry.StatusFailed, live: healthy, noProject: true, want: exitcode.ExitSuccess, stops: true},
+		{name: "stopping", status: registry.StatusStopping, live: healthy, want: exitcode.ExitSuccess, stops: true},
+		{name: "partial", status: registry.StatusPartial, live: degraded, want: exitcode.ExitSuccess, stops: true},
+		{name: "partial but every service is healthy", status: registry.StatusPartial, live: healthy, want: exitcode.ExitUserError},
+		{name: "running", status: registry.StatusRunning, live: healthy, want: exitcode.ExitUserError},
+		{name: "running with an unhealthy service", status: registry.StatusRunning, live: degraded, want: exitcode.ExitUserError},
+		{name: "failed with no live container", status: registry.StatusFailed, live: exited, want: exitcode.ExitSuccess},
+		{name: "failed and Docker cannot tell", status: registry.StatusFailed, probeErr: errors.New("no daemon"), want: exitcode.ExitRuntimeFailure},
+		{name: "partial and Docker cannot tell", status: registry.StatusPartial, probeErr: errors.New("no daemon"), want: exitcode.ExitRuntimeFailure},
+		{name: "stopped", status: registry.StatusStopped, live: healthy, want: exitcode.ExitSuccess},
+		{name: "a status this version does not know", status: "archived", live: healthy, want: exitcode.ExitSuccess},
+		{name: "stop fails", status: registry.StatusFailed, live: healthy, stopErr: errors.New("compose down failed"), want: exitcode.ExitRuntimeFailure, stops: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			const name = "unfinished"
+			seedStaleRunning(t, name, tc.live, tc.probeErr)
+			state, err := registry.Read(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state.Status = tc.status
+			if tc.noProject {
+				state.ComposeProject = ""
+			}
+			if err := registry.Write(state); err != nil {
+				t.Fatal(err)
+			}
+
+			stub := &composeRunnerStub{}
+			var stopped []string
+			prev := stopProjectContainers
+			t.Cleanup(func() { stopProjectContainers = prev })
+			stopProjectContainers = func(_ context.Context, project string) error {
+				if stub.upCalls > 0 {
+					t.Error("stopped the containers after starting new ones")
+				}
+				if files, _ := filepath.Glob(filepath.Join(registry.DataDirFor(name), "*.yaml")); len(files) > 0 {
+					t.Errorf("wrote %v under running containers", files)
+				}
+				stopped = append(stopped, project)
+				return tc.stopErr
+			}
+
+			code, output := runUpWithStub(t, name, stub)
+			if code != tc.want {
+				t.Fatalf("RunUp = %d, want %d\n%s", code, tc.want, output)
+			}
+			var want []string
+			if tc.stops {
+				want = []string{"canton-" + name}
+			}
+			if !slices.Equal(stopped, want) {
+				t.Errorf("stopped %v, want %v", stopped, want)
+			}
+			if warned := strings.Contains(output, "did not finish"); warned != tc.stops {
+				t.Errorf("warned about the unfinished operation: %v, want %v\n%s", warned, tc.stops, output)
+			}
+			if started := stub.upCalls > 0; started != (tc.want == exitcode.ExitSuccess) {
+				t.Errorf("compose up ran: %v with exit code %d", started, code)
+			}
+		})
+	}
+}
+
+type portsAtStartRunner struct {
+	composeRunnerStub
+	name  string
+	ports map[string]int
+}
+
+func (r *portsAtStartRunner) Up(context.Context) error {
+	state, err := registry.Read(r.name)
+	if err != nil {
+		return err
+	}
+	r.ports = state.Ports
+	return nil
+}
+
+func TestRunUp_RecordsThePortsBeforeStartingContainers(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+	projectDir := fakeSpliceProject(t)
+	runner := &portsAtStartRunner{name: "killed"}
+	var out bytes.Buffer
+	code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
+		Name:          "killed",
+		Version:       "0.6.4",
+		SkipPreflight: true,
+		FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
+			return projectDir, nil
+		},
+		NewRunner: func(string, []string, []string, []string, string, io.Writer) composeOps { return runner },
+	})
+	if code != exitcode.ExitSuccess {
+		t.Fatalf("RunUp = %d\n%s", code, out.String())
+	}
+	state, err := registry.Read("killed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"app_user_ui", "app_provider_ui", "sv_ui", "swagger_ui", "postgres"} {
+		if runner.ports[key] == 0 || runner.ports[key] != state.Ports[key] {
+			t.Errorf("%s was recorded as %d when the containers started, and is %d", key, runner.ports[key], state.Ports[key])
+		}
+	}
+}
+
+func TestStopProjectContainersKeepsVolumes(t *testing.T) {
+	if _, err := exec.LookPath("/bin/sh"); err != nil {
+		t.Skip("/bin/sh not available")
+	}
+	bin := t.TempDir()
+	callLog := filepath.Join(bin, "calls.log")
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\necho \"$*\" >>'"+callLog+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if err := stopProjectContainers(context.Background(), "canton-lab"); err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadFile(callLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(calls) != "compose -p canton-lab down --remove-orphans\n" {
+		t.Errorf("docker calls = %q", calls)
 	}
 }
 

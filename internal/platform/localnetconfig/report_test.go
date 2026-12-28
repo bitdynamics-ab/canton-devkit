@@ -29,7 +29,7 @@ validators:
     synchronizers: [{name: nope}]
 `), CheckOptions{})
 	want := []string{
-		"2:1: spliceVersion: warning 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)",
+		"2:1: spliceVersion: warning 0.10.1 has not passed the acceptance run yet (qualified: 0.10.2)",
 		`5:5: validators[0].partys: error unknown key (did you mean "parties"?)`,
 		`6:22: validators[0].synchronizers[0].name: error unknown synchronizer "nope" (no dedicatedSynchronizers are declared)`,
 	}
@@ -115,9 +115,14 @@ func TestInitYAMLPointsEditorsAtTheSchema(t *testing.T) {
 	}
 }
 
-func TestInitYAMLPinsTheNewestTargetBeforeAReleaseQualifies(t *testing.T) {
+func TestInitYAMLPinsTheNewestSupportedReleaseBeforeAReleaseQualifies(t *testing.T) {
 	withQualified(t)
-	newest, _ := newestIn(splice.Supported(), qualificationTargets)
+	newest := ""
+	for _, tag := range splice.Supported() {
+		if SpliceMajor(tag) == spliceLines[len(spliceLines)-1].Major {
+			newest = tag
+		}
+	}
 	for _, name := range Builtins() {
 		data, _ := InitYAML(name)
 		if !bytes.Contains(data, []byte("\nversion: 1\nspliceVersion: "+newest+"\n")) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -99,14 +98,14 @@ var fieldRules = map[string]schema{
 	"File.name": {"pattern": registry.InstanceNamePattern.String()},
 	"File.spliceVersion": {
 		"pattern":     releaseTag.String(),
-		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", strings.Join(supportedLines, " and ")),
-		"examples":    qualificationTargets,
+		"description": fmt.Sprintf("Splice release, MAJOR.MINOR.PATCH. LocalNet config files support Splice %s.", supportedLines()),
+		"examples":    qualifiedVersions,
 	},
 	"File.basePort":               {"minimum": minBasePort, "maximum": maxBasePort},
 	"Auth.mode":                   {"enum": []string{AuthUnsafeHS256}},
 	"Auth.keycloak":               {"description": "Ignored, because DevKit runs Splice LocalNet's HS256 auth."},
 	"DedicatedSynchronizer.alias": {"pattern": synchronizerNamePattern.String(), "not": enumOf(reservedSynchronizers...)},
-	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(append([]string{SVName}, spliceCantonNodes...)...)},
+	"Validator.name":              {"pattern": validatorNamePattern.String(), "maxLength": maxValidatorName, "not": enumOf(append(append([]string{SVName}, spliceCantonNodes...), cantonConsoleNames...)...)},
 	"Connection.name":             {"pattern": synchronizerNamePattern.String(), "not": enumOf(GlobalSynchronizer)},
 	"Connection.priority":         {"minimum": 0, "maximum": maxPriority},
 	"Party.hint":                  partyHintSchema(),
@@ -118,6 +117,8 @@ var fieldRules = map[string]schema{
 	"UserParty.rights":            {"items": schema{"enum": PartyRights}},
 	"Package.uploadTo":            {"minItems": 1, "uniqueItems": true},
 	"Package.vet":                 {"propertyNames": schema{"pattern": synchronizerNamePattern.String()}, "additionalProperties": schema{"type": "array", "items": schema{"type": "string"}, "uniqueItems": true}},
+	"Package.dar":                 {"minLength": 1},
+	"Package.project":             {"minLength": 1},
 	"Remote.host":                 {"minLength": 1},
 	"Remote.user":                 {"minLength": 1},
 	"Remote.port":                 {"minimum": 1, "maximum": 65535},

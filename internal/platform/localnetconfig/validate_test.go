@@ -36,18 +36,21 @@ func runValidateCases(t *testing.T, cases []validateCase) {
 }
 
 func TestValidateSpliceVersion(t *testing.T) {
-	unsupported := "(supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"
+	unsupported := "(supported: Splice 0.9, 0.10 and 0.11)"
 	runValidateCases(t, []validateCase{
 		{"omitted, with a qualified default", "", nil},
 		{"qualified", "spliceVersion: 0.10.2\n", nil},
 		{"target not yet qualified", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"other 0.10 patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
-		{"0.9 line", "spliceVersion: 0.9.4\n", []string{"warning spliceVersion: 0.9.4 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: 0.10.2)"}},
+		{"other 0.10 patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 has not passed the acceptance run yet (qualified: 0.10.2)"}},
+		{"0.11 target not yet qualified", "spliceVersion: 0.11.0\n", []string{"warning spliceVersion: 0.11.0 has not passed the acceptance run yet (qualified: 0.10.2)"}},
+		{"0.11 patch newer than the catalogue", "spliceVersion: 0.11.99\n", []string{"warning spliceVersion: 0.11.99 has not passed the acceptance run yet (qualified: 0.10.2)"}},
+		{"0.12 line", "spliceVersion: 0.12.0\n", []string{"error spliceVersion: 0.12.0 cannot be used with LocalNet config files " + unsupported}},
+		{"0.9 line", "spliceVersion: 0.9.4\n", []string{"warning spliceVersion: 0.9.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"0.8 line", "splice: 0.8.3\n", []string{"error spliceVersion: 0.8.3 cannot be used with LocalNet config files " + unsupported}},
 		{"0.6 line", "spliceVersion: 0.6.12\n", []string{"error spliceVersion: 0.6.12 cannot be used with LocalNet config files " + unsupported}},
-		{"alias", "spliceVersion: latest\n", []string{`error spliceVersion: "latest" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
-		{"no patch", "spliceVersion: 0.10\n", []string{`error spliceVersion: "0.10" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
-		{"snapshot", "spliceVersion: 0.10.3-snapshot.1\n", []string{`error spliceVersion: "0.10.3-snapshot.1" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.10.4`}},
+		{"alias", "spliceVersion: latest\n", []string{`error spliceVersion: "latest" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
+		{"no patch", "spliceVersion: 0.10\n", []string{`error spliceVersion: "0.10" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
+		{"snapshot", "spliceVersion: 0.10.3-snapshot.1\n", []string{`error spliceVersion: "0.10.3-snapshot.1" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
 	})
 }
 
@@ -126,6 +129,12 @@ func TestValidateValidators(t *testing.T) {
 			`error validators[2].name: "app-sequencer" is reserved for a Canton node that Splice LocalNet runs`,
 			`error validators[3].name: "app-mediator" is reserved for a Canton node that Splice LocalNet runs`,
 		}},
+		{"names of the Canton console", "validators: [{name: participants}, {name: utils}, {name: sys}]\n", []string{
+			`error validators[0].name: "participants" is reserved for the Canton console`,
+			`error validators[1].name: "utils" is reserved for the Canton console`,
+			`error validators[2].name: "sys" is reserved for the Canton console`,
+		}},
+		{"names close to those of the Canton console", "validators: [{name: util}, {name: node}, {name: health-a}]\n", nil},
 		{"a synchronizer's Canton nodes", "dedicatedSynchronizers: {s1: {}, long: {alias: s2}}\nvalidators: [{name: s1-sequencer, synchronizers: [{name: s1}, {name: long}]}, {name: s2-mediator}, {name: s3-mediator}]\n", []string{
 			`error validators[0].name: "s1-sequencer" is the name of a Canton node that synchronizer "s1" runs`,
 			`error validators[1].name: "s2-mediator" is the name of a Canton node that synchronizer "long" runs`,
@@ -344,9 +353,9 @@ func TestValidateIssuesCarryPositions(t *testing.T) {
 func TestValidateRequiresASpliceVersionBeforeAReleaseQualifies(t *testing.T) {
 	withQualified(t)
 	runValidateCases(t, []validateCase{
-		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (targets: 0.10.2, 0.10.3, 0.10.4)"}},
+		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice 0.9, 0.10 and 0.11)"}},
 		{"candidate", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: none yet)"}},
-		{"other patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 is selectable but not a qualification target (targets: 0.10.2, 0.10.3, 0.10.4; qualified: none yet)"}},
+		{"other patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 has not passed the acceptance run yet (qualified: none yet)"}},
 	})
 }
 
@@ -357,7 +366,7 @@ func TestFixtures(t *testing.T) {
 	}{
 		{"camel-case.yaml", nil},
 		{"hyphenated-keys.yaml", []string{"warning 4:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with LocalNet config files (supported: Splice 0.9 and 0.10; qualification targets: 0.10.2, 0.10.3, 0.10.4)"}},
+		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"}},
 		{"sv-synchronizers.yaml", []string{"warning 2:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"version-string.yaml", []string{
 			`warning 1:1: version: "1.0" is read as version 1; write version: 1`,

@@ -14,25 +14,21 @@ type CatalogueVersion struct {
 }
 
 func NewestStable(versions []CatalogueVersion) (string, error) {
-	newest, err := NewestPerLine(versions, "0.0")
+	newest, err := NewestPerLine(versions, 1)
 	if err != nil {
 		return "", err
 	}
 	return newest[0], nil
 }
 
-func NewestPerLine(versions []CatalogueVersion, from string) ([]string, error) {
-	floor, ok := parseRelease(from + ".0")
-	if !ok {
-		return nil, fmt.Errorf("release line %q is not MAJOR.MINOR", from)
-	}
+func NewestPerLine(versions []CatalogueVersion, lines int) ([]string, error) {
 	newest := map[[2]int][]int{}
 	for _, v := range versions {
 		if v.Channel != "" && v.Channel != "stable" {
 			continue
 		}
 		release, ok := parseRelease(v.Tag)
-		if !ok || slices.Compare(release, floor) < 0 {
+		if !ok {
 			continue
 		}
 		line := [2]int{release[0], release[1]}
@@ -40,12 +36,12 @@ func NewestPerLine(versions []CatalogueVersion, from string) ([]string, error) {
 			newest[line] = release
 		}
 	}
-	if len(newest) == 0 {
-		return nil, fmt.Errorf("no stable release from %s on among %d catalogue entries", from, len(versions))
+	if lines < 1 || len(newest) < lines {
+		return nil, fmt.Errorf("want %d release lines, the catalogue has %d with a stable release", lines, len(newest))
 	}
 	releases := slices.SortedFunc(maps.Values(newest), func(a, b []int) int { return slices.Compare(b, a) })
-	tags := make([]string, len(releases))
-	for i, r := range releases {
+	tags := make([]string, lines)
+	for i, r := range releases[:lines] {
 		tags[i] = fmt.Sprintf("%d.%d.%d", r[0], r[1], r[2])
 	}
 	return tags, nil

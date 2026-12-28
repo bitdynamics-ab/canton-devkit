@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -17,11 +16,7 @@ type ValidateEnv struct {
 	Dirs []string
 }
 
-var (
-	supportedLines       = []string{"0.9", "0.10"}
-	qualificationTargets = []string{"0.10.2", "0.10.3", "0.10.4"}
-	qualifiedVersions    = []string{"0.10.2", "0.10.3", "0.10.4"}
-)
+var qualifiedVersions = []string{"0.10.2", "0.10.3", "0.10.4"}
 
 const (
 	MaxValidators             = 10
@@ -46,6 +41,10 @@ var (
 	maxAmulets              = big.NewRat(maxAmuletAmount, 1)
 	reservedSynchronizers   = []string{GlobalSynchronizer, "app"}
 	spliceCantonNodes       = []string{"sequencer", "mediator", appSequencer, appMediator}
+	cantonConsoleNames      = []string{
+		"bootstrap", "com", "console", "health", "help", "interp", "java", "logging", "mediators", "nodes",
+		"package", "participants", "println", "pruning", "repair", "scala", "sequencers", "sys", "utils",
+	}
 )
 
 type validation struct {
@@ -85,28 +84,20 @@ func (v *validation) spliceVersion() {
 	tag := v.f.SpliceVersion
 	if tag == "" {
 		if _, ok := DefaultSpliceVersion(); !ok {
-			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (targets: %s)", strings.Join(qualificationTargets, ", "))
+			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice %s)", supportedLines())
 		}
 		return
 	}
-	m := releaseTag.FindStringSubmatch(tag)
-	if m == nil {
-		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s", tag, qualificationTargets[len(qualificationTargets)-1])
+	if !releaseTag.MatchString(tag) {
+		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s.0", tag, spliceLines[len(spliceLines)-1].Major)
 		return
 	}
-	major, _ := strconv.Atoi(m[1])
-	minor, _ := strconv.Atoi(m[2])
-	if !slices.Contains(supportedLines, strconv.Itoa(major)+"."+strconv.Itoa(minor)) {
-		v.errorf("spliceVersion", CodeUnsupported, "%s cannot be used with LocalNet config files (supported: Splice %s; qualification targets: %s)",
-			tag, strings.Join(supportedLines, " and "), strings.Join(qualificationTargets, ", "))
+	if _, err := SpliceLineFor(tag); err != nil {
+		v.errorf("spliceVersion", CodeUnsupported, "%s", err)
 		return
 	}
-	switch {
-	case slices.Contains(qualifiedVersions, tag):
-	case slices.Contains(qualificationTargets, tag):
+	if !slices.Contains(qualifiedVersions, tag) {
 		v.warnf("spliceVersion", CodeUnqualified, "%s has not passed the acceptance run yet (qualified: %s)", tag, qualifiedList())
-	default:
-		v.warnf("spliceVersion", CodeUnqualified, "%s is selectable but not a qualification target (targets: %s; qualified: %s)", tag, strings.Join(qualificationTargets, ", "), qualifiedList())
 	}
 }
 
@@ -271,6 +262,8 @@ func (v *validation) validatorName(path, name string) {
 		v.errorf(path, CodeInvalid, "%q must be lowercase; use %q", name, lower)
 	case slices.Contains(spliceCantonNodes, name):
 		v.errorf(path, CodeReserved, "%q is reserved for a Canton node that Splice LocalNet runs", name)
+	case slices.Contains(cantonConsoleNames, name):
+		v.errorf(path, CodeReserved, "%q is reserved for the Canton console", name)
 	case v.nodes[name] != "":
 		v.errorf(path, CodeReserved, "%q is the name of a Canton node that synchronizer %q runs", name, v.nodes[name])
 	case !validatorNamePattern.MatchString(name):

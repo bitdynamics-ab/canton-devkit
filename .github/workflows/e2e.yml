@@ -76,6 +76,7 @@ jobs:
           CGO_ENABLED=0 go test -c -o bin/observability.test ./e2e/observability
           CGO_ENABLED=0 go test -c -o bin/dpm.test ./e2e/dpm
           CGO_ENABLED=0 go test -c -o bin/dar.test ./e2e/dar
+          CGO_ENABLED=0 go test -c -o bin/token.test ./e2e/token
           CGO_ENABLED=0 go build -o bin/coverage ./e2e/coverage
           cp SURFACE.txt packaging/component.yaml.tmpl scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
@@ -83,9 +84,9 @@ jobs:
       - name: Choose journeys and Splice releases
         id: matrix
         env:
-          FROM: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '0.8' || '' }}
+          LINES_TO_COVER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '2' || '1' }}
         run: |
-          matrix="$(go run ./e2e/matrix -from "$FROM")"
+          matrix="$(go run ./e2e/matrix -lines "$LINES_TO_COVER")"
           echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
 
       - name: Upload build

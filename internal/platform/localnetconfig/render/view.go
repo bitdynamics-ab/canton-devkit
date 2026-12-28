@@ -1,7 +1,6 @@
 package render
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
@@ -47,7 +46,7 @@ type expectView struct {
 }
 
 type view struct {
-	Shape             Shape
+	Line              localnetconfig.SpliceLine
 	Instance          string
 	Audience          string
 	LedgerUser        string
@@ -71,8 +70,8 @@ func roleOn(p *types.LocalNetConfigPlan, name string) bool {
 	return false
 }
 
-func newView(p *types.LocalNetConfigPlan, s Shape) view {
-	v := view{Shape: s, Instance: p.Instance, Audience: Audience, LedgerUser: LedgerUser, DBConnections: dbConnections}
+func newView(p *types.LocalNetConfigPlan, line localnetconfig.SpliceLine) view {
+	v := view{Line: line, Instance: p.Instance, Audience: Audience, LedgerUser: LedgerUser, DBConnections: dbConnections}
 	for _, role := range []string{localnetconfig.AppProvider, localnetconfig.AppUser} {
 		if roleOn(p, role) {
 			v.OnboardingSecrets = append(v.OnboardingSecrets, envkey.Segment(role)+"_VALIDATOR_ONBOARDING_SECRET")
@@ -136,18 +135,3 @@ func newView(p *types.LocalNetConfigPlan, s Shape) view {
 func onboardingSecretEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_ONBOARDING_SECRET" }
 
 func partyHintEnv(v validatorView) string { return "DEVKIT_" + v.Seg + "_PARTY_HINT" }
-
-func (v view) upstreamMultiSync() bool {
-	if len(v.Generated) > 0 || len(v.Dedicated) != 1 || v.Dedicated[0].Name != localnetconfig.AppSynchronizer {
-		return false
-	}
-	var members []string
-	for _, l := range v.Links {
-		if l.Priority != 0 {
-			return false
-		}
-		members = append(members, l.Participant)
-	}
-	slices.Sort(members)
-	return slices.Equal(members, []string{localnetconfig.AppProvider, localnetconfig.AppUser})
-}

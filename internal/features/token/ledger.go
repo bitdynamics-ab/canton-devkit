@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -46,8 +47,8 @@ type LedgerConn struct {
 	Role     string
 }
 
-func resolveAcceptConn(conn LedgerConn, instance, receiverPartyID string) LedgerConn {
-	role := receiverRole(instance, receiverPartyID)
+func connForParty(conn LedgerConn, instance, partyID string) LedgerConn {
+	role := hostingRole(instance, partyID)
 	if role == "" || role == conn.Role {
 		return conn
 	}
@@ -55,10 +56,72 @@ func resolveAcceptConn(conn LedgerConn, instance, receiverPartyID string) Ledger
 	if ep == "" {
 		return conn
 	}
-	acceptConn := conn
-	acceptConn.Endpoint = ep
-	acceptConn.Role = role
-	return acceptConn
+	conn.Endpoint = ep
+	conn.Role = role
+	conn.Token = ""
+	return conn
+}
+
+func submitConnForParty(conn LedgerConn, instance, partyID string) LedgerConn {
+	if conn.Endpoint != ResolveLedgerEndpoint(instance, conn.Role) {
+		return conn
+	}
+	return connForParty(conn, instance, partyID)
+}
+
+func announceSubmitConn(out io.Writer, verb, party string, conn LedgerConn, instance, partyID string) LedgerConn {
+	submit := submitConnForParty(conn, instance, partyID)
+	if submit.Role != conn.Role {
+		emit(out, verb+": using the "+party+"'s validator", map[string]any{
+			"validator": submit.Role, "endpoint": submit.Endpoint,
+		})
+	}
+	return submit
+}
+
+type validatorClients struct {
+	clients map[string]*ledger.Client
+	closers []func()
+}
+
+func newValidatorClients(base LedgerConn, client *ledger.Client) *validatorClients {
+	return &validatorClients{clients: map[string]*ledger.Client{base.Endpoint: client}}
+}
+
+func (v *validatorClients) client(ctx context.Context, conn LedgerConn) (*ledger.Client, error) {
+	if c, ok := v.clients[conn.Endpoint]; ok {
+		return c, nil
+	}
+	c, closeClient, err := dialLedgerConcreteFn(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	v.clients[conn.Endpoint] = c
+	v.closers = append(v.closers, closeClient)
+	return c, nil
+}
+
+func (v *validatorClients) tokenRules(ctx context.Context, conn LedgerConn, admin string) (*lapiv2.DisclosedContract, LedgerConn, error) {
+	issuerConn := connForParty(conn, conn.Instance, admin)
+	client, err := v.client(ctx, issuerConn)
+	if err != nil {
+		return nil, issuerConn, fmt.Errorf("dial the issuer's validator %s: %w", issuerConn.Role, err)
+	}
+	cid, rules, err := findTokenRulesDisclosedFn(ctx, client, admin)
+	if err != nil {
+		return nil, issuerConn, fmt.Errorf("look up TokenRules: %w", err)
+	}
+	if cid == "" {
+		return nil, issuerConn, fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
+			"run `localnet token create --endpoint ...` first", admin)
+	}
+	return rules, issuerConn, nil
+}
+
+func (v *validatorClients) close() {
+	for _, closeClient := range v.closers {
+		closeClient()
+	}
 }
 
 func ResolveLedgerEndpoint(instance, role string) string {
@@ -150,7 +213,7 @@ func localPartiesForRole(ctx context.Context, c LedgerClient, role string) ([]st
 	if err != nil {
 		return nil, err
 	}
-	prefix := strings.ReplaceAll(role, "-", "_") + "_"
+	prefix := builtinPartyPrefix(role)
 	var out []string
 	for _, p := range resp.GetPartyDetails() {
 		if !p.GetIsLocal() {

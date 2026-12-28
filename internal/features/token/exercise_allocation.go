@@ -16,6 +16,7 @@ func exerciseAllocationFactoryOnLedger(
 	tokenRulesCID string,
 	accountConfigCIDs []string,
 	args registry.AllocationFactoryChoiceArgs,
+	disclosed []*lapiv2.DisclosedContract,
 ) (*lapiv2.SubmitAndWaitForTransactionResponse, error) {
 	choiceArg := testTokenAllocateFactoryArg(args, tokenRulesCID, accountConfigCIDs)
 
@@ -30,7 +31,7 @@ func exerciseAllocationFactoryOnLedger(
 			},
 		},
 	}
-	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, nil)
+	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, disclosed)
 }
 
 func testTokenAllocateFactoryArg(args registry.AllocationFactoryChoiceArgs, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {
@@ -53,6 +54,7 @@ func exerciseAllocationChoice(
 	actors []string,
 	tokenRulesCID string,
 	accountConfigCIDs []string,
+	disclosed []*lapiv2.DisclosedContract,
 ) (*lapiv2.SubmitAndWaitForTransactionResponse, error) {
 	choiceArg := testTokenAllocationChoiceArg(actors, tokenRulesCID, accountConfigCIDs)
 	pkg, mod, entity := splitInterfaceID(AllocationInterfaceV2)
@@ -66,7 +68,7 @@ func exerciseAllocationChoice(
 			},
 		},
 	}
-	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, nil)
+	return submitAllocation(ctx, client, actAs, []*lapiv2.Command{exercise}, disclosed)
 }
 
 func testTokenAllocationChoiceArg(actors []string, tokenRulesCID string, accountConfigCIDs []string) *lapiv2.Value {

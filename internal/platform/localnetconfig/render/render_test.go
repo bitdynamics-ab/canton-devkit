@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 
 const goldenRoot = "/devkit/data/lab/localnetconfig"
 
-var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2"}
+var majorTags = map[string]string{"0.9": "0.9.4", "0.10": "0.10.2", "0.11": "0.11.0"}
 
 var goldenCases = []struct {
 	name string
@@ -65,6 +66,11 @@ validators: [{name: app-provider, synchronizers: [{name: app-synchronizer}]}]
 
 func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	t.Helper()
+	return planAfter(t, tag, src, nil)
+}
+
+func planAfter(t *testing.T, tag, src string, prior *types.LocalNetConfigPlan) *types.LocalNetConfigPlan {
+	t.Helper()
 	f, issues := localnetconfig.Parse([]byte("version: 1\nname: lab\nspliceVersion: " + tag + "\n" + src))
 	if f == nil || localnetconfig.HasErrors(issues) {
 		t.Fatalf("parse: %v", issues)
@@ -72,7 +78,7 @@ func planFor(t *testing.T, tag, src string) *types.LocalNetConfigPlan {
 	if issues := localnetconfig.Validate(f, localnetconfig.ValidateEnv{}); localnetconfig.HasErrors(issues) {
 		t.Fatalf("validate: %v", issues)
 	}
-	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{})
+	plan, issues := localnetconfig.NewPlan(f, localnetconfig.PlanInput{Prior: prior})
 	if localnetconfig.HasErrors(issues) {
 		t.Fatalf("plan: %v", issues)
 	}
@@ -183,15 +189,63 @@ func TestRenderGolden(t *testing.T) {
 func TestRenderedConfigIsReplayable(t *testing.T) {
 	up := upstreamFixture(t)
 	for _, tc := range goldenCases {
-		r, err := Render(planFor(t, "0.10.2", tc.src), goldenRoot, up)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range r.Files {
-			if strings.Contains(string(f.Data), "+=") {
-				t.Errorf("%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, f.Path)
+		for _, tag := range majorTags {
+			r, err := Render(planFor(t, tag, tc.src), goldenRoot, up)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range r.Files {
+				if strings.Contains(string(f.Data), "+=") {
+					t.Errorf("%s/%s/%s appends with +=, which the image entrypoint would repeat on every start", tc.name, tag, f.Path)
+				}
 			}
 		}
+	}
+}
+
+func TestGeneratedNodesFollowTheSpliceRelease(t *testing.T) {
+	const src = `dedicatedSynchronizers: {settlement: {}}
+validators:
+  - {name: bank, synchronizers: [{name: settlement}]}
+  - {name: exchange, synchronizers: [{name: settlement}]}
+`
+	const identifier = `init.identity.identifier.name = "participant"`
+	for tag, want := range map[string]struct {
+		identifiers   int
+		sequencerType string
+		otherType     string
+		schema        string
+		protocol      string
+	}{
+		"0.10.6": {0, "type = reference", "type = BFT", `currentSchema = "devkit-sequencer-settlement-driver"`, "(ProtocolVersion.latest)"},
+		"0.11.0": {2, "type = BFT", "type = reference", `currentSchema = "devkit-sequencer-settlement"`, "(ProtocolVersion.v37)"},
+	} {
+		t.Run(tag, func(t *testing.T) {
+			plan := planFor(t, tag, src)
+			r, err := Render(plan, goldenRoot, Upstream{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := renderedTree(r)
+			canton, console := string(files[CantonConf]), string(files[ConsoleScript])
+			if got := strings.Count(canton, identifier); got != want.identifiers {
+				t.Errorf("%d participants set %s, want %d", got, identifier, want.identifiers)
+			}
+			if !strings.Contains(canton, want.sequencerType) || strings.Contains(canton, want.otherType) {
+				t.Errorf("sequencer is not %q:\n%s", want.sequencerType, canton)
+			}
+			if !strings.Contains(canton, want.schema) {
+				t.Errorf("canton.conf lacks %s", want.schema)
+			}
+			if !strings.Contains(console, want.protocol) {
+				t.Errorf("the synchronizer bootstrap does not default to %s", want.protocol)
+			}
+			sync := plan.Synchronizers[slices.IndexFunc(plan.Synchronizers, func(s types.LocalNetConfigSynchronizer) bool { return s.Name == "settlement" })]
+			peer := "external-port = " + strconv.Itoa(sync.Ports.BFTPeer)
+			if got := strings.Contains(canton, peer); got != (want.sequencerType == "type = BFT") {
+				t.Errorf("%s present = %v", peer, got)
+			}
+		})
 	}
 }
 
@@ -202,9 +256,49 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 		t.Errorf("no instance: err = %v", err)
 	}
 	plan.Instance = "lab"
-	plan.SpliceVersion = "0.8.4"
-	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != "LocalNet config files render for Splice 0.9.x and 0.10.x, not Splice 0.8" {
-		t.Errorf("0.8: err = %v", err)
+	for major, tag := range map[string]string{"0.8": "0.8.4", "0.12": "0.12.0"} {
+		plan.SpliceVersion = tag
+		want := tag + " cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"
+		if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v", major, err)
+		}
+	}
+}
+
+func TestRenderOfAnUpstreamLayoutWorksOnAnySplice(t *testing.T) {
+	plan := planFor(t, "0.10.2", "validators: [{name: app-provider}, {name: app-user}]\n")
+	plan.SpliceVersion = "0.12.0"
+	r, err := Render(plan, goldenRoot, Upstream{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Files) != 0 {
+		t.Errorf("files = %v, want none", r.Files)
+	}
+}
+
+func TestRenderResetsARaisedPriority(t *testing.T) {
+	const builtin = `dedicatedSynchronizers: {app-synchronizer: {}}
+validators:
+  - {name: app-provider, synchronizers: [{name: app-synchronizer, priority: PRIORITY}]}
+  - {name: app-user, synchronizers: [{name: app-synchronizer}]}
+`
+	for name, src := range map[string]string{
+		"built-in layout":            builtin,
+		"plus a generated validator": builtin + "  - {name: trader}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raised := planFor(t, "0.10.2", strings.Replace(src, "PRIORITY", "10", 1))
+			lowered := planAfter(t, "0.10.2", strings.Replace(src, "PRIORITY", "0", 1), raised)
+			r, err := Render(lowered, goldenRoot, Upstream{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reset := "`app-provider`.synchronizers.modify(\"app-synchronizer\", _.copy(priority = 0))"
+			if !strings.Contains(string(renderedTree(r)[ConsoleScript]), reset) {
+				t.Errorf("no %s resets the priority to 0; rendered %d files", ConsoleScript, len(r.Files))
+			}
+		})
 	}
 }
 

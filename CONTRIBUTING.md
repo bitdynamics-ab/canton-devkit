@@ -4,15 +4,7 @@ Thanks for your interest in contributing! This document describes the convention
 
 For anything non-trivial, please [open an issue](https://github.com/bitdynamics-ab/canton-devkit/issues) first to discuss the change. For bugs, use the [bug report template](https://github.com/bitdynamics-ab/canton-devkit/issues/new?template=bug_report.yml).
 
-## Project Overview
-
-canton-devkit is a CLI tool for managing Canton LocalNet developer environments. It provides a single workflow for starting, stopping, inspecting, and cleaning up Canton LocalNet instances.
-
-The same binary runs standalone as `canton-devkit` and as a DPM component as `dpm`, so `dpm localnet <cmd>` and `canton-devkit localnet <cmd>` are the same command. This document uses both.
-
-- **Language:** Go 1.26
-- **CLI Framework:** Cobra
-- **Module path:** `github.com/bitdynamics-ab/canton-devkit`
+The same binary runs standalone as `canton-devkit` and as a DPM component as `dpm`, so `dpm localnet <cmd>` and `canton-devkit localnet <cmd>` are the same command.
 
 ## Getting Started
 
@@ -100,50 +92,47 @@ The codebase follows the [Dune method](https://github.com/Dahhrk/dark-factory/bl
 ### Layout
 
 ```
-internal/platform/      shared, feature-agnostic packages (registry, docker, splice, canton, api/types, telemetry, term, skills, exitcode, outputformat, httpjson, idempotency, instancename, invocation, darops, stream, containers, sidecars, vhost, envkey, preflight, uiports, httpsec, feature, darfile, progress, buildinfo, localnetconfig, localnetconfig/render, participants, validatorflag)
+internal/platform/      shared, feature-agnostic packages
 internal/features/<f>/  one owned folder per feature: engine, CLI command, HTTP handler, types, tests
-internal/app/           wiring generated from every feature.go; the only package that imports features
-internal/cli/           CLI surface; internal/cli/localnet/localnet.go adds the commands internal/app returns
-internal/ui/            Web UI server; internal/ui/router.go mounts the routes internal/app returns
+internal/app/           generated feature wiring; the only package that imports features
+internal/cli/           CLI surface
+internal/ui/            Web UI server
 ```
 
-`internal/features/lifecycle/` owns instance state: the engine, the lifecycle verbs (`up`, `down`, `status`, ...) and the `/api/instances` routes.
+`internal/features/lifecycle/` owns instance state.
 
 ### Feature folder
 
-Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps.go`). It creates and wires the folder below, ready to build, test, and lint:
+Start a feature with `make feature NAME=<f>` (`ARGS="--deps Fn1,Fn2"` adds `deps.go`):
 
-- `internal/features/<f>/`, package `<f>`, one package.
-- `feature.go` is reserved: `func Feature() feature.Feature` returns the `internal/platform/feature` contract. It lists each top-level command with its `localnet --help` section, rank, and summary, the `Mount` for its routes, the compose profiles it owns (`localnet up --profile` accepts every feature's), the progress operations it reports, and any work that runs while `localnet ui` serves. Rank orders the help within a section, so pick one no other command in that section uses.
-- `go generate ./internal/app` runs `scripts/dune/wire`, which reads every `feature.go` and rewrites `internal/app/features_gen.go`. Commit that file; a test fails when it is stale. Wiring a feature edits no other file.
-- Usage counters pick up a new `localnet` command or `localnet token` subcommand from the command tree. A new Web UI screen needs its API path in `featureForPath` in `internal/ui/router.go`, and a new navigation entry needs a row in `internal/ui/screen_telemetry_test.go`. Never pass telemetry a value the user typed, such as an argument, a flag value or an instance name.
-- `cli.go`: `func Command() *cobra.Command` returns the feature's top-level command.
-- A second top-level command gets its own `func <Name>Command() *cobra.Command` in `cli.go` and its own entry in `feature.go`, as `snapshot.RestoreCommand(deps)` does. When no command carries the feature's name, every top-level command is a `<Name>Command()`, as `ledger.ContractsCommand()` and `ledger.TxCommand()` are.
-- `http.go`: `func Mount(mux *http.ServeMux)` registers the feature's routes. Add a parameter only for a dependency the feature needs.
-- A feature that reports progress declares its `progress.Operation` and `progress.Step` values in its own folder, as `snapshot/operations.go` does, and lists the operations in `feature.go`. A test fails until `frontend/src/api.ts` has the same names and labels.
-- Engine and domain logic go in plainly named files in the same package. Tests sit next to the code they test, in package `<f>`, named after it (`cli_test.go` tests `Command`).
-- Export only what the wiring calls.
-- Exit codes, `--format` validation, instance-name arguments, and JSON responses come from `internal/platform/exitcode`, `internal/platform/outputformat`, `internal/platform/instancename`, and `internal/platform/httpjson`.
-- A message that tells the user to run a command starts it with `invocation.Name()`, so it says `dpm` or `canton-devkit` as they launched it. A test fails on a hardcoded name.
-- A feature never imports `internal/app`, `internal/cli`, `internal/ui`, or anything under `internal/features/`, including its own path. Only `internal/app` imports features. `make lint-boundaries` fails on each.
-- Lifecycle behavior the feature needs arrives as `type Deps struct` of function fields in `deps.go`, and `feature.go` takes it as `func Feature(deps Deps)`, as `observability` does. The generator fills each field from `lifecycle.<Name>` and fails when no lifecycle function has that name and type. Deps hold only lifecycle functions, named after them; a dependency from anywhere else is an architecture change. Lifecycle itself has no Deps.
-- Move with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`. `scripts/dune/moves/skills.txt` is the example.
+- One folder `internal/features/<f>/`, one package `<f>`.
+- `feature.go` returns the `internal/platform/feature` contract (`func Feature() feature.Feature`). Pick a help `Rank` no other command in that section uses.
+- Run `go generate ./internal/app` after wiring changes and commit `internal/app/features_gen.go`. Wiring a feature edits no other file.
+- Register new Web UI screen API paths in `featureForPath` (`internal/ui/router.go`) and add navigation entries to `internal/ui/screen_telemetry_test.go`. Never pass telemetry a value the user typed (arguments, flag values, instance names).
+- Top-level commands live in `cli.go`: `Command() *cobra.Command` for the feature's main command, and `<Name>Command() *cobra.Command` for any additional or non-matching top-level command.
+- HTTP routes live in `http.go` via `Mount(mux *http.ServeMux)` (add parameters only for dependencies the feature needs).
+- Declare feature-specific `progress.Operation` and `progress.Step` values inside the feature folder, list operations in `feature.go`, and mirror names and labels in `frontend/src/api.ts`.
+- Keep tests in package `<f>` next to the code they test. Export only what the wiring calls.
+- Reuse `internal/platform/` helpers for exit codes, `--format` validation, instance-name arguments, and JSON responses.
+- Start any user-facing command hint with `invocation.Name()` rather than hardcoding `dpm` or `canton-devkit`.
+- Never import `internal/app`, `internal/cli`, `internal/ui`, or any `internal/features/*` package from a feature; only `internal/app` imports features.
+- Lifecycle dependencies arrive via `type Deps struct` in `deps.go` (`func Feature(deps Deps)`), holding only lifecycle functions named after them. Lifecycle itself has no `Deps`.
+- Move packages with `go run ./scripts/dune/move` and a spec under `scripts/dune/moves/`.
 
 ### Rules
 
 1. **The conventional path takes fewer decisions than a shortcut.** Run `make feature NAME=<f>`. Do not invent a new layout.
 2. **Forbidden dependencies fail mechanically.** Platform never imports features, CLI, or UI. A feature never imports another feature; move the shared piece to platform instead. `make lint-boundaries` enforces this.
-3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` themselves.
-4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits. `go run ./scripts/dune/check` (part of `make test`) fails on a progress step or operation in platform that fewer than two features use, a `registry.State` field that only the registry touches, and a list that retypes another package's exported constants.
+3. **Every durable value has one writer.** Instance state (`registry.State`) is written only by the lifecycle engine in `internal/features/lifecycle`. Other features write their fields through a named function on the owner, never by calling `registry.Write` or `registry.Delete` themselves, and never locate its files with `registry.PathFor` or `registry.DataDirFor`.
+4. **New work adds files, not branches in shared roots.** A new feature is a new folder. Do not grow switch statements, god files, or central lists that every feature edits (`scripts/dune/check` enforces this in `make test`).
 5. **Exceptions are architecture changes.** An exception is an explicit entry in `.golangci.boundaries.yml` with a linked issue, reviewed as its own PR. Never a comment, a `//nolint`, or a one-off workaround inside a feature.
 
 If you catch yourself giving the same review comment twice, encode it as a lint rule, type, test, or generator instead.
 
 ### Other contracts
 
-- **Entry point:** `cmd/canton-devkit/main.go`
 - **Endpoint URLs:** Every web UI and ledger API URL we show or export (`localnet env`, `localnet status`, the `up` welcome screen, the Web UI) uses an instance-scoped host, `<service>[.<role>].<instance>.localhost`, never bare `localhost`. The names stay unambiguous when several LocalNets run. If a host has no route, add it under `assets/nginx/`; do not change the URL. Postgres, the participant admin API, metrics, Grafana, and Prometheus have no gateway route and stay on `localhost`.
-- **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables. The `TestRunIsArgvOnly` test guards this contract and must not be broken.
+- **DPM contract:** The CLI must dispatch correctly from an argv slice with no reliance on `argv[0]` or environment variables.
 
 ## Code Change Rules
 
@@ -213,11 +202,11 @@ Every Splice service sits behind a compose profile. With `-f` present, compose [
 
 ### End-to-end tests
 
-`e2e/` drives the built binary against a real LocalNet and checks results through Docker, the ledger API, and HTTP. It never imports `internal/`.
+`e2e/` drives the built binary against a real LocalNet and must never import `internal/`.
 
-- One journey runs through both the CLI and the Web UI API, so a surface that drifts fails.
-- Journeys use the newest stable release in the Splice catalogue; nightly runs use the newest patch of every release line from 0.8 on. Set `DEVKIT_E2E_SPLICE_VERSION` to use another one.
-- A command or route in `SURFACE.txt` counts as covered only when a passing journey calls `Verified` on it after checking its effect. The workflow summary lists what is not covered.
+- Cover both the CLI and the Web UI API in journeys so surface drift fails.
+- Call `Verified` on a `SURFACE.txt` command or route only after asserting its effect.
+- Set `DEVKIT_E2E_SPLICE_VERSION` to target a non-default Splice release locally.
 
 ```sh
 make ui
@@ -228,15 +217,8 @@ DEVKIT_E2E_BIN="$PWD/bin/canton-devkit" DEVKIT_E2E_SURFACE="$PWD/SURFACE.txt" \
 ### Linting & Formatting
 
 - Run before submitting: `make lint` and `make lint-boundaries`
-- Uses golangci-lint v2.12.2 (must match CI version)
-- Enabled linters and formatters live in `.golangci.yml`. Boundary rules live in `.golangci.boundaries.yml`.
+- Match the `golangci-lint` version pinned in `.github/workflows/ci.yml`
 - Pre-commit hook available: install with `uvx pre-commit install`
-
-### Build
-
-- Build the binary: `make build`
-- Version is injected at build time via `-ldflags "-X main.version=$(VERSION)"`
-- Output goes to `bin/`
 
 ### Code Style
 
@@ -260,12 +242,9 @@ Encode other constraints in types, names, tests, or CI.
 
 Rationale: [Lauren Tan (@poteto) on comments](https://x.com/poteto/status/2110758788525621282).
 
-## CI Pipeline
+## CI Rules
 
-- Build CI jobs (`test`, `mockup-syntax`, `lint`, `lint-boundaries`, `frontend`) run on `[self-hosted, Linux]` runners on every PR and push to `main`, and are skipped when only the non-code paths in `scripts/ci/code-changed.sh` changed. Commit checks run on `ubuntu-latest` on every PR.
-- Cross-platform validation lives in `.github/workflows/release.yml`.
-- End-to-end journeys (`.github/workflows/e2e.yml`) run on `ubuntu-24.04`: each one needs a clean Docker host with about 9 GiB of free memory, and journeys run in parallel. They run nightly, on demand, and on PRs that change `e2e/`, `packaging/`, or `internal/` (except tests, `testdata/`, and Markdown). Add the `run-e2e` label to run them on any other PR.
-- All GitHub Actions must be SHA-pinned (no floating tags like `@v4`)
+- All GitHub Actions must be SHA-pinned (no floating tags like `@v4`).
 
 ## Commit Messages
 

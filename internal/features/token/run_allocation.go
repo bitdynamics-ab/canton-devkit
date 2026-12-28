@@ -96,11 +96,14 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 		Instance: opts.Instance,
 		Role:     opts.Role,
 	}
+	conn = announceSubmitConn(out, "allocate", "authorizer", conn, opts.Instance, opts.From)
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return "", err
 	}
 	defer cleanup()
+	ledgers := newValidatorClients(conn, client)
+	defer ledgers.close()
 
 	holdings, err := listSenderHoldings(ctx, client, opts.From, ref.InstrumentID)
 	if err != nil {
@@ -157,14 +160,11 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 		},
 	}
 
-	tokenRulesCID, err := findTokenRules(ctx, client, admin)
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
 	if err != nil {
-		return "", fmt.Errorf("look up TokenRules: %w", err)
+		return "", err
 	}
-	if tokenRulesCID == "" {
-		return "", fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
-			"run `localnet token create --endpoint ...` first", admin)
-	}
+	tokenRulesCID := tokenRules.GetContractId()
 
 	var accountConfigCIDs []string
 	if p := authorizerProvider(picked); p != "" {
@@ -177,6 +177,11 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 
 	authorizerParties := accountPartiesOf(admin, opts.From, authorizerProvider(picked))
 	factoryActAs := dedupParties(append(append([]string{}, authorizerParties...), admin))
+	var disclosed []*lapiv2.DisclosedContract
+	if issuerConn.Endpoint != conn.Endpoint {
+		factoryActAs = authorizerParties
+		disclosed = []*lapiv2.DisclosedContract{tokenRules}
+	}
 
 	emit(out, "allocate: factory", map[string]any{
 		"factory_id": tokenRulesCID,
@@ -184,7 +189,7 @@ func RunAllocate(ctx context.Context, out io.Writer, opts AllocationOptions) (st
 		"committed":  opts.Committed,
 	})
 
-	resp, err := exerciseAllocationFactoryOnLedger(ctx, client, factoryActAs, tokenRulesCID, accountConfigCIDs, choiceArgs)
+	resp, err := exerciseAllocationFactoryOnLedger(ctx, client, factoryActAs, tokenRulesCID, accountConfigCIDs, choiceArgs, disclosed)
 	if err != nil {
 		return "", fmt.Errorf("exercise AllocationFactory_Allocate: %w", err)
 	}
@@ -299,11 +304,14 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		Instance: opts.Instance,
 		Role:     opts.Role,
 	}
+	conn = submitConnForParty(conn, opts.Instance, opts.Party)
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
+	ledgers := newValidatorClients(conn, client)
+	defer ledgers.close()
 
 	av, err := findAllocationView(ctx, client, opts.AllocationID)
 	if err != nil {
@@ -314,14 +322,11 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		return fmt.Errorf("allocation %s view carries no admin — cannot resolve TokenRules", opts.AllocationID)
 	}
 
-	tokenRulesCID, err := findTokenRules(ctx, client, admin)
+	tokenRules, issuerConn, err := ledgers.tokenRules(ctx, conn, admin)
 	if err != nil {
-		return fmt.Errorf("look up TokenRules: %w", err)
+		return err
 	}
-	if tokenRulesCID == "" {
-		return fmt.Errorf("no on-ledger TokenRules for issuer %s — "+
-			"run `localnet token create --endpoint ...` first", admin)
-	}
+	tokenRulesCID := tokenRules.GetContractId()
 
 	var accountConfigCIDs []string
 	if av.AuthorizerProvider != "" {
@@ -333,8 +338,10 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 	}
 
 	var actors []string
+	actor := "authorizer"
 	switch choice {
 	case "Allocation_Cancel":
+		actor = "executor"
 		actors = av.Executors
 	default:
 		actors = accountPartiesOf(admin, av.Authorizer, av.AuthorizerProvider)
@@ -343,7 +350,25 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		return fmt.Errorf("%s: allocation %s view carries no %s actors", verb, opts.AllocationID, verb)
 	}
 
+	submit := announceSubmitConn(out, verb, actor, conn, opts.Instance, actors[0])
+	submitClient, err := ledgers.client(ctx, submit)
+	if err != nil {
+		return fmt.Errorf("dial the %s's validator %s: %w", actor, submit.Role, err)
+	}
 	actAs := dedupParties(append(append([]string{}, actors...), admin))
+	var disclosed []*lapiv2.DisclosedContract
+	authorizerConn := connForParty(submit, opts.Instance, av.Authorizer)
+	if issuerConn.Endpoint != submit.Endpoint || authorizerConn.Endpoint != submit.Endpoint {
+		authorizerClient, err := ledgers.client(ctx, authorizerConn)
+		if err != nil {
+			return fmt.Errorf("dial the authorizer's validator %s: %w", authorizerConn.Role, err)
+		}
+		disclosed, err = discloseWithRules(ctx, tokenRules, authorizerClient, av.Authorizer, append(av.LockedHoldings, accountConfigCIDs...))
+		if err != nil {
+			return err
+		}
+		actAs = actors
+	}
 
 	emit(out, verb+": exercising", map[string]any{
 		"allocation_id": opts.AllocationID,
@@ -351,7 +376,7 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 		"actors":        actors,
 	})
 
-	resp, err := exerciseAllocationChoice(ctx, client, actAs, opts.AllocationID, choice, actors, tokenRulesCID, accountConfigCIDs)
+	resp, err := exerciseAllocationChoice(ctx, submitClient, actAs, opts.AllocationID, choice, actors, tokenRulesCID, accountConfigCIDs, disclosed)
 	if err != nil {
 		return fmt.Errorf("exercise %s: %w", choice, err)
 	}
@@ -454,6 +479,7 @@ type allocationView struct {
 	AuthorizerProvider string
 	AuthorizerID       string
 	Executors          []string
+	LockedHoldings     []string
 }
 
 func allocationInterfaceFilter(parties []string) *lapiv2.EventFormat {
@@ -495,6 +521,12 @@ func walkAllocationFields(fields []*lapiv2.RecordField, out *allocationView) {
 		case "allocation":
 			if rec := recordOf(f.Value); rec != nil {
 				walkAllocationFields(rec.Fields, out)
+			}
+		case "holdingCids":
+			for _, e := range listElems(f.Value) {
+				if cid := e.GetContractId(); cid != "" {
+					out.LockedHoldings = append(out.LockedHoldings, cid)
+				}
 			}
 		case "admin":
 			out.Admin = partyOf(f.Value)

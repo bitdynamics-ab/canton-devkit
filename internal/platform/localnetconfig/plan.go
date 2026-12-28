@@ -294,14 +294,12 @@ func (p *planner) addPackages() {
 }
 
 func (p *planner) upstreamEquivalent() bool {
+	if hasPriority(p.plan.Nodes) || (p.in.Prior != nil && hasPriority(p.in.Prior.Nodes)) {
+		return false
+	}
 	for _, n := range p.plan.Nodes {
 		if n.Origin == OriginGenerated || (n.Kind == NodeKindSV && len(n.Synchronizers) > 1) {
 			return false
-		}
-		for _, c := range n.Synchronizers {
-			if c.Priority != 0 {
-				return false
-			}
 		}
 	}
 	for _, r := range p.plan.UpstreamRoles {
@@ -317,10 +315,22 @@ func (p *planner) upstreamEquivalent() bool {
 	return true
 }
 
+func hasPriority(nodes []types.LocalNetConfigNode) bool {
+	for _, n := range nodes {
+		for _, c := range n.Synchronizers {
+			if c.Priority != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func PlanDigest(plan *types.LocalNetConfigPlan) string {
 	c := *plan
 	c.Digest = ""
 	c.Memory = types.LocalNetConfigMemory{}
+	c.UpstreamEquivalent = false
 	c.Packages = make([]types.LocalNetConfigPackagePlan, len(plan.Packages))
 	for i, pkg := range plan.Packages {
 		pkg.DARs = slices.Clone(pkg.DARs)

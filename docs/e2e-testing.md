@@ -13,6 +13,7 @@ the ledger, and a request to every published URL.
 | `TestLifecycleCLI`, `TestLifecycleWeb` | `./e2e/lifecycle` | Docker | the LocalNet lifecycle, through the CLI and the Web UI API |
 | `TestObservabilityShared` | `./e2e/observability` | Docker | the shared Prometheus and Grafana stack |
 | `TestDAR` | `./e2e/dar` | Docker, `dpm` | building, uploading, vetting, inspecting, watching and removing DARs, through the CLI and the Web UI API |
+| `TestToken` | `./e2e/token` | Docker | creating a token, then minting, transferring, allocating and burning it, and moving Amulet, with parties on the same and on different validators, through the CLI and the Web UI API |
 | `TestDPMProject` | `./e2e/dpm` | `dpm` | DevKit installed as a DPM component in a Daml project |
 
 Journeys that start a LocalNet use the newest stable Splice release in the
@@ -61,13 +62,13 @@ set, a missing tool fails the journey.
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs each journey
 on its own GitHub-hosted runner:
 
-- nightly, and on demand, on the newest patch of every Splice release line
-  from 0.8 on
+- nightly, and on demand, on the newest patch of the two newest
+  Splice release lines
 - on PRs that change `e2e/`, `packaging/`, or `internal/` (except tests, `testdata/`, and Markdown)
 - on any PR with the `run-e2e` label
 
 PRs use only the newest stable release. `e2e/matrix` reads the releases from
-the catalogue, so a new release or release line is picked up without a change
+the catalogue, so a new release line replaces the oldest one without a change
 to the workflow.
 
 The summary of each run lists the commands and routes in `SURFACE.txt` that a
