@@ -219,6 +219,7 @@ validators:
 	}{
 		"0.10.6": {0, "type = reference", "type = BFT", `currentSchema = "devkit-sequencer-settlement-driver"`, "(ProtocolVersion.latest)"},
 		"0.11.0": {2, "type = BFT", "type = reference", `currentSchema = "devkit-sequencer-settlement"`, "(ProtocolVersion.v37)"},
+		"0.12.0": {2, "type = BFT", "type = reference", `currentSchema = "devkit-sequencer-settlement"`, "(ProtocolVersion.v37)"},
 	} {
 		t.Run(tag, func(t *testing.T) {
 			plan := planFor(t, tag, src)
@@ -256,12 +257,10 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 		t.Errorf("no instance: err = %v", err)
 	}
 	plan.Instance = "lab"
-	for major, tag := range map[string]string{"0.8": "0.8.4", "0.12": "0.12.0"} {
-		plan.SpliceVersion = tag
-		want := tag + " cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"
-		if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
-			t.Errorf("%s: err = %v", major, err)
-		}
+	plan.SpliceVersion = "0.8.4"
+	want := "0.8.4 cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"
+	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
+		t.Errorf("0.8: err = %v", err)
 	}
 }
 

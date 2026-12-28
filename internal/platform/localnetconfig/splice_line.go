@@ -2,6 +2,8 @@ package localnetconfig
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -36,7 +38,32 @@ func SpliceLineFor(tag string) (SpliceLine, error) {
 			return l, nil
 		}
 	}
+	if newest := newestSpliceLine(); isNewerLine(major, newest.Major) {
+		return newest, nil
+	}
 	return SpliceLine{}, fmt.Errorf("%s cannot be used with LocalNet config files (supported: Splice %s)", tag, supportedLines())
+}
+
+func newestSpliceLine() SpliceLine {
+	return spliceLines[len(spliceLines)-1]
+}
+
+func isNewerLine(major, than string) bool {
+	a, errA := lineNumbers(major)
+	b, errB := lineNumbers(than)
+	return errA == nil && errB == nil && slices.Compare(a, b) > 0
+}
+
+func lineNumbers(major string) ([]int, error) {
+	var out []int
+	for _, part := range strings.Split(major, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 func supportedLines() string {
