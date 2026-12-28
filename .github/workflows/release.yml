@@ -36,12 +36,7 @@ env:
 jobs:
   release:
     name: Build binaries + publish DPM component
-    # Single job so the standalone binaries and the DPM-component OCI
-    # artifact are built from ONE Go compile and handed off via local
-    # disk — no upload/download-artifact, so the workflow consumes ZERO
-    # GitHub Actions artifact-storage quota. Runs on the self-hosted
-    # runner to keep compute off GitHub-hosted minutes too.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     steps:
@@ -54,10 +49,6 @@ jobs:
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
           go-version-file: go.mod
-          # No setup-go cache on the self-hosted runner (matches the other
-          # self-hosted workflows). Go compiles exactly once here — the DPM
-          # component is packaged from these same binaries via local disk.
-          cache: false
 
       - name: Set up Node
         # actions/setup-node@v4

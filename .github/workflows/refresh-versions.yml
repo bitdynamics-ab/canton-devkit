@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   refresh:
-    runs-on: [self-hosted, Linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out repository

@@ -18,7 +18,7 @@ name: "E2E: DPM Installation"
 #     integration (03:00), and refresh-versions (Mon 06:00).
 #   - workflow_dispatch: manual trigger; optional `version` input.
 #
-# Platform: Linux/amd64 only (self-hosted Proxmox e2e runner). Functional
+# Platform: Linux/amd64 only. Functional
 # execution tests linux/amd64 only; the other two platforms are verified
 # at index-metadata level (reading the OCI index JSON), not by running
 # their binaries.
@@ -55,7 +55,7 @@ permissions:
 jobs:
   verify:
     name: e2e-test-dpm-installation
-    runs-on: [self-hosted, Linux, X64, proxmox, e2e]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       NS: bitdynamics-ab/canton-devkit
