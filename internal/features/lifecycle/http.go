@@ -9,7 +9,10 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
 )
 
-const upBodyMax = 4 << 10
+const (
+	upBodyMax     = 4 << 10
+	createBodyMax = 256 << 10
+)
 
 const upJobTimeout = 30 * time.Minute
 

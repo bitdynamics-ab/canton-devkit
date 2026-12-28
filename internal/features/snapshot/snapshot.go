@@ -351,6 +351,13 @@ func runRestoreWithProgress(ctx context.Context, prog progress.Progress, deps De
 	return exitcode.ExitSuccess
 }
 
+func configDigest(state *registry.State) string {
+	if state.Topology == nil {
+		return ""
+	}
+	return state.Topology.ConfigDigest
+}
+
 func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, out io.Writer, name, src string, force bool) (*restoredDatabase, error) {
 	fail := func(code int, err error) (*restoredDatabase, error) {
 		return nil, exitcode.ExitCodeError(steps.Exit(code, err))
@@ -430,8 +437,15 @@ func restoreDatabase(ctx context.Context, steps *progress.OperationSteps, errw, 
 				"Pass --force to override.", existing.SpliceVersion, meta.SpliceVersion)
 	}
 
+	if configDigest(existing) != configDigest(embedded) {
+		return failf(exitcode.ExitUserError,
+			"instance %q and the snapshot come from different LocalNet config files. "+
+				"Restore into an instance with the same name that was created from the same file.", name)
+	}
+
 	toWrite := *embedded
 	toWrite.Name = name
+	toWrite.DataDir = existing.DataDir
 	toWrite.Status = registry.StatusStopped
 	if embedded.Name != "" && embedded.Name != name {
 		_, _ = fmt.Fprintln(errw, term.Warnc(fmt.Sprintf(

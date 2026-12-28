@@ -161,6 +161,10 @@ func RunStart(ctx context.Context, prog progress.Progress, out, errw io.Writer, 
 		list = containers.List
 	}
 	existing, listErr := list(ctx, state.ComposeProject)
+	if lastUpUnfinished(state) {
+		_, _ = fmt.Fprintf(out, "The last up of %q did not finish — running localnet up again...\n", state.Name)
+		return runUp(ctx, prog, &UpOptions{Name: state.Name, Version: state.SpliceVersion})
+	}
 	if listErr != nil || len(existing) == 0 {
 		_, _ = fmt.Fprintf(out,
 			"Containers for %q were removed — running localnet up to recreate them...\n",

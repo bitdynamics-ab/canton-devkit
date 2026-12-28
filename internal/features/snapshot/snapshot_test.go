@@ -376,6 +376,43 @@ func TestRestore_RefusesSpliceVersionMismatch(t *testing.T) {
 	}
 }
 
+func TestRestore_ComparesTheLocalNetConfigFile(t *testing.T) {
+	topology := func(digest string) *registry.Topology { return &registry.Topology{ConfigDigest: digest} }
+	for name, tc := range map[string]struct {
+		instance, snapshot *registry.Topology
+		want               int
+	}{
+		"same file":                 {topology("a"), topology("a"), exitcode.ExitSuccess},
+		"another file":              {topology("a"), topology("b"), exitcode.ExitUserError},
+		"snapshot without a file":   {topology("a"), nil, exitcode.ExitUserError},
+		"instance without a file":   {nil, topology("a"), exitcode.ExitUserError},
+		"neither comes from a file": {nil, nil, exitcode.ExitSuccess},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			installFake(t, &fakeArchiver{})
+			existing := stateFor(t, "demo", "0.10.4")
+			existing.Topology = tc.instance
+			existing.DataDir = "/here/demo"
+			if err := registry.Write(existing); err != nil {
+				t.Fatal(err)
+			}
+			embedded := stateFor(t, "demo", "0.10.4")
+			embedded.Topology = tc.snapshot
+			embedded.DataDir = "/elsewhere/demo"
+			dst, dump := filepath.Join(t.TempDir(), "a.tgz"), []byte("dump")
+			writeArchive(t, dst, validHeader("demo", "0.10.4", dump), embedded, dump)
+			var out, errBuf bytes.Buffer
+			if code := runRestore(context.Background(), &out, &errBuf, registryDeps(), "demo", dst, true); code != tc.want {
+				t.Errorf("restore = %d, want %d\n%s", code, tc.want, errBuf.String())
+			}
+			if after, err := registry.Read("demo"); err != nil || after.DataDir != "/here/demo" {
+				t.Errorf("state after restore = %+v, %v; want the data folder of this instance", after, err)
+			}
+		})
+	}
+}
+
 func TestRestore_RefusesIfContainersRunning(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedInstance(t, "demo", "0.6.4", registry.StatusStopped)

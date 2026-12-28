@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/vhost"
 )
@@ -34,8 +35,8 @@ func ledgerEndpoint(key string) (service, scheme, role string, ok bool) {
 
 func gatewayPortForRole(role string, ports map[string]int, ps []registry.Participant) int {
 	for _, p := range ps {
-		if p.Name == role && p.HasWalletUI && p.UIPortKey != "" {
-			return ports[p.UIPortKey]
+		if p.Name == role {
+			return ports[participants.GatewayPortKey(p)]
 		}
 	}
 	return 0

@@ -343,12 +343,13 @@ func TestBuildEnvExport_FollowsTheTopologyParticipants(t *testing.T) {
 	s.ProjectDir = t.TempDir()
 	s.DataDir = "/test/gen"
 	s.Status = registry.StatusRunning
-	s.Ports = map[string]int{"alpha_ui": 4600, "beta_ui": 4700}
+	s.Ports = map[string]int{"alpha_ui": 4600, "beta_ui": 4700, "sv_ui": 4800}
 	s.Topology = &registry.Topology{
 		DefaultParticipant: "beta",
 		Participants: []registry.Participant{
 			{Name: "alpha", UIPortKey: "alpha_ui", Auth: registry.ParticipantAuth{User: "alpha-user", Audience: "aud", JWT: "eyJ.alpha.sig"}},
 			{Name: "beta", UIPortKey: "beta_ui"},
+			{Name: "bank"},
 		},
 	}
 	if err := registry.Write(s); err != nil {
@@ -360,10 +361,12 @@ func TestBuildEnvExport_FollowsTheTopologyParticipants(t *testing.T) {
 		t.Fatalf("BuildEnvExport: %v", err)
 	}
 	want := map[string]string{
-		"CANTON_VALIDATORS":                "alpha,beta",
+		"CANTON_VALIDATORS":                "alpha,beta,bank",
 		"CANTON_DEFAULT_VALIDATOR":         "beta",
 		"CANTON_ALPHA_JSON_LEDGER_API_URL": "http://json-ledger-api.alpha.gen.localhost:4600",
 		"CANTON_BETA_GRPC_LEDGER_API_URL":  "grpc-ledger-api.beta.gen.localhost:4700",
+		"CANTON_BANK_JSON_LEDGER_API_URL":  "http://json-ledger-api.bank.gen.localhost:4800",
+		"CANTON_BANK_GRPC_LEDGER_API_URL":  "grpc-ledger-api.bank.gen.localhost:4800",
 		"CANTON_JSON_LEDGER_API_URL":       "http://json-ledger-api.beta.gen.localhost:4700",
 		"CANTON_GRPC_LEDGER_API_URL":       "grpc-ledger-api.beta.gen.localhost:4700",
 		"CANTON_ALPHA_JWT":                 "eyJ.alpha.sig",
