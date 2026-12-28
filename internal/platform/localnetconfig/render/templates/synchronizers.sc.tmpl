@@ -1,12 +1,20 @@
 val devkitProtocolVersion =
   sys.env.get("CANTON_PROTOCOL_VERSION").filter(_.nonEmpty).{{.Line.ProtocolVersionFold}}(ProtocolVersion.tryCreate)
+
+val devkitSynchronizerNodes = Seq({{range $i, $s := .Dedicated}}{{if $i}}, {{end}}{{ref $s.Sequencer}}, {{ref $s.Mediator}}{{end}})
+
+utils.retry_until_true(10.minutes) {
+  devkitSynchronizerNodes.forall { node =>
+    node.health.is_running() && (node.health.initialized() || node.health.is_ready_for_initialization())
+  }
+}
 {{- if .FlagParticipants}}
 
 val devkitParticipants = Seq({{range $i, $p := .FlagParticipants}}{{if $i}}, {{end}}{{ref $p}}{{end}})
 
-utils.retry_until_true {
+utils.retry_until_true(10.minutes) {
   devkitParticipants.forall { participant =>
-    participant.health.initialized() &&
+    participant.health.is_running() && participant.health.initialized() &&
       participant.synchronizers.list_connected().exists(_.synchronizerAlias.unwrap == {{q "global"}})
   }
 }
