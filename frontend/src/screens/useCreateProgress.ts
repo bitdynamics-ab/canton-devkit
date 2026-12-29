@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import {
+  CONFIG_STEPS,
   STEP_ORDER,
   type CreateProgressEvent,
   type StepName,
@@ -52,6 +53,12 @@ const INITIAL_PER_STEP: Record<StepName, StepState> = STEP_ORDER.reduce(
   },
   {} as Record<StepName, StepState>,
 );
+
+export function visibleSteps(state: ProgressState): StepName[] {
+  return STEP_ORDER.filter(
+    (step) => !CONFIG_STEPS.includes(step) || state.perStep[step].status !== "pending",
+  );
+}
 
 function freshState(): ProgressState {
   // New perStep / terminal / warnings every time so a reset never

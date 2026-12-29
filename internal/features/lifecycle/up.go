@@ -204,6 +204,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FinishStep(progress.StepPreflight, "")
 	}
 
+	if rerr == nil && refuseRunning(ctx, prog, prior) {
+		return exitcode.ExitUserError
+	}
+
+	if code := run.preparePackages(ctx, prog); code != exitcode.ExitSuccess {
+		return code
+	}
+
 	prog.StartStep(stepFetchSplice, "")
 	cacheRoot := splice.CacheRoot()
 	fetch := opts.FetchFn
@@ -228,20 +236,6 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorParties map[string]registry.PartyRef
 	var priorTokens map[string]registry.TokenRef
 	if prior, err := registry.Read(opts.Name); err == nil {
-		if prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior) {
-			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
-			if probeErr != nil || live {
-				prog.FailStep(stepPersistState, fmt.Sprintf(
-					"instance %q is already running — stop it first with "+
-						"`localnet down %s`, or bounce it with `localnet restart %s`",
-					opts.Name, opts.Name, opts.Name), probeErr)
-				return exitcode.ExitUserError
-			}
-			prog.Warn(fmt.Sprintf(
-				"registry says %q is running, but Docker has no running containers "+
-					"for project %s; treating it as stopped",
-				opts.Name, prior.ComposeProject))
-		}
 		if unfinished(prior.Status) {
 			if err := stopLeftoverContainers(ctx, prog, prior); err != nil {
 				prog.FailStep(stepPersistState, fmt.Sprintf(
@@ -465,6 +459,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	prog.StartStep(stepStartServices, "")
 	state.Topology.ConfigStarted = run != nil
+	state.Topology.ConfigPending = run.declaresUsage()
 	if err := registry.Write(state); err != nil {
 		prog.FailStep(stepStartServices, "Failed to write registry state", err)
 		return exitcode.ExitRuntimeFailure
@@ -526,8 +521,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 	prog.FinishStep(stepCaptureJWTs, "")
-	if run.declaresUsage() {
-		prog.Warn("up started the validators and synchronizers of the LocalNet config; it does not create the parties, users, balances and packages of the file yet")
+	if code := run.apply(ctx, prog, state); code != exitcode.ExitSuccess {
+		return code
 	}
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
@@ -717,6 +712,25 @@ func unfinished(s registry.Status) bool {
 	case registry.StatusCreating, registry.StatusFailed, registry.StatusPartial, registry.StatusStopping:
 		return true
 	}
+	return false
+}
+
+func refuseRunning(ctx context.Context, prog progress.Progress, prior *registry.State) bool {
+	if prior.Status != registry.StatusRunning && !runsDespitePartial(ctx, prior) {
+		return false
+	}
+	live, err := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+	if err != nil || live {
+		prog.FailStep(stepPersistState, fmt.Sprintf(
+			"instance %q is already running — stop it first with "+
+				"`localnet down %s`, or bounce it with `localnet restart %s`",
+			prior.Name, prior.Name, prior.Name), err)
+		return true
+	}
+	prog.Warn(fmt.Sprintf(
+		"registry says %q is running, but Docker has no running containers "+
+			"for project %s; treating it as stopped",
+		prior.Name, prior.ComposeProject))
 	return false
 }
 

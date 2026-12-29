@@ -48,6 +48,7 @@ type Topology struct {
 	ConfigDirs         []string       `json:"config_dirs,omitempty"`
 	ConfigDigest       string         `json:"config_digest,omitempty"`
 	ConfigStarted      bool           `json:"config_started,omitempty"`
+	ConfigPending      bool           `json:"config_pending,omitempty"`
 	DamlProject        string         `json:"daml_project,omitempty"`
 	DamlProjectDefault bool           `json:"daml_project_default,omitempty"`
 }

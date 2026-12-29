@@ -2,13 +2,11 @@ package lifecycle
 
 import (
 	"context"
-	"fmt"
-	"net"
 	"os/exec"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -42,7 +40,7 @@ func CaptureCantonPorts(ctx context.Context, project string, ps []registry.Parti
 		if err != nil {
 			continue
 		}
-		host, err := parseComposePortLine(string(raw))
+		host, err := containers.ParsePublishedPort(string(raw))
 		if err != nil {
 			continue
 		}
@@ -63,30 +61,11 @@ func CaptureMetricsPorts(ctx context.Context, project string) map[string]int {
 		if err != nil {
 			continue
 		}
-		host, err := parseComposePortLine(string(raw))
+		host, err := containers.ParsePublishedPort(string(raw))
 		if err != nil {
 			continue
 		}
 		out[svc.key] = host
 	}
 	return out
-}
-
-func parseComposePortLine(out string) (int, error) {
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		_, portStr, err := net.SplitHostPort(line)
-		if err != nil {
-			continue
-		}
-		p, err := strconv.Atoi(portStr)
-		if err != nil || p <= 0 || p > 65535 {
-			continue
-		}
-		return p, nil
-	}
-	return 0, fmt.Errorf("no valid host:port line in compose port output: %q", out)
 }

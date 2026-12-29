@@ -1196,32 +1196,40 @@ export type StepName =
   | "resolve_version"
   | "acquire_lock"
   | "preflight"
+  | "build_packages"
   | "fetch_splice"
   | "persist_state"
   | "start_services"
   | "wait_healthy"
-  | "capture_jwts";
+  | "capture_jwts"
+  | "apply_config";
 
 export const STEP_ORDER: StepName[] = [
   "resolve_version",
   "acquire_lock",
   "preflight",
+  "build_packages",
   "fetch_splice",
   "persist_state",
   "start_services",
   "wait_healthy",
   "capture_jwts",
+  "apply_config",
 ];
+
+export const CONFIG_STEPS: StepName[] = ["build_packages", "apply_config"];
 
 export const STEP_LABELS: Record<StepName, string> = {
   resolve_version: "Resolve version + adapter",
   acquire_lock: "Acquire instance lock",
   preflight: "Run preflight checks",
+  build_packages: "Build the packages of the LocalNet config",
   fetch_splice: "Fetch Splice LocalNet",
   persist_state: "Persist state + write overlay",
   start_services: "Starting services",
   wait_healthy: "Wait for services to become healthy",
   capture_jwts: "Capture JWTs · register endpoints",
+  apply_config: "Create parties, balances and packages",
 };
 
 export type OperationStepName =

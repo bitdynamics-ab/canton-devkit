@@ -25,11 +25,15 @@ func UpCommand(knownProfiles []string) *cobra.Command {
 		Long: fmt.Sprintf(`Start a Canton LocalNet instance backed by Splice LocalNet.
 
 --file (-f) starts the validators and synchronizers that a LocalNet config
-file declares. Write one with 'localnet config init', or name a built-in one:
+file declares, and creates its parties, users, balances, packages and
+vetting. Write a file with 'localnet config init', or name a built-in one:
 default or multi-sync. An existing file or folder with that name is used
 instead of the built-in. Without a name argument or --name, the instance
-takes the file's name. The parties, users, balances and packages in the file
-are not created yet.
+takes the file's name.
+
+Only what is missing is created. If something cannot be created, the
+containers keep running; fix the cause and run up again. Daml projects in
+the file are built with dpm or daml before any container starts.
 
 The instance keeps a copy of the file, and later runs of up and start use it.
 Changes to the file that need a restart or a new ledger are listed and
@@ -38,10 +42,12 @@ refused.
 Exit codes:
   0  Success
   1  Invalid arguments / unsupported version / a LocalNet config file that is
-     not valid or changes what up cannot apply
+     not valid or changes what up cannot apply / a package that cannot be
+     built or read
   2  Docker preflight failure, or a port the instance needs is in use
   3  Timeout / interrupted
-  4  Runtime failure (fetch, compose-up, health check)
+  4  Runtime failure (fetch, compose-up, health check, creating what the
+     LocalNet config file declares)
 
 Supported Splice versions: %s
 "latest" resolves to %s.`,

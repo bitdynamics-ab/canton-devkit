@@ -4,6 +4,7 @@ import {
   INITIAL_STATE,
   parseEventId,
   reducer,
+  visibleSteps,
   useCreateProgress,
 } from "./useCreateProgress";
 import type { CreateProgressEvent } from "../api";
@@ -176,6 +177,16 @@ describe("useCreateProgress reducer", () => {
     // identical times the reducer should preserve the first.
     const t2 = reducer(t1, { kind: "warn", message: "second" });
     expect(t2.startedAt).toBe(firstStamp);
+  });
+});
+
+describe("visibleSteps", () => {
+  it("shows the config steps only when the run reaches them", () => {
+    expect(visibleSteps(INITIAL_STATE)).not.toContain("apply_config");
+    const applying = reducer(INITIAL_STATE, { kind: "step.started", step: "apply_config" } as CreateProgressEvent);
+    expect(visibleSteps(applying)).toContain("apply_config");
+    expect(visibleSteps(applying)).not.toContain("build_packages");
+    expect(visibleSteps(applying)).toContain("wait_healthy");
   });
 });
 

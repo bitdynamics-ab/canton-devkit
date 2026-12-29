@@ -19,6 +19,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/spf13/cobra"
@@ -72,7 +73,7 @@ Exit codes:
 					"dar watch: no daml.yaml in %s — pass --project\n", proj)
 				return exitcode.AsExitError(exitcode.ExitUserError)
 			}
-			tool, err := pickBuilder(builder)
+			tool, err := darbuild.Tool(builder)
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
 				return exitcode.AsExitError(exitcode.ExitUserError)
@@ -230,7 +231,7 @@ func buildAndUploadWithPublish(
 func runBuildCtx(ctx context.Context, tool, project string, stderr io.Writer) (string, error) {
 	c := exec.CommandContext(ctx, tool, "build")
 	c.Dir = project
-	c.Env = buildEnv()
+	c.Env = darbuild.Env()
 	c.Stderr = stderr
 	if err := c.Run(); err != nil {
 		return "", err

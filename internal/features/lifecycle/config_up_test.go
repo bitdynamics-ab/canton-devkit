@@ -55,6 +55,11 @@ func (u *configUp) Up(context.Context) error {
 
 func upWithConfig(t *testing.T, yaml string, change func(*UpOptions)) (*configUp, int, string) {
 	t.Helper()
+	return upWithConfigContext(context.Background(), t, yaml, change)
+}
+
+func upWithConfigContext(ctx context.Context, t *testing.T, yaml string, change func(*UpOptions)) (*configUp, int, string) {
+	t.Helper()
 	projectDir := fakeSpliceProject(t)
 	u := &configUp{}
 	opts := &UpOptions{
@@ -75,7 +80,7 @@ func upWithConfig(t *testing.T, yaml string, change func(*UpOptions)) (*configUp
 		change(opts)
 	}
 	var out bytes.Buffer
-	code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, opts)
+	code := RunUp(ctx, &progress.TextProgress{OutW: &out, ErrW: &out}, opts)
 	return u, code, out.String()
 }
 
@@ -181,7 +186,7 @@ func TestUpWithConfig_ChangesToAStartedInstance(t *testing.T) {
 			digest := readLab(t).Topology.ConfigDigest
 			u, code, out := upWithConfig(t, strings.Replace(bankConfig, tc.old, tc.new, 1), nil)
 			if tc.refused == "" {
-				if code != exitcode.ExitSuccess || !strings.Contains(out, "does not create the parties") {
+				if code != exitcode.ExitSuccess || !strings.Contains(out, "LocalNet config: 1 created.") {
 					t.Errorf("up = %d\n%s", code, out)
 				}
 				return

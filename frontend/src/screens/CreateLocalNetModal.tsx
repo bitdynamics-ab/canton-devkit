@@ -3,7 +3,6 @@ import {
   ApiError,
   PreflightFailedError,
   STEP_LABELS,
-  STEP_ORDER,
   cancelInstanceUp,
   createInstance,
   fetchPreflight,
@@ -21,6 +20,7 @@ import {
   type ProgressState,
   type StepState,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 
 const NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -790,7 +790,7 @@ function ProgressBody({
         </div>
       ))}
       <div style={{ marginTop: 8 }}>
-        {STEP_ORDER.map((step) => (
+        {visibleSteps(progress).map((step) => (
           <StepRow
             key={step}
             label={STEP_LABELS[step]}

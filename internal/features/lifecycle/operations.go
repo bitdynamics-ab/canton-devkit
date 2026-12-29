@@ -10,6 +10,8 @@ var (
 	stepStartServices  = progress.Step{Name: "start_services", Label: "Starting services", ShownInText: true}
 	stepWaitHealthy    = progress.Step{Name: "wait_healthy", Label: "Waiting for services to become healthy", ShownInText: true}
 	stepCaptureJWTs    = progress.Step{Name: "capture_jwts", Label: "Capturing JWTs · registering endpoints"}
+	stepBuildPackages  = progress.Step{Name: "build_packages", Label: "Building the packages of the LocalNet config", ShownInText: true}
+	stepApplyConfig    = progress.Step{Name: "apply_config", Label: "Creating parties, balances and packages", ShownInText: true}
 	stepStopServices   = progress.Step{Name: "stop_services", Label: "Stopping services"}
 )
 
@@ -17,11 +19,13 @@ var upOperation = progress.Operation{Name: "up", Steps: []progress.Step{
 	stepResolveVersion,
 	stepAcquireLock,
 	progress.StepPreflight,
+	stepBuildPackages,
 	stepFetchSplice,
 	stepPersistState,
 	stepStartServices,
 	stepWaitHealthy,
 	stepCaptureJWTs,
+	stepApplyConfig,
 }}
 
 var downOperation = progress.Operation{Name: "down", Steps: []progress.Step{progress.StepPreflight, stepStopServices}}

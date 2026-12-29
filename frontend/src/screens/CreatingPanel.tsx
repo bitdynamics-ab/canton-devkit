@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   STEP_LABELS,
-  STEP_ORDER,
   cancelInstanceUp,
   removeInstance,
   type StepName,
@@ -14,6 +13,7 @@ import {
   type ProgressState,
   type StepState,
   useCreateProgress,
+  visibleSteps,
 } from "./useCreateProgress";
 
 // Shown when the selected instance is status="creating". Renders live SSE
@@ -84,11 +84,12 @@ export function CreatingPanel({ name, splice, ports, onRefresh }: Props) {
     }
   }
 
-  const total = STEP_ORDER.length;
-  const doneCount = STEP_ORDER.filter(
+  const steps = visibleSteps(progress);
+  const total = steps.length;
+  const doneCount = steps.filter(
     (s) => progress.perStep[s as StepName].status === "done",
   ).length;
-  const hasActive = STEP_ORDER.some(
+  const hasActive = steps.some(
     (s) => progress.perStep[s as StepName].status === "active",
   );
   const stepNum = Math.min(total, doneCount + (hasActive ? 1 : 0));
@@ -175,7 +176,7 @@ function StepsCard({
         </span>
       </div>
       <div style={{ padding: "4px 14px 8px" }}>
-        {STEP_ORDER.map((step) => (
+        {visibleSteps(progress).map((step) => (
           <StepRow
             key={step}
             label={STEP_LABELS[step as StepName]}
