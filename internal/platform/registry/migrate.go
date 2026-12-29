@@ -25,7 +25,7 @@ func ensureV2(s *State) {
 	if s.HostBinding == nil {
 		s.HostBinding = &HostBinding{Mode: HostBindingLoopback}
 	}
-	s.Topology.SyncBuiltinParticipants(s.Ports, s.Credentials)
+	s.Topology.SyncParticipants(s.Ports, s.Credentials)
 }
 
 func backupV1(dir, statePath string) error {

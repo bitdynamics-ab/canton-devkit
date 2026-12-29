@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
@@ -15,6 +16,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -25,7 +27,7 @@ import (
 
 func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, upBodyMax)
+		r.Body = http.MaxBytesReader(w, r.Body, createBodyMax)
 
 		var req types.CreateInstanceRequest
 		dec := json.NewDecoder(r.Body)
@@ -36,13 +38,23 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 				httpjson.WriteErrorWithCode(w, http.StatusRequestEntityTooLarge,
 					httpjson.ErrCodeRequestTooLarge,
 					"request body too large",
-					"the create-instance body should be tiny — check you didn't paste binary data")
+					"the request, with its LocalNet config, is limited to 256 KiB")
 				return
 			}
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
 				"invalid request body",
-				"the body must be JSON: {\"name\":\"<dns-label>\", \"version\":\"<tag>\"?}")
+				"the body must be JSON: {\"name\":\"<dns-label>\", \"version\":\"<tag>\"?, \"config_yaml\":\"<LocalNet config>\"?}")
+			return
+		}
+
+		if req.Name == "" && req.ConfigYAML != "" {
+			req.Name = localnetconfig.InstanceName([]byte(req.ConfigYAML))
+		}
+		if req.ConfigBaseDir != "" && !filepath.IsAbs(req.ConfigBaseDir) {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
+				"config_base_dir must be an absolute path")
 			return
 		}
 
@@ -77,8 +89,21 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 			return
 		}
 
-		if gateVersion, ok := resolveForGate(r.Context(), req.Version, req.AllowUncurated); ok {
-			report := runPreflightForVersion(r.Context(), gateVersion)
+		opts := upOptionsFromRequest(req, knownProfiles)
+		run, err := loadConfig(opts, nil)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
+				httpjson.ErrCodeInvalidRequest,
+				"the LocalNet config cannot be used: "+err.Error())
+			return
+		}
+		version := req.Version
+		if run != nil {
+			version = run.plan.SpliceVersion
+		}
+
+		if gateVersion, ok := resolveForGate(r.Context(), version, req.AllowUncurated); ok {
+			report := runPreflightForVersion(r.Context(), gateVersion, run.memory())
 			if !report.OK {
 				w.Header().Set("X-Preflight-Failed", "1")
 				httpjson.WriteJSON(w, http.StatusUnprocessableEntity, report)
@@ -87,7 +112,7 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 		} else if !req.AllowUncurated {
 			httpjson.WriteErrorWithCode(w, http.StatusBadRequest,
 				httpjson.ErrCodeInvalidRequest,
-				"unknown splice version: "+req.Version,
+				"unknown splice version: "+version,
 				"call GET /api/splice/versions for the curated list, or set allow_uncurated to bypass")
 			return
 		}
@@ -136,8 +161,6 @@ func handleCreate(hub *stream.Hub, knownProfiles []string) http.HandlerFunc {
 				return
 			}
 		}
-
-		opts := upOptionsFromRequest(req, knownProfiles)
 
 		go func() {
 			defer cancelJob()
