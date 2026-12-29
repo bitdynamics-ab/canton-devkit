@@ -64,14 +64,15 @@ func TestRun(t *testing.T) {
 			n.Users["alice"] = &networktest.User{Primary: "alice::bank"}
 			n.Wallets["alice"] = big.NewRat(1000, 1)
 		}, Warn, "an existing user keeps its primary party"},
-		"no wallet":              {func(n *networktest.Node, _ []string) { clear(n.Wallets) }, Fail, "has no wallet"},
-		"spent":                  {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(5, 1) }, Warn, "holds 5 Amulet, less than the declared 1000"},
-		"earned":                 {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(5000, 1) }, Pass, ""},
-		"no package":             {func(n *networktest.Node, _ []string) { clear(n.Packages) }, Fail, "assets.dar is not uploaded"},
-		"dependency not vetted":  {func(n *networktest.Node, ids []string) { delete(n.Vetted["global::id"], ids[1]) }, Fail, "vetting assets on global on bank: 1 packages are not vetted"},
-		"vetted somewhere else":  {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[0]: true} }, Warn, "vetted, but the file does not declare it"},
-		"only a dependency else": {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[1]: true} }, Pass, ""},
-		"unreadable balance":     {func(n *networktest.Node, _ []string) { n.Fail["Balance"] = []error{errors.New("boom")} }, Fail, "balance alice on bank: boom"},
+		"no wallet":               {func(n *networktest.Node, _ []string) { clear(n.Wallets) }, Fail, "has no wallet"},
+		"spent":                   {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(5, 1) }, Warn, "holds 5 Amulet, less than the declared 1000"},
+		"spent to almost nothing": {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(1, 1_000_000) }, Warn, "holds 0.000001 Amulet, less than the declared 1000"},
+		"earned":                  {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(5000, 1) }, Pass, ""},
+		"no package":              {func(n *networktest.Node, _ []string) { clear(n.Packages) }, Fail, "assets.dar is not uploaded"},
+		"dependency not vetted":   {func(n *networktest.Node, ids []string) { delete(n.Vetted["global::id"], ids[1]) }, Fail, "vetting assets on global on bank: 1 packages are not vetted"},
+		"vetted somewhere else":   {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[0]: true} }, Warn, "vetted, but the file does not declare it"},
+		"only a dependency else":  {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[1]: true} }, Pass, ""},
+		"unreadable balance":      {func(n *networktest.Node, _ []string) { n.Fail["Balance"] = []error{errors.New("boom")} }, Fail, "balance alice on bank: boom"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			plan, bank, net, ids := applied(t)

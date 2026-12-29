@@ -222,7 +222,7 @@ func (r *run) balance(ctx context.Context, n *node, p types.LocalNetConfigPartyP
 	if err != nil {
 		return "", err
 	}
-	held := strings.TrimSuffix(strings.TrimRight(balance.FloatString(4), "0"), ".")
+	held := strings.TrimSuffix(strings.TrimRight(balance.FloatString(10), "0"), ".")
 	if !provision.Reached(balance, target) {
 		return "", differs("holds %s Amulet, less than the declared %s", held, p.Amulets)
 	}
