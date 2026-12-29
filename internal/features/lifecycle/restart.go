@@ -118,7 +118,7 @@ func RunRestart(ctx context.Context, out io.Writer, errw io.Writer, opts *Restar
 
 	if err := runner.Restart(ctx, opts.Services...); err != nil {
 		if ctx.Err() != nil {
-			_, _ = fmt.Fprintln(errw, "Interrupted during docker compose restart — retry once the host is idle")
+			_, _ = fmt.Fprintln(errw, "Interrupted while restarting — retry once the host is idle")
 			return exitcode.ExitTimeout
 		}
 		_, _ = fmt.Fprintf(errw,
