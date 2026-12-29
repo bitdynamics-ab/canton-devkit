@@ -131,6 +131,12 @@ func TestValidateValidators(t *testing.T) {
 			`error validators[2].name: "app-sequencer" is reserved for a Canton node that Splice LocalNet runs`,
 			`error validators[3].name: "app-mediator" is reserved for a Canton node that Splice LocalNet runs`,
 		}},
+		{"names of the Canton console", "validators: [{name: participants}, {name: utils}, {name: sys}]\n", []string{
+			`error validators[0].name: "participants" is reserved for the Canton console`,
+			`error validators[1].name: "utils" is reserved for the Canton console`,
+			`error validators[2].name: "sys" is reserved for the Canton console`,
+		}},
+		{"names close to those of the Canton console", "validators: [{name: util}, {name: node}, {name: health-a}]\n", nil},
 		{"a synchronizer's Canton nodes", "dedicatedSynchronizers: {s1: {}, long: {alias: s2}}\nvalidators: [{name: s1-sequencer, synchronizers: [{name: s1}, {name: long}]}, {name: s2-mediator}, {name: s3-mediator}]\n", []string{
 			`error validators[0].name: "s1-sequencer" is the name of a Canton node that synchronizer "s1" runs`,
 			`error validators[1].name: "s2-mediator" is the name of a Canton node that synchronizer "long" runs`,

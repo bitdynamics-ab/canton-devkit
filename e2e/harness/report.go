@@ -53,7 +53,7 @@ func (r Report) write(dir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "coverage-"+r.Journey+".json"), append(data, '\n'), 0o644)
+	return os.WriteFile(filepath.Join(dir, "coverage-"+r.Journey+"-"+r.SpliceVersion+".json"), append(data, '\n'), 0o644)
 }
 
 func ReadReports(dir string) ([]Report, error) {

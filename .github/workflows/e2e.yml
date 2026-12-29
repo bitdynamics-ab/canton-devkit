@@ -49,6 +49,8 @@ jobs:
     if: needs.decide.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Check out repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -79,6 +81,14 @@ jobs:
           cp SURFACE.txt packaging/component.yaml.tmpl scripts/ci/measure-resources.sh bin/
           tar -czf e2e-build.tgz -C bin .
 
+      - name: Choose journeys and Splice releases
+        id: matrix
+        env:
+          LINES_TO_COVER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '2' || '1' }}
+        run: |
+          matrix="$(go run ./e2e/matrix -lines "$LINES_TO_COVER")"
+          echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
+
       - name: Upload build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -87,32 +97,13 @@ jobs:
           retention-days: 1
 
   journey:
-    name: ${{ matrix.journey }}
+    name: ${{ matrix.name }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - journey: lifecycle-cli
-            suite: lifecycle
-            test: TestLifecycleCLI
-          - journey: lifecycle-web
-            suite: lifecycle
-            test: TestLifecycleWeb
-          - journey: observability-shared
-            suite: observability
-            test: TestObservabilityShared
-          - journey: dpm-project
-            suite: dpm
-            test: TestDPMProject
-          - journey: dar
-            suite: dar
-            test: TestDAR
-          - journey: token
-            suite: token
-            test: TestToken
+      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
       - name: Download build
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
@@ -135,6 +126,7 @@ jobs:
         env:
           DEVKIT_E2E_COMPONENT: ${{ github.workspace }}/devkit/component.yaml.tmpl
           DEVKIT_E2E_OUT: ${{ github.workspace }}/out
+          DEVKIT_E2E_SPLICE_VERSION: ${{ matrix.splice }}
           SUITE: ${{ matrix.suite }}
           TEST: ${{ matrix.test }}
         run: |
@@ -147,14 +139,14 @@ jobs:
       - name: Report resources
         if: always()
         env:
-          JOURNEY: ${{ matrix.journey }}
+          JOURNEY: ${{ matrix.name }}
         run: devkit/measure-resources.sh report "$JOURNEY" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: e2e-coverage-${{ matrix.journey }}
+          name: e2e-coverage-${{ matrix.name }}
           path: out/coverage-*.json
           if-no-files-found: error
           retention-days: 3
@@ -163,7 +155,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: e2e-logs-${{ matrix.journey }}
+          name: e2e-logs-${{ matrix.name }}
           path: out/*.log
           retention-days: 3
 
