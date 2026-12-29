@@ -126,7 +126,9 @@ Notes:
 
 A LocalNet config file declares the validators and synchronizers of a
 LocalNet, and its parties, users, balances and packages. `up -f` starts the
-network, creates what the file declares, and checks the result:
+network, creates what the file declares, and checks the result.
+[LocalNet config files](localnet-config.md) takes you through a first file and
+lists every key.
 
 ```bash
 canton-devkit localnet config init            # writes localnet.yaml
