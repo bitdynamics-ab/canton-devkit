@@ -19,6 +19,7 @@ type Container struct {
 	Health    string
 	StartedAt time.Time
 	OOMKilled bool
+	ExitCode  int
 }
 
 type Project struct {
@@ -59,6 +60,7 @@ func (p Project) Containers() map[string]Container {
 			Status    string
 			StartedAt time.Time
 			OOMKilled bool
+			ExitCode  int
 			Health    *struct{ Status string }
 		}
 		Config struct{ Labels map[string]string }
@@ -70,6 +72,7 @@ func (p Project) Containers() map[string]Container {
 			ID: c.ID, Name: strings.TrimPrefix(c.Name, "/"),
 			Service: c.Config.Labels["com.docker.compose.service"], Image: c.Image,
 			Status: c.State.Status, StartedAt: c.State.StartedAt, OOMKilled: c.State.OOMKilled,
+			ExitCode: c.State.ExitCode,
 		}
 		if c.State.Health != nil {
 			container.Health = c.State.Health.Status
@@ -103,11 +106,17 @@ func (p Project) RequireAll(status string) map[string]Container {
 	return containers
 }
 
-func (p Project) RequireHealthy(timeout time.Duration) map[string]Container {
+func (p Project) RequireHealthy(timeout time.Duration, oneShots ...string) map[string]Container {
 	p.h.Helper()
 	var containers map[string]Container
 	p.h.Eventually(timeout, "every container is healthy", func() error {
 		containers = p.Containers()
+		for _, service := range oneShots {
+			if c := containers[service]; c.Status != "exited" || c.ExitCode != 0 {
+				return fmt.Errorf("one-shot container %s: status=%q exit=%d", service, c.Status, c.ExitCode)
+			}
+			delete(containers, service)
+		}
 		return unhealthy(containers)
 	})
 	return containers
