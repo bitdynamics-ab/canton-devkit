@@ -36,6 +36,9 @@ alias), grant the role's user act/read-as rights, and record the alias.
 The alias then resolves transparently in token commands and appears in the
 balance matrix and activity feed.
 
+The party is added to every synchronizer that the validator is connected
+to, like the parties of a LocalNet config file.
+
 --endpoint is optional: empty auto-resolves from the instance, like the
 Web UI party manager.`,
 		Args: cobra.ExactArgs(1),
