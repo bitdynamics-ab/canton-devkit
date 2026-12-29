@@ -29,17 +29,17 @@ type FaucetOptions struct {
 }
 
 func defaultFaucetSource(ctx context.Context, opts FaucetOptions) (string, error) {
-	fallback := roleOrDefault(opts.Role)
+	fallback := roleOrDefault(opts.Instance, opts.Role)
 	endpoint := opts.Endpoint
 	if endpoint == "" {
-		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Role))
+		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Instance, opts.Role))
 	}
 	if endpoint == "" {
 		return fallback, nil
 	}
 	ref := instrumentRefOrRaw(opts.Instance, opts.Instrument)
 	sum, err := RunInstrumentSummary(ctx, BalanceOptions{
-		Instance: opts.Instance, Role: roleOrDefault(opts.Role), Insecure: opts.Insecure,
+		Instance: opts.Instance, Role: roleOrDefault(opts.Instance, opts.Role), Insecure: opts.Insecure,
 		Endpoint: endpoint, Instrument: ref.InstrumentID,
 	})
 	if err != nil {
@@ -54,7 +54,7 @@ func defaultFaucetSource(ctx context.Context, opts FaucetOptions) (string, error
 }
 
 func noFaucetSourceError(opts FaucetOptions, ref registry.TokenRef) error {
-	role := roleOrDefault(opts.Role)
+	role := roleOrDefault(opts.Instance, opts.Role)
 	if ref.InstrumentID != amuletSymbol {
 		return fmt.Errorf("%w: no party on %s holds %s yet. Mint some with `localnet token mint`, then run the faucet again",
 			ErrNoFaucetSource, role, opts.Instrument)

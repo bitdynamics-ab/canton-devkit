@@ -26,6 +26,11 @@ are included.
 --instance alone is enough on a running LocalNet.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			role, err := resolveRole(opts.Instance, opts.Role)
+			if err != nil {
+				return err
+			}
+			opts.Role = role
 			m, err := RunBalanceMatrix(cmd.Context(), opts)
 			if err != nil {
 				return err
@@ -84,7 +89,7 @@ are included.
 	cmd.Flags().StringVar(&opts.Instance, "instance", "", "Instance name. Required.")
 	cmd.Flags().StringVar(&opts.Endpoint, "endpoint", "", "Participant gRPC endpoint (host:port). Defaults to the instance's captured ledger port; set to override which participant the matrix scan dials.")
 	cmd.Flags().StringVar(&opts.Token, "token", "", "Bearer JWT. Empty auto-issues a per-participant token.")
-	validatorflag.Var(cmd.Flags(), &opts.Role, "app-provider", "Validator whose JWT authenticates the scan.")
+	validatorflag.Var(cmd.Flags(), &opts.Role, "", "Validator whose JWT authenticates the scan. Default: the instance's default validator.")
 	cmd.Flags().BoolVar(&opts.Insecure, "insecure", true, "Use plaintext gRPC (LocalNet default).")
 	cmd.Flags().StringVar(&format, "format", "text", "Output format: text or json.")
 	_ = cmd.MarkFlagRequired("instance")

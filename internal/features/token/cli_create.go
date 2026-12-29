@@ -66,7 +66,11 @@ POST /api/tokens.`,
 				}
 			}
 
-			opts.Endpoint = bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			if err != nil {
+				return err
+			}
+			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
 
 			res, err := RunCreate(out, deps, opts)
 			if err != nil {
@@ -98,7 +102,7 @@ POST /api/tokens.`,
 	cmd.Flags().StringVar(&initialSupply, "initial-supply", "", "Initial supply as a decimal string (e.g. \"1000000\" or \"1.5\").")
 	cmd.Flags().StringVar(&issuer, "issuer", "", "Issuer party (id, alias, or role name; the V2 instrument admin). Empty defaults to --validator; a validator name must match --validator.")
 	cmd.Flags().String("endpoint", "", "Participant gRPC endpoint (host:port). When set, create the instrument on-ledger (TokenRules for the issuer); otherwise record locally only.")
-	validatorflag.Var(cmd.Flags(), &role, "app-provider", "Validator whose JWT authenticates the on-ledger create.")
+	validatorflag.Var(cmd.Flags(), &role, "", "Validator whose JWT authenticates the on-ledger create. Default: the instance's default validator.")
 	cmd.Flags().Bool("insecure", true, "Use plaintext gRPC (LocalNet default).")
 	_ = cmd.MarkFlagRequired("instance")
 	return cmd
