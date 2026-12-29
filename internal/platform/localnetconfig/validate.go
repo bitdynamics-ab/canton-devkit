@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 type ValidateEnv struct {
@@ -98,7 +99,7 @@ func (v *validation) spliceVersion() {
 		return
 	}
 	if major := SpliceMajor(tag); line.Major != major {
-		v.warnf("spliceVersion", CodeUnqualified, "DevKit does not know Splice %s yet and uses the node settings of Splice %s, so the LocalNet may not start", major, line.Major)
+		v.warnf("spliceVersion", CodeUnqualified, "%s", splice.UnknownLineWarning(major, line.Major))
 		return
 	}
 	if !slices.Contains(qualifiedVersions, tag) {
