@@ -245,6 +245,28 @@ func TestApply_AnExistingUserKeepsItsPrimaryParty(t *testing.T) {
 	}
 }
 
+func TestApply_ExplainsAChangeWithoutANewVersion(t *testing.T) {
+	const other = "1753c59e969ae6ad6e3730b7dd3a85252fade309ec36a5cdb19145c511123956"
+	refused := func(id string) error {
+		return status.Errorf(codes.InvalidArgument, "KNOWN_PACKAGE_VERSION(8,80a997a0): Tried to vet two packages with the same name and version: %s (assets v1.0.0) and %s (assets v1.0.0).", id, other)
+	}
+	f := newFixture(t, lab)
+	f.bank.Fail["VetPackages"] = []error{refused(f.packages[0])}
+	_, err := f.apply()
+	const want = "vetting of assets for settlement on bank: assets 1.0.0 has changed, but the LocalNet already uses another assets 1.0.0. Raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it (KNOWN_PACKAGE_VERSION)"
+	if err == nil || err.Error() != want || status.Code(errors.Unwrap(errors.Unwrap(err))) != codes.InvalidArgument {
+		t.Errorf("err = %v", err)
+	}
+
+	for name, unknown := range map[string]error{"another package": refused(other), "another refusal": status.Error(codes.InvalidArgument, "INVALID_ARGUMENT: "+f.packages[0])} {
+		f := newFixture(t, lab)
+		f.bank.Fail["VetPackages"] = []error{unknown}
+		if _, err := f.apply(); !errors.Is(err, unknown) || !strings.Contains(err.Error(), unknown.Error()) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
 func TestPrepare(t *testing.T) {
 	dir := t.TempDir()
 	write := func(path, content string) {
