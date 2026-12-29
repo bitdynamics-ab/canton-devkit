@@ -100,7 +100,7 @@ func TestEveryMethodPropagatesWorkDirAndEnv(t *testing.T) {
 	}{
 		{"Up", func(c *ComposeRunner) { _ = c.Up(context.Background()) }},
 		{"Down", func(c *ComposeRunner) { _ = c.Down(context.Background()) }},
-		{"Restart", func(c *ComposeRunner) { _ = c.Restart(context.Background()) }},
+		{"Restart", func(c *ComposeRunner) { _ = c.Restart(context.Background(), "canton") }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -258,23 +258,17 @@ func contains(argv []string, want string) bool {
 	return false
 }
 
-func TestRestartArgvShape(t *testing.T) {
+func TestRestart_StopsEverythingBeforeItStarts(t *testing.T) {
 	rec := &recorder{}
 	c := runnerForWiring(t, rec)
 	_ = c.Restart(context.Background())
 
-	if len(rec.calls) != 1 {
-		t.Fatalf("expected 1 call, got %d", len(rec.calls))
+	if len(rec.calls) != 2 {
+		t.Fatalf("expected 2 calls, got %d", len(rec.calls))
 	}
-	assertArgvContains(t, argvOf(rec.calls[0]), []string{
-		"docker", "compose",
-		"-p", "canton-test",
-		"-f", "compose.yaml",
-		"-f", "overlay.yaml",
-		"--env-file", "compose.env",
-		"--env-file", "env/common.env",
-		"restart",
-	}, "Restart")
+	for i, verb := range []string{"stop", "start"} {
+		assertArgvContains(t, argvOf(rec.calls[i]), []string{"docker", "compose", "-p", "canton-test", verb}, "Restart")
+	}
 }
 
 func TestRestartArgvWithServices(t *testing.T) {

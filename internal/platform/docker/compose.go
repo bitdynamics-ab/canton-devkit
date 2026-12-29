@@ -491,6 +491,12 @@ func (c *ComposeRunner) Unpause(ctx context.Context) error {
 }
 
 func (c *ComposeRunner) Restart(ctx context.Context, services ...string) error {
+	if len(services) == 0 {
+		if err := c.StopContainers(ctx); err != nil {
+			return err
+		}
+		return c.Start(ctx)
+	}
 	args := append(c.composeBase(), "restart")
 	args = append(args, services...)
 	cmd := c.command(ctx, args...)
