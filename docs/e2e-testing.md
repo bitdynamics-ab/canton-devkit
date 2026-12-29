@@ -62,8 +62,8 @@ set, a missing tool fails the journey.
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs each journey
 on its own GitHub-hosted runner:
 
-- nightly, and on demand, on the newest patch of the two newest
-  Splice release lines
+- nightly, on demand, and before each release, on the newest patch of the two
+  newest Splice release lines
 - on PRs that change `e2e/`, `packaging/`, or `internal/` (except tests, `testdata/`, and Markdown)
 - on any PR with the `run-e2e` label
 

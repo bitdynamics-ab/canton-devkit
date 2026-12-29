@@ -1,0 +1,7 @@
+# Commands, aliases, flags, compose profiles and HTTP routes removed on purpose.
+# CI fails when an entry leaves SURFACE.txt and is not listed here. One per line:
+#   canton-devkit localnet example
+#   canton-devkit localnet example alias ex
+#   canton-devkit localnet example --flag
+#   profile example
+#   GET /api/example

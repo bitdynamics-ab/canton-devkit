@@ -44,6 +44,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 2
 
       - name: Set up Go
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
@@ -58,6 +60,12 @@ jobs:
 
       - name: Test
         run: go test ./...
+
+      - name: Check for removed commands, flags and routes
+        if: github.event_name == 'pull_request'
+        run: |
+          git show HEAD^1:SURFACE.txt > "$RUNNER_TEMP/base-surface.txt"
+          go run ./scripts/dune/surface -removed-since "$RUNNER_TEMP/base-surface.txt"
 
   mockup-syntax:
     name: Mockup JSX syntax
