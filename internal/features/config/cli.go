@@ -88,7 +88,7 @@ func runValidate(out, errw io.Writer, file, format string, opts localnetconfig.C
 		_, _ = fmt.Fprintln(errw, err)
 		return exitcode.ExitUserError
 	}
-	opts.Dirs, opts.Project = fileDirs(file), localnetconfig.CurrentProject()
+	opts.Dirs, opts.Project = localnetconfig.FileDirs(file), localnetconfig.CurrentProject()
 	report := localnetconfig.Check(data, opts)
 	if format == "json" {
 		enc := json.NewEncoder(out)
@@ -152,7 +152,7 @@ func runPlan(out, errw io.Writer, file, format, name string) int {
 		_, _ = fmt.Fprintln(errw, err)
 		return exitcode.ExitUserError
 	}
-	dirs := fileDirs(file)
+	dirs := localnetconfig.FileDirs(file)
 	report := planReport(data, name, dirs)
 	if format == "json" {
 		enc := json.NewEncoder(out)
@@ -339,15 +339,6 @@ func vetRows(cells []types.LocalNetConfigVetCell) [][]string {
 		rows = append(rows, []string{c.Package, c.Synchronizer, c.Node})
 	}
 	return rows
-}
-
-func fileDirs(file string) []string {
-	abs, _ := filepath.Abs(file)
-	dirs := []string{filepath.Dir(abs)}
-	if cwd, err := os.Getwd(); err == nil && cwd != dirs[0] {
-		dirs = append(dirs, cwd)
-	}
-	return dirs
 }
 
 func formatIssue(file string, issue types.LocalNetConfigIssue) string {

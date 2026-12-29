@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network/networktest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
@@ -23,9 +26,12 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 
-	runPreflightForVersion = func(_ context.Context, _ splice.Version) types.PreflightReport {
+	runPreflightForVersion = func(_ context.Context, _ splice.Version, _ types.LocalNetConfigMemory) types.PreflightReport {
 		return types.PreflightReport{SchemaVersion: types.SchemaVersion, OK: true}
 	}
+
+	openConfigNetwork = func(s *registry.State) configNetwork { return fakeNetwork(s) }
+	configRetry = networktest.Retry
 
 	runUp = func(context.Context, progress.Progress, *UpOptions) int {
 		return exitcode.ExitSuccess
@@ -34,4 +40,15 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	_ = os.RemoveAll(root)
 	os.Exit(code)
+}
+
+var fakeNetworks sync.Map
+
+func fakeNetwork(s *registry.State) networktest.Network {
+	net := networktest.Network{}
+	for _, p := range s.Topology.Participants {
+		net[p.Name] = networktest.New(p.Name, p.Synchronizers...)
+	}
+	kept, _ := fakeNetworks.LoadOrStore(s.DataDir, net)
+	return kept.(networktest.Network)
 }

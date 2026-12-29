@@ -32,7 +32,7 @@ func (f *connectFlags) register(cmd *cobra.Command) {
 		"PEM-encoded CA bundle for TLS verification (when --insecure=false).")
 	cmd.Flags().StringVar(&f.Instance, "instance", "",
 		"DevKit LocalNet instance name")
-	validatorflag.Var(cmd.Flags(), &f.Role, "app-provider", "Validator within --instance.")
+	validatorflag.Var(cmd.Flags(), &f.Role, "", "Validator within --instance. Default: the instance's default validator.")
 	cmd.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "name" {
 			name = "instance"

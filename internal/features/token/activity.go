@@ -193,9 +193,7 @@ func RunActivityResult(ctx context.Context, opts BalanceOptions) (ActivityResult
 	if limit <= 0 {
 		limit = 50
 	}
-	if opts.Role == "" {
-		opts.Role = DefaultRole
-	}
+	opts.Role = roleOrDefault(opts.Instance, opts.Role)
 	withResolution := func(res ActivityResult) ActivityResult {
 		res.Endpoint = opts.Endpoint
 		res.Role = opts.Role

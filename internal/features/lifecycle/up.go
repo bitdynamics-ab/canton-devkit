@@ -20,6 +20,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/preflight"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -48,6 +49,8 @@ type UpOptions struct {
 
 	PortBase int
 
+	Config *localnetconfig.Input
+
 	SkipPreflight bool
 
 	FetchFn   func(ctx context.Context, v splice.Version, cacheRoot string, out io.Writer) (string, error)
@@ -55,7 +58,7 @@ type UpOptions struct {
 }
 
 func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []string) *UpOptions {
-	return &UpOptions{
+	opts := &UpOptions{
 		Name:              req.Name,
 		Version:           req.Version,
 		AllowUncurated:    req.AllowUncurated,
@@ -64,6 +67,13 @@ func upOptionsFromRequest(req types.CreateInstanceRequest, knownProfiles []strin
 		PortBase:          req.PortBase,
 		ObservabilityMode: ObservabilityMode(req.ObservabilityMode),
 	}
+	if req.ConfigYAML != "" {
+		opts.Config = &localnetconfig.Input{YAML: []byte(req.ConfigYAML), Project: localnetconfig.CurrentProject()}
+		if req.ConfigBaseDir != "" {
+			opts.Config.Dirs = []string{req.ConfigBaseDir}
+		}
+	}
+	return opts
 }
 
 func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
@@ -87,7 +97,18 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FailStep(stepResolveVersion, unreadableStateRefusal(opts.Name), readErr)
 		return exitcode.ExitUserError
 	}
+	run, err := loadConfig(opts, existing)
+	if err != nil {
+		prog.FailStep(stepResolveVersion, err.Error(), nil)
+		return exitcode.ExitUserError
+	}
 	req := versionRequestFor(opts, existing)
+	if run != nil {
+		for _, w := range run.warnings {
+			prog.Warn(w)
+		}
+		req = run.versionRequest(opts, existing)
+	}
 	version, fromUpstream, err := splice.ResolveOrUpstream(ctx, req.tag, req.allowUncurated)
 	if err != nil {
 		prog.FailStep(stepResolveVersion, err.Error(), nil)
@@ -138,11 +159,20 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		return exitcode.ExitUserError
 	}
 	defer release()
+	prior, rerr := registry.Read(opts.Name)
+	if run != nil && !sameConfig(existing, prior) {
+		prog.FailStep(stepAcquireLock, fmt.Sprintf("instance %q changed while up was starting; run up again", opts.Name), nil)
+		return exitcode.ExitUserError
+	}
 	prog.FinishStep(stepAcquireLock, "")
 
-	if prior, rerr := registry.Read(opts.Name); rerr == nil {
+	if rerr == nil {
 		if len(opts.Profiles) == 0 {
-			if optIns := subtractProfiles(savedProfiles(prior), adapter.Profiles()); len(optIns) > 0 {
+			managed := adapter.Profiles()
+			if run != nil {
+				managed = append(managed, registry.TopologyProfileMultiSync)
+			}
+			if optIns := subtractProfiles(savedProfiles(prior), managed); len(optIns) > 0 {
 				opts.Profiles = optIns
 				prog.Warn(fmt.Sprintf(
 					"re-enabling profiles from the previous up of %q: %s "+
@@ -160,8 +190,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		report := docker.RunPreflight(ctx, docker.Options{
 			DataDir:                registry.Root(),
 			MinDiskBytes:           docker.DefaultMinDiskBytes,
-			MinMemoryBytes:         splice.MinMemoryFor(version),
-			RecommendedMemoryBytes: splice.RecommendedMemoryFor(version),
+			MinMemoryBytes:         max(splice.MinMemoryFor(version), run.memory().MinBytes),
+			RecommendedMemoryBytes: max(splice.RecommendedMemoryFor(version), run.memory().RecommendedBytes),
 		})
 		telemetry.RecordDocker(report.DockerEngine, report.ComposeVersion)
 		report.Write(prog.Out())
@@ -172,6 +202,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			return exitcode.ExitPreflightFail
 		}
 		prog.FinishStep(progress.StepPreflight, "")
+	}
+
+	if rerr == nil && refuseRunning(ctx, prog, prior) {
+		return exitcode.ExitUserError
+	}
+
+	if code := run.preparePackages(ctx, prog); code != exitcode.ExitSuccess {
+		return code
 	}
 
 	prog.StartStep(stepFetchSplice, "")
@@ -198,20 +236,6 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	var priorParties map[string]registry.PartyRef
 	var priorTokens map[string]registry.TokenRef
 	if prior, err := registry.Read(opts.Name); err == nil {
-		if prior.Status == registry.StatusRunning || runsDespitePartial(ctx, prior) {
-			live, probeErr := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
-			if probeErr != nil || live {
-				prog.FailStep(stepPersistState, fmt.Sprintf(
-					"instance %q is already running — stop it first with "+
-						"`localnet down %s`, or bounce it with `localnet restart %s`",
-					opts.Name, opts.Name, opts.Name), probeErr)
-				return exitcode.ExitUserError
-			}
-			prog.Warn(fmt.Sprintf(
-				"registry says %q is running, but Docker has no running containers "+
-					"for project %s; treating it as stopped",
-				opts.Name, prior.ComposeProject))
-		}
 		if unfinished(prior.Status) {
 			if err := stopLeftoverContainers(ctx, prog, prior); err != nil {
 				prog.FailStep(stepPersistState, fmt.Sprintf(
@@ -231,6 +255,14 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	containerPrefix := opts.Name + "-"
 	enabledProfiles := append(adapter.Profiles(), opts.Profiles...)
 	topology := registry.BuiltinTopology(version.Tag, enabledProfiles, nil, nil)
+	if run != nil {
+		if err := run.write(dataDir, projectDir); err != nil {
+			prog.FailStep(stepPersistState, "Failed to write the files of the LocalNet config", err)
+			return exitcode.ExitRuntimeFailure
+		}
+		enabledProfiles = append(slices.Clone(run.output.Profiles), opts.Profiles...)
+		topology = run.topology(enabledProfiles, existing)
+	}
 	hostBinding := &registry.HostBinding{Mode: registry.HostBindingLoopback}
 	bindIP, err := hostBindIP(hostBinding)
 	if err != nil {
@@ -309,6 +341,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			version.Tag, TokensV2ProfileName, TokensV2ProfileName))
 	}
 
+	if run != nil && run.output.ComposeFile != "" {
+		composeFiles = append(composeFiles, run.output.ComposeFile)
+	}
+
 	state := registry.NewState(opts.Name, version.Tag)
 	state.ComposeProject = "canton-" + opts.Name
 	state.ComposeFiles = composeFiles
@@ -341,8 +377,15 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		portEnvVars = append(portEnvVars, "GRAFANA_HOST_PORT")
 	}
 	var uiOverrides map[string]int
-	if opts.PortBase > 0 {
-		uiOverrides, err = DeriveUIPorts(portEnvVars, opts.PortBase)
+	portBase, portBaseSetting := opts.PortBase, "--port-base"
+	if run != nil {
+		portBase, portBaseSetting = run.plan.BasePort, "basePort in the file"
+	}
+	if portBase > 0 {
+		uiOverrides, err = DeriveUIPorts(portEnvVars, portBase)
+		if err == nil {
+			err = hostPortConflicts(topology.Participants)
+		}
 	} else {
 		uiOverrides, err = ReuseOrAllocateUIPorts(portEnvVars, priorPorts)
 	}
@@ -353,8 +396,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		var conflict *PortBaseConflict
 		if errors.Is(err, ErrPortBusy) || errors.As(err, &conflict) {
 			prog.FailStep(stepPersistState,
-				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different --port-base, or tear down the "+
-					"other instance and re-run `localnet up %s`.", err, opts.Name),
+				fmt.Sprintf("%s\nFree the conflicting process (lsof -i :<port>), pick a different %s, or tear down the "+
+					"other instance and re-run `localnet up %s`.", err, portBaseSetting, opts.Name),
 				progress.WithCode(err, ErrCodePortsInUse))
 			return exitcode.ExitPreflightFail
 		}
@@ -372,10 +415,6 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	if wantGrafana && perInstanceOverlay {
 		state.Ports["grafana_ui"] = uiOverrides["GRAFANA_HOST_PORT"]
 	}
-	if err := registry.Write(state); err != nil {
-		prog.FailStep(stepPersistState, "Failed to write registry state", err)
-		return exitcode.ExitRuntimeFailure
-	}
 	prog.FinishStep(stepPersistState, "")
 
 	params := splice.InstanceParams{
@@ -387,6 +426,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		HostBindIP:      bindIP,
 	}
 	overlayVars := adapter.OverlayEnv(params)
+	if run != nil {
+		maps.Copy(overlayVars, run.output.OverlayEnv)
+	}
 
 	overlayEnvPath, err := WriteOverlayEnv(dataDir, overlayVars)
 	if err != nil {
@@ -408,6 +450,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 			WorkDir:      projectDir,
 			LogWriter:    prog.Out(),
 			Profiles:     enabledProfiles,
+			Build:        hasDedicatedSynchronizers(enabledProfiles),
 		}
 		state.OneShotServices = detectOneShotServices(ctx, cr, state, prog)
 		cr.OneShotServices = state.OneShotServices
@@ -415,6 +458,12 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 	}
 
 	prog.StartStep(stepStartServices, "")
+	state.Topology.ConfigStarted = run != nil
+	state.Topology.ConfigPending = run.declaresUsage()
+	if err := registry.Write(state); err != nil {
+		prog.FailStep(stepStartServices, "Failed to write registry state", err)
+		return exitcode.ExitRuntimeFailure
+	}
 	if err := runner.Up(ctx); err != nil {
 		markFailed(state, prog.Err())
 		if ctx.Err() != nil {
@@ -472,6 +521,9 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 	prog.FinishStep(stepCaptureJWTs, "")
+	if code := run.apply(ctx, prog, state); code != exitcode.ExitSuccess {
+		return code
+	}
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))
 	state.LastUpTimings = timer.Timings()
@@ -536,11 +588,12 @@ func markFailed(state *registry.State, errw io.Writer) {
 
 func renderWelcome(out io.Writer, name, spliceVersion string, state *registry.State, elapsed time.Duration) {
 	endpoints := []term.Endpoint{}
+	ps := participants.List(state)
 	for _, e := range orderedEndpointKeys() {
-		if _, ok := state.Ports[e.key]; !ok {
+		if _, ok := state.Ports[e.key]; !ok || !portServed(e.key, ps) {
 			continue
 		}
-		_, url := endpointURL(e.key, e.scheme, name, state.Ports, participants.List(state))
+		_, url := endpointURL(e.key, e.scheme, name, state.Ports, ps)
 		endpoints = append(endpoints, term.Endpoint{
 			Category: e.category,
 			Label:    e.label,
@@ -662,6 +715,25 @@ func unfinished(s registry.Status) bool {
 	return false
 }
 
+func refuseRunning(ctx context.Context, prog progress.Progress, prior *registry.State) bool {
+	if prior.Status != registry.StatusRunning && !runsDespitePartial(ctx, prior) {
+		return false
+	}
+	live, err := liveContainersExist(ctx, prior.ComposeProject, listProjectContainers)
+	if err != nil || live {
+		prog.FailStep(stepPersistState, fmt.Sprintf(
+			"instance %q is already running — stop it first with "+
+				"`localnet down %s`, or bounce it with `localnet restart %s`",
+			prior.Name, prior.Name, prior.Name), err)
+		return true
+	}
+	prog.Warn(fmt.Sprintf(
+		"registry says %q is running, but Docker has no running containers "+
+			"for project %s; treating it as stopped",
+		prior.Name, prior.ComposeProject))
+	return false
+}
+
 func runsDespitePartial(ctx context.Context, s *registry.State) bool {
 	if s.Status != registry.StatusPartial {
 		return false
@@ -672,7 +744,7 @@ func runsDespitePartial(ctx context.Context, s *registry.State) bool {
 	}
 	health := containerHealth(infos)
 	annotateOneShots(health, s)
-	return evalStatus(s.Status, health, coreServicesFor(s.SpliceVersion)) == registry.StatusRunning
+	return liveStatus(s, health) == registry.StatusRunning
 }
 
 type versionRequest struct {

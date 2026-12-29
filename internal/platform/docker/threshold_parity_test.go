@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -41,13 +42,9 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 					return true
 				}
 				seen[key.Name] = true
-				value := kv.Value
-				if call, ok := value.(*ast.CallExpr); ok {
-					value = call.Fun
-				}
-				if got := exprLiteral(value); got != want[key.Name] {
-					t.Errorf("%s:%d: %s = %s, want %s so doctor, up and the Web UI preflight agree",
-						name, fset.Position(kv.Pos()).Line, key.Name, got, want[key.Name])
+				if !raisesAllowedFloor(kv.Value, want[key.Name]) {
+					t.Errorf("%s:%d: %s = %s, want at least %s so doctor, up and the Web UI preflight agree",
+						name, fset.Position(kv.Pos()).Line, key.Name, exprLiteral(kv.Value), want[key.Name])
 				}
 				return true
 			})
@@ -69,8 +66,42 @@ func TestThresholdParity_DoctorMatchesUp(t *testing.T) {
 	}
 }
 
+func raisesAllowedFloor(expr ast.Expr, floor string) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return exprLiteral(expr) == floor
+	}
+	switch exprLiteral(call.Fun) {
+	case floor:
+		return true
+	case "max":
+		return slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return raisesAllowedFloor(arg, floor) })
+	}
+	return false
+}
+
+func TestRaisesAllowedFloor(t *testing.T) {
+	for src, want := range map[string]bool{
+		"splice.MinMemoryFor(v)":                true,
+		"max(plan.Min, splice.MinMemoryFor(v))": true,
+		"max(plan.Min, 4<<30)":                  false,
+		"min(splice.MinMemoryFor(v), plan.Min)": false,
+		"splice.MinMemoryFor(v) - 1":            false,
+	} {
+		expr, err := parser.ParseExpr(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := raisesAllowedFloor(expr, "splice.MinMemoryFor"); got != want {
+			t.Errorf("raisesAllowedFloor(%s) = %v, want %v", src, got, want)
+		}
+	}
+}
+
 func exprLiteral(expr ast.Expr) string {
 	switch e := expr.(type) {
+	case *ast.CallExpr:
+		return exprLiteral(e.Fun) + "(...)"
 	case *ast.BasicLit:
 		return e.Value
 	case *ast.BinaryExpr:

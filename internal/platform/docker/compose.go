@@ -29,6 +29,7 @@ type ComposeRunner struct {
 	Profiles     []string
 
 	OneShotServices []string
+	Build           bool
 
 	commandFn func(ctx context.Context, name string, arg ...string) *exec.Cmd
 }
@@ -86,13 +87,16 @@ func (c *ComposeRunner) Up(ctx context.Context) error {
 	// "unhealthy" states as fatal during long Splice onboarding, so
 	// WaitForHealthy does its own polling with a Splice-sized timeout.
 	args := append(c.composeBase(), "up", "-d")
+	if c.Build {
+		args = append(args, "--build")
+	}
 
 	cmd := c.command(ctx, args...)
 	cmd.Stdout = c.LogWriter
 	cmd.Stderr = c.LogWriter
 
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker compose up failed: %w", err)
+		return c.withFailedOneShot(ctx, fmt.Errorf("docker compose up failed: %w", err))
 	}
 	return nil
 }
@@ -157,7 +161,7 @@ func (c *ComposeRunner) allBlockersAreSpliceStarting(raw []byte) bool {
 		if !ok {
 			return false
 		}
-		if ClassifyContainer(row.State, row.Health, row.ExitCode, oneShot[row.Service]).Healthy() {
+		if waitVerdict(row, oneShot[row.Service]).Healthy() {
 			continue
 		}
 		if row.State != "running" || row.Health != "starting" || !strings.HasSuffix(row.Name, "-splice") {
@@ -260,7 +264,7 @@ func classifyHealth(raw []byte, oneShot map[string]bool) (ready bool, fatal erro
 		count++
 
 		isOneShot := oneShot[row.Service]
-		switch ClassifyContainer(row.State, row.Health, row.ExitCode, isOneShot) {
+		switch waitVerdict(row, isOneShot) {
 		case VerdictFailed:
 			if isOneShot && row.State == "exited" {
 				return false, &OneShotFailure{Service: row.Service, ExitCode: row.ExitCode}
@@ -271,6 +275,31 @@ func classifyHealth(raw []byte, oneShot map[string]bool) (ready bool, fatal erro
 		}
 	}
 	return count > 0 && !waiting, nil
+}
+
+const interactiveService = "console"
+
+func waitVerdict(row psRow, oneShot bool) Verdict {
+	if oneShot && row.State == "running" && row.Service != interactiveService {
+		return VerdictWaiting
+	}
+	return ClassifyContainer(row.State, row.Health, row.ExitCode, oneShot)
+}
+
+func (c *ComposeRunner) withFailedOneShot(ctx context.Context, cause error) error {
+	out, err := c.command(ctx, append(c.composeBase(), "ps", "--all", "--format", psRowFormat)...).Output()
+	if err != nil {
+		return cause
+	}
+	oneShot := c.oneShotSet()
+	scanner := bufio.NewScanner(bytes.NewReader(out))
+	for scanner.Scan() {
+		row, ok := parsePsRow(scanner.Text())
+		if ok && oneShot[row.Service] && row.State == "exited" && row.ExitCode != 0 {
+			return c.withOneShotLogs(ctx, fmt.Errorf("%w: %w", cause, &OneShotFailure{Service: row.Service, ExitCode: row.ExitCode}))
+		}
+	}
+	return cause
 }
 
 func (c *ComposeRunner) oneShotSet() map[string]bool {
@@ -399,7 +428,7 @@ func (c *ComposeRunner) DiscoverPort(ctx context.Context, service string, contai
 func (c *ComposeRunner) Stop(ctx context.Context, removeVolumes bool) error {
 	args := []string{"compose", "-p", c.ProjectName, "down", "--remove-orphans"}
 	if removeVolumes {
-		args = append(args, "--volumes")
+		args = append(args, "--volumes", "--rmi", "local")
 	}
 	cmd := c.command(ctx, args...)
 	cmd.Dir = workDirOrFallback(c.WorkDir)
@@ -427,7 +456,7 @@ func (c *ComposeRunner) forceCommand(ctx context.Context, args ...string) *exec.
 func (c *ComposeRunner) ForceStop(ctx context.Context, removeVolumes bool) error {
 	args := []string{"compose", "-p", c.ProjectName, "down", "--remove-orphans", "--timeout", "10"}
 	if removeVolumes {
-		args = append(args, "--volumes")
+		args = append(args, "--volumes", "--rmi", "local")
 	}
 	out, err := c.forceCommand(ctx, args...).CombinedOutput()
 	if err != nil {
@@ -462,6 +491,12 @@ func (c *ComposeRunner) Unpause(ctx context.Context) error {
 }
 
 func (c *ComposeRunner) Restart(ctx context.Context, services ...string) error {
+	if len(services) == 0 {
+		if err := c.StopContainers(ctx); err != nil {
+			return err
+		}
+		return c.Start(ctx)
+	}
 	args := append(c.composeBase(), "restart")
 	args = append(args, services...)
 	cmd := c.command(ctx, args...)

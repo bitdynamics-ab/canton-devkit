@@ -1,11 +1,19 @@
 val devkitProtocolVersion =
   sys.env.get("CANTON_PROTOCOL_VERSION").filter(_.nonEmpty).fold[ProtocolVersion](ProtocolVersion.v37)(ProtocolVersion.tryCreate)
 
+val devkitSynchronizerNodes = Seq(`app-sequencer`, `app-mediator`)
+
+utils.retry_until_true(10.minutes) {
+  devkitSynchronizerNodes.forall { node =>
+    node.health.is_running() && (node.health.initialized() || node.health.is_ready_for_initialization())
+  }
+}
+
 val devkitParticipants = Seq(`sv`, `app-provider`, `app-user`)
 
-utils.retry_until_true {
+utils.retry_until_true(10.minutes) {
   devkitParticipants.forall { participant =>
-    participant.health.initialized() &&
+    participant.health.is_running() && participant.health.initialized() &&
       participant.synchronizers.list_connected().exists(_.synchronizerAlias.unwrap == "global")
   }
 }

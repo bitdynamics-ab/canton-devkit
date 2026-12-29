@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -228,5 +229,65 @@ func TestFormatHealthSnapshotShowsExitCode(t *testing.T) {
 	got := formatHealthSnapshot([]byte("d-multi-sync-startup\texited\t\tmulti-sync-startup\t2\nd-canton\trunning\thealthy\n"))
 	if !strings.Contains(got, "exited (2)") || !strings.Contains(got, "d-canton") {
 		t.Errorf("snapshot = %q", got)
+	}
+}
+
+func TestWaitForHealthyWaitsForARunningOneShot(t *testing.T) {
+	skipIfNoShell(t)
+	const canton = "d-canton\trunning\thealthy\tcanton\t0\n"
+	for name, tc := range map[string]struct {
+		rows    string
+		healthy bool
+	}{
+		"bootstrap still running":                      {canton + "d-multi-sync-startup\trunning\t\tmulti-sync-startup\t0\n", false},
+		"bootstrap still running while splice starts":  {canton + "d-splice\trunning\tstarting\tsplice\t0\nd-multi-sync-startup\trunning\t\tmulti-sync-startup\t0\n", false},
+		"bootstrap done":                               {canton + "d-multi-sync-startup\texited\t\tmulti-sync-startup\t0\n", true},
+		"an open Canton console does not hold it back": {canton + "d-console\trunning\t\tconsole\t0\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := &scriptedRecorder{script: func(argv []string) (string, int) {
+				if slices.Contains(argv, "inspect") {
+					return `["CMD","true"]`, 0
+				}
+				return tc.rows, 0
+			}}
+			c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory, OneShotServices: []string{"console", "multi-sync-startup"}}
+			ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+			defer cancel()
+			if err := c.WaitForHealthy(ctx); (err == nil) != tc.healthy {
+				t.Errorf("WaitForHealthy = %v, want healthy %v", err, tc.healthy)
+			}
+		})
+	}
+}
+
+func TestUpBuildsOnRequestAndShowsWhyAOneShotFailed(t *testing.T) {
+	skipIfNoShell(t)
+	rows := "d-multi-sync-startup\texited\t\tmulti-sync-startup\t1\n"
+	rec := &scriptedRecorder{script: func(argv []string) (string, int) {
+		switch {
+		case slices.Contains(argv, "up"):
+			return "", 1
+		case slices.Contains(argv, "logs"):
+			return "Condition never became true within 10 minutes\n", 0
+		}
+		return rows, 0
+	}}
+	c := &ComposeRunner{ProjectName: "p", WorkDir: ".", commandFn: rec.factory, Build: true, OneShotServices: []string{"multi-sync-startup"}}
+	err := c.Up(context.Background())
+	var failure *OneShotFailure
+	if !errors.As(err, &failure) || failure.Service != "multi-sync-startup" || !strings.Contains(err.Error(), "Condition never became true") {
+		t.Errorf("Up = %v, want the failed one-shot with its log", err)
+	}
+	if got := strings.Join(rec.argvs[0], " "); !strings.HasSuffix(got, "up -d --build") {
+		t.Errorf("up argv = %q", got)
+	}
+	rows = "d-canton\texited\t\tcanton\t1\n"
+	c.Build, rec.argvs = false, nil
+	if err := c.Up(context.Background()); err == nil || errors.As(err, &failure) && failure.Service == "canton" {
+		t.Errorf("Up = %v, want the plain compose failure", err)
+	}
+	if got := strings.Join(rec.argvs[0], " "); !strings.HasSuffix(got, "up -d") {
+		t.Errorf("up argv = %q", got)
 	}
 }

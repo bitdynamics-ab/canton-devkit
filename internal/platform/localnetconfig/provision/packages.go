@@ -1,0 +1,155 @@
+package provision
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network"
+)
+
+type DAR struct {
+	Path     string
+	Main     string
+	Packages []string
+	data     []byte
+}
+
+type DARs map[string][]DAR
+
+type BuildFunc func(ctx context.Context, dir string, all bool) error
+
+func Prepare(ctx context.Context, plan *types.LocalNetConfigPlan, build BuildFunc) (DARs, error) {
+	out := DARs{}
+	for _, p := range plan.Packages {
+		dars, err := prepare(ctx, p, build)
+		if err != nil {
+			return nil, fmt.Errorf("package %s: %w", p.Name, err)
+		}
+		out[p.Name] = dars
+	}
+	return out, nil
+}
+
+func prepare(ctx context.Context, p types.LocalNetConfigPackagePlan, build BuildFunc) ([]DAR, error) {
+	if p.Source == localnetconfig.PackageSourceDAR {
+		return readDARs(p.Path)
+	}
+	found, err := localnetconfig.DiscoverDARs(p.Path)
+	if err != nil {
+		return nil, err
+	}
+	stale := false
+	var paths []string
+	for _, d := range found {
+		old, err := darbuild.Stale(d.Path, filepath.Dir(filepath.Dir(filepath.Dir(d.Path))))
+		if err != nil {
+			return nil, err
+		}
+		stale = stale || old
+		paths = append(paths, d.Path)
+	}
+	if stale && build != nil {
+		_, err := os.Stat(filepath.Join(p.Path, "daml.yaml"))
+		if err := build(ctx, p.Path, err != nil); err != nil {
+			return nil, err
+		}
+	}
+	return readDARs(paths...)
+}
+
+func readDARs(paths ...string) ([]DAR, error) {
+	var out []DAR
+	for _, path := range paths {
+		data, err := darfile.ReadDARFile(path)
+		if err != nil {
+			return nil, err
+		}
+		info, err := darfile.OpenBytes(data)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		d := DAR{Path: path, Main: info.MainPackageID, data: data}
+		for _, pkg := range info.Packages {
+			d.Packages = append(d.Packages, pkg.PackageID)
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (r *run) upload(ctx context.Context, n *node, name string) error {
+	uploaded := false
+	for _, d := range r.dars[name] {
+		var known bool
+		if err := r.retry(ctx, func(ctx context.Context) (err error) {
+			known, err = n.HasPackage(ctx, d.Main)
+			return err
+		}); err != nil {
+			return err
+		}
+		if known {
+			continue
+		}
+		if err := r.retry(ctx, func(ctx context.Context) error { return n.UploadDAR(ctx, d.data) }); err != nil {
+			return fmt.Errorf("upload %s: %w", d.Path, err)
+		}
+		uploaded = true
+	}
+	r.count(uploaded, false)
+	return nil
+}
+
+func Unvetted(dars []DAR, vetted map[string]bool) []string {
+	var out []string
+	for _, d := range dars {
+		for _, id := range d.Packages {
+			if !vetted[id] && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+func (r *run) vet(ctx context.Context, n *node, c types.LocalNetConfigVetCell) error {
+	synchronizer := n.id.Synchronizers[Alias(r.plan, c.Synchronizer)]
+	if synchronizer == "" {
+		return fmt.Errorf("%s is not connected to %s", n.name, c.Synchronizer)
+	}
+	var missing []string
+	read := func(ctx context.Context) error {
+		vetted, err := n.VettedPackages(ctx, synchronizer)
+		missing = Unvetted(r.dars[c.Package], vetted)
+		return err
+	}
+	if err := r.retry(ctx, read); err != nil {
+		return err
+	}
+	if len(missing) == 0 {
+		r.count(false, false)
+		return nil
+	}
+	if err := r.retry(ctx, func(ctx context.Context) error { return n.VetPackages(ctx, synchronizer, missing) }); err != nil {
+		return err
+	}
+	if err := r.retry(ctx, func(ctx context.Context) error {
+		if err := read(ctx); err != nil {
+			return err
+		}
+		if len(missing) > 0 {
+			return network.Pending("%d packages are not vetted yet", len(missing))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	r.count(true, false)
+	return nil
+}

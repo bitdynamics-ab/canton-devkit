@@ -13,7 +13,7 @@ func RestartCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restart [name]",
 		Short: "Restart a Canton LocalNet instance (or specific services) in place",
-		Long: `Bounce a running instance via 'docker compose restart' without
+		Long: `Stop a running instance and start it again in dependency order, without
 removing containers, networks, or volumes. Re-runs the readiness wait
 and re-captures Canton's gRPC ports (which Docker re-assigns on
 restart). Use --service to restart only specific compose services.`,

@@ -7,4 +7,11 @@ server {
     include /etc/nginx/includes/cors-headers.conf;
   }
 }
+server {
+  listen ${SV_UI_PORT} http2;
+  server_name {{vhost "grpc-ledger-api" .Name $.Instance}};
+  location / {
+    grpc_pass grpc://canton:{{.Ports.Ledger}};
+  }
+}
 {{end -}}

@@ -122,6 +122,47 @@ Notes:
 - Freeing the machine or resetting the containers → `down` / `up`.
 - Throwing the instance away entirely → `remove`.
 
+## Start from a config file (`--file`)
+
+A LocalNet config file declares the validators and synchronizers of a
+LocalNet, and its parties, users, balances and packages. `up -f` starts the
+network and creates what the file declares:
+
+```bash
+canton-devkit localnet config init            # writes localnet.yaml
+canton-devkit localnet up lab -f localnet.yaml
+```
+
+- `-f default` and `-f multi-sync` use the built-in files. If a file or
+  folder with that name exists, `up` uses that instead.
+- Without a name argument or `--name`, the instance takes the `name` in the
+  file.
+- `up` creates only what is missing, so you can run it again. A party that
+  holds less than its declared balance is topped up.
+- Packages are built and read before any container starts. Building a Daml
+  project needs `dpm` or `daml` on the `PATH`, and only happens when its DAR
+  is missing or older than the sources.
+- If something cannot be created, `up` exits with 4 and the containers keep
+  running. Fix the cause and run `up` again to create the rest. Until then
+  the instance does not count as running.
+- A user that already exists keeps its primary party. `up` prints a warning
+  if the file declares another one.
+- The instance keeps a copy of the file. Later runs of `up` and `start` use
+  the copy, so you don't have to pass the file again.
+- To change the file, stop the instance and run `up -f` again. Changes that
+  need a restart or a new ledger, such as another validator, are listed and
+  refused. To apply them, run `localnet remove`, which deletes the ledger
+  data, and create the instance again.
+- The file sets the ports with `basePort`, so `--port-base` is refused.
+- A file with a `remote` block is refused, because `up` starts a LocalNet on
+  this machine only.
+- A snapshot of such an instance restores only into an instance with the same
+  name that was created from the same file.
+
+`POST /api/instances` takes the text of the file as `config_yaml`. Set
+`config_base_dir` to the absolute path of the folder that relative paths in
+the file start from.
+
 ## Progress output for scripts and CI (`--progress`)
 
 `up`, `down`, `snapshot`, and `restore` accept `--progress`:
@@ -169,7 +210,7 @@ current snapshot or restore step and, when a step fails, its cause.
 ## Uninstall / clean up
 
 ```bash
-# stop + remove a single instance's containers, volumes, and state
+# stop + remove a single instance's containers, volumes, built images, and state
 canton-devkit localnet remove demo
 
 # remove every DevKit-managed instance
