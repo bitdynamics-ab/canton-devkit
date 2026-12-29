@@ -68,19 +68,11 @@ referenced=$(
 )
 
 # Vars DevKit's adapter.OverlayEnv() always sets. Mirrors the common
-# subset of internal/platform/splice/v05/adapter.go and v06/adapter.go.
+# subset of internal/platform/splice/v09/adapter.go and later adapters.
 overlay_env=(
   LOCALNET_DIR LOCALNET_ENV_DIR IMAGE_TAG DOCKER_NETWORK PARTY_HINT
-  TEST_PORT
+  TEST_PORT ALPHA_PROTOCOL_VERSION_ENV
 )
-
-# 0.6.x additionally sets ALPHA_PROTOCOL_VERSION_ENV; 0.5.x deliberately
-# does not. Infer the version from the cached project directory name
-# (`splice-0.6.4`, etc.) so a 0.5 cache does not get false coverage.
-project_base=$(basename "$project")
-if [[ "$project_base" =~ ^splice-0\.6\. ]]; then
-  overlay_env+=(ALPHA_PROTOCOL_VERSION_ENV)
-fi
 
 # Vars DevKit allocates as ephemeral host ports. Mirrors
 # internal/platform/uiports/uiports.go EnvVars().

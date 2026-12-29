@@ -79,7 +79,7 @@ func TestHTTPValidate_AppliesSpliceAndBaseDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := "version: 1\npackages: [{dar: app.dar}, {dar: missing.dar}]\n"
-	_, body := postValidate(t, srv, validateBody(t, types.LocalNetConfigValidateRequest{YAML: src, BaseDir: dir, SpliceVersion: "0.8.3"}))
+	_, body := postValidate(t, srv, validateBody(t, types.LocalNetConfigValidateRequest{YAML: src, BaseDir: dir, SpliceVersion: "0.99999999999999999999.0"}))
 	var got types.LocalNetConfigValidateResponse
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)

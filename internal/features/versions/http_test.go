@@ -153,23 +153,12 @@ func TestMount_OfflineFlag_ProducesCatalogueOnly(t *testing.T) {
 }
 
 func TestBuildCatalogueOnlyResponse_TokenStandardV2Capability(t *testing.T) {
-	resp := buildCatalogueOnlyResponse("")
-	got := make(map[string]bool, len(resp.Versions))
-	for _, v := range resp.Versions {
-		got[v.Tag] = v.V2Capable
-	}
-	for _, tag := range []string{"0.5.18", "0.6.10"} {
-		if got[tag] {
-			t.Errorf("%s marked V2-capable before the 0.6.11 release", tag)
+	splice.SupportedVersions["0.6.10"] = splice.Version{Tag: "0.6.10", Commit: "abc123", Major: "0.6"}
+	t.Cleanup(func() { delete(splice.SupportedVersions, "0.6.10") })
+	for _, v := range buildCatalogueOnlyResponse("").Versions {
+		if want := v.Tag != "0.6.10"; v.V2Capable != want {
+			t.Errorf("%s: v2_capable = %v, want %v", v.Tag, v.V2Capable, want)
 		}
-	}
-	for _, tag := range []string{"0.6.11", "0.6.12"} {
-		if !got[tag] {
-			t.Errorf("%s not marked V2-capable", tag)
-		}
-	}
-	if _, ok := got["token-standard-v2"]; ok {
-		t.Error("legacy token-standard-v2 alpha entry should not appear offline")
 	}
 }
 

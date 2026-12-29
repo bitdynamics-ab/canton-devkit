@@ -299,7 +299,7 @@ func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 			if len(prior) > 0 {
-				state := registry.NewState("busy", "0.6.4")
+				state := registry.NewState("busy", splice.LatestAlias)
 				state.Status = registry.StatusStopped
 				state.Ports = maps.Clone(prior)
 				if err := registry.Write(state); err != nil {
@@ -316,7 +316,7 @@ func TestRunUp_BusyPortsKeepTheRecordedPorts(t *testing.T) {
 			var out bytes.Buffer
 			code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
 				Name:          "busy",
-				Version:       "0.6.4",
+				Version:       splice.LatestAlias,
 				PortBase:      taken.Addr().(*net.TCPAddr).Port,
 				SkipPreflight: true,
 				FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
@@ -449,7 +449,7 @@ func TestRunUp_RecordsThePortsBeforeStartingContainers(t *testing.T) {
 	var out bytes.Buffer
 	code := RunUp(context.Background(), &progress.TextProgress{OutW: &out, ErrW: &out}, &UpOptions{
 		Name:          "killed",
-		Version:       "0.6.4",
+		Version:       splice.LatestAlias,
 		SkipPreflight: true,
 		FetchFn: func(context.Context, splice.Version, string, io.Writer) (string, error) {
 			return projectDir, nil
@@ -559,6 +559,8 @@ func TestRunUp_EmitsDoneOnSuccess(t *testing.T) {
 }
 
 func TestRunUp_AlphaVersionWarns(t *testing.T) {
+	splice.SupportedVersions["alpha-build"] = splice.Version{Tag: "alpha-build", Commit: "abc123", Major: "0.11", Channel: "alpha"}
+	t.Cleanup(func() { delete(splice.SupportedVersions, "alpha-build") })
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 
 	projectDir := t.TempDir()
@@ -581,7 +583,7 @@ func TestRunUp_AlphaVersionWarns(t *testing.T) {
 		&progress.TextProgress{OutW: &out, ErrW: &errBuf},
 		&UpOptions{
 			Name:          "alpha-warn",
-			Version:       "token-standard-v2",
+			Version:       "alpha-build",
 			SkipPreflight: true,
 			FetchFn: func(_ context.Context, _ splice.Version, _ string, _ io.Writer) (string, error) {
 				return projectDir, nil
@@ -593,7 +595,7 @@ func TestRunUp_AlphaVersionWarns(t *testing.T) {
 	if code != exitcode.ExitSuccess {
 		t.Fatalf("RunUp = %d, want ExitSuccess\nstdout=%q\nstderr=%q", code, out.String(), errBuf.String())
 	}
-	if !strings.Contains(errBuf.String(), `selecting alpha-channel Splice "token-standard-v2"`) {
+	if !strings.Contains(errBuf.String(), `selecting alpha-channel Splice "alpha-build"`) {
 		t.Errorf("stderr missing alpha warning\nfull:\n%s", errBuf.String())
 	}
 }

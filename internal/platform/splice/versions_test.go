@@ -2,6 +2,7 @@ package splice
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,31 +29,14 @@ func TestAlphaChannelEntryShape(t *testing.T) {
 	}
 }
 
-func TestTokenStandardV2CatalogueEntry(t *testing.T) {
-	v, err := Resolve("token-standard-v2")
-	if err != nil {
-		t.Fatalf("Resolve(token-standard-v2): %v", err)
+func TestCatalogueKeepsTheNewestThreeLines(t *testing.T) {
+	if lines := SupportedLines(); len(lines) != 3 {
+		t.Errorf("catalogue lines = %v, want 3; scripts/add-splice-version.sh drops the oldest", lines)
 	}
-	if v.Commit != "de911e38af78ec79b6f0e6a9515e104b1e4c3d62" {
-		t.Errorf("Commit = %q", v.Commit)
-	}
-	if v.ContentSHA != "4fae533b28de046360524c0e4b9d56a5799865bfff6007b5372959bf150165c7" {
-		t.Errorf("ContentSHA = %q", v.ContentSHA)
-	}
-	if v.Size != 154042565 {
-		t.Errorf("Size = %d", v.Size)
-	}
-	if v.Major != "0.6" {
-		t.Errorf("Major = %q", v.Major)
-	}
-	if v.Channel != "alpha" {
-		t.Errorf("Channel = %q", v.Channel)
-	}
-	if !v.IsAlpha() {
-		t.Error("IsAlpha() = false, want true")
-	}
-	if v.ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
-		t.Errorf("ImageRepo = %q", v.ImageRepo)
+	for tag, v := range SupportedVersions {
+		if !slices.Contains(SupportedLines(), v.Major) {
+			t.Errorf("%s is on line %s, which has no stable release", tag, v.Major)
+		}
 	}
 }
 
@@ -159,30 +143,15 @@ func TestLatestAliasIsNewestStable(t *testing.T) {
 	}
 }
 
-func TestMinMemoryFor_UncuratedInheritsMajorFloor(t *testing.T) {
-	var want06 uint64
-	for _, v := range SupportedVersions {
-		if v.Major == "0.6" && v.MinMemoryBytes > want06 {
-			want06 = v.MinMemoryBytes
-		}
+func TestMemoryFor_UncuratedInheritsMajorFloor(t *testing.T) {
+	SupportedVersions["9.8.0"] = Version{Tag: "9.8.0", Major: "9.8", MinMemoryBytes: 16_000_000_000, RecommendedMemoryBytes: 20_000_000_000}
+	t.Cleanup(func() { delete(SupportedVersions, "9.8.0") })
+	uncurated := Version{Tag: "9.8.1-rc.1", Major: "9.8"}
+	if got := MinMemoryFor(uncurated); got != 16_000_000_000 {
+		t.Errorf("MinMemoryFor = %d, want the floor of its line", got)
 	}
-	if want06 == 0 {
-		t.Skip("no 0.6 catalogue entry with a memory override — nothing to inherit")
-	}
-
-	uncurated := Version{Tag: "0.6.99-rc.1", Commit: "deadbeef", Major: "0.6"}
-	if got := MinMemoryFor(uncurated); got != want06 {
-		t.Errorf("MinMemoryFor(uncurated 0.6) = %d, want same-major override %d", got, want06)
-	}
-
-	var wantRec06 uint64
-	for _, v := range SupportedVersions {
-		if v.Major == "0.6" && v.RecommendedMemoryBytes > wantRec06 {
-			wantRec06 = v.RecommendedMemoryBytes
-		}
-	}
-	if got := RecommendedMemoryFor(uncurated); got != wantRec06 {
-		t.Errorf("RecommendedMemoryFor(uncurated 0.6) = %d, want %d", got, wantRec06)
+	if got := RecommendedMemoryFor(uncurated); got != 20_000_000_000 {
+		t.Errorf("RecommendedMemoryFor = %d, want the floor of its line", got)
 	}
 }
 
@@ -191,8 +160,7 @@ func TestMemoryFloorsByReleaseLine(t *testing.T) {
 		version          Version
 		min, recommended uint64
 	}{
-		{SupportedVersions["0.5.18"], 4_000_000_000, 6_000_000_000},
-		{SupportedVersions["0.11.0"], 8_000_000_000, 12_000_000_000},
+		{SupportedVersions[LatestAlias], 8_000_000_000, 12_000_000_000},
 		{Version{Tag: "9.9.9", Major: "9.9"}, 8_000_000_000, 12_000_000_000},
 	} {
 		if got := MinMemoryFor(c.version); got != c.min {
@@ -252,15 +220,12 @@ func TestSupportedOrderIsNumeric(t *testing.T) {
 	for i, tag := range got {
 		pos[tag] = i
 	}
-	for _, pair := range [][2]string{{"0.6.9", "0.6.10"}, {"0.6.10", "0.6.11"}, {"0.6.4", "0.6.9"}} {
+	for _, pair := range [][2]string{{"0.9.4", "0.10.0"}, {"0.10.6", "0.11.0"}} {
 		lo, okLo := pos[pair[0]]
 		hi, okHi := pos[pair[1]]
 		if okLo && okHi && lo > hi {
 			t.Errorf("Supported() ordered %q after %q: %v", pair[0], pair[1], got)
 		}
-	}
-	if p, ok := pos["token-standard-v2"]; ok && p != len(got)-1 {
-		t.Errorf("token-standard-v2 should sort last, got position %d in %v", p, got)
 	}
 }
 

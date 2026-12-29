@@ -92,6 +92,8 @@ func TestRenderVersions_JSONIncludesChannelAndImageRepo(t *testing.T) {
 }
 
 func TestRenderCatalogueOnly_PropagatesAlphaMetadata(t *testing.T) {
+	splice.SupportedVersions["alpha-build"] = splice.Version{Tag: "alpha-build", Commit: "abc123", Major: "0.11", Channel: "alpha", ImageRepo: "ghcr.io/example/dev"}
+	t.Cleanup(func() { delete(splice.SupportedVersions, "alpha-build") })
 	var out bytes.Buffer
 	if err := renderVersions(&out, catalogueOnlyResponse(""), "json"); err != nil {
 		t.Fatalf("renderVersions: %v", err)
@@ -104,18 +106,18 @@ func TestRenderCatalogueOnly_PropagatesAlphaMetadata(t *testing.T) {
 		t.Error("upstream_fetched = true for a catalogue-only response")
 	}
 	for _, row := range resp.Versions {
-		if row.Tag != "token-standard-v2" {
+		if row.Tag != "alpha-build" {
 			continue
 		}
 		if row.Channel != "alpha" {
 			t.Errorf("channel = %q, want alpha", row.Channel)
 		}
-		if row.ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
+		if row.ImageRepo != "ghcr.io/example/dev" {
 			t.Errorf("image_repo = %q", row.ImageRepo)
 		}
 		return
 	}
-	t.Fatal("token-standard-v2 missing from catalogue-only output")
+	t.Fatal("alpha-build missing from catalogue-only output")
 }
 
 func lineContainsFields(text string, fields ...string) bool {

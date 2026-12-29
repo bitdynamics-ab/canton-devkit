@@ -85,12 +85,12 @@ func (v *validation) spliceVersion() {
 	tag := v.f.SpliceVersion
 	if tag == "" {
 		if _, ok := DefaultSpliceVersion(); !ok {
-			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice %s)", supportedLines())
+			v.errorf("spliceVersion", CodeRequired, "set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice %s)", splice.SupportedLinesText())
 		}
 		return
 	}
 	if !releaseTag.MatchString(tag) {
-		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s.0", tag, newestSpliceLine().Major)
+		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0", tag)
 		return
 	}
 	line, err := SpliceLineFor(tag)
@@ -98,8 +98,8 @@ func (v *validation) spliceVersion() {
 		v.errorf("spliceVersion", CodeUnsupported, "%s", err)
 		return
 	}
-	if major := SpliceMajor(tag); line.Major != major {
-		v.warnf("spliceVersion", CodeUnqualified, "%s", splice.UnknownLineWarning(major, line.Major))
+	if warning := splice.LineWarning(SpliceMajor(tag), line.Major); warning != "" {
+		v.warnf("spliceVersion", CodeUnqualified, "%s", warning)
 		return
 	}
 	if !slices.Contains(qualifiedVersions, tag) {

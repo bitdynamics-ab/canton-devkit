@@ -25,6 +25,35 @@ func lineNumbers(line string) ([]int, bool) {
 	return out, true
 }
 
-func UnknownLineWarning(line, used string) string {
+func SupportedLines() []string {
+	var lines []string
+	for _, tag := range Supported() {
+		if v := SupportedVersions[tag]; !v.IsAlpha() && !slices.Contains(lines, v.Major) {
+			lines = append(lines, v.Major)
+		}
+	}
+	return lines
+}
+
+func SupportedLinesText() string {
+	lines := SupportedLines()
+	last := len(lines) - 1
+	if last == 0 {
+		return lines[0]
+	}
+	return strings.Join(lines[:last], ", ") + " and " + lines[last]
+}
+
+func LineWarning(line, used string) string {
+	switch {
+	case IsNewerLine(line, used):
+		return unknownLineWarning(line, used)
+	case IsNewerLine(SupportedLines()[0], line):
+		return "DevKit supports only Splice " + SupportedLinesText() + ", so a LocalNet on Splice " + line + " may not start"
+	}
+	return ""
+}
+
+func unknownLineWarning(line, used string) string {
 	return "DevKit does not know Splice " + line + " yet and uses the settings of Splice " + used + ", so the LocalNet may not start"
 }

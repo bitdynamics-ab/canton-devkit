@@ -13,7 +13,7 @@ targeted remediation.
 
 **Symptom:** Canton container restarts repeatedly; `up` times out.
 
-**Cause:** Docker memory below the version's floor. Splice 0.6.x needs
+**Cause:** Docker memory below the version's floor. Splice needs
 ≈8 GiB. Docker Desktop defaults to allocating
 50% of host memory, which on smaller machines lands below that floor.
 

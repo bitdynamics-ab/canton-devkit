@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 func validateSrc(t *testing.T, src string, env ValidateEnv) []string {
@@ -36,20 +38,21 @@ func runValidateCases(t *testing.T, cases []validateCase) {
 }
 
 func TestValidateSpliceVersion(t *testing.T) {
-	unsupported := "(supported: Splice 0.9, 0.10 and 0.11)"
+	supported := splice.SupportedLinesText()
+	unsupported := "(supported: Splice " + supported + ")"
+	newest := newestSpliceLine().Major
 	runValidateCases(t, []validateCase{
 		{"omitted, with a qualified default", "", nil},
 		{"qualified", "spliceVersion: 0.10.2\n", nil},
 		{"target not yet qualified", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"other 0.10 patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"0.11 target not yet qualified", "spliceVersion: 0.11.0\n", []string{"warning spliceVersion: 0.11.0 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"0.11 patch newer than the catalogue", "spliceVersion: 0.11.99\n", []string{"warning spliceVersion: 0.11.99 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"0.12 line", "spliceVersion: 0.12.0\n", []string{"warning spliceVersion: DevKit does not know Splice 0.12 yet and uses the settings of Splice 0.11, so the LocalNet may not start"}},
-		{"1.0 line", "spliceVersion: 1.0.3\n", []string{"warning spliceVersion: DevKit does not know Splice 1.0 yet and uses the settings of Splice 0.11, so the LocalNet may not start"}},
+		{"patch newer than the catalogue", "spliceVersion: " + newest + ".99\n", []string{"warning spliceVersion: " + newest + ".99 has not passed the acceptance run yet (qualified: 0.10.2)"}},
+		{"newer line", "spliceVersion: 0.99.0\n", []string{"warning spliceVersion: DevKit does not know Splice 0.99 yet and uses the settings of Splice " + newest + ", so the LocalNet may not start"}},
+		{"1.0 line", "spliceVersion: 1.0.3\n", []string{"warning spliceVersion: DevKit does not know Splice 1.0 yet and uses the settings of Splice " + newest + ", so the LocalNet may not start"}},
 		{"line number too large to read", "spliceVersion: 0.99999999999999999999.0\n", []string{"error spliceVersion: 0.99999999999999999999.0 cannot be used with LocalNet config files " + unsupported}},
-		{"0.9 line", "spliceVersion: 0.9.4\n", []string{"warning spliceVersion: 0.9.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"0.8 line", "splice: 0.8.3\n", []string{"error spliceVersion: 0.8.3 cannot be used with LocalNet config files " + unsupported}},
-		{"0.6 line", "spliceVersion: 0.6.12\n", []string{"error spliceVersion: 0.6.12 cannot be used with LocalNet config files " + unsupported}},
+		{"0.8 line", "splice: 0.8.3\n", []string{"warning spliceVersion: DevKit supports only Splice " + splice.SupportedLinesText() + ", so a LocalNet on Splice 0.8 may not start"}},
+		{"0.6 line", "spliceVersion: 0.6.12\n", []string{"warning spliceVersion: DevKit supports only Splice " + splice.SupportedLinesText() + ", so a LocalNet on Splice 0.6 may not start"}},
 		{"alias", "spliceVersion: latest\n", []string{`error spliceVersion: "latest" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
 		{"no patch", "spliceVersion: 0.10\n", []string{`error spliceVersion: "0.10" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
 		{"snapshot", "spliceVersion: 0.10.3-snapshot.1\n", []string{`error spliceVersion: "0.10.3-snapshot.1" is not a Splice release; use MAJOR.MINOR.PATCH, for example 0.11.0`}},
@@ -355,7 +358,7 @@ func TestValidateIssuesCarryPositions(t *testing.T) {
 func TestValidateRequiresASpliceVersionBeforeAReleaseQualifies(t *testing.T) {
 	withQualified(t)
 	runValidateCases(t, []validateCase{
-		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice 0.9, 0.10 and 0.11)"}},
+		{"omitted", "", []string{"error spliceVersion: set spliceVersion: no Splice release has passed the acceptance run yet, so there is no default (supported: Splice " + splice.SupportedLinesText() + ")"}},
 		{"candidate", "spliceVersion: 0.10.4\n", []string{"warning spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: none yet)"}},
 		{"other patch", "spliceVersion: 0.10.1\n", []string{"warning spliceVersion: 0.10.1 has not passed the acceptance run yet (qualified: none yet)"}},
 	})
@@ -368,7 +371,7 @@ func TestFixtures(t *testing.T) {
 	}{
 		{"camel-case.yaml", nil},
 		{"hyphenated-keys.yaml", []string{"warning 4:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
-		{"hyphenated-keys-splice-0.8.yaml", []string{"error 4:1: spliceVersion: 0.8.3 cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"}},
+		{"hyphenated-keys-splice-0.8.yaml", []string{"warning 4:1: spliceVersion: DevKit supports only Splice " + splice.SupportedLinesText() + ", so a LocalNet on Splice 0.8 may not start"}},
 		{"sv-synchronizers.yaml", []string{"warning 2:1: spliceVersion: 0.10.4 has not passed the acceptance run yet (qualified: 0.10.2)"}},
 		{"version-string.yaml", []string{
 			`warning 1:1: version: "1.0" is read as version 1; write version: 1`,

@@ -58,10 +58,12 @@ func TestListUpstreamTags_HandlesRateLimit(t *testing.T) {
 }
 
 func TestCrossReferenceUpstream(t *testing.T) {
+	SupportedVersions["alpha-build"] = Version{Tag: "alpha-build", Commit: "abc123", Major: "0.11", Channel: "alpha", ImageRepo: "ghcr.io/example/dev"}
+	defer delete(SupportedVersions, "alpha-build")
 	upstreamPayload := []map[string]any{
-		{"name": "0.7.0-new", "commit": map[string]string{"sha": "ffffffffffffffffffffffffffffffffffffffff"}},
-		{"name": "0.6.4", "commit": map[string]string{"sha": SupportedVersions["0.6.4"].Commit}},
-		{"name": "0.6.3", "commit": map[string]string{"sha": "0000000000000000000000000000000000000000"}},
+		{"name": "0.99.0-new", "commit": map[string]string{"sha": "ffffffffffffffffffffffffffffffffffffffff"}},
+		{"name": "0.10.6", "commit": map[string]string{"sha": SupportedVersions["0.10.6"].Commit}},
+		{"name": "0.10.5", "commit": map[string]string{"sha": "0000000000000000000000000000000000000000"}},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(upstreamPayload)
@@ -80,30 +82,30 @@ func TestCrossReferenceUpstream(t *testing.T) {
 		byTag[s.Tag] = s
 	}
 
-	if s := byTag["0.6.4"]; s.Status != StatusSupported {
-		t.Errorf("0.6.4 should be supported, got %v", s.Status)
+	if s := byTag["0.10.6"]; s.Status != StatusSupported {
+		t.Errorf("0.10.6 should be supported, got %v", s.Status)
 	} else if s.Channel != "" || s.ImageRepo != "" {
-		t.Errorf("0.6.4 metadata = Channel %q ImageRepo %q, want stable defaults", s.Channel, s.ImageRepo)
+		t.Errorf("0.10.6 metadata = Channel %q ImageRepo %q, want stable defaults", s.Channel, s.ImageRepo)
 	}
-	if s := byTag["0.6.3"]; s.Status != StatusDrifted {
-		t.Errorf("0.6.3 should be drifted (upstream moved), got %v", s.Status)
+	if s := byTag["0.10.5"]; s.Status != StatusDrifted {
+		t.Errorf("0.10.5 should be drifted (upstream moved), got %v", s.Status)
 	} else if s.Channel != "" || s.ImageRepo != "" {
-		t.Errorf("0.6.3 metadata = Channel %q ImageRepo %q, want stable defaults", s.Channel, s.ImageRepo)
+		t.Errorf("0.10.5 metadata = Channel %q ImageRepo %q, want stable defaults", s.Channel, s.ImageRepo)
 	}
-	if s := byTag["0.7.0-new"]; s.Status != StatusAvailable {
-		t.Errorf("0.7.0-new should be available, got %v", s.Status)
+	if s := byTag["0.99.0-new"]; s.Status != StatusAvailable {
+		t.Errorf("0.99.0-new should be available, got %v", s.Status)
 	}
-	if s := byTag["0.5.18"]; s.Status != StatusCataloguedOnly {
-		t.Errorf("0.5.18 should be catalogued-only (missing upstream), got %v", s.Status)
+	if s := byTag["0.10.0"]; s.Status != StatusCataloguedOnly {
+		t.Errorf("0.10.0 should be catalogued-only (missing upstream), got %v", s.Status)
 	}
-	if s := byTag["token-standard-v2"]; s.Status != StatusCataloguedOnly {
-		t.Errorf("token-standard-v2 should be catalogued-only in tag-only upstream listing, got %v", s.Status)
+	if s := byTag["alpha-build"]; s.Status != StatusCataloguedOnly {
+		t.Errorf("alpha-build should be catalogued-only in tag-only upstream listing, got %v", s.Status)
 	} else {
 		if s.Channel != "alpha" {
-			t.Errorf("token-standard-v2 Channel = %q, want alpha", s.Channel)
+			t.Errorf("alpha-build Channel = %q, want alpha", s.Channel)
 		}
-		if s.ImageRepo != "ghcr.io/digital-asset/decentralized-canton-sync-dev/docker" {
-			t.Errorf("token-standard-v2 ImageRepo = %q", s.ImageRepo)
+		if s.ImageRepo != "ghcr.io/example/dev" {
+			t.Errorf("alpha-build ImageRepo = %q", s.ImageRepo)
 		}
 	}
 }

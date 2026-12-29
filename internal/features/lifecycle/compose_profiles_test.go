@@ -47,10 +47,10 @@ func TestComposeProfiles_FallsBackToAdapter(t *testing.T) {
 	}
 }
 
-func TestComposeProfiles_UnknownVersionDoesNotPanic(t *testing.T) {
-	state := &registry.State{SpliceVersion: "not-a-real-version", Profiles: nil}
-	if got := composeProfiles(state); got != nil {
-		t.Errorf("composeProfiles(unknown version) = %v, want nil", got)
+func TestComposeProfiles_UnknownVersionUsesTheBaseProfiles(t *testing.T) {
+	state := &registry.State{SpliceVersion: "not-a-real-version"}
+	if got, want := composeProfiles(state), adapters[0].Profiles(); !reflect.DeepEqual(got, want) {
+		t.Errorf("composeProfiles(unknown version) = %v, want %v", got, want)
 	}
 }
 

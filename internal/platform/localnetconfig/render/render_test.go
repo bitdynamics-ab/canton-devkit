@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 const goldenRoot = "/devkit/data/lab/localnetconfig"
@@ -257,10 +258,10 @@ func TestRenderRefusesWhatItCannotRender(t *testing.T) {
 		t.Errorf("no instance: err = %v", err)
 	}
 	plan.Instance = "lab"
-	plan.SpliceVersion = "0.8.4"
-	want := "0.8.4 cannot be used with LocalNet config files (supported: Splice 0.9, 0.10 and 0.11)"
+	plan.SpliceVersion = "0.99999999999999999999.0"
+	want := "0.99999999999999999999.0 cannot be used with LocalNet config files (supported: Splice " + splice.SupportedLinesText() + ")"
 	if _, err := Render(plan, goldenRoot, Upstream{}); err == nil || err.Error() != want {
-		t.Errorf("0.8: err = %v", err)
+		t.Errorf("unreadable line: err = %v", err)
 	}
 }
 

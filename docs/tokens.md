@@ -20,14 +20,14 @@ full contract IDs in every command.
 
 ## Prerequisites — bring up a current LocalNet
 
-Use Splice 0.6.11 or newer; no alpha protocol or extra profile is required:
+Every Splice release that DevKit supports includes V2; no alpha protocol or extra profile is required:
 
 ```bash
 # list curated versions
 canton-devkit localnet versions
 
 # bring up a stable V2-capable instance
-canton-devkit localnet up --name v2 --version 0.6.12
+canton-devkit localnet up --name v2
 
 # confirm the instance is healthy
 canton-devkit localnet status --name v2
@@ -147,11 +147,10 @@ The sender, the receiver and the issuer can each be on a different one:
 
 Token Standard V2 was released in Splice 0.6.11. For normal development:
 
-- **Use Splice 0.6.11 or newer.** These stable releases include the V2 API
+- **Use any supported Splice release.** They all include the V2 API
   packages and `splice-test-token-v2` DAR used by DevKit's create flow.
-- **No V2 profile is needed.** The legacy `token-standard-v2` catalogue entry
-  and `--profile tokens-v2` overlay exist only to reproduce the pre-release
-  alpha environment.
+- **No V2 profile is needed.** The `--profile tokens-v2` overlay only turns on
+  Canton's alpha protocol.
 - **Loopback-only dev auth.** Per-role JWTs are signed with a literal
   `unsafe` dev secret. They are valid only against your local stack —
   never reuse them against DevNet/TestNet/MainNet.

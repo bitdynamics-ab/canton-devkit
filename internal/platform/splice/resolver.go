@@ -162,13 +162,13 @@ func ResolveUpstream(ctx context.Context, tag string) (Version, error) {
 		}
 	}
 
+	major := majorFromTag(tag)
+	if major == "" {
+		return Version{}, fmt.Errorf("resolve %q: it is not in the DevKit catalogue and is not a Splice release tag such as %s", tag, LatestAlias)
+	}
 	commit, err := lookupTagCommit(ctx, tag)
 	if err != nil {
 		return Version{}, fmt.Errorf("resolve %q upstream: %w", tag, err)
-	}
-	major := majorFromTag(tag)
-	if major == "" {
-		return Version{}, fmt.Errorf("resolve %q: cannot infer adapter major from tag (expected v?N.N.…)", tag)
 	}
 	v := Version{
 		Tag:        tag,

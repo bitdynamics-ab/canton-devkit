@@ -50,7 +50,7 @@ func ensureTokenDARs(ctx context.Context, opts CreateOptions, out io.Writer) ([]
 	if err != nil {
 		return nil, fmt.Errorf("read instance state: %w", err)
 	}
-	commit, err := tokenBundleCommit(state)
+	commit, err := tokenBundleCommit(ctx, state)
 	if err != nil {
 		return nil, err
 	}
@@ -136,23 +136,22 @@ func darCachePath(commit, file string) string {
 	return filepath.Join(registry.Root(), darCacheDirName, filepath.Base(commit), filepath.Base(file))
 }
 
-func tokenBundleCommit(state *registry.State) (string, error) {
+func tokenBundleCommit(ctx context.Context, state *registry.State) (string, error) {
 	tag := state.SpliceVersion
 	if v, ok := splice.SupportedVersions[tag]; ok && v.Commit != "" {
 		return v.Commit, nil
 	}
-	if cache, err := splice.ReadResolvedCache(); err == nil {
-		if rv, ok := cache.LookupResolved(tag); ok && rv.Commit != "" {
-			return rv.Commit, nil
-		}
+	v, err := splice.ResolveUpstream(ctx, tag)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve a git commit for Splice version %q — "+
+			"upload the test-token DARs manually with `localnet dar upload`: %w", tag, err)
 	}
-	return "", fmt.Errorf("cannot resolve a git commit for Splice version %q — "+
-		"upload the test-token DARs manually with `localnet dar upload`", tag)
+	return v.Commit, nil
 }
 
 func darUnavailableError(pkg, version string) error {
 	return fmt.Errorf("%w: %q is not published for Splice %q — on-ledger V2 tokens "+
-		"need Splice 0.6.11 or newer (`"+invocation.Name()+" localnet up --version 0.6.12`), "+
+		"need Splice 0.6.11 or newer (`"+invocation.Name()+" localnet up --version "+splice.LatestAlias+"`), "+
 		"or upload the DAR manually with `"+invocation.Name()+" localnet dar upload`",
 		ErrTokenDARUnavailable, pkg, version)
 }

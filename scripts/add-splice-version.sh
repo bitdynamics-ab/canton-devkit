@@ -125,6 +125,14 @@ entry = {
     "major": "${major}",
 }
 data["versions"].append(entry)
+supported_line_count = 3
+lines = sorted({v["major"] for v in data["versions"]}, key=lambda m: tuple(map(int, m.split("."))))
+dropped = lines[:-supported_line_count]
+if entry["major"] in dropped:
+    raise SystemExit(f"error: $tag is older than the newest {supported_line_count} release lines")
+data["versions"] = [v for v in data["versions"] if v["major"] not in dropped]
+if dropped:
+    print("  dropped lines = " + ", ".join(dropped))
 data["versions"].sort(key=lambda v: v["tag"])
 stable = [v["tag"] for v in data["versions"]
           if v.get("channel", "") in ("", "stable") and re.fullmatch(r"\d+\.\d+\.\d+", v["tag"])]

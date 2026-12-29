@@ -25,7 +25,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          supported_majors="0.5 0.6 0.7 0.8 0.9 0.10 0.11"
+          supported_majors="0.9 0.10 0.11"
 
           catalogued=$(python3 -c "import json;print(' '.join(v['tag'] for v in json.load(open('internal/platform/splice/versions.json'))['versions']))")
           echo "Catalogued: $catalogued"
@@ -172,6 +172,9 @@ jobs:
             ${{ steps.add.outputs.added }}
             ```
 
+            DevKit supports the newest three release lines, so the first
+            release of a new line removes the oldest line from the catalogue.
+
             Each entry was added by `scripts/add-splice-version.sh`, which:
             1. Resolves the tag → commit SHA via the GitHub REST API
                (peeling annotated tags).
@@ -184,4 +187,6 @@ jobs:
                   to support (not a pre-release artifact).
             - [ ] Confirm the newest entry boots. `latest_alias` now points
                   at it, so new LocalNets use it by default.
+            - [ ] If the diff removes a release line, confirm that no
+                  network still runs it.
           delete-branch: true
