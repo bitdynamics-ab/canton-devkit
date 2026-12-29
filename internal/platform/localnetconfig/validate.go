@@ -17,7 +17,7 @@ type ValidateEnv struct {
 	Dirs []string
 }
 
-var qualifiedVersions = []string{"0.10.2", "0.10.3", "0.10.4"}
+var qualifiedVersions = []string{"0.10.2", "0.10.3", "0.10.4", "0.10.6", "0.11.0"}
 
 const (
 	MaxValidators             = 10

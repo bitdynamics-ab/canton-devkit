@@ -1,7 +1,7 @@
 version: 1
 name: localnet-1
 
-splice: 0.10.2
+splice: 0.11.0
 
 basePort: 6000
 
