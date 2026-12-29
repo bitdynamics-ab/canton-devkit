@@ -32,6 +32,7 @@ func TestAllTopLevelResponses_CarrySchemaVersion(t *testing.T) {
 		LocalNetConfigBuiltinsResponse{},
 		LocalNetConfigPlanResponse{},
 		LocalNetConfigValidateResponse{},
+		LocalNetConfigVerifyResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}

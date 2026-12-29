@@ -89,6 +89,15 @@ func readSavedPlan(s *registry.State) (*types.LocalNetConfigPlan, error) {
 	return saved.Plan, nil
 }
 
+var ErrNotFromFile = errors.New("it was not started from a LocalNet config file")
+
+func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, error) {
+	if !FromFile(s) {
+		return nil, ErrNotFromFile
+	}
+	return readSavedPlan(s)
+}
+
 func BaselineOf(s *registry.State) (Baseline, error) {
 	if s == nil {
 		return Baseline{}, nil

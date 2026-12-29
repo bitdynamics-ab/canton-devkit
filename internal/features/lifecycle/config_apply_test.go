@@ -149,3 +149,16 @@ func TestUpWithConfig_AnInterruptedApplyStaysPending(t *testing.T) {
 		t.Errorf("status = %s, pending = %v", s.Status, s.Topology.ConfigPending)
 	}
 }
+
+func TestUpWithConfig_EndsWithTheCheck(t *testing.T) {
+	newRegistry(t)
+	net := labNetwork(t)
+	delete(net["exchange"].Synchronizers, "settlement")
+	_, code, out := upWithConfig(t, bankConfig, nil)
+	if code != exitcode.ExitCheckFailed || !strings.Contains(out, "connection settlement on exchange: not connected") || !strings.Contains(out, "localnet config verify lab") {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.Status != registry.StatusRunning {
+		t.Errorf("status = %s", s.Status)
+	}
+}

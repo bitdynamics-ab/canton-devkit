@@ -181,3 +181,21 @@ type LocalNetConfigSyncPorts struct {
 	SequencerHealth int `json:"sequencer_health"`
 	MediatorHealth  int `json:"mediator_health"`
 }
+
+type LocalNetConfigVerifyResponse struct {
+	SchemaVersion int                   `json:"schema_version"`
+	Instance      string                `json:"instance"`
+	OK            bool                  `json:"ok"`
+	Passed        int                   `json:"passed"`
+	Warnings      int                   `json:"warnings"`
+	Failed        int                   `json:"failed"`
+	Checks        []LocalNetConfigCheck `json:"checks"`
+}
+
+type LocalNetConfigCheck struct {
+	Kind      string `json:"kind"`
+	Validator string `json:"validator"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Message   string `json:"message"`
+}
