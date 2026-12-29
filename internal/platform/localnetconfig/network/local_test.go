@@ -95,6 +95,14 @@ func TestAPI_ErrorsHideTheToken(t *testing.T) {
 	}
 }
 
+func TestAPI_AnEmptyTokenLeavesTheErrorReadable(t *testing.T) {
+	n, _ := serve(t, func(call) (int, string) { return 400, "bad request" })
+	n.validator.token = ""
+	if _, err := n.WalletUsers(context.Background()); err == nil || !strings.HasSuffix(err.Error(), "HTTP 400: bad request") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestLatestPrice(t *testing.T) {
 	now := time.Now()
 	round := func(price string, opens time.Duration) miningRound {

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -8,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile/darfiletest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network/networktest"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -29,7 +32,7 @@ func labNetwork(t *testing.T) networktest.Network {
 	return net
 }
 
-func TestUpWithConfig_AFailedApplyIsFinishedByTheNextUp(t *testing.T) {
+func TestUpWithConfig_AFailedApplyIsFinishedByTheNextStart(t *testing.T) {
 	newRegistry(t)
 	net := labNetwork(t)
 	net["bank"].Fail["AllocateParty"] = []error{errors.New("no space")}
@@ -54,9 +57,23 @@ func TestUpWithConfig_AFailedApplyIsFinishedByTheNextUp(t *testing.T) {
 		t.Error("a stopped instance forgets that its config was not applied")
 	}
 
+	if err := MarkStatus(readLab(t), registry.StatusPartial); err != nil {
+		t.Fatal(err)
+	}
 	stubProjectContainers(t)
-	if _, code, out := upWithConfig(t, "", nil); code != exitcode.ExitSuccess || !strings.Contains(out, "LocalNet config: 1 created.") {
-		t.Fatalf("the next up = %d\n%s", code, out)
+	var started bytes.Buffer
+	RunStart(context.Background(), progress.NopProgress{}, &started, &started, &StartOptions{
+		Name: "lab",
+		runUp: func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
+			_, code, out = upWithConfig(t, "", func(o *UpOptions) { o.Version = opts.Version })
+			return code
+		},
+		listContainers: func(context.Context, string) ([]containers.Info, error) {
+			return []containers.Info{{Service: "canton", State: "running"}}, nil
+		},
+	})
+	if code != exitcode.ExitSuccess || !strings.Contains(out, "LocalNet config: 1 created.") {
+		t.Fatalf("the next start = %d\n%s%s", code, started.String(), out)
 	}
 	if s := readLab(t); s.Status != registry.StatusRunning || s.Topology.ConfigPending || liveStatus(s, healthy) != registry.StatusRunning {
 		t.Errorf("status = %s, pending = %v", s.Status, s.Topology.ConfigPending)
@@ -92,5 +109,43 @@ func TestUpWithConfig_BadPackagesStopBeforeAnyContainer(t *testing.T) {
 	net["bank"].PackagesOf = func([]byte) []string { return []string{mainID, depID} }
 	if _, code, out := upWithConfig(t, bankConfig+"packages:\n  - {dar: assets.dar, uploadTo: [bank]}\n", inDir); code != exitcode.ExitSuccess || !net["bank"].Packages[mainID] {
 		t.Errorf("up with a DAR = %d\n%s", code, out)
+	}
+}
+
+func TestUpWithConfig_ARunningInstanceIsRefusedBeforeItsPackagesAreBuilt(t *testing.T) {
+	newRegistry(t)
+	mustUp(t, bankConfig)
+	stubProjectContainers(t, "canton")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "daml.yaml"), []byte("name: app\nversion: 1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := buildPackages
+	t.Cleanup(func() { buildPackages = prev })
+	buildPackages = func(context.Context, string, bool) error {
+		t.Error("built the packages of a running instance")
+		return nil
+	}
+	_, code, out := upWithConfig(t, bankConfig+"packages:\n  - {project: "+dir+", uploadTo: [bank]}\n", func(o *UpOptions) { o.Config.Dirs = []string{dir} })
+	if code != exitcode.ExitUserError || !strings.Contains(out, "already running") {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+}
+
+func TestUpWithConfig_AnInterruptedApplyStaysPending(t *testing.T) {
+	newRegistry(t)
+	net := labNetwork(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	net["bank"].Fail["AllocateParty"] = []error{context.Canceled}
+	openConfigNetwork = func(*registry.State) configNetwork {
+		cancel()
+		return net
+	}
+	_, code, out := upWithConfigContext(ctx, t, aliceConfig, nil)
+	if code != exitcode.ExitTimeout || !strings.Contains(out, "Interrupted while creating") {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.Status != registry.StatusFailed || !s.Topology.ConfigPending {
+		t.Errorf("status = %s, pending = %v", s.Status, s.Topology.ConfigPending)
 	}
 }

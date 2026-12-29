@@ -48,7 +48,11 @@ func (a api) do(ctx context.Context, method, path string, in, out any) error {
 		return err
 	}
 	if resp.StatusCode/100 != 2 {
-		text := strings.TrimSpace(strings.ReplaceAll(string(raw), a.token, "[redacted]"))
+		text := string(raw)
+		if a.token != "" {
+			text = strings.ReplaceAll(text, a.token, "[redacted]")
+		}
+		text = strings.TrimSpace(text)
 		return &HTTPError{Method: method, Path: path, Status: resp.StatusCode, Body: text[:min(len(text), maxErrorText)]}
 	}
 	if out == nil {

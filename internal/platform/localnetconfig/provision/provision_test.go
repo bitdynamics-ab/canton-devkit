@@ -196,6 +196,36 @@ func TestApply_GivesUp(t *testing.T) {
 	}
 }
 
+func TestApply_FundsSmallBalances(t *testing.T) {
+	for _, amulets := range []string{"0.0000000001", "0.000001", "0.0000011"} {
+		f := newFixture(t, strings.Replace(lab, `amulets: "1000"`, `amulets: "`+amulets+`"`, 1))
+		f.bank.TapsShowAfter = 2
+		f.mustApply(t)
+		target, _ := new(big.Rat).SetString(amulets)
+		if got := f.bank.Wallets["alice-app"]; got.Cmp(target) < 0 || f.bank.Calls["Tap"] != 2 {
+			t.Errorf("%s: balance = %s after %d taps for two parties", amulets, got.FloatString(10), f.bank.Calls["Tap"])
+		}
+	}
+}
+
+func TestReached_AllowsForRounding(t *testing.T) {
+	for _, tc := range []struct {
+		balance, target string
+		want            bool
+	}{
+		{"999.9999999", "1000", true},
+		{"999.9999", "1000", false},
+		{"0", "0.0000000001", false},
+		{"0", "0.000001", false},
+	} {
+		balance, _ := new(big.Rat).SetString(tc.balance)
+		target, _ := new(big.Rat).SetString(tc.target)
+		if got := Reached(balance, target); got != tc.want {
+			t.Errorf("Reached(%s, %s) = %v", tc.balance, tc.target, got)
+		}
+	}
+}
+
 func TestApply_AnExistingUserKeepsItsPrimaryParty(t *testing.T) {
 	f := newFixture(t, lab)
 	f.bank.Users["alice-app"] = &networktest.User{Primary: "other::bank"}

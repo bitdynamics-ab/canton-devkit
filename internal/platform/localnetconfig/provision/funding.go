@@ -17,10 +17,21 @@ const (
 	tapTimeout  = time.Minute
 )
 
-var balanceSlack = big.NewRat(1, 1_000_000)
+var (
+	maxSlack   = big.NewRat(1, 1_000_000)
+	slackShare = big.NewRat(1, 1000)
+)
+
+func slack(amount *big.Rat) *big.Rat {
+	share := new(big.Rat).Mul(amount, slackShare)
+	if share.Cmp(maxSlack) > 0 {
+		return maxSlack
+	}
+	return share
+}
 
 func Reached(balance, target *big.Rat) bool {
-	return new(big.Rat).Add(balance, balanceSlack).Cmp(target) >= 0
+	return new(big.Rat).Add(balance, slack(target)).Cmp(target) >= 0
 }
 
 func (r *run) wallet(ctx context.Context, n *node, user, party string) (bool, error) {
@@ -118,7 +129,8 @@ func (r *run) tap(ctx context.Context, n *node, user string, balance, target *bi
 	}); err != nil {
 		return nil, fmt.Errorf("read the Amulet price: %w", err)
 	}
-	usd := ceil(new(big.Rat).Mul(new(big.Rat).Sub(target, balance), price))
+	missing := new(big.Rat).Sub(target, balance)
+	usd := ceil(new(big.Rat).Mul(missing, price))
 	command := "devkit-fund-" + rand.Text()
 	if err := r.retry(ctx, func(ctx context.Context) error { return n.Tap(ctx, user, usd, command) }); err != nil {
 		return nil, fmt.Errorf("tap %s USD: %w", usd, err)
@@ -130,7 +142,7 @@ func (r *run) tap(ctx context.Context, n *node, user string, balance, target *bi
 		if now, err = n.Balance(ctx, user); err != nil {
 			return err
 		}
-		if Reached(balance, now) {
+		if new(big.Rat).Sub(now, balance).Cmp(slack(missing)) <= 0 {
 			return network.Pending("a tap of %s USD does not show in the balance yet", usd)
 		}
 		return nil
