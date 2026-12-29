@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,20 +14,37 @@ type CatalogueVersion struct {
 }
 
 func NewestStable(versions []CatalogueVersion) (string, error) {
-	newest, best := "", []int(nil)
+	newest, err := NewestPerLine(versions, 1)
+	if err != nil {
+		return "", err
+	}
+	return newest[0], nil
+}
+
+func NewestPerLine(versions []CatalogueVersion, lines int) ([]string, error) {
+	newest := map[[2]int][]int{}
 	for _, v := range versions {
 		if v.Channel != "" && v.Channel != "stable" {
 			continue
 		}
-		parsed, ok := parseRelease(v.Tag)
-		if ok && slices.Compare(parsed, best) > 0 {
-			newest, best = v.Tag, parsed
+		release, ok := parseRelease(v.Tag)
+		if !ok {
+			continue
+		}
+		line := [2]int{release[0], release[1]}
+		if slices.Compare(release, newest[line]) > 0 {
+			newest[line] = release
 		}
 	}
-	if newest == "" {
-		return "", fmt.Errorf("no stable release among %d catalogue entries", len(versions))
+	if lines < 1 || len(newest) < lines {
+		return nil, fmt.Errorf("want %d release lines, the catalogue has %d with a stable release", lines, len(newest))
 	}
-	return newest, nil
+	releases := slices.SortedFunc(maps.Values(newest), func(a, b []int) int { return slices.Compare(b, a) })
+	tags := make([]string, lines)
+	for i, r := range releases[:lines] {
+		tags[i] = fmt.Sprintf("%d.%d.%d", r[0], r[1], r[2])
+	}
+	return tags, nil
 }
 
 func parseRelease(tag string) ([]int, bool) {
