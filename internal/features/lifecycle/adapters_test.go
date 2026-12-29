@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
@@ -38,7 +41,6 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	v09 := CoreServicesFor("0.9.0")
 	v10 := CoreServicesFor("0.10.0")
 	v11 := CoreServicesFor("0.11.0")
-	v12 := CoreServicesFor("0.12.0")
 	if !reflect.DeepEqual(v06, v07) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.7.5=%v", v06, v07)
 	}
@@ -54,20 +56,17 @@ func TestCoreServicesFor_VersionsAgree(t *testing.T) {
 	if !reflect.DeepEqual(v06, v11) {
 		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.11.0=%v", v06, v11)
 	}
-	if !reflect.DeepEqual(v06, v12) {
-		t.Fatalf("core services drifted between majors: 0.6.4=%v 0.12.0=%v", v06, v12)
-	}
 }
 
 func TestAdapterFor_UnknownLines(t *testing.T) {
-	for _, tag := range []string{"0.13.0", "0.13.0-rc.1", "1.0.0"} {
+	for _, tag := range []string{"0.12.0", "0.12.0-rc.1", "1.0.0"} {
 		v, err := splice.ResolveForOperation(tag)
 		if err != nil {
 			t.Fatal(err)
 		}
 		a, err := adapterFor(v)
-		if err != nil || a.MajorVersion() != "0.12" {
-			t.Errorf("%s: adapter = %v, err = %v, want the 0.12 adapter", tag, a, err)
+		if err != nil || a.MajorVersion() != "0.11" {
+			t.Errorf("%s: adapter = %v, err = %v, want the 0.11 adapter", tag, a, err)
 		}
 	}
 	for _, v := range []splice.Version{{Tag: "0.4.9", Major: "0.4"}, {Tag: "main"}} {
@@ -77,12 +76,34 @@ func TestAdapterFor_UnknownLines(t *testing.T) {
 	}
 }
 
+func TestKnownLines_AgreeAcrossUpConfigFilesAndRefreshWorkflow(t *testing.T) {
+	lines := make([]string, len(adapters))
+	for i, a := range adapters {
+		lines[i] = a.MajorVersion()
+	}
+	newest := lines[len(lines)-1]
+	config, err := localnetconfig.SpliceLineFor("999.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Major != newest {
+		t.Errorf("newest line: config files know %s, up knows %s", config.Major, newest)
+	}
+	workflow, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "refresh-versions.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `supported_majors="` + strings.Join(lines, " ") + `"`; !strings.Contains(string(workflow), want) {
+		t.Errorf("refresh-versions.yml does not contain %s", want)
+	}
+}
+
 func TestRunUp_WarnsAboutALineItDoesNotKnow(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	for tag, major := range map[string]string{"0.13.0": "0.13", "0.12.99": "0.12"} {
+	for tag, major := range map[string]string{"0.12.0": "0.12", "0.11.99": "0.11"} {
 		if err := splice.WriteResolvedCache(&splice.ResolvedVersionCache{Entries: []splice.ResolvedVersion{
 			{Version: splice.Version{Tag: tag, Commit: "abc123", Major: major}},
 		}}); err != nil {
@@ -103,8 +124,8 @@ func TestRunUp_WarnsAboutALineItDoesNotKnow(t *testing.T) {
 		if !fetched {
 			t.Errorf("%s: up stopped before the fetch:\n%s", tag, errOut.String())
 		}
-		warning := "DevKit does not know Splice 0.13 yet and uses the settings of Splice 0.12, so the LocalNet may not start"
-		if got := strings.Contains(out.String()+errOut.String(), warning); got != (tag == "0.13.0") {
+		warning := "DevKit does not know Splice 0.12 yet and uses the settings of Splice 0.11, so the LocalNet may not start"
+		if got := strings.Contains(out.String()+errOut.String(), warning); got != (tag == "0.12.0") {
 			t.Errorf("%s: warned = %v:\n%s%s", tag, got, out.String(), errOut.String())
 		}
 	}

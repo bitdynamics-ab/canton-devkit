@@ -126,7 +126,7 @@ A maintainer then:
 The weekly `.github/workflows/refresh-versions.yml` workflow discovers
 upstream semver tags that are newer than the highest already-catalogued
 semver and whose major has a DevKit adapter (`0.5` / `0.6` / `0.7` /
-`0.8` / `0.9` / `0.10` / `0.11` / `0.12`), runs the same script with `GITHUB_TOKEN`, and opens a PR on
+`0.8` / `0.9` / `0.10` / `0.11`), runs the same script with `GITHUB_TOKEN`, and opens a PR on
 `chore/refresh-splice-versions` for review.
 
 ## Two-layer resolution
@@ -165,7 +165,7 @@ Three reasons the catalogue is curated:
    commit that happens to land in the repo.
 
 3. **Adapter routing.** DevKit ships per-major adapters for each Splice
-   major version (`0.5`–`0.12` today). A new major version (e.g. `0.13.x`)
+   major version (`0.5`–`0.11` today). A new major version (e.g. `0.12.x`)
    needs a corresponding adapter before it can be added to the catalogue.
    Until then, `--allow-uncurated` starts it with the newest adapter and
    warns that the LocalNet may not start. The script
