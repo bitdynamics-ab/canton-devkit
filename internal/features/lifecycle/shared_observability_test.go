@@ -303,22 +303,25 @@ func TestSharedPrometheus_JoinsEveryRegisteredNetwork(t *testing.T) {
 	}
 }
 
-func TestSharedPrometheus_LeavesNetworkBeforeTeardown(t *testing.T) {
-	ctx := context.Background()
-	for name, teardown := range map[string]func(composeDowner) int{
-		"cli down": func(d composeDowner) int {
+func sharedTeardowns(ctx context.Context) map[string]func(*testing.T, composeDowner) int {
+	return map[string]func(*testing.T, composeDowner) int{
+		"cli down": func(t *testing.T, d composeDowner) int {
 			installFakeStopper(t, func(ctx context.Context, _ *registry.State) error { return d.Stop(ctx, false) })
 			return runDownCommand(ctx, io.Discard, io.Discard, downCommandOptions{Name: "a"})
 		},
-		"web down": func(d composeDowner) int {
+		"web down": func(_ *testing.T, d composeDowner) int {
 			return RunDown(ctx, io.Discard, io.Discard, &DownOptions{Name: "a",
 				NewRunner: func(string, []string, []string, []string, string, io.Writer) composeDowner { return d }})
 		},
-		"remove": func(d composeDowner) int {
+		"remove": func(_ *testing.T, d composeDowner) int {
 			return RunRemove(ctx, io.Discard, io.Discard, &RemoveOptions{Name: "a", Force: true,
 				NewRunner: func(string, []string, []string, []string, string, io.Writer) composeDowner { return d }})
 		},
-	} {
+	}
+}
+
+func TestSharedPrometheus_LeavesNetworkBeforeTeardown(t *testing.T) {
+	for name, teardown := range sharedTeardowns(context.Background()) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 			rec := &recordingSharedRunner{}
@@ -326,7 +329,7 @@ func TestSharedPrometheus_LeavesNetworkBeforeTeardown(t *testing.T) {
 			registerRunning(t, "a")
 			registerRunning(t, "b")
 			var atTeardown []string
-			code := teardown(downerFn(func(context.Context) error {
+			code := teardown(t, downerFn(func(context.Context) error {
 				atTeardown = slices.Clone(rec.networks)
 				return nil
 			}))
