@@ -1202,7 +1202,8 @@ export type StepName =
   | "start_services"
   | "wait_healthy"
   | "capture_jwts"
-  | "apply_config";
+  | "apply_config"
+  | "verify_config";
 
 export const STEP_ORDER: StepName[] = [
   "resolve_version",
@@ -1215,9 +1216,10 @@ export const STEP_ORDER: StepName[] = [
   "wait_healthy",
   "capture_jwts",
   "apply_config",
+  "verify_config",
 ];
 
-export const CONFIG_STEPS: StepName[] = ["build_packages", "apply_config"];
+export const CONFIG_STEPS: StepName[] = ["build_packages", "apply_config", "verify_config"];
 
 export const STEP_LABELS: Record<StepName, string> = {
   resolve_version: "Resolve version + adapter",
@@ -1230,6 +1232,7 @@ export const STEP_LABELS: Record<StepName, string> = {
   wait_healthy: "Wait for services to become healthy",
   capture_jwts: "Capture JWTs · register endpoints",
   apply_config: "Create parties, balances and packages",
+  verify_config: "Check the LocalNet against its config",
 };
 
 export type OperationStepName =

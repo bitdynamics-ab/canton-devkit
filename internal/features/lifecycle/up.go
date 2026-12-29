@@ -537,6 +537,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 
+	if code := run.verify(ctx, prog, state); code != exitcode.ExitSuccess {
+		return code
+	}
+
 	renderWelcome(prog.Out(), opts.Name, version.Tag, state, time.Since(startedAt))
 
 	if reporter != nil {

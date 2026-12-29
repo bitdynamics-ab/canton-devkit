@@ -65,6 +65,7 @@ func schemaShapeRoots() []any {
 		LocalNetConfigPlanResponse{},
 		LocalNetConfigValidateRequest{},
 		LocalNetConfigValidateResponse{},
+		LocalNetConfigVerifyResponse{},
 		TransactionsListResponse{},
 		TxReplayResponse{},
 	}
@@ -436,6 +437,14 @@ types.LocalNetConfigChanges {
   items []types.LocalNetConfigChange
 }
 
+types.LocalNetConfigCheck {
+  kind string
+  validator string
+  name string
+  status string
+  message string
+}
+
 types.LocalNetConfigConnection {
   synchronizer string
   priority int
@@ -585,6 +594,16 @@ types.LocalNetConfigValidateResponse {
   errors int
   warnings int
   issues []types.LocalNetConfigIssue
+}
+
+types.LocalNetConfigVerifyResponse {
+  schema_version int
+  instance string
+  ok bool
+  passed int
+  warnings int
+  failed int
+  checks []types.LocalNetConfigCheck
 }
 
 types.LocalNetConfigVetCell {

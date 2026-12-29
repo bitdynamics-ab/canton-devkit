@@ -19,6 +19,7 @@ func Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/config/schema", handleSchema)
 	mux.HandleFunc("POST /api/config/validate", handleValidate)
 	mux.HandleFunc("POST /api/config/plan", handlePlan)
+	mux.HandleFunc("POST /api/instances/{name}/config/verify", handleVerify)
 }
 
 func handleBuiltins(w http.ResponseWriter, _ *http.Request) {

@@ -26,11 +26,12 @@ import (
 func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Validate, scaffold and describe LocalNet config files",
+		Short: "Validate, plan, scaffold and verify LocalNet config files",
 		Long: `A LocalNet config file (localnet.yaml) declares a LocalNet in YAML: its
 topology of validators and dedicated synchronizers, and its parties, balances,
 users, packages, vetting and remote host. These commands check a file, show
-what it plans, write a starter file and print the JSON Schema that editors use.`,
+what it plans, compare a running LocalNet with it, write a starter file and
+print the JSON Schema that editors use.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,6 +44,7 @@ what it plans, write a starter file and print the JSON Schema that editors use.`
 	}
 	cmd.AddCommand(validateCommand())
 	cmd.AddCommand(planCommand())
+	cmd.AddCommand(verifyCommand())
 	cmd.AddCommand(schemaCommand())
 	cmd.AddCommand(initCommand())
 	return cmd

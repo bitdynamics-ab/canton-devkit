@@ -33,7 +33,8 @@ takes the file's name.
 
 Only what is missing is created. If something cannot be created, the
 containers keep running; fix the cause and run up again. Daml projects in
-the file are built with dpm or daml before any container starts.
+the file are built with dpm or daml before any container starts. At the end,
+up checks the LocalNet against the file, like 'localnet config verify'.
 
 The instance keeps a copy of the file, and later runs of up and start use it.
 Changes to the file that need a restart or a new ledger are listed and
@@ -48,6 +49,7 @@ Exit codes:
   3  Timeout / interrupted
   4  Runtime failure (fetch, compose-up, health check, creating what the
      LocalNet config file declares)
+  5  The LocalNet is running, but it does not match its config file
 
 Supported Splice versions: %s
 "latest" resolves to %s.`,

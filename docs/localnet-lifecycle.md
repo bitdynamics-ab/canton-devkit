@@ -126,7 +126,7 @@ Notes:
 
 A LocalNet config file declares the validators and synchronizers of a
 LocalNet, and its parties, users, balances and packages. `up -f` starts the
-network and creates what the file declares:
+network, creates what the file declares, and checks the result:
 
 ```bash
 canton-devkit localnet config init            # writes localnet.yaml
@@ -158,6 +158,31 @@ canton-devkit localnet up lab -f localnet.yaml
   this machine only.
 - A snapshot of such an instance restores only into an instance with the same
   name that was created from the same file.
+
+### Check a LocalNet against its file
+
+`up` ends with this check. To run it again on a running instance:
+
+```bash
+canton-devkit localnet config verify lab
+```
+
+It reads the running network and compares it with every connection, party,
+user, balance, package and vetting entry in the file.
+
+| Result | Meaning                                                            | Exit code |
+| ------ | ------------------------------------------------------------------ | --------- |
+| `pass` | It is in place                                                     | 0         |
+| `warn` | It changed through normal use: a party holds less than its declared balance, a package is vetted where the file does not list it, or a user kept another primary party | 0 |
+| `fail` | Something declared is missing, or could not be checked in time     | 5         |
+
+The check takes at most a minute, or two minutes at the end of `up`. It needs
+an instance that is running, at least in part.
+
+Use `--format json` in scripts. The API runs the same check with
+`POST /api/instances/{name}/config/verify`.
+
+### Create an instance through the API
 
 `POST /api/instances` takes the text of the file as `config_yaml`. Set
 `config_base_dir` to the absolute path of the folder that relative paths in
@@ -194,10 +219,12 @@ The steps for each operation:
 
 | Operation | Steps |
 | --- | --- |
-| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts` |
+| `up` | `resolve_version`, `acquire_lock`, `preflight`, `build_packages`\*, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts`, `apply_config`\*, `verify_config`\* |
 | `down` | `preflight`, `stop_services` |
 | `snapshot` | `preflight`, `quiesce`, `dump_database`, `write_archive` |
 | `restore` | `preflight`, `validate_archive`, `restore_database` |
+
+\* Only for an instance that was created from a config file.
 
 A successful run ends with `done`. The exit code is the same in every
 mode. Flag and name errors found before the operation starts are still

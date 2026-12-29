@@ -6,6 +6,12 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
+type AmbiguousError struct{ Names []string }
+
+func (e *AmbiguousError) Error() string {
+	return fmt.Sprintf("multiple instances registered (%v) — pass --name to choose one", e.Names)
+}
+
 func ResolveDefault(instance string) (string, error) {
 	if instance != "" {
 		return instance, nil
@@ -24,6 +30,6 @@ func ResolveDefault(instance string) (string, error) {
 		for _, e := range idx.Entries {
 			names = append(names, e.Name)
 		}
-		return "", fmt.Errorf("multiple instances registered (%v) — pass --name to choose one", names)
+		return "", &AmbiguousError{Names: names}
 	}
 }
