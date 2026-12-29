@@ -166,7 +166,9 @@ Three reasons the catalogue is curated:
 
 3. **Adapter routing.** DevKit ships per-major adapters for each Splice
    major version (`0.5`–`0.12` today). A new major version (e.g. `0.13.x`)
-   needs a corresponding adapter before it can be added — the script
+   needs a corresponding adapter before it can be added to the catalogue.
+   Until then, `--allow-uncurated` starts it with the newest adapter and
+   warns that the LocalNet may not start. The script
    leaves `major` blank for non-N.N.N tags so a maintainer notices.
 
 ## Why the content SHA, not the tarball hash

@@ -14,28 +14,28 @@ import (
 	v12 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v12"
 )
 
+var adapters = []splice.Adapter{
+	v05.New(),
+	v06.New(),
+	v07.New(),
+	v08.New(),
+	v09.New(),
+	v10.New(),
+	v11.New(),
+	v12.New(),
+}
+
 func adapterFor(v splice.Version) (splice.Adapter, error) {
-	switch v.Major {
-	case "0.5":
-		return v05.New(), nil
-	case "0.6":
-		return v06.New(), nil
-	case "0.7":
-		return v07.New(), nil
-	case "0.8":
-		return v08.New(), nil
-	case "0.9":
-		return v09.New(), nil
-	case "0.10":
-		return v10.New(), nil
-	case "0.11":
-		return v11.New(), nil
-	case "0.12":
-		return v12.New(), nil
-	default:
-		return nil, fmt.Errorf("no adapter registered for Splice major %q (tag %s) — this is a canton-devkit bug",
-			v.Major, v.Tag)
+	for _, a := range adapters {
+		if a.MajorVersion() == v.Major {
+			return a, nil
+		}
 	}
+	newest := adapters[len(adapters)-1]
+	if splice.IsNewerLine(v.Major, newest.MajorVersion()) {
+		return newest, nil
+	}
+	return nil, fmt.Errorf("DevKit cannot run Splice %s (oldest supported line: %s)", v.Tag, adapters[0].MajorVersion())
 }
 
 func CoreServicesFor(spliceVersion string) []string {

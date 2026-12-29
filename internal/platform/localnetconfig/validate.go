@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 type ValidateEnv struct {
@@ -89,11 +90,16 @@ func (v *validation) spliceVersion() {
 		return
 	}
 	if !releaseTag.MatchString(tag) {
-		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s.0", tag, spliceLines[len(spliceLines)-1].Major)
+		v.errorf("spliceVersion", CodeInvalid, "%q is not a Splice release; use MAJOR.MINOR.PATCH, for example %s.0", tag, newestSpliceLine().Major)
 		return
 	}
-	if _, err := SpliceLineFor(tag); err != nil {
+	line, err := SpliceLineFor(tag)
+	if err != nil {
 		v.errorf("spliceVersion", CodeUnsupported, "%s", err)
+		return
+	}
+	if major := SpliceMajor(tag); line.Major != major {
+		v.warnf("spliceVersion", CodeUnqualified, "%s", splice.UnknownLineWarning(major, line.Major))
 		return
 	}
 	if !slices.Contains(qualifiedVersions, tag) {

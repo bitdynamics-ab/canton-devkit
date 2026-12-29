@@ -119,7 +119,7 @@ func TestInitYAMLPinsTheNewestSupportedReleaseBeforeAReleaseQualifies(t *testing
 	withQualified(t)
 	newest := ""
 	for _, tag := range splice.Supported() {
-		if SpliceMajor(tag) == spliceLines[len(spliceLines)-1].Major {
+		if SpliceMajor(tag) == newestSpliceLine().Major {
 			newest = tag
 		}
 	}

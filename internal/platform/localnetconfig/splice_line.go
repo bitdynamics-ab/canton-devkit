@@ -3,6 +3,8 @@ package localnetconfig
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 type SpliceLine struct {
@@ -36,7 +38,14 @@ func SpliceLineFor(tag string) (SpliceLine, error) {
 			return l, nil
 		}
 	}
+	if newest := newestSpliceLine(); splice.IsNewerLine(major, newest.Major) {
+		return newest, nil
+	}
 	return SpliceLine{}, fmt.Errorf("%s cannot be used with LocalNet config files (supported: Splice %s)", tag, supportedLines())
+}
+
+func newestSpliceLine() SpliceLine {
+	return spliceLines[len(spliceLines)-1]
 }
 
 func supportedLines() string {

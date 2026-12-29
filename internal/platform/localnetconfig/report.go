@@ -148,7 +148,7 @@ func initSpliceVersion() string {
 	}
 	catalogued := splice.Supported()
 	for i := len(catalogued) - 1; i >= 0; i-- {
-		if _, err := SpliceLineFor(catalogued[i]); err == nil {
+		if line, err := SpliceLineFor(catalogued[i]); err == nil && line.Major == SpliceMajor(catalogued[i]) {
 			return catalogued[i]
 		}
 	}
