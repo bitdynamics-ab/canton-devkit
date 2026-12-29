@@ -1,11 +1,14 @@
 package verify
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network"
@@ -18,28 +21,44 @@ const (
 	Fail = "fail"
 )
 
+type Options struct {
+	Retry network.RetryPolicy
+	Limit time.Duration
+	DARs  provision.DARs
+}
+
 type run struct {
 	plan   *types.LocalNetConfigPlan
 	net    network.Network
-	retry  network.RetryPolicy
+	opts   Options
 	nodes  map[string]*node
-	dars   map[string]loadedDARs
+	dars   map[string]answer[[]provision.DAR]
 	report *types.LocalNetConfigVerifyResponse
+}
+
+type answer[T any] struct {
+	value T
+	err   error
+}
+
+type account struct {
+	party  string
+	exists bool
 }
 
 type node struct {
 	network.Node
-	id  network.Identity
-	err error
+	id       network.Identity
+	err      error
+	wallets  map[string]answer[[]string]
+	accounts map[string]answer[account]
+	vetted   map[string]answer[map[string]bool]
 }
 
-type loadedDARs struct {
-	list []provision.DAR
-	err  error
-}
-
-func Run(ctx context.Context, plan *types.LocalNetConfigPlan, net network.Network, retry network.RetryPolicy) types.LocalNetConfigVerifyResponse {
-	r := &run{plan: plan, net: net, retry: retry, nodes: map[string]*node{}, dars: map[string]loadedDARs{}, report: &types.LocalNetConfigVerifyResponse{
+func Run(caller context.Context, plan *types.LocalNetConfigPlan, net network.Network, opts Options) (types.LocalNetConfigVerifyResponse, error) {
+	ctx, cancel := context.WithTimeout(caller, opts.Limit)
+	defer cancel()
+	r := &run{plan: plan, net: net, opts: opts, nodes: map[string]*node{}, dars: map[string]answer[[]provision.DAR]{}, report: &types.LocalNetConfigVerifyResponse{
 		SchemaVersion: types.SchemaVersion, Instance: plan.Instance, Checks: []types.LocalNetConfigCheck{},
 	}}
 	for _, n := range plan.Nodes {
@@ -71,7 +90,7 @@ func Run(ctx context.Context, plan *types.LocalNetConfigPlan, net network.Networ
 		}
 	}
 	r.report.OK = r.report.Failed == 0
-	return *r.report
+	return *r.report, caller.Err()
 }
 
 type difference struct{ message string }
@@ -84,17 +103,22 @@ func differs(format string, args ...any) error {
 
 func (r *run) check(ctx context.Context, kind, validator, name string, do func(*node) (string, error)) {
 	c := types.LocalNetConfigCheck{Kind: kind, Validator: validator, Name: name, Status: Pass}
-	n := r.node(ctx, validator)
-	message, err := "", n.err
+	err := ctx.Err()
 	if err == nil {
-		message, err = do(n)
-	}
-	c.Message = message
-	if err != nil {
-		c.Status, c.Message = Fail, err.Error()
-		if _, ok := err.(*difference); ok {
-			c.Status = Warn
+		n := r.node(ctx, validator)
+		if err = n.err; err == nil {
+			c.Message, err = do(n)
 		}
+	}
+	var changed *difference
+	switch {
+	case err == nil:
+	case errors.As(err, &changed):
+		c.Status, c.Message = Warn, err.Error()
+	case ctx.Err() != nil:
+		c.Status, c.Message = Fail, fmt.Sprintf("not checked within %s", r.opts.Limit)
+	default:
+		c.Status, c.Message = Fail, err.Error()
 	}
 	switch c.Status {
 	case Pass:
@@ -109,26 +133,64 @@ func (r *run) check(ctx context.Context, kind, validator, name string, do func(*
 
 func read[T any](ctx context.Context, r *run, op func(context.Context) (T, error)) (T, error) {
 	var out T
-	err := r.retry.Do(ctx, func(ctx context.Context) (err error) {
+	err := r.opts.Retry.Do(ctx, func(ctx context.Context) (err error) {
 		out, err = op(ctx)
 		return err
 	})
 	return out, err
 }
 
+func once[T any](ctx context.Context, r *run, answers map[string]answer[T], key string, op func(context.Context) (T, error)) (T, error) {
+	known, ok := answers[key]
+	if !ok {
+		known.value, known.err = read(ctx, r, op)
+		answers[key] = known
+	}
+	return known.value, known.err
+}
+
 func (r *run) node(ctx context.Context, name string) *node {
 	if n, ok := r.nodes[name]; ok {
 		return n
 	}
-	n := &node{}
+	n := &node{wallets: map[string]answer[[]string]{}, accounts: map[string]answer[account]{}, vetted: map[string]answer[map[string]bool]{}}
 	r.nodes[name] = n
 	if n.Node, n.err = r.net.Node(ctx, name); n.err == nil {
-		n.id, n.err = read(ctx, r, n.Identity)
+		n.err = r.identify(ctx, n, name)
 	}
 	if n.err != nil {
 		n.err = fmt.Errorf("cannot reach %s: %w", name, n.err)
 	}
 	return n
+}
+
+func (r *run) identify(ctx context.Context, n *node, name string) error {
+	answered := false
+	err := r.opts.Retry.Do(ctx, func(ctx context.Context) error {
+		id, err := n.Identity(ctx)
+		if err != nil {
+			return err
+		}
+		n.id, answered = id, true
+		for _, alias := range provision.Aliases(r.plan, name) {
+			if id.Synchronizers[alias] == "" {
+				return network.Pending("not connected to %s yet", alias)
+			}
+		}
+		return nil
+	})
+	if answered {
+		return nil
+	}
+	return err
+}
+
+func (r *run) walletUsers(ctx context.Context, n *node) ([]string, error) {
+	users, err := once(ctx, r, n.wallets, "", n.WalletUsers)
+	if err != nil {
+		return nil, fmt.Errorf("list the wallets: %w", err)
+	}
+	return users, nil
 }
 
 func (r *run) party(ctx context.Context, n *node, p provision.PartyRef) (string, error) {
@@ -155,12 +217,11 @@ func (r *run) party(ctx context.Context, n *node, p provision.PartyRef) (string,
 
 func (r *run) primaryParty(n *node) provision.PrimaryParty {
 	return func(ctx context.Context, user string) (string, bool, error) {
-		var exists bool
-		party, err := read(ctx, r, func(ctx context.Context) (party string, err error) {
-			party, exists, err = n.PrimaryParty(ctx, user)
-			return party, err
+		found, err := once(ctx, r, n.accounts, user, func(ctx context.Context) (a account, err error) {
+			a.party, a.exists, err = n.PrimaryParty(ctx, user)
+			return a, err
 		})
-		return party, exists, err
+		return found.party, found.exists, err
 	}
 }
 
@@ -186,20 +247,31 @@ func (r *run) user(ctx context.Context, n *node, u types.LocalNetConfigUserPlan)
 	if len(missing) > 0 {
 		return "", fmt.Errorf("missing rights: %s", strings.Join(missing, ", "))
 	}
-	if u.PrimaryParty == "" {
-		return fmt.Sprintf("%d rights", len(want)), nil
+	declared := ""
+	if u.PrimaryParty != "" {
+		declared = n.id.PartyID(u.PrimaryParty)
 	}
-	if primary != n.id.PartyID(u.PrimaryParty) {
-		return "", differs("its primary party is %q, not %s; an existing user keeps its primary party", primary, u.PrimaryParty)
+	if primary != declared {
+		return "", differs("its primary party is %s, not %s; an existing user keeps its primary party", cmp.Or(primary, "(none)"), cmp.Or(u.PrimaryParty, "(none)"))
 	}
-	wallets, err := read(ctx, r, n.WalletUsers)
+	if declared == "" {
+		return count(len(want), "right"), nil
+	}
+	wallets, err := r.walletUsers(ctx, n)
 	if err != nil {
-		return "", fmt.Errorf("list the wallets: %w", err)
+		return "", err
 	}
 	if !slices.Contains(wallets, u.ID) {
 		return "", fmt.Errorf("has no wallet")
 	}
-	return fmt.Sprintf("%d rights and a wallet", len(want)), nil
+	return count(len(want), "right") + " and a wallet", nil
+}
+
+func count(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
 
 func (r *run) balance(ctx context.Context, n *node, p types.LocalNetConfigPartyPlan) (string, error) {
@@ -211,9 +283,9 @@ func (r *run) balance(ctx context.Context, n *node, p types.LocalNetConfigPartyP
 	if err != nil {
 		return "", err
 	}
-	wallets, err := read(ctx, r, n.WalletUsers)
+	wallets, err := r.walletUsers(ctx, n)
 	if err != nil {
-		return "", fmt.Errorf("list the wallets: %w", err)
+		return "", err
 	}
 	if !slices.Contains(wallets, user) {
 		return "", fmt.Errorf("%s has no wallet", user)
@@ -230,13 +302,17 @@ func (r *run) balance(ctx context.Context, n *node, p types.LocalNetConfigPartyP
 }
 
 func (r *run) load(ctx context.Context, p types.LocalNetConfigPackagePlan) ([]provision.DAR, error) {
+	if dars, ok := r.opts.DARs[p.Name]; ok {
+		return dars, nil
+	}
 	loaded, ok := r.dars[p.Name]
 	if !ok {
-		found, err := provision.Prepare(ctx, &types.LocalNetConfigPlan{Packages: []types.LocalNetConfigPackagePlan{p}}, nil)
-		loaded = loadedDARs{list: found[p.Name], err: err}
+		var found provision.DARs
+		found, loaded.err = provision.Prepare(ctx, &types.LocalNetConfigPlan{Packages: []types.LocalNetConfigPackagePlan{p}}, nil)
+		loaded.value = found[p.Name]
 		r.dars[p.Name] = loaded
 	}
-	return loaded.list, loaded.err
+	return loaded.value, loaded.err
 }
 
 func (r *run) uploaded(ctx context.Context, n *node, p types.LocalNetConfigPackagePlan) (string, error) {
@@ -264,33 +340,34 @@ func (r *run) vetting(ctx context.Context, p types.LocalNetConfigPackagePlan, va
 			})
 		})
 	}
-	dars, err := r.load(ctx, p)
-	vetted := func(n *node) (map[string]bool, error) {
+	state := func(n *node) ([]provision.DAR, map[string]bool, error) {
+		dars, err := r.load(ctx, p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		synchronizer := n.id.Synchronizers[alias]
 		if synchronizer == "" {
-			return nil, fmt.Errorf("not connected to %s", alias)
+			return nil, nil, fmt.Errorf("not connected to %s", alias)
 		}
-		return read(ctx, r, func(ctx context.Context) (map[string]bool, error) { return n.VettedPackages(ctx, synchronizer) })
+		vetted, err := once(ctx, r, n.vetted, synchronizer, func(ctx context.Context) (map[string]bool, error) { return n.VettedPackages(ctx, synchronizer) })
+		return dars, vetted, err
 	}
 	name := p.Name + " on " + alias
 	if declared(func(other types.LocalNetConfigPackagePlan) bool { return other.Name == p.Name }) {
 		r.check(ctx, "vetting", validator, name, func(n *node) (string, error) {
-			have, err := vetted(n)
+			dars, vetted, err := state(n)
 			if err != nil {
 				return "", err
 			}
-			if missing := provision.Unvetted(dars, have); len(missing) > 0 {
-				return "", fmt.Errorf("%d packages are not vetted", len(missing))
+			if missing := provision.Unvetted(dars, vetted); len(missing) > 0 {
+				return "", fmt.Errorf("%s not vetted", count(len(missing), "package"))
 			}
 			return "vetted", nil
 		})
 		return
 	}
 	r.check(ctx, "vetting", validator, name, func(n *node) (string, error) {
-		have, err := vetted(n)
+		dars, vetted, err := state(n)
 		if err != nil {
 			return "", err
 		}
@@ -299,7 +376,7 @@ func (r *run) vetting(ctx context.Context, p types.LocalNetConfigPackagePlan, va
 				list, err := r.load(ctx, other)
 				return err == nil && slices.ContainsFunc(list, func(o provision.DAR) bool { return slices.Contains(o.Packages, d.Main) })
 			}
-			if have[d.Main] && !declared(neededBy) {
+			if vetted[d.Main] && !declared(neededBy) {
 				return "", differs("vetted, but the file does not declare it")
 			}
 		}

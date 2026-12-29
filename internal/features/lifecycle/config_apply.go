@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
@@ -25,7 +26,10 @@ var (
 	openConfigNetwork = func(s *registry.State) configNetwork { return network.Open(s) }
 	buildPackages     = darbuild.Build
 	configRetry       = network.DefaultRetry
+	checkRetry        = network.RetryPolicy{Initial: 500 * time.Millisecond, Max: 2 * time.Second, Budget: 20 * time.Second, Call: 10 * time.Second}
 )
+
+const checkLimit = 2 * time.Minute
 
 func (r *configRun) preparePackages(ctx context.Context, prog progress.Progress) int {
 	if r == nil || len(r.plan.Packages) == 0 {
@@ -83,8 +87,8 @@ func (r *configRun) verify(ctx context.Context, prog progress.Progress, state *r
 	prog.StartStep(stepVerifyConfig, "")
 	net := openConfigNetwork(state)
 	defer func() { _ = net.Close() }()
-	report := verify.Run(ctx, r.plan, net, configRetry)
-	if ctx.Err() != nil {
+	report, err := verify.Run(ctx, r.plan, net, verify.Options{Retry: checkRetry, Limit: checkLimit, DARs: r.dars})
+	if err != nil {
 		prog.FailStep(stepVerifyConfig, "Interrupted while checking the LocalNet config", nil)
 		return exitcode.ExitTimeout
 	}

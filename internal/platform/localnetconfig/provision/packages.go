@@ -48,14 +48,17 @@ func prepare(ctx context.Context, p types.LocalNetConfigPackagePlan, build Build
 	stale := false
 	var paths []string
 	for _, d := range found {
+		paths = append(paths, d.Path)
+		if build == nil {
+			continue
+		}
 		old, err := darbuild.Stale(d.Path, filepath.Dir(filepath.Dir(filepath.Dir(d.Path))))
 		if err != nil {
 			return nil, err
 		}
 		stale = stale || old
-		paths = append(paths, d.Path)
 	}
-	if stale && build != nil {
+	if stale {
 		_, err := os.Stat(filepath.Join(p.Path, "daml.yaml"))
 		if err := build(ctx, p.Path, err != nil); err != nil {
 			return nil, err

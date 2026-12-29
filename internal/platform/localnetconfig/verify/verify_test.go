@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darfile/darfiletest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network/networktest"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/provision"
 )
@@ -47,6 +50,27 @@ func applied(t *testing.T) (*types.LocalNetConfigPlan, *networktest.Node, networ
 	return plan, bank, net, []string{mainID, depID}
 }
 
+var quick = Options{Retry: networktest.Retry, Limit: time.Minute}
+
+func mustRun(t *testing.T, plan *types.LocalNetConfigPlan, net network.Network, opts Options) types.LocalNetConfigVerifyResponse {
+	t.Helper()
+	report, err := Run(context.Background(), plan, net, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
+func problems(report types.LocalNetConfigVerifyResponse) string {
+	var found []string
+	for _, c := range report.Checks {
+		if c.Status != Pass {
+			found = append(found, c.Status+" "+Describe(c))
+		}
+	}
+	return strings.Join(found, "\n")
+}
+
 func TestRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change func(*networktest.Node, []string)
@@ -69,7 +93,7 @@ func TestRun(t *testing.T) {
 		"spent to almost nothing": {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(1, 1_000_000) }, Warn, "holds 0.000001 Amulet, less than the declared 1000"},
 		"earned":                  {func(n *networktest.Node, _ []string) { n.Wallets["alice-app"] = big.NewRat(5000, 1) }, Pass, ""},
 		"no package":              {func(n *networktest.Node, _ []string) { clear(n.Packages) }, Fail, "assets.dar is not uploaded"},
-		"dependency not vetted":   {func(n *networktest.Node, ids []string) { delete(n.Vetted["global::id"], ids[1]) }, Fail, "vetting assets on global on bank: 1 packages are not vetted"},
+		"dependency not vetted":   {func(n *networktest.Node, ids []string) { delete(n.Vetted["global::id"], ids[1]) }, Fail, "vetting assets on global on bank: 1 package not vetted"},
 		"vetted somewhere else":   {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[0]: true} }, Warn, "vetted, but the file does not declare it"},
 		"only a dependency else":  {func(n *networktest.Node, ids []string) { n.Vetted["settlement::id"] = map[string]bool{ids[1]: true} }, Pass, ""},
 		"unreadable balance":      {func(n *networktest.Node, _ []string) { n.Fail["Balance"] = []error{errors.New("boom")} }, Fail, "balance alice on bank: boom"},
@@ -77,24 +101,19 @@ func TestRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			plan, bank, net, ids := applied(t)
 			tc.change(bank, ids)
-			report := Run(context.Background(), plan, net, networktest.Retry)
-			var found []string
-			for _, c := range report.Checks {
-				if c.Status != Pass {
-					found = append(found, c.Status+" "+Describe(c))
-				}
-			}
+			report := mustRun(t, plan, net, quick)
+			found := problems(report)
 			if report.OK != (tc.status != Fail) || report.Passed+report.Warnings+report.Failed != len(report.Checks) {
 				t.Errorf("report = %+v", report)
 			}
 			if tc.status == Pass {
-				if len(found) > 0 {
-					t.Errorf("found %v", found)
+				if found != "" {
+					t.Errorf("found %s", found)
 				}
 				return
 			}
-			if all := strings.Join(found, "\n"); !strings.Contains(all, tc.want) || !strings.Contains(all, tc.status+" ") {
-				t.Errorf("found %s\nwant %s %s", all, tc.status, tc.want)
+			if !strings.Contains(found, tc.want) || !strings.Contains(found, tc.status+" ") {
+				t.Errorf("found %s\nwant %s %s", found, tc.status, tc.want)
 			}
 		})
 	}
@@ -103,8 +122,158 @@ func TestRun(t *testing.T) {
 func TestRun_AnUnreachableValidatorFailsEveryCheck(t *testing.T) {
 	plan, _, net, _ := applied(t)
 	delete(net, "bank")
-	report := Run(context.Background(), plan, net, networktest.Retry)
+	report := mustRun(t, plan, net, quick)
 	if report.OK || report.Passed != 1 || report.Failed != len(report.Checks)-1 {
 		t.Errorf("report = %+v", report)
+	}
+}
+
+func planOf(t *testing.T, yaml string, dirs ...string) *types.LocalNetConfigPlan {
+	t.Helper()
+	file, issues := localnetconfig.Parse([]byte(yaml))
+	plan, more := localnetconfig.NewPlan(file, localnetconfig.PlanInput{Dirs: dirs})
+	for _, i := range append(issues, more...) {
+		if i.Severity == localnetconfig.SeverityError {
+			t.Fatalf("%s: %s", i.Path, i.Message)
+		}
+	}
+	return plan
+}
+
+const threeUsers = `version: 1
+spliceVersion: 0.11.0
+validators:
+  - name: bank
+    parties: [{hint: a, amulets: "1"}, {hint: b, amulets: "1"}, {hint: c, amulets: "1"}]
+    users: [{id: ua, primaryParty: a}, {id: ub, primaryParty: b}, {id: ops, rights: [ParticipantAdmin]}]
+`
+
+func threeUsersApplied(t *testing.T) (*types.LocalNetConfigPlan, *networktest.Node, networktest.Network) {
+	t.Helper()
+	plan := planOf(t, threeUsers)
+	bank := networktest.New("bank", "global")
+	net := networktest.Network{"bank": bank, "sv": networktest.New("sv", "global")}
+	if _, err := provision.Apply(context.Background(), plan, nil, net, provision.Options{Retry: networktest.Retry}); err != nil {
+		t.Fatal(err)
+	}
+	clear(bank.Calls)
+	return plan, bank, net
+}
+
+func TestRun_ReadsEachListOnce(t *testing.T) {
+	plan, bank, net := threeUsersApplied(t)
+	if report := mustRun(t, plan, net, quick); !report.OK || report.Warnings > 0 {
+		t.Errorf("found %s", problems(report))
+	}
+	if bank.Calls["WalletUsers"] != 1 || bank.Calls["PrimaryParty"] != 4 || bank.Calls["Identity"] != 1 {
+		t.Errorf("calls = %v", bank.Calls)
+	}
+
+	for range 1000 {
+		bank.Fail["WalletUsers"] = append(bank.Fail["WalletUsers"], &network.HTTPError{Status: 503})
+	}
+	start := time.Now()
+	report := mustRun(t, plan, net, quick)
+	if spent := time.Since(start); report.Failed != 5 || spent > 2*networktest.Retry.Budget {
+		t.Errorf("%d failed in %s, with one list that cannot be read and a budget of %s", report.Failed, spent, networktest.Retry.Budget)
+	}
+}
+
+func TestRun_AUserThatKeptAPrimaryPartyIsAWarning(t *testing.T) {
+	plan, bank, net := threeUsersApplied(t)
+	bank.Users["ops"].Primary = "a::bank"
+	report := mustRun(t, plan, net, quick)
+	if !report.OK || problems(report) != "warn user ops on bank: its primary party is a::bank, not (none); an existing user keeps its primary party" {
+		t.Errorf("found %s", problems(report))
+	}
+}
+
+type hanging struct{ *networktest.Node }
+
+func (hanging) Rights(ctx context.Context, _ string) ([]network.Right, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+type nodes map[string]network.Node
+
+func (n nodes) Node(_ context.Context, name string) (network.Node, error) { return n[name], nil }
+
+func TestRun_StopsAtItsLimit(t *testing.T) {
+	plan, bank, net := threeUsersApplied(t)
+	patient := network.RetryPolicy{Initial: time.Millisecond, Max: time.Millisecond, Budget: time.Hour, Call: time.Hour}
+	report := mustRun(t, plan, nodes{"sv": net["sv"], "bank": hanging{bank}}, Options{Retry: patient, Limit: 100 * time.Millisecond})
+	if report.OK || report.Passed != 5 || report.Failed != 6 || strings.Count(problems(report), "not checked within 100ms") != 6 {
+		t.Errorf("passed %d, found %s", report.Passed, problems(report))
+	}
+}
+
+func TestRun_StopsWhenInterrupted(t *testing.T) {
+	plan, bank, net := threeUsersApplied(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if report, err := Run(ctx, plan, net, quick); !errors.Is(err, context.Canceled) || report.OK || len(bank.Calls) > 0 {
+		t.Errorf("err = %v, ok = %v, calls = %v", err, report.OK, bank.Calls)
+	}
+}
+
+type slowToConnect struct {
+	*networktest.Node
+	alias string
+	asked int
+}
+
+func (s *slowToConnect) Identity(ctx context.Context) (network.Identity, error) {
+	id, err := s.Node.Identity(ctx)
+	if s.asked++; s.asked < 3 {
+		delete(id.Synchronizers, s.alias)
+	}
+	return id, err
+}
+
+func TestRun_WaitsForConnections(t *testing.T) {
+	plan := planOf(t, "version: 1\nspliceVersion: 0.11.0\ndedicatedSynchronizers: {settlement: {alias: settle}}\nvalidators: [{name: bank, synchronizers: [{name: settlement}]}]\n")
+	net := nodes{
+		"sv":   &slowToConnect{Node: networktest.New("sv", "global"), alias: "global"},
+		"bank": &slowToConnect{Node: networktest.New("bank", "global", "settle"), alias: "settle"},
+	}
+	if report := mustRun(t, plan, net, quick); !report.OK || report.Passed != 3 {
+		t.Errorf("found %s", problems(report))
+	}
+	net["bank"] = networktest.New("bank", "global")
+	if report := mustRun(t, plan, net, quick); report.Passed != 2 || problems(report) != "fail connection settle on bank: not connected" {
+		t.Errorf("found %s", problems(report))
+	}
+}
+
+func TestRun_UsesTheGivenDARs(t *testing.T) {
+	plan, _, net, _ := applied(t)
+	dars, err := provision.Prepare(context.Background(), plan, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(plan.Packages[0].Path); err != nil {
+		t.Fatal(err)
+	}
+	if report := mustRun(t, plan, net, Options{Retry: quick.Retry, Limit: quick.Limit, DARs: dars}); !report.OK {
+		t.Errorf("found %s", problems(report))
+	}
+	if report := mustRun(t, plan, net, quick); report.Failed != 3 || !strings.Contains(problems(report), "assets.dar") {
+		t.Errorf("without the DAR: %s", problems(report))
+	}
+}
+
+func TestRun_APackageThatAnotherOneNeedsIsNotADifference(t *testing.T) {
+	plan, bank, net, ids := applied(t)
+	bank.Vetted["settlement::id"] = map[string]bool{ids[0]: true, ids[1]: true}
+	if report := mustRun(t, plan, net, quick); report.Warnings != 1 {
+		t.Fatalf("found %s", problems(report))
+	}
+	user := plan.Packages[0]
+	user.Name = "app"
+	plan.Packages = append(plan.Packages, user)
+	plan.Vetting = append(plan.Vetting, types.LocalNetConfigVetCell{Package: "app", Node: "bank", Synchronizer: "settlement"})
+	if report := mustRun(t, plan, net, quick); !report.OK || report.Warnings != 0 {
+		t.Errorf("found %s", problems(report))
 	}
 }

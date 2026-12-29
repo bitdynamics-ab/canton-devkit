@@ -11,5 +11,5 @@ func Describe(c types.LocalNetConfigCheck) string {
 }
 
 func Summary(r types.LocalNetConfigVerifyResponse) string {
-	return fmt.Sprintf("%d passed, %d warnings, %d failed", r.Passed, r.Warnings, r.Failed)
+	return fmt.Sprintf("%d passed, %s, %d failed", r.Passed, count(r.Warnings, "warning"), r.Failed)
 }

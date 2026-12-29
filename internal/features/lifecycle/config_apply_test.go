@@ -162,3 +162,48 @@ func TestUpWithConfig_EndsWithTheCheck(t *testing.T) {
 		t.Errorf("status = %s", s.Status)
 	}
 }
+
+func TestUpWithConfig_WarningsOfTheCheckDoNotFailIt(t *testing.T) {
+	newRegistry(t)
+	net := labNetwork(t)
+	net["bank"].Users["ops"] = &networktest.User{Primary: "other::bank"}
+	_, code, out := upWithConfig(t, strings.Replace(bankConfig, "{name: bank,", "{name: bank, users: [{id: ops}],", 1), nil)
+	if code != exitcode.ExitSuccess || !strings.Contains(out, "warning: user ops on bank: its primary party is other::bank") || !strings.Contains(out, "1 warning, 0 failed") {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+}
+
+func TestUpWithConfig_AnInterruptedCheckKeepsTheInstanceRunning(t *testing.T) {
+	newRegistry(t)
+	net := labNetwork(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	openConfigNetwork = func(*registry.State) configNetwork {
+		cancel()
+		return net
+	}
+	_, code, out := upWithConfigContext(ctx, t, bankConfig, nil)
+	if code != exitcode.ExitTimeout || !strings.Contains(out, "Interrupted while checking") {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.Status != registry.StatusRunning {
+		t.Errorf("status = %s", s.Status)
+	}
+}
+
+func TestUpWithConfig_ChecksThePackagesItUploaded(t *testing.T) {
+	newRegistry(t)
+	net := labNetwork(t)
+	dir := t.TempDir()
+	dar := filepath.Join(dir, "assets.dar")
+	mainID, depID := darfiletest.Write(t, dar)
+	net["bank"].PackagesOf = func([]byte) []string {
+		if err := os.WriteFile(dar, []byte("half of a new build"), 0o644); err != nil {
+			t.Error(err)
+		}
+		return []string{mainID, depID}
+	}
+	_, code, out := upWithConfig(t, bankConfig+"packages:\n  - {dar: assets.dar, uploadTo: [bank]}\n", func(o *UpOptions) { o.Config.Dirs = []string{dir} })
+	if code != exitcode.ExitSuccess {
+		t.Errorf("up = %d\n%s", code, out)
+	}
+}

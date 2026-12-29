@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os/signal"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/httpjson"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/instancename"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/invocation"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/network"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/verify"
@@ -24,11 +26,25 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var verifyRetry = network.RetryPolicy{Initial: 500 * time.Millisecond, Max: 2 * time.Second, Budget: 5 * time.Second, Call: 10 * time.Second}
+const verifyLimit = time.Minute
+
+var verifyRetry = network.RetryPolicy{Initial: 500 * time.Millisecond, Max: 2 * time.Second, Budget: 5 * time.Second, Call: 5 * time.Second}
 
 type notRunningError struct{ status registry.Status }
 
-func (e *notRunningError) Error() string { return fmt.Sprintf("it is %s, not running", e.status) }
+func (e *notRunningError) Error() string {
+	return fmt.Sprintf("its status is %q, so there is no running LocalNet to check", e.status)
+}
+
+func mayRun(s *registry.State) bool {
+	switch s.Status {
+	case registry.StatusRunning, registry.StatusPartial:
+		return true
+	case registry.StatusFailed:
+		return s.Topology.ConfigStarted
+	}
+	return false
+}
 
 type configNetwork interface {
 	network.Network
@@ -46,12 +62,12 @@ func verifyInstance(ctx context.Context, name string) (types.LocalNetConfigVerif
 	if err != nil {
 		return types.LocalNetConfigVerifyResponse{}, err
 	}
-	if state.Status == registry.StatusStopped || state.Status == registry.StatusPaused || state.Status == registry.StatusStopping {
+	if !mayRun(state) {
 		return types.LocalNetConfigVerifyResponse{}, &notRunningError{state.Status}
 	}
 	net := openNetwork(state)
 	defer func() { _ = net.Close() }()
-	return verify.Run(ctx, plan, net, verifyRetry), nil
+	return verify.Run(ctx, plan, net, verify.Options{Retry: verifyRetry, Limit: verifyLimit})
 }
 
 func verifyCommand() *cobra.Command {
@@ -63,9 +79,11 @@ func verifyCommand() *cobra.Command {
 validator is connected to its synchronizers, and each party, user, balance,
 package and vetting entry of the file is in place.
 
-A party that holds less than its declared balance is a warning, because
-spending is normal use. So is a package that is vetted where the file does
-not list it. Anything declared and missing is a failure.
+Three differences are warnings, because normal use causes them: a party
+holds less than its declared balance, a package is vetted where the file does
+not list it, or a user kept another primary party. Anything declared and
+missing is a failure. So is anything that could not be checked within a
+minute.
 
 The instance defaults to the only registered one. localnet up runs the same
 check when it starts a LocalNet from a file, and the Web UI's API runs it
@@ -83,14 +101,8 @@ Exit codes:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := outputformat.ValidateFormat(format, "table", "json")
 			name := ""
-			if len(args) > 0 {
-				name = args[0]
-			}
 			if err == nil {
-				name, err = instancename.ResolveDefault(name)
-			}
-			if err == nil {
-				err = instancename.ValidateName(name)
+				name, err = instanceArg(args)
 			}
 			if err != nil {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err)
@@ -103,6 +115,18 @@ Exit codes:
 	}
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table or json.")
 	return cmd
+}
+
+func instanceArg(args []string) (string, error) {
+	if len(args) > 0 && args[0] != "" {
+		return args[0], registry.ValidateName(args[0])
+	}
+	name, err := instancename.ResolveDefault("")
+	var ambiguous *instancename.AmbiguousError
+	if errors.As(err, &ambiguous) {
+		return "", fmt.Errorf("several instances are registered (%s); name one: `%s localnet config verify <name>`", strings.Join(ambiguous.Names, ", "), invocation.Name())
+	}
+	return name, err
 }
 
 func userMistake(err error) bool {
@@ -154,6 +178,8 @@ func handleVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := verifyInstance(r.Context(), name)
 	switch {
+	case r.Context().Err() != nil:
+		return
 	case errors.Is(err, registry.ErrNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, fmt.Sprintf("no instance named %q", name), nil)
 	case userMistake(err):

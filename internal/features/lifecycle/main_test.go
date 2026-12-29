@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 	}
 
 	openConfigNetwork = func(s *registry.State) configNetwork { return fakeNetwork(s) }
-	configRetry = networktest.Retry
+	configRetry, checkRetry = networktest.Retry, networktest.Retry
 
 	runUp = func(context.Context, progress.Progress, *UpOptions) int {
 		return exitcode.ExitSuccess

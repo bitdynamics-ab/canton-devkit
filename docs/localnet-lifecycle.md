@@ -174,7 +174,10 @@ user, balance, package and vetting entry in the file.
 | ------ | ------------------------------------------------------------------ | --------- |
 | `pass` | It is in place                                                     | 0         |
 | `warn` | It changed through normal use: a party holds less than its declared balance, a package is vetted where the file does not list it, or a user kept another primary party | 0 |
-| `fail` | Something declared is missing                                      | 5         |
+| `fail` | Something declared is missing, or could not be checked in time     | 5         |
+
+The check takes at most a minute, or two minutes at the end of `up`. It needs
+an instance that is running, at least in part.
 
 Use `--format json` in scripts. The API runs the same check with
 `POST /api/instances/{name}/config/verify`.
@@ -216,10 +219,12 @@ The steps for each operation:
 
 | Operation | Steps |
 | --- | --- |
-| `up` | `resolve_version`, `acquire_lock`, `preflight`, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts` |
+| `up` | `resolve_version`, `acquire_lock`, `preflight`, `build_packages`\*, `fetch_splice`, `persist_state`, `start_services`, `wait_healthy`, `capture_jwts`, `apply_config`\*, `verify_config`\* |
 | `down` | `preflight`, `stop_services` |
 | `snapshot` | `preflight`, `quiesce`, `dump_database`, `write_archive` |
 | `restore` | `preflight`, `validate_archive`, `restore_database` |
+
+\* Only for an instance that was created from a config file.
 
 A successful run ends with `done`. The exit code is the same in every
 mode. Flag and name errors found before the operation starts are still
