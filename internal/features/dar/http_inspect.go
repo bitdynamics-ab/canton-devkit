@@ -563,17 +563,11 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
+	set := darops.Unvet
 	if body.Vetted {
-		_, err = client.Package.VetDar(ctx, &adminproto.VetDarRequest{
-			MainPackageId: mainID,
-			Synchronize:   true,
-		})
-	} else {
-		_, err = client.Package.UnvetDar(ctx, &adminproto.UnvetDarRequest{
-			MainPackageId: mainID,
-		})
+		set = darops.Vet
 	}
-	if err != nil {
+	if err := set(ctx, client.Package, mainID, darops.SynchronizersOf(state, role, "")); err != nil {
 		lower := strings.ToLower(err.Error())
 		if strings.Contains(lower, "unimplemented") ||
 			strings.Contains(lower, "not supported") {

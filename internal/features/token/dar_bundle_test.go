@@ -412,6 +412,10 @@ func (f *fakeAdmin) ListDars(context.Context, *adminproto.ListDarsRequest, ...gr
 	return &adminproto.ListDarsResponse{Dars: dars}, nil
 }
 
+func (f *fakeAdmin) VetDar(context.Context, *adminproto.VetDarRequest, ...grpc.CallOption) (*adminproto.VetDarResponse, error) {
+	return &adminproto.VetDarResponse{}, nil
+}
+
 func (f *fakeAdmin) UploadDar(_ context.Context, req *adminproto.UploadDarRequest, _ ...grpc.CallOption) (*adminproto.UploadDarResponse, error) {
 	if f.uploadErr != nil {
 		return nil, f.uploadErr

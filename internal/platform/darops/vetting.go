@@ -8,7 +8,6 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
-	"google.golang.org/grpc"
 )
 
 type DARRef struct {
@@ -20,7 +19,7 @@ func (d DARRef) String() string { return d.Name + "-" + d.Version }
 
 type PackageAdmin interface {
 	PackageLister
-	UploadDar(ctx context.Context, in *adminproto.UploadDarRequest, opts ...grpc.CallOption) (*adminproto.UploadDarResponse, error)
+	Uploader
 }
 
 var _ PackageAdmin = adminproto.PackageServiceClient(nil)
@@ -110,11 +109,11 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 			desc := req.Description
 			upload.Description = &desc
 		}
-		if _, err := client.UploadDar(ctx, &adminproto.UploadDarRequest{
+		if _, err := Upload(ctx, client, &adminproto.UploadDarRequest{
 			Dars:               []*adminproto.UploadDarRequest_UploadDarData{upload},
 			VetAllPackages:     true,
 			SynchronizeVetting: true,
-		}); err != nil {
+		}, SynchronizersOf(req.State, role, "")); err != nil {
 			return fmt.Errorf("upload %s on %s (%s): %w", d, role, cfg.Host, err)
 		}
 	}
