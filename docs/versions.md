@@ -40,11 +40,11 @@ the canonical name in code and docs.
 
 ```json
 {
-  "tag": "0.6.4",
-  "commit": "578b7822d62947763a48334d556aefebc7ffacec",
-  "content_sha": "db1e1336dc4e33abe7011a0df29e5becd141d11c84cdf42849e48bf2106066af",
-  "size": 137576613,
-  "major": "0.6",
+  "tag": "0.10.0",
+  "commit": "4dc85cc2eb9b3451f5c38d992fa30ada958e80e8",
+  "content_sha": "d1e8c0a709c8f5d9254d08c56ccd073ee3a163dc807529138ba1a4fac3ccfdbb",
+  "size": 228432553,
+  "major": "0.10",
   "min_memory_bytes": 8000000000,
   "recommended_memory_bytes": 12000000000
 }
@@ -59,18 +59,24 @@ the canonical name in code and docs.
 | `major` | first two segments of `tag` (or set manually for branch tags) | Routes to the per-major Splice adapter for that release line. |
 | `min_memory_bytes` | override only (see `versions.go`) | Optional. Minimum Docker daemon memory the version needs to start cleanly; the pre-flight memory gate refuses to `up` below it. Omit when the line matches the code default (8 GB). When set, later tags in the same major inherit the largest override; otherwise the code default applies. |
 | `recommended_memory_bytes` | override only (see `versions.go`) | Optional. The value at which the version runs without resource warnings; surfaced as the "raise Docker memory to ≥ N" remediation hint when the minimum passes but this threshold is not met. Omit when the line matches the code default (12 GB). Same-major inheritance matches `min_memory_bytes`. |
-| `channel` *(optional)* | catalogue maintainer | `""` / `"stable"` → production-ready; `"alpha"` → opt-in pre-release (Token Standard V2 snapshot etc.). `up` prints a one-line warning when an alpha entry is selected. |
-| `image_repo` *(optional)* | catalogue maintainer | Overrides the default Docker image repository. Defaults to `ghcr.io/digital-asset/decentralized-canton-sync/docker`. Set to `ghcr.io/digital-asset/decentralized-canton-sync-dev/docker` for the V2 alpha track. The v06 adapter forwards this as the `IMAGE_REPO` compose env. |
-| `image_tag` *(optional)* | catalogue maintainer | Overrides the Docker image tag. Empty falls back to `tag`, which is right for stable releases; the branch-backed `token-standard-v2` alpha entry sets it explicitly to a `0.6.5-snapshot` tag. The adapter forwards it as the `IMAGE_TAG` compose env. |
+| `channel` *(optional)* | catalogue maintainer | `""` / `"stable"` → production-ready; `"alpha"` → opt-in pre-release. `up` prints a one-line warning when an alpha entry is selected. |
+| `image_repo` *(optional)* | catalogue maintainer | Overrides the default Docker image repository. Defaults to `ghcr.io/digital-asset/decentralized-canton-sync/docker`. The adapter forwards this as the `IMAGE_REPO` compose env. |
+| `image_tag` *(optional)* | catalogue maintainer | Overrides the Docker image tag. Empty falls back to `tag`, which is right for stable releases. The adapter forwards it as the `IMAGE_TAG` compose env. |
 
-### The legacy alpha channel
+## Supported release lines
 
-The `token-standard-v2` entry preserves the historical pre-release snapshot
-pointed at by [`token-standard-v2-upcoming`](https://github.com/canton-network/splice/tree/token-standard-v2-upcoming). It uses the separate `-dev` image repository and Canton's alpha protocol 35 through the `--profile tokens-v2` overlay.
+DevKit supports the newest three Splice release lines, for example 0.9, 0.10 and 0.11. The supported lines are the ones in the catalogue. When `scripts/add-splice-version.sh` adds the first release of a new line, it removes every release of the oldest one.
 
-Token Standard V2 was released on the normal stable channel in Splice 0.6.11.
-New LocalNets should use `--version 0.6.11` or newer without the alpha profile;
-the legacy entry remains only for reproducibility and compatibility testing.
+| Release | `localnet up` |
+|---|---|
+| In the catalogue | Starts. |
+| Supported line, not in the catalogue | Needs `--allow-uncurated`. |
+| Older line, for example 0.8 | Needs `--allow-uncurated`, warns, and uses the settings of the oldest line DevKit knows. |
+| Newer line that DevKit does not know | Needs `--allow-uncurated`, warns, and uses the settings of the newest line DevKit knows. |
+
+A LocalNet that already exists on an older line does not need the flag. `up`, `down`, `restart` and `remove` continue to work. The first `up` after DevKit drops the line needs network access to look up the release.
+
+The `token-standard-v2` snapshot is no longer in the catalogue, and it is not a Splice release, so DevKit cannot start it. You can still stop and remove a LocalNet that uses it. Token Standard V2 is part of every supported release.
 
 ## Discovering versions
 
@@ -90,16 +96,16 @@ Status flags per row:
 | `supported` | Catalogued; upstream pin matches. Safe to use. |
 | `drifted` | Catalogued; upstream tag has been force-moved to a different commit. **Security signal** — re-review the catalogue entry before trusting. |
 | `available` | Upstream has the tag; not yet in the catalogue. A maintainer can add it via the helper below. |
-| `catalogued-only` | In the catalogue, but the online tag listing does not contain the same label. For stable entries this usually means the upstream tag was deleted and should be investigated before removal; branch-backed alpha entries such as `token-standard-v2` can also appear this way until branch/ref-aware status is added. |
+| `catalogued-only` | In the catalogue, but the online tag listing does not contain the same label. For stable entries this usually means the upstream tag was deleted and should be investigated before removal. |
 
 ## Adding a new version (maintainer flow)
 
 ```sh
-scripts/add-splice-version.sh 0.6.5
+scripts/add-splice-version.sh 0.11.1
 ```
 
 The script:
-1. Resolves `0.6.5` → commit SHA via the GitHub REST API
+1. Resolves `0.11.1` → commit SHA via the GitHub REST API
    (peeling annotated tags). Set `GITHUB_TOKEN` or `GH_TOKEN` to
    raise the anonymous API rate limit when adding several tags.
 2. Downloads the archive at that commit.
@@ -107,7 +113,7 @@ The script:
 4. Computes `ContentSHA` via `scripts/compute-tree-sha.sh`.
 5. Inserts a new entry into `versions.json` (sorted by tag) and points
    `latest_alias`, the default `--version latest`, at the newest stable
-   release.
+   release. Removes the releases of every line older than the newest three.
 6. Prints the diff. **Does not commit.**
 
 A maintainer then:
@@ -125,8 +131,7 @@ A maintainer then:
 
 The weekly `.github/workflows/refresh-versions.yml` workflow discovers
 upstream semver tags that are newer than the highest already-catalogued
-semver and whose major has a DevKit adapter (`0.5` / `0.6` / `0.7` /
-`0.8` / `0.9` / `0.10` / `0.11`), runs the same script with `GITHUB_TOKEN`, and opens a PR on
+semver and whose major has a DevKit adapter, runs the same script with `GITHUB_TOKEN`, and opens a PR on
 `chore/refresh-splice-versions` for review.
 
 ## Two-layer resolution
@@ -154,9 +159,9 @@ maintainer, never by automation.
 
 Three reasons the catalogue is curated:
 
-1. **Reproducibility.** A user running `localnet up --version 0.6.4`
+1. **Reproducibility.** A user running `localnet up --version 0.11.0`
    today must get exactly the bits that were tested when the entry
-   was added. Tag-only resolution would let `0.6.4` quietly point at
+   was added. Tag-only resolution would let `0.11.0` quietly point at
    different code if the upstream tag is moved.
 
 2. **Surface area control.** Splice ships pre-release tags
@@ -165,7 +170,7 @@ Three reasons the catalogue is curated:
    commit that happens to land in the repo.
 
 3. **Adapter routing.** DevKit ships per-major adapters for each Splice
-   major version (`0.5`–`0.11` today). A new major version (e.g. `0.12.x`)
+   major version. A new major version (e.g. `0.12.x`)
    needs a corresponding adapter before it can be added to the catalogue.
    Until then, `--allow-uncurated` starts it with the newest adapter and
    warns that the LocalNet may not start. The script

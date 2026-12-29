@@ -21,12 +21,13 @@ import (
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 func TestTokenBundleCommit_FromCuratedCatalogue(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
-	s := registry.NewState("demo", "token-standard-v2")
-	commit, err := tokenBundleCommit(s)
+	s := registry.NewState("demo", splice.LatestAlias)
+	commit, err := tokenBundleCommit(context.Background(), s)
 	if err != nil {
 		t.Fatalf("resolve commit: %v", err)
 	}
@@ -38,7 +39,7 @@ func TestTokenBundleCommit_FromCuratedCatalogue(t *testing.T) {
 func TestTokenBundleCommit_UnknownVersionErrors(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	s := registry.NewState("demo", "does-not-exist-9.9.9")
-	if _, err := tokenBundleCommit(s); err == nil {
+	if _, err := tokenBundleCommit(context.Background(), s); err == nil {
 		t.Error("want error for an unknown Splice version")
 	}
 }
@@ -201,7 +202,7 @@ func TestEnsureTokenDARs_CachesDAROnDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commit, err := tokenBundleCommit(state)
+	commit, err := tokenBundleCommit(context.Background(), state)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -112,7 +112,7 @@ var loaderOnlyCases = []struct {
 	{"validator named after a synchronizer's node", "version: 1\ndedicatedSynchronizers: {s1: {}}\nvalidators: [{name: s1-sequencer}]\n"},
 	{"same project twice", "version: 1\npackages: [{project: app}, {project: app}]\n"},
 	{"unknown synchronizer", "version: 1\nvalidators: [{name: a, synchronizers: [{name: s1}]}]\n"},
-	{"unsupported Splice line", "version: 1\nspliceVersion: 0.8.4\n"},
+	{"unreadable Splice line", "version: 1\nspliceVersion: 0.99999999999999999999.0\n"},
 	{"unknown upload target", "version: 1\npackages: [{dar: a.dar, uploadTo: [nobody]}]\n"},
 	{"packages keyword without a Daml project", "version: 1\npackages: project\n"},
 }
@@ -153,7 +153,6 @@ func TestSchemaAndLoaderAgreeOnFixtures(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("fixtures: %v %v", files, err)
 	}
-	loaderOnly := map[string]bool{"hyphenated-keys-splice-0.8.yaml": true}
 	for _, name := range builtinNames {
 		data, _ := InitYAML(name)
 		if err := schemaErr(t, s, data); err != nil || HasErrors(loaderIssues(data)) {
@@ -168,12 +167,6 @@ func TestSchemaAndLoaderAgreeOnFixtures(t *testing.T) {
 			}
 			schema := schemaErr(t, s, data) == nil
 			loader := !HasErrors(loaderIssues(data))
-			if loaderOnly[filepath.Base(file)] {
-				if !schema || loader {
-					t.Errorf("schema valid = %v, loader valid = %v; want schema only", schema, loader)
-				}
-				return
-			}
 			if schema != loader {
 				t.Errorf("schema valid = %v, loader valid = %v: %v", schema, loader, issueLines(loaderIssues(data)))
 			}

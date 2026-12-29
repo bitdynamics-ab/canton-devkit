@@ -71,8 +71,8 @@ func TestValidate_WarningsPassUnlessStrict(t *testing.T) {
 	if code, _, _ := runCLI(t, "validate", "--splice", "0.10.4", path); code != 0 {
 		t.Errorf("--splice 0.10.4: exit %d, want 0", code)
 	}
-	if code, _, _ := runCLI(t, "validate", "--splice", "0.8.3", path); code != 1 {
-		t.Errorf("--splice 0.8.3: exit %d, want 1", code)
+	if code, _, _ := runCLI(t, "validate", "--splice", "latest", path); code != 1 {
+		t.Errorf("--splice latest: exit %d, want 1", code)
 	}
 }
 

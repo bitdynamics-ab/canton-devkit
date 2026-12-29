@@ -28,10 +28,10 @@ jobs:
 
     env:
       # Pin the canton-devkit release you test against (reproducible CI).
-      DEVKIT_VERSION: v0.15.1
+      DEVKIT_VERSION: v0.19.3
       # Pin the Splice LocalNet version (must be in the curated catalogue;
       # see `canton-devkit localnet versions`).
-      SPLICE_VERSION: "0.6.12"
+      SPLICE_VERSION: "0.11.0"
       INSTANCE: ci
 
     steps:

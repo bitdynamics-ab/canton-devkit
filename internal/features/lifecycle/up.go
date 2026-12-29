@@ -129,8 +129,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FailStep(stepResolveVersion, err.Error(), nil)
 		return exitcode.ExitUserError
 	}
-	if used := adapter.MajorVersion(); used != version.Major {
-		prog.Warn(splice.UnknownLineWarning(version.Major, used))
+	if warning := splice.LineWarning(version.Major, adapter.MajorVersion()); warning != "" && run == nil {
+		prog.Warn(warning)
 	}
 	resolvedDetail := fmt.Sprintf("splice %s · adapter %s", version.Tag, adapter.MajorVersion())
 	if req.reused {

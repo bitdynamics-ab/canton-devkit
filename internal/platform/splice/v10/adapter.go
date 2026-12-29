@@ -2,12 +2,12 @@ package v10
 
 import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
-	v06 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v06"
+	v09 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v09"
 )
 
-type Adapter struct{ *v06.Adapter }
+type Adapter struct{ *v09.Adapter }
 
-func New() *Adapter { return &Adapter{v06.New()} }
+func New() *Adapter { return &Adapter{v09.New()} }
 
 func (*Adapter) MajorVersion() string { return "0.10" }
 

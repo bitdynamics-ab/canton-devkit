@@ -9,7 +9,6 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/sidecars"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 )
 
 const OverlayEnvFile = "overlay.env"
@@ -48,15 +47,7 @@ func composeEnvFiles(state *registry.State) ([]string, error) {
 		return nil, fmt.Errorf("overlay.env not found at %s — was this instance started with the current version?", overlay)
 	}
 
-	v, err := splice.ResolveForOperation(state.SpliceVersion)
-	if err != nil {
-		return nil, fmt.Errorf("resolve version %q: %w", state.SpliceVersion, err)
-	}
-	adapter, err := adapterFor(v)
-	if err != nil {
-		return nil, err
-	}
-	files := append([]string(nil), adapter.EnvFiles()...)
+	files := append([]string(nil), adapterForInstance(state).EnvFiles()...)
 	files = append(files, overlay)
 	return files, nil
 }
@@ -78,15 +69,7 @@ func composeProfiles(state *registry.State) []string {
 	if len(state.Profiles) > 0 {
 		return state.Profiles
 	}
-	v, err := splice.Resolve(state.SpliceVersion)
-	if err != nil {
-		return nil
-	}
-	adapter, err := adapterFor(v)
-	if err != nil {
-		return nil
-	}
-	return adapter.Profiles()
+	return adapterForInstance(state).Profiles()
 }
 
 func ComposeProfilesFor(state *registry.State) []string {

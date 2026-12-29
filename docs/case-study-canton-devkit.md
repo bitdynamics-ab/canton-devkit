@@ -23,7 +23,7 @@ You need Docker with Compose v2. A full Splice stack needs about 8 GB of Docker 
 Start a LocalNet that supports CIP-0112:
 
 ```bash
-canton-devkit localnet up --name v2 --version 0.6.12
+canton-devkit localnet up --name v2
 canton-devkit localnet status --name v2
 ```
 

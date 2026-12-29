@@ -111,9 +111,8 @@ uses **Token Standard V2 (CIP-0112)**, released in Splice 0.6.11. See
 
 ### Does V2 require `--profile tokens-v2`?
 
-No. Splice 0.6.11 and newer include V2 on the stable release path. The
-`token-standard-v2` version alias and `--profile tokens-v2` reproduce the
-older alpha environment and are not needed for a normal current LocalNet.
+No. Every Splice release that DevKit supports includes V2. The profile
+turns on Canton's alpha protocol and is not needed for a normal LocalNet.
 
 ### Why can't I mint or burn Amulet?
 

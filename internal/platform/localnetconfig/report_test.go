@@ -55,8 +55,8 @@ func TestCheckStrictFailsOnWarnings(t *testing.T) {
 }
 
 func TestCheckSpliceOverrideReplacesTheFileVersion(t *testing.T) {
-	r := Check([]byte("version: 1\nsplice: 0.10.4\n"), CheckOptions{SpliceVersion: "0.8.3"})
-	if got := checkLines(r); len(got) != 1 || !strings.HasPrefix(got[0], "2:1: spliceVersion: error 0.8.3 cannot be used") {
+	r := Check([]byte("version: 1\nsplice: 0.10.4\n"), CheckOptions{SpliceVersion: "0.99999999999999999999.0"})
+	if got := checkLines(r); len(got) != 1 || !strings.HasPrefix(got[0], "2:1: spliceVersion: error 0.99999999999999999999.0 cannot be used") {
 		t.Errorf("issues = %v", got)
 	}
 	r = Check([]byte("version: 1\n"), CheckOptions{SpliceVersion: "0.10.2"})
@@ -119,7 +119,7 @@ func TestInitYAMLPinsTheNewestSupportedReleaseBeforeAReleaseQualifies(t *testing
 	withQualified(t)
 	newest := ""
 	for _, tag := range splice.Supported() {
-		if SpliceMajor(tag) == newestSpliceLine().Major {
+		if !splice.SupportedVersions[tag].IsAlpha() {
 			newest = tag
 		}
 	}
