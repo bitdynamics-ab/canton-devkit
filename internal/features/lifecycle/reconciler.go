@@ -195,7 +195,7 @@ func refreshCantonPorts(ctx context.Context, state *registry.State, name string)
 
 func liveStatus(s *registry.State, containers []ContainerHealth) registry.Status {
 	status := evalStatus(s.Status, containers, coreServicesFor(s.SpliceVersion))
-	if status == registry.StatusRunning && s.Status != registry.StatusRunning && bootstrapUnproven(s, containers) {
+	if status == registry.StatusRunning && s.Status != registry.StatusRunning && (configPending(s) || bootstrapUnproven(s, containers)) {
 		return registry.StatusPartial
 	}
 	return status

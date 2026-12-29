@@ -12,6 +12,7 @@ import (
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/provision"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig/render"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
@@ -23,6 +24,7 @@ type configRun struct {
 	plan     *types.LocalNetConfigPlan
 	warnings []string
 	output   *render.Output
+	dars     provision.DARs
 }
 
 func inputFor(opts *UpOptions, existing *registry.State) (*localnetconfig.Input, error) {
@@ -136,7 +138,7 @@ func (r *configRun) memory() types.LocalNetConfigMemory {
 }
 
 func (r *configRun) declaresUsage() bool {
-	return r != nil && len(r.plan.Parties)+len(r.plan.Users)+len(r.plan.Packages) > 0
+	return r != nil && provision.Declares(r.plan)
 }
 
 func readUpstream(path ...string) ([]byte, error) {
@@ -236,5 +238,7 @@ func bootstrapUnproven(s *registry.State, containers []ContainerHealth) bool {
 
 func lastUpUnfinished(s *registry.State) bool {
 	return localnetconfig.FromFile(s) &&
-		(s.Status == registry.StatusCreating || s.Status == registry.StatusFailed)
+		(s.Topology.ConfigPending || s.Status == registry.StatusCreating || s.Status == registry.StatusFailed)
 }
+
+func configPending(s *registry.State) bool { return s.Topology != nil && s.Topology.ConfigPending }

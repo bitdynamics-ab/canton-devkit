@@ -30,6 +30,18 @@ func (c *Client) ConnectedSynchronizers(ctx context.Context, party string) (*lap
 	return resp, nil
 }
 
+func (c *Client) ParticipantSynchronizers(ctx context.Context) (*lapiv2.GetConnectedSynchronizersResponse, error) {
+	self, err := c.GetParticipantId(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.state.GetConnectedSynchronizers(ctx, &lapiv2.GetConnectedSynchronizersRequest{ParticipantId: self.GetParticipantId()})
+	if err != nil {
+		return nil, fmt.Errorf("ledger.ParticipantSynchronizers: %w", err)
+	}
+	return resp, nil
+}
+
 type LedgerEnd struct {
 	Offset int64
 }

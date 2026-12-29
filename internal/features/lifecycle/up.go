@@ -204,6 +204,10 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		prog.FinishStep(progress.StepPreflight, "")
 	}
 
+	if code := run.preparePackages(ctx, prog); code != exitcode.ExitSuccess {
+		return code
+	}
+
 	prog.StartStep(stepFetchSplice, "")
 	cacheRoot := splice.CacheRoot()
 	fetch := opts.FetchFn
@@ -465,6 +469,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 
 	prog.StartStep(stepStartServices, "")
 	state.Topology.ConfigStarted = run != nil
+	state.Topology.ConfigPending = run.declaresUsage()
 	if err := registry.Write(state); err != nil {
 		prog.FailStep(stepStartServices, "Failed to write registry state", err)
 		return exitcode.ExitRuntimeFailure
@@ -526,8 +531,8 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		}
 	}
 	prog.FinishStep(stepCaptureJWTs, "")
-	if run.declaresUsage() {
-		prog.Warn("up started the validators and synchronizers of the LocalNet config; it does not create the parties, users, balances and packages of the file yet")
+	if code := run.apply(ctx, prog, state); code != exitcode.ExitSuccess {
+		return code
 	}
 	state.Status = registry.StatusRunning
 	state.GeneratedFiles = recordGeneratedFiles(dataDir, append(slices.Clone(composeFiles), overlayEnvPath))

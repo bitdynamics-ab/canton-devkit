@@ -181,7 +181,7 @@ func TestUpWithConfig_ChangesToAStartedInstance(t *testing.T) {
 			digest := readLab(t).Topology.ConfigDigest
 			u, code, out := upWithConfig(t, strings.Replace(bankConfig, tc.old, tc.new, 1), nil)
 			if tc.refused == "" {
-				if code != exitcode.ExitSuccess || !strings.Contains(out, "does not create the parties") {
+				if code != exitcode.ExitSuccess || !strings.Contains(out, "LocalNet config: 1 created.") {
 					t.Errorf("up = %d\n%s", code, out)
 				}
 				return

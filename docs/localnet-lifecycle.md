@@ -125,7 +125,8 @@ Notes:
 ## Start from a config file (`--file`)
 
 A LocalNet config file declares the validators and synchronizers of a
-LocalNet. `up -f` starts them:
+LocalNet, and its parties, users, balances and packages. `up -f` starts the
+network and creates what the file declares:
 
 ```bash
 canton-devkit localnet config init            # writes localnet.yaml
@@ -136,8 +137,16 @@ canton-devkit localnet up lab -f localnet.yaml
   folder with that name exists, `up` uses that instead.
 - Without a name argument or `--name`, the instance takes the `name` in the
   file.
-- `up` does not create the parties, users, balances and packages in the file
-  yet, and says so.
+- `up` creates only what is missing, so you can run it again. A party that
+  holds less than its declared balance is topped up.
+- Packages are built and read before any container starts. Building a Daml
+  project needs `dpm` or `daml` on the `PATH`, and only happens when its DAR
+  is missing or older than the sources.
+- If something cannot be created, `up` exits with 4 and the containers keep
+  running. Fix the cause and run `up` again to create the rest. Until then
+  the instance does not count as running.
+- A user that already exists keeps its primary party. `up` prints a warning
+  if the file declares another one.
 - The instance keeps a copy of the file. Later runs of `up` and `start` use
   the copy, so you don't have to pass the file again.
 - To change the file, stop the instance and run `up -f` again. Changes that
