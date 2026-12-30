@@ -13,9 +13,9 @@ import (
 	"sync"
 	"testing"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/stream"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
 	"google.golang.org/grpc"
 )
 

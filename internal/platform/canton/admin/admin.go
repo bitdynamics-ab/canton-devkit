@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -27,8 +27,9 @@ type Config struct {
 }
 
 type Client struct {
-	cc      *grpc.ClientConn
-	Package adminproto.PackageServiceClient
+	cc            *grpc.ClientConn
+	Package       adminproto.PackageServiceClient
+	Synchronizers adminproto.SynchronizerConnectivityServiceClient
 }
 
 func Connect(ctx context.Context, cfg Config) (*Client, error) {
@@ -57,10 +58,7 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("dial %s: %w", cfg.Host, err)
 	}
 	_ = ctx
-	return &Client{
-		cc:      cc,
-		Package: adminproto.NewPackageServiceClient(cc),
-	}, nil
+	return NewWithConn(cc), nil
 }
 
 func (c *Client) Close() error {
@@ -72,8 +70,9 @@ func (c *Client) Close() error {
 
 func NewWithConn(cc *grpc.ClientConn) *Client {
 	return &Client{
-		cc:      cc,
-		Package: adminproto.NewPackageServiceClient(cc),
+		cc:            cc,
+		Package:       adminproto.NewPackageServiceClient(cc),
+		Synchronizers: adminproto.NewSynchronizerConnectivityServiceClient(cc),
 	}
 }
 

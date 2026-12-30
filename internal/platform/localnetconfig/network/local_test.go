@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -148,5 +152,64 @@ func TestIdentityOf(t *testing.T) {
 		if _, err := identityOf(participant); err == nil {
 			t.Errorf("%q was accepted", participant)
 		}
+	}
+}
+
+type registeredSynchronizers struct {
+	adminproto.UnimplementedSynchronizerConnectivityServiceServer
+	results []*adminproto.ListRegisteredSynchronizersResponse_Result
+}
+
+func (r registeredSynchronizers) ListRegisteredSynchronizers(context.Context, *adminproto.ListRegisteredSynchronizersRequest) (*adminproto.ListRegisteredSynchronizersResponse, error) {
+	return &adminproto.ListRegisteredSynchronizersResponse{Results: r.results}, nil
+}
+
+func TestLocalNode_PrioritiesOfConnectedSynchronizers(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := func(alias string, priority int32, connected bool) *adminproto.ListRegisteredSynchronizersResponse_Result {
+		return &adminproto.ListRegisteredSynchronizersResponse_Result{
+			Config: &adminproto.SynchronizerConnectionConfig{SynchronizerAlias: alias, Priority: priority}, Connected: connected,
+		}
+	}
+	server := grpc.NewServer()
+	adminproto.RegisterSynchronizerConnectivityServiceServer(server, registeredSynchronizers{results: []*adminproto.ListRegisteredSynchronizersResponse_Result{
+		registered("global", 0, true), registered("settlement", 10, true), registered("settlement", 3, false), registered("old", 7, false),
+	}})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	state := registry.NewState("lab", "0.11.0")
+	state.Topology = &registry.Topology{Participants: []registry.Participant{{
+		Name:          "bank",
+		InternalPorts: map[string]int{registry.PortLedger: 101, registry.PortAdmin: 102, registry.PortJSON: 175, registry.PortValidatorAdmin: 103},
+		Auth:          registry.ParticipantAuth{User: "ledger-api-user", Audience: "https://canton.network.global"},
+	}}}
+	adminPort, asked := errors.New("not published"), 0
+	local := &Local{state: state, nodes: map[string]*localNode{}, port: func(_ context.Context, _, _ string, internal int) (int, error) {
+		if internal != 102 {
+			return 1, nil
+		}
+		asked++
+		return listener.Addr().(*net.TCPAddr).Port, adminPort
+	}}
+	t.Cleanup(func() { _ = local.Close() })
+	node, err := local.Node(context.Background(), "bank")
+	if err != nil || asked != 0 {
+		t.Fatalf("opening a validator: %v, asked for the admin port %d times", err, asked)
+	}
+	if _, err := node.Priorities(context.Background()); err == nil || err.Error() != "find the admin port of bank: not published" {
+		t.Errorf("without an admin port: %v", err)
+	}
+	adminPort = nil
+	want := map[string]int{"global": 0, "settlement": 10}
+	for range 2 {
+		if got, err := node.Priorities(context.Background()); err != nil || !maps.Equal(got, want) {
+			t.Errorf("priorities = %v, %v", got, err)
+		}
+	}
+	if asked != 2 {
+		t.Errorf("asked for the admin port %d times, want once per failure and once to connect", asked)
 	}
 }

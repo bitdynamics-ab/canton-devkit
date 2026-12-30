@@ -53,6 +53,8 @@ type node struct {
 	wallets  map[string]answer[[]string]
 	accounts map[string]answer[account]
 	vetted   map[string]answer[map[string]bool]
+
+	priorities *answer[map[string]int]
 }
 
 func Run(caller context.Context, plan *types.LocalNetConfigPlan, net network.Network, opts Options) (types.LocalNetConfigVerifyResponse, error) {
@@ -64,12 +66,7 @@ func Run(caller context.Context, plan *types.LocalNetConfigPlan, net network.Net
 	for _, n := range plan.Nodes {
 		for _, c := range n.Synchronizers {
 			alias := provision.Alias(plan, c.Synchronizer)
-			r.check(ctx, "connection", n.Name, alias, func(n *node) (string, error) {
-				if n.id.Synchronizers[alias] == "" {
-					return "", fmt.Errorf("not connected")
-				}
-				return "connected", nil
-			})
+			r.check(ctx, "connection", n.Name, alias, func(checked *node) (string, error) { return r.connection(ctx, checked, n, alias, c.Priority) })
 		}
 	}
 	for _, p := range provision.Parties(plan) {
@@ -183,6 +180,52 @@ func (r *run) identify(ctx context.Context, n *node, name string) error {
 		return nil
 	}
 	return err
+}
+
+func (r *run) priorities(ctx context.Context, n *node, declared types.LocalNetConfigNode) (map[string]int, error) {
+	if n.priorities != nil {
+		return n.priorities.value, n.priorities.err
+	}
+	n.priorities = &answer[map[string]int]{}
+	answered := false
+	err := r.opts.Retry.Do(ctx, func(ctx context.Context) error {
+		found, err := n.Priorities(ctx)
+		if err != nil {
+			return err
+		}
+		n.priorities.value, answered = found, true
+		for _, c := range declared.Synchronizers {
+			alias := provision.Alias(r.plan, c.Synchronizer)
+			if got, known := found[alias]; n.id.Synchronizers[alias] != "" && (!known || got != c.Priority) {
+				return network.Pending("%s does not have priority %d yet", alias, c.Priority)
+			}
+		}
+		return nil
+	})
+	if !answered {
+		n.priorities.err = err
+	}
+	return n.priorities.value, n.priorities.err
+}
+
+func (r *run) connection(ctx context.Context, n *node, declared types.LocalNetConfigNode, alias string, want int) (string, error) {
+	if n.id.Synchronizers[alias] == "" {
+		return "", fmt.Errorf("not connected")
+	}
+	priorities, err := r.priorities(ctx, n, declared)
+	if err != nil {
+		return "", fmt.Errorf("read its priority: %w", err)
+	}
+	got, known := priorities[alias]
+	switch {
+	case !known:
+		return "", fmt.Errorf("its priority is unknown")
+	case got != want:
+		return "", fmt.Errorf("its priority is %d, not %d", got, want)
+	case want == 0:
+		return "connected", nil
+	}
+	return fmt.Sprintf("connected with priority %d", want), nil
 }
 
 func (r *run) walletUsers(ctx context.Context, n *node) ([]string, error) {

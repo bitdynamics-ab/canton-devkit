@@ -32,6 +32,7 @@ type User struct {
 type Node struct {
 	Name          string
 	Synchronizers map[string]string
+	Priority      map[string]int
 	Parties       map[string][]string
 	Users         map[string]*User
 	Wallets       map[string]*big.Rat
@@ -50,12 +51,12 @@ type Node struct {
 
 func New(name string, synchronizers ...string) *Node {
 	n := &Node{
-		Name: name, Synchronizers: map[string]string{}, Parties: map[string][]string{}, Users: map[string]*User{},
+		Name: name, Synchronizers: map[string]string{}, Priority: map[string]int{}, Parties: map[string][]string{}, Users: map[string]*User{},
 		Wallets: map[string]*big.Rat{}, Price: "0.005", Packages: map[string]bool{}, Vetted: map[string]map[string]bool{},
 		Fail: map[string][]error{}, Calls: map[string]int{}, hidden: map[string]*big.Rat{},
 	}
 	for _, s := range synchronizers {
-		n.Synchronizers[s] = s + "::id"
+		n.Synchronizers[s], n.Priority[s] = s+"::id", 0
 	}
 	return n
 }
@@ -76,6 +77,10 @@ func (n *Node) id() network.Identity {
 
 func (n *Node) Identity(context.Context) (network.Identity, error) {
 	return n.id(), n.called("Identity")
+}
+
+func (n *Node) Priorities(context.Context) (map[string]int, error) {
+	return maps.Clone(n.Priority), n.called("Priorities")
 }
 
 func (n *Node) PartySynchronizers(_ context.Context, party string) ([]string, error) {

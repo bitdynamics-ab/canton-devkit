@@ -174,7 +174,7 @@ user, balance, package and vetting entry in the file.
 | ------ | ------------------------------------------------------------------ | --------- |
 | `pass` | It is in place                                                     | 0         |
 | `warn` | It changed through normal use: a party holds less than its declared balance, a package is vetted where the file does not list it, or a user kept another primary party | 0 |
-| `fail` | Something declared is missing, or could not be checked in time     | 5         |
+| `fail` | Something declared is missing, a connection has another priority, or something could not be checked in time | 5 |
 
 The check takes at most a minute, or two minutes at the end of `up`. It needs
 an instance that is running, at least in part.
