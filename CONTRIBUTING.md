@@ -174,7 +174,7 @@ Public command names, flags, HTTP route paths, and wire schemas become compatibi
 - **Name surfaces after what the user wants or what will happen to them, not how DevKit does it.** Do not expose internal package names or steps. Canton terms such as `validator`, `synchronizer` and `vet` are fine. If a command or flag can delete data, its name or help text says so.
 - **Reuse an existing command or flag when the meaning is the same.** Use the established flags (`-f`/`--file`, `--format`, `--progress`, `--name`) instead of command-specific synonyms. Do not give an existing flag a second meaning. When you add a new one, say in the PR why no existing one fits.
 - **Justify new subcommands against flags on existing commands.** Prefer a flag on an existing command unless the operation has distinct semantics (such as running without Docker or without a live instance).
-- **Keep `SURFACE.txt` current.** Run `make surface` after any change to CLI commands, flags, compose profiles, or HTTP routes and commit `SURFACE.txt`. Its diff shows every public surface change in review, and `make test` fails when it is stale.
+- **Keep `SURFACE.txt` current.** Run `make surface` after any change to CLI commands, flags, compose profiles, or HTTP routes and commit `SURFACE.txt`. Its diff shows every public surface change in review, and `make test` fails when it is stale. List an intended removal in `SURFACE-REMOVED.txt`; CI fails on any other.
 
 ### Docker Compose teardown must be `-p`-only
 

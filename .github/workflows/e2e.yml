@@ -7,6 +7,7 @@ on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -84,7 +85,7 @@ jobs:
       - name: Choose journeys and Splice releases
         id: matrix
         env:
-          LINES_TO_COVER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '2' || '1' }}
+          LINES_TO_COVER: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '1' || '2' }}
         run: |
           matrix="$(go run ./e2e/matrix -lines "$LINES_TO_COVER")"
           echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"

@@ -27,7 +27,8 @@ const usage = `usage: go run ./scripts/dune/surface
 
 Run anywhere inside the module. Writes SURFACE.txt with every registered CLI
 command, alias, flag, compose profile, and HTTP route so public surface changes
-appear as an explicit diff in pull requests.
+appear as an explicit diff in pull requests. With -removed-since, checks for
+removals instead of writing.
 
 `
 
@@ -58,13 +59,20 @@ func main() {
 func run(args []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("surface", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.Usage = func() { _, _ = fmt.Fprint(flags.Output(), usage) }
+	flags.Usage = func() {
+		_, _ = fmt.Fprint(flags.Output(), usage)
+		flags.PrintDefaults()
+	}
+	removedSince := flags.String("removed-since", "", "older manifest; fail if an entry of it is gone and not listed in "+removalsFile)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	root, err := moduleRoot()
 	if err != nil {
 		return err
+	}
+	if *removedSince != "" {
+		return checkRemoved(root, *removedSince)
 	}
 	out, err := generate(root)
 	if err != nil {
