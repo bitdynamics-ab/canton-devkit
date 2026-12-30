@@ -51,7 +51,7 @@ func (l *Local) Node(ctx context.Context, name string) (Node, error) {
 		return nil, err
 	}
 	ports := map[string]int{}
-	for api, service := range map[string]string{registry.PortLedger: "canton", registry.PortAdmin: "canton", registry.PortJSON: "canton", registry.PortValidatorAdmin: "splice"} {
+	for api, service := range map[string]string{registry.PortLedger: "canton", registry.PortJSON: "canton", registry.PortValidatorAdmin: "splice"} {
 		if ports[api], err = l.port(ctx, l.state.ComposeProject, service, p.InternalPorts[api]); err != nil {
 			return nil, fmt.Errorf("find the %s port of %s: %w", api, name, err)
 		}
@@ -72,15 +72,17 @@ func (l *Local) Node(ctx context.Context, name string) (Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	adminClient, err := admin.Connect(ctx, admin.Config{Host: "localhost:" + strconv.Itoa(ports[registry.PortAdmin]), Token: token, Insecure: true})
-	if err != nil {
-		return nil, errors.Join(err, client.Close())
-	}
 	web := &http.Client{}
 	n := &localNode{
-		name:        name,
-		ledger:      client,
-		admin:       adminClient,
+		name:   name,
+		ledger: client,
+		openAdmin: func(ctx context.Context) (*admin.Client, error) {
+			port, err := l.port(ctx, l.state.ComposeProject, "canton", p.InternalPorts[registry.PortAdmin])
+			if err != nil {
+				return nil, fmt.Errorf("find the admin port of %s: %w", name, err)
+			}
+			return admin.Connect(ctx, admin.Config{Host: "localhost:" + strconv.Itoa(port), Token: token, Insecure: true})
+		},
 		json:        api{web: web, base: localURL(ports[registry.PortJSON]), token: token},
 		validator:   api{web: web, base: localURL(ports[registry.PortValidatorAdmin]) + "/api/validator", token: token},
 		credentials: credentials,
@@ -95,6 +97,7 @@ type localNode struct {
 	name        string
 	ledger      *ledger.Client
 	admin       *admin.Client
+	openAdmin   func(context.Context) (*admin.Client, error)
 	json        api
 	validator   api
 	credentials splice.CredentialInputs
@@ -120,6 +123,13 @@ func (n *localNode) Identity(ctx context.Context) (Identity, error) {
 }
 
 func (n *localNode) Priorities(ctx context.Context) (map[string]int, error) {
+	if n.admin == nil {
+		client, err := n.openAdmin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n.admin = client
+	}
 	registered, err := n.admin.Synchronizers.ListRegisteredSynchronizers(ctx, &adminproto.ListRegisteredSynchronizersRequest{})
 	if err != nil {
 		return nil, err

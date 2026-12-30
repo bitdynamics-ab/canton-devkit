@@ -54,7 +54,7 @@ type node struct {
 	accounts map[string]answer[account]
 	vetted   map[string]answer[map[string]bool]
 
-	priorities map[string]answer[map[string]int]
+	priorities *answer[map[string]int]
 }
 
 func Run(caller context.Context, plan *types.LocalNetConfigPlan, net network.Network, opts Options) (types.LocalNetConfigVerifyResponse, error) {
@@ -66,7 +66,7 @@ func Run(caller context.Context, plan *types.LocalNetConfigPlan, net network.Net
 	for _, n := range plan.Nodes {
 		for _, c := range n.Synchronizers {
 			alias := provision.Alias(plan, c.Synchronizer)
-			r.check(ctx, "connection", n.Name, alias, func(n *node) (string, error) { return r.connection(ctx, n, alias, c.Priority) })
+			r.check(ctx, "connection", n.Name, alias, func(checked *node) (string, error) { return r.connection(ctx, checked, n, alias, c.Priority) })
 		}
 	}
 	for _, p := range provision.Parties(plan) {
@@ -150,7 +150,7 @@ func (r *run) node(ctx context.Context, name string) *node {
 	if n, ok := r.nodes[name]; ok {
 		return n
 	}
-	n := &node{wallets: map[string]answer[[]string]{}, accounts: map[string]answer[account]{}, vetted: map[string]answer[map[string]bool]{}, priorities: map[string]answer[map[string]int]{}}
+	n := &node{wallets: map[string]answer[[]string]{}, accounts: map[string]answer[account]{}, vetted: map[string]answer[map[string]bool]{}}
 	r.nodes[name] = n
 	if n.Node, n.err = r.net.Node(ctx, name); n.err == nil {
 		n.err = r.identify(ctx, n, name)
@@ -182,11 +182,37 @@ func (r *run) identify(ctx context.Context, n *node, name string) error {
 	return err
 }
 
-func (r *run) connection(ctx context.Context, n *node, alias string, want int) (string, error) {
+func (r *run) priorities(ctx context.Context, n *node, declared types.LocalNetConfigNode) (map[string]int, error) {
+	if n.priorities != nil {
+		return n.priorities.value, n.priorities.err
+	}
+	n.priorities = &answer[map[string]int]{}
+	answered := false
+	err := r.opts.Retry.Do(ctx, func(ctx context.Context) error {
+		found, err := n.Priorities(ctx)
+		if err != nil {
+			return err
+		}
+		n.priorities.value, answered = found, true
+		for _, c := range declared.Synchronizers {
+			alias := provision.Alias(r.plan, c.Synchronizer)
+			if got, known := found[alias]; n.id.Synchronizers[alias] != "" && (!known || got != c.Priority) {
+				return network.Pending("%s does not have priority %d yet", alias, c.Priority)
+			}
+		}
+		return nil
+	})
+	if !answered {
+		n.priorities.err = err
+	}
+	return n.priorities.value, n.priorities.err
+}
+
+func (r *run) connection(ctx context.Context, n *node, declared types.LocalNetConfigNode, alias string, want int) (string, error) {
 	if n.id.Synchronizers[alias] == "" {
 		return "", fmt.Errorf("not connected")
 	}
-	priorities, err := once(ctx, r, n.priorities, "", n.Priorities)
+	priorities, err := r.priorities(ctx, n, declared)
 	if err != nil {
 		return "", fmt.Errorf("read its priority: %w", err)
 	}

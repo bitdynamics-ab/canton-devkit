@@ -82,8 +82,8 @@ each party, user, balance, package and vetting entry of the file is in place.
 Three differences are warnings, because normal use causes them: a party
 holds less than its declared balance, a package is vetted where the file does
 not list it, or a user kept another primary party. Anything declared and
-missing is a failure. So are another priority, and anything that could not be
-checked within a minute.
+missing is a failure. So is a different priority, and so is anything that
+could not be checked within a minute.
 
 The instance defaults to the only registered one. localnet up runs the same
 check when it starts a LocalNet from a file, and the Web UI's API runs it

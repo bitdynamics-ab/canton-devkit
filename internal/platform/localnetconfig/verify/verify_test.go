@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,55 @@ type slowToConnect struct {
 	*networktest.Node
 	alias string
 	asked int
+}
+
+type slowPriority struct {
+	*networktest.Node
+	early map[string]int
+}
+
+func (s *slowPriority) Priorities(ctx context.Context) (map[string]int, error) {
+	found, err := s.Node.Priorities(ctx)
+	if s.Calls["Priorities"] < 3 {
+		return s.early, err
+	}
+	return found, err
+}
+
+func TestRun_WaitsForPriorities(t *testing.T) {
+	plan := planOf(t, "version: 1\nspliceVersion: 0.11.0\ndedicatedSynchronizers: {settlement: {alias: settle}}\nvalidators: [{name: bank, synchronizers: [{name: settlement, priority: 10}]}]\n")
+	for name, early := range map[string]map[string]int{
+		"not set yet":       {"global": 0, "settle": 0},
+		"reconnecting":      {"global": 0},
+		"nothing connected": {},
+	} {
+		bank := networktest.New("bank", "global", "settle")
+		bank.Priority["settle"] = 10
+		report := mustRun(t, plan, nodes{"sv": networktest.New("sv", "global"), "bank": &slowPriority{Node: bank, early: early}}, quick)
+		if !report.OK || bank.Calls["Priorities"] != 3 {
+			t.Errorf("%s: %s after %d reads", name, problems(report), bank.Calls["Priorities"])
+		}
+		connected := types.LocalNetConfigCheck{Kind: "connection", Validator: "bank", Name: "settle", Status: Pass, Message: "connected with priority 10"}
+		if !slices.Contains(report.Checks, connected) {
+			t.Errorf("%s: checks = %+v", name, report.Checks)
+		}
+	}
+}
+
+func TestRun_ReadsThePrioritiesOfAValidatorOnce(t *testing.T) {
+	plan, bank, net, _ := applied(t)
+	clear(bank.Calls)
+	if report := mustRun(t, plan, net, quick); !report.OK || bank.Calls["Priorities"] != 1 {
+		t.Errorf("%s after %d reads", problems(report), bank.Calls["Priorities"])
+	}
+	for range 1000 {
+		bank.Fail["Priorities"] = append(bank.Fail["Priorities"], &network.HTTPError{Status: 503})
+	}
+	start := time.Now()
+	report := mustRun(t, plan, net, quick)
+	if spent := time.Since(start); report.Failed != 2 || spent > 2*networktest.Retry.Budget {
+		t.Errorf("%d failed in %s, with a budget of %s", report.Failed, spent, networktest.Retry.Budget)
+	}
 }
 
 func (s *slowToConnect) Identity(ctx context.Context) (network.Identity, error) {
