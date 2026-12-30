@@ -83,11 +83,17 @@ func readDARs(paths ...string) ([]DAR, error) {
 		d := DAR{Path: path, Main: info.MainPackageID, labels: map[string]string{}, data: data}
 		for _, pkg := range info.Packages {
 			d.Packages = append(d.Packages, pkg.PackageID)
-			d.labels[pkg.PackageID] = pkg.Name + " " + pkg.Version
+			if pkg.Version != "" && !fromDamlSDK(pkg.Name) {
+				d.labels[pkg.PackageID] = pkg.Name + " " + pkg.Version
+			}
 		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+func fromDamlSDK(name string) bool {
+	return strings.HasPrefix(name, "daml-prim") || strings.HasPrefix(name, "daml-stdlib")
 }
 
 func (r *run) upload(ctx context.Context, n *node, name string) error {
@@ -132,7 +138,7 @@ type sameVersionError struct {
 }
 
 func (e *sameVersionError) Error() string {
-	return fmt.Sprintf("%s has changed, but the LocalNet already uses another %s. Raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it (%s)", e.label, e.label, sameVersionCode)
+	return fmt.Sprintf("there are two different builds of %s, and a LocalNet can use only one. If you changed its Daml code, raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it.\nCanton's error: %s", e.label, e.cause)
 }
 
 func (e *sameVersionError) Unwrap() error { return e.cause }
@@ -142,8 +148,9 @@ func explainSameVersion(err error, dars []DAR) error {
 		return err
 	}
 	for _, d := range dars {
-		for id, label := range d.labels {
-			if strings.Contains(err.Error(), id) {
+		for _, id := range d.Packages {
+			label, known := d.labels[id]
+			if known && id != "" && strings.Contains(err.Error(), id) {
 				return &sameVersionError{label: label, cause: err}
 			}
 		}

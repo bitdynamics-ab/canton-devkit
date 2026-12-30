@@ -247,22 +247,47 @@ func TestApply_AnExistingUserKeepsItsPrimaryParty(t *testing.T) {
 
 func TestApply_ExplainsAChangeWithoutANewVersion(t *testing.T) {
 	const other = "1753c59e969ae6ad6e3730b7dd3a85252fade309ec36a5cdb19145c511123956"
-	refused := func(id string) error {
-		return status.Errorf(codes.InvalidArgument, "KNOWN_PACKAGE_VERSION(8,80a997a0): Tried to vet two packages with the same name and version: %s (assets v1.0.0) and %s (assets v1.0.0).", id, other)
+	refused := func(ids ...string) error {
+		return status.Errorf(codes.InvalidArgument, "KNOWN_PACKAGE_VERSION(8,80a997a0): Tried to vet two packages with the same name and version: %s.", strings.Join(ids, " and "))
 	}
-	f := newFixture(t, lab)
-	f.bank.Fail["VetPackages"] = []error{refused(f.packages[0])}
-	_, err := f.apply()
-	const want = "vetting of assets for settlement on bank: assets 1.0.0 has changed, but the LocalNet already uses another assets 1.0.0. Raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it (KNOWN_PACKAGE_VERSION)"
-	if err == nil || err.Error() != want || status.Code(errors.Unwrap(errors.Unwrap(err))) != codes.InvalidArgument {
-		t.Errorf("err = %v", err)
+	for name, tc := range map[string]struct {
+		cause     func(mainID, stdlibID string) error
+		explained bool
+	}{
+		"a package of the file":        {func(mainID, _ string) error { return refused(other, mainID) }, true},
+		"the main package comes first": {func(mainID, stdlibID string) error { return refused(stdlibID, mainID) }, true},
+		"the standard library":         {func(_, stdlibID string) error { return refused(stdlibID, other) }, false},
+		"another package":              {func(_, _ string) error { return refused(other) }, false},
+		"another refusal":              {func(mainID, _ string) error { return status.Error(codes.InvalidArgument, "INVALID_ARGUMENT: "+mainID) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, lab)
+			cause := tc.cause(f.packages[0], f.packages[1])
+			f.bank.Fail["VetPackages"] = []error{cause}
+			_, err := f.apply()
+			if !errors.Is(err, cause) || status.Code(err) != codes.InvalidArgument || f.bank.Calls["VetPackages"] != 1 {
+				t.Fatalf("err = %v after %d calls", err, f.bank.Calls["VetPackages"])
+			}
+			want := "vetting of assets for settlement on bank: "
+			if tc.explained {
+				want += "there are two different builds of assets 1.0.0, and a LocalNet can use only one. If you changed its Daml code, raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it.\nCanton's error: "
+			}
+			if err.Error() != want+cause.Error() {
+				t.Errorf("err = %v", err)
+			}
+		})
 	}
+}
 
-	for name, unknown := range map[string]error{"another package": refused(other), "another refusal": status.Error(codes.InvalidArgument, "INVALID_ARGUMENT: "+f.packages[0])} {
-		f := newFixture(t, lab)
-		f.bank.Fail["VetPackages"] = []error{unknown}
-		if _, err := f.apply(); !errors.Is(err, unknown) || !strings.Contains(err.Error(), unknown.Error()) {
-			t.Errorf("%s: err = %v", name, err)
+func TestExplainSameVersion_IgnoresPackagesItCannotName(t *testing.T) {
+	cause := errors.New("KNOWN_PACKAGE_VERSION: abc")
+	for name, d := range map[string]DAR{
+		"no ID":                    {Packages: []string{""}, labels: map[string]string{"": "assets 1.0.0"}},
+		"no version":               {Packages: []string{"abc"}, labels: map[string]string{}},
+		"named by another package": {Packages: []string{"def"}, labels: map[string]string{"def": "assets 1.0.0"}},
+	} {
+		if err := explainSameVersion(cause, []DAR{d}); err != cause {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
