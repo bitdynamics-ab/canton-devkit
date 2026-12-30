@@ -99,6 +99,9 @@ func runMintLive(ctx context.Context, out io.Writer, opts MintOptions, ref regst
 			return fmt.Errorf("dial receiver participant for mint accept: %w", err)
 		}
 		defer acceptCleanup()
+		if err := awaitContract(ctx, acceptClient, acceptConn.Role, offerCID); err != nil {
+			return fmt.Errorf("accept mint offer: %w", err)
+		}
 	}
 	if err := acceptMintOffer(ctx, acceptClient, opts.To, offerCID, tokenRulesCID, tokenRulesDisc); err != nil {
 		return fmt.Errorf("accept mint offer: %w", err)

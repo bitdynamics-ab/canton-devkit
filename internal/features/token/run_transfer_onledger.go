@@ -147,6 +147,11 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 			}
 			acceptActAs = receiverParties
 		}
+		if receiverConn.Endpoint != conn.Endpoint {
+			if err := awaitContract(ctx, acceptClient, receiverConn.Role, instructionID); err != nil {
+				return instructionID, fmt.Errorf("auto-accept on-ledger transfer %s: %w", instructionID, err)
+			}
+		}
 		if err := acceptTestTokenTransfer(
 			ctx, acceptClient, instructionID, acceptActAs, receiverParties, tokenRulesCID, accountConfigCIDs, acceptDisclosed,
 		); err != nil {
@@ -176,6 +181,9 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	ledgers := newValidatorClients(conn, client)
 	defer ledgers.close()
 
+	if err := awaitContract(ctx, client, conn.Role, opts.TransferInstructionID); err != nil {
+		return true, err
+	}
 	parties, _ := client.ResolveActAndReadParties(ctx)
 	if opts.Party != "" {
 		parties = append([]string{opts.Party}, parties...)
@@ -210,6 +218,11 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 	acceptClient, err := ledgers.client(ctx, receiverConn)
 	if err != nil {
 		return true, fmt.Errorf("dial receiver participant for accept: %w", err)
+	}
+	if receiverConn.Endpoint != conn.Endpoint {
+		if err := awaitContract(ctx, acceptClient, receiverConn.Role, opts.TransferInstructionID); err != nil {
+			return true, err
+		}
 	}
 	actors := accountPartiesOf(admin, receiver.Owner, receiver.Provider)
 	actAs := dedupParties(append(append(

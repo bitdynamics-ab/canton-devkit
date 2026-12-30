@@ -349,6 +349,11 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 	if err != nil {
 		return fmt.Errorf("dial the %s's validator %s: %w", actor, submit.Role, err)
 	}
+	if submit.Endpoint != conn.Endpoint {
+		if err := awaitContract(ctx, submitClient, submit.Role, opts.AllocationID); err != nil {
+			return err
+		}
+	}
 	actAs := dedupParties(append(append([]string{}, actors...), admin))
 	var disclosed []*lapiv2.DisclosedContract
 	authorizerConn := connForParty(submit, opts.Instance, av.Authorizer)
