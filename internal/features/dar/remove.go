@@ -3,9 +3,9 @@ package dar
 import (
 	"fmt"
 
-	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darops"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
 	"github.com/spf13/cobra"
 )
 
