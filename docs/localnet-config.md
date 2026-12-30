@@ -45,7 +45,9 @@ Synchronizer, as every validator is, and on a second synchronizer called
 `settlement`. Alice starts with 1000 Amulet, and the user `alice-app` can act
 as her.
 
-To begin with a smaller file, run `canton-devkit localnet config init`.
+To begin with a smaller file, run `canton-devkit localnet config init`. Add
+`--profile multi-sync` for the validators `app-provider` and `app-user` with a
+second synchronizer.
 
 ### 2. Check it
 
@@ -56,7 +58,7 @@ canton-devkit localnet config validate localnet.yaml
 This needs no Docker. A mistake is reported with its line and column:
 
 ```
-localnet.yaml:14:9: error: validators[0].parties[0].amulet: unknown key (did you mean "amulets"?)
+localnet.yaml:13:9: error: validators[0].parties[0].amulet: unknown key (did you mean "amulets"?)
 ```
 
 `canton-devkit localnet config plan localnet.yaml` shows what the file would
@@ -88,7 +90,21 @@ curl -H "Authorization: Bearer $CANTON_BANK_JWT" \
   "$CANTON_BANK_JSON_LEDGER_API_URL/v2/state/connected-synchronizers"
 ```
 
-The answer lists `global` and `settlement`. To compare the LocalNet with its
+The answer lists `global` and `settlement`. These two commands, like the others
+in this guide, are for a POSIX shell: macOS, Linux, or WSL and Git Bash on
+Windows. In PowerShell, use `localnet env dev --format json` to look up the
+values.
+
+DevKit's own commands take the validator with `--validator`:
+
+```bash
+canton-devkit localnet contracts ls --name dev --validator exchange
+```
+
+Without it, they use `app-provider` if the file has it, and otherwise the first
+validator in the file.
+
+To compare the LocalNet with its
 file again later, run `canton-devkit localnet config verify dev`. The
 [lifecycle guide](localnet-lifecycle.md#check-a-localnet-against-its-file)
 explains its results and exit codes.
@@ -108,9 +124,10 @@ canton-devkit localnet up -f localnet.yaml
 | --- | --- | --- |
 | `provision` | A new party, user or package, or a higher balance | Creates it |
 | `restart` | A new validator or synchronizer, or another priority | Refuses |
-| `recreate` | Another Splice version or `basePort`, or something removed from the file | Refuses |
+| `recreate` | Another Splice version or `basePort`, or a validator, synchronizer, party, user or package removed from the file | Refuses |
 
-To make a change that `up` refuses, run `canton-devkit localnet remove dev` and
+Rights that you remove from a user in the file stay on the ledger. To make a
+change that `up` refuses, run `canton-devkit localnet remove dev` and
 create the LocalNet again. **This deletes the ledger data.**
 
 ## Examples
@@ -119,11 +136,11 @@ create the LocalNet again. **This deletes the ledger data.**
 | --- | --- | --- |
 | [two-validators](../examples/localnet/two-validators/localnet.yaml) | Two validators, balances and a wallet user | Docker |
 | [server](../examples/localnet/server/localnet.yaml) | The file on this page, with fixed ports | Docker |
-| [private-synchronizer](../examples/localnet/private-synchronizer/localnet.yaml) | A Daml project that only one validator vets on the Global Synchronizer | Docker, `dpm` |
+| [private-synchronizer](../examples/localnet/private-synchronizer/README.md) | A Daml project that only one validator vets on the Global Synchronizer | Docker, `dpm` |
 | [project-and-dar](../examples/localnet/project-and-dar/README.md) | Your own Daml project together with another DAR | Docker, `dpm` |
 
-For the last two, run `dpm install package` in the folder with the `daml.yaml`
-first.
+The last two need the Daml compiler, and `project-and-dar` also a DAR that you
+build first. Their READMEs have the commands.
 
 ## Keys of the file
 
@@ -159,7 +176,7 @@ validator without a web UI.
 | Key | Value |
 | --- | --- |
 | `name` | Required. At most 12 lowercase letters, digits and hyphens, starting with a letter. Some names are reserved, such as `sv`. |
-| `synchronizers` | The dedicated synchronizers to join, each with its `name` and an optional `priority` from 0 (default) to 1000. Canton prefers the synchronizer with the highest priority. Do not list `global`. |
+| `synchronizers` | The dedicated synchronizers to join, each with its `name` and an optional `priority` from 0 (default) to 1000. Canton prefers the synchronizer with the highest priority. The Global Synchronizer always has 0. Do not list it. |
 | `parties` | `hint` is required. `amulets` is the least Amulet the party should hold. |
 | `users` | See below |
 
@@ -225,9 +242,22 @@ With `basePort`, the ports are the same on every machine and in every run:
 
 *n* follows the order in the file. `config plan` prints the ports of your file.
 
+These ports serve web pages, and the Ledger and JSON APIs under the addresses
+that `localnet env` prints:
+
+| Port | Serves |
+| --- | --- |
+| `basePort` | `app-user` |
+| `basePort` + 1 | `app-provider` |
+| `basePort` + 2 | `sv` and all other validators |
+| `basePort` + 3 | Swagger UI |
+| `basePort` + 4 | Postgres, not a web page |
+
 ## Supported Splice versions
 
 DevKit's end-to-end tests start LocalNets from config files on 0.10.6 and
-0.11.0. Other versions can work, and `validate` warns about those that were not
-tested. A synchronizer from `dedicatedSynchronizers` uses Canton's BFT sequencer
-on 0.11, and the reference sequencer on 0.10.
+0.11.0. Other releases from 0.9 on can work, and `validate` warns about those
+that were not tested. DevKit refuses a file with 0.8 or older.
+
+A synchronizer from `dedicatedSynchronizers` uses Canton's BFT sequencer on
+0.11, and the reference sequencer on 0.9 and 0.10.

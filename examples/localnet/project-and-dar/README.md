@@ -7,14 +7,14 @@ two packages:
 - `deps/token-standard.dar`, to both validators
 
 `up` builds the project, but not a package that the file lists as a `dar`.
-Install the Daml compiler and build that one first:
+In this folder, install the Daml compiler and build that one first:
 
 ```sh
 dpm install package
 (cd deps/token-standard && dpm build -o ../token-standard.dar)
 ```
 
-Then start the LocalNet from this folder:
+Then start the LocalNet:
 
 ```sh
 canton-devkit localnet up -f localnet.yaml

@@ -6,9 +6,12 @@ on the server, and nothing but SSH is reachable from the internet.
 
 ## What you need
 
-- A server with **x86-64**, 16 GB of memory and 20 GB of free disk. There is no
+- A server with **x86-64**, 16 GB of memory and 20 GB of free disk. That is
+  enough for the example on this page. For a larger file, see what
+  `canton-devkit localnet config plan localnet.yaml` recommends. There is no
   DevKit release for Linux on Arm yet, so do not pick an Arm server.
-- An SSH login with `sudo`. The steps were tested on Ubuntu 24.04.
+- An SSH login with a key, as `root` or as a user with `sudo`. The steps were
+  tested on Ubuntu 24.04.
 - A DevKit release newer than v0.19.3 on the server. Step 1 installs the latest
   one.
 
@@ -23,12 +26,11 @@ Log in, then install Docker and DevKit:
 ssh deploy@203.0.113.10
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"
-curl -fsSL https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/install.sh | sudo env INSTALL_DIR=/usr/local/bin sh
 exit
 ```
 
-Log in again, so that your user can use Docker and finds `canton-devkit`, and
-check the server:
+Log in again, so that your user can use Docker, and check the server:
 
 ```bash
 ssh deploy@203.0.113.10
@@ -58,18 +60,23 @@ refuses the file. If your file has `packages`, copy the DARs too, or install
 
 ## 3. Connect from your computer
 
-All APIs and web UIs of the LocalNet share one port. It is `basePort` + 2, so
-20002 for the example. Forward it, and leave this running:
+For the example, one port is enough: `basePort` + 2, which is 20002. It serves
+the APIs of `bank` and `exchange` and the web UIs of the Super Validator.
+Forward it, and leave this running:
 
 ```bash
 ssh -N -L 20002:127.0.0.1:20002 deploy@203.0.113.10
 ```
 
+If your own file has `app-user` or `app-provider`, add an `-L` for their
+[ports](localnet-config.md#ports) too. Set a `basePort` in the file, because
+DevKit picks random ports without one.
+
 In another terminal on your computer, load the addresses and tokens from the
-server, and call the ledger of `bank`:
+server, and call the ledger of `bank`. On Windows, use WSL or Git Bash:
 
 ```bash
-eval "$(ssh deploy@203.0.113.10 .local/bin/canton-devkit localnet env dev)"
+eval "$(ssh deploy@203.0.113.10 canton-devkit localnet env dev)"
 curl -H "Authorization: Bearer $CANTON_BANK_JWT" \
   "$CANTON_BANK_JSON_LEDGER_API_URL/v2/state/connected-synchronizers"
 ```
@@ -84,7 +91,7 @@ instead and use `localhost`. For example, the JSON API of `bank` is on 20175.
 
 **Do not open these ports to the internet.** The tokens of a LocalNet are signed
 with a publicly known secret, so anyone who can reach the ports controls the
-LocalNet.
+LocalNet. For the same reason, do not keep real keys or data in it.
 
 ## 4. Stop or remove it
 

@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+var shippedVersions = qualifiedVersions
+
 func builtDARs(t *testing.T, dir string, data []byte) string {
 	t.Helper()
 	built := t.TempDir()
@@ -22,7 +24,8 @@ func builtDARs(t *testing.T, dir string, data []byte) string {
 	return built
 }
 
-func TestExamplesHaveNoErrors(t *testing.T) {
+func TestExamplesHaveNoErrorsOrWarnings(t *testing.T) {
+	withQualified(t, shippedVersions...)
 	var files []string
 	for _, pattern := range []string{"*", filepath.Join("localnet", "*")} {
 		found, err := filepath.Glob(filepath.Join(repoRoot(t), "examples", pattern, "localnet.yaml"))
@@ -37,7 +40,7 @@ func TestExamplesHaveNoErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := filepath.Dir(path)
-		r := Check(data, CheckOptions{Dirs: []string{dir, builtDARs(t, dir, data)}})
+		r := Check(data, CheckOptions{Strict: true, Dirs: []string{dir, builtDARs(t, dir, data)}})
 		if !r.Valid {
 			t.Errorf("%s: %+v", path, r.Issues)
 		}
