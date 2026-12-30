@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json
+version: 1
+name: dev
+spliceVersion: 0.11.0
+basePort: 20000
+dedicatedSynchronizers:
+  settlement:
+validators:
+  - name: bank
+    synchronizers:
+      - name: settlement
+    parties:
+      - hint: alice
+        amulets: "1000"
+    users:
+      - id: alice-app
+        primaryParty: alice
+  - name: exchange
+    synchronizers:
+      - name: settlement
+    parties:
+      - hint: bob

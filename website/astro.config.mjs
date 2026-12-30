@@ -56,6 +56,8 @@ export default defineConfig({
 					label: 'Guides',
 					items: [
 						{ slug: 'guides/localnet-lifecycle', label: 'Canton LocalNet lifecycle' },
+						{ slug: 'guides/localnet-config' },
+						{ slug: 'guides/localnet-on-a-server' },
 						{ slug: 'guides/agent-skills', label: 'Agent skills' },
 						{ slug: 'guides/explorer' },
 						{ slug: 'guides/observability' },

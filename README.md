@@ -105,6 +105,8 @@ repository:
 
 - Guides: [getting started](docs/getting-started.md) ·
   [HackCanton Season 3 starter](docs/hackcanton-s3.md) ·
+  [LocalNet config files](docs/localnet-config.md) ·
+  [LocalNet on a server](docs/localnet-on-a-server.md) ·
   [explorer](docs/explorer.md) ·
   [observability](docs/observability.md) ·
   [dashboard customization](docs/dashboard-customization.md) ·
