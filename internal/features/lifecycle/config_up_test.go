@@ -236,7 +236,7 @@ func TestUpWithConfig_TheFileCanChangeUntilContainersStart(t *testing.T) {
 
 func TestUpWithConfig_OnAnInstanceWithoutAFile(t *testing.T) {
 	newRegistry(t)
-	if _, code, out := upWithConfig(t, "", func(o *UpOptions) { o.Version = "0.11.0" }); code != exitcode.ExitSuccess {
+	if _, code, out := upWithConfig(t, "", func(o *UpOptions) { o.Version = "0.10.6" }); code != exitcode.ExitSuccess {
 		t.Fatalf("plain up = %d\n%s", code, out)
 	}
 	markDown(t)
@@ -244,8 +244,24 @@ func TestUpWithConfig_OnAnInstanceWithoutAFile(t *testing.T) {
 		t.Errorf("another LocalNet = %d\n%s", code, out)
 	}
 	mustUp(t, "version: 1\nvalidators: [{name: app-provider}, {name: app-user}]\n")
-	if s := readLab(t); !localnetconfig.FromFile(s) || s.SpliceVersion != "0.11.0" {
+	if s := readLab(t); !localnetconfig.FromFile(s) || s.SpliceVersion != "0.10.6" {
 		t.Errorf("state = %s %+v", s.SpliceVersion, s.Topology)
+	}
+}
+
+func TestUpWithConfig_AnInstanceKeepsItsVersionWhenTheFileNamesNone(t *testing.T) {
+	newRegistry(t)
+	const unpinned = "version: 1\nvalidators: [{name: bank}]\n"
+	if _, code, out := upWithConfig(t, unpinned, func(o *UpOptions) { o.Version = "0.10.6" }); code != exitcode.ExitSuccess {
+		t.Fatalf("first up = %d\n%s", code, out)
+	}
+	if newest, _ := localnetconfig.DefaultSpliceVersion(); newest == "0.10.6" {
+		t.Fatal("the default must differ from the instance's version")
+	}
+	markDown(t)
+	mustUp(t, unpinned)
+	if s := readLab(t); s.SpliceVersion != "0.10.6" {
+		t.Errorf("version = %s", s.SpliceVersion)
 	}
 }
 

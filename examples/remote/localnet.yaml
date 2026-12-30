@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/bitdynamics-ab/canton-devkit/main/schema/localnet.v1.schema.json
 version: 1
 name: vps
-spliceVersion: 0.10.2
+spliceVersion: 0.11.0
 remote:
   host: 203.0.113.10
   user: deploy

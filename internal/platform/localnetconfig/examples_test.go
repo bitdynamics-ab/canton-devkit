@@ -53,8 +53,8 @@ func TestProjectAndDARExampleDiffersFromTheHyphenatedFixtureOnlyInItsVersion(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Replace(string(fixture), "splice: 0.8.3\n", "splice: 0.10.2\n", 1)
+	want := strings.Replace(string(fixture), "splice: 0.8.3\n", "splice: 0.11.0\n", 1)
 	if want == string(fixture) || string(example) != want {
-		t.Errorf("examples/localnet/project-and-dar/localnet.yaml is not testdata/hyphenated-keys-splice-0.8.yaml with splice: 0.10.2:\n%s", example)
+		t.Errorf("examples/localnet/project-and-dar/localnet.yaml is not testdata/hyphenated-keys-splice-0.8.yaml with splice: 0.11.0:\n%s", example)
 	}
 }
