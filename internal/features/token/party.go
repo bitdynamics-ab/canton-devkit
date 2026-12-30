@@ -1,17 +1,19 @@
 package token
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
 )
 
@@ -62,35 +64,9 @@ func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions
 	}
 	defer cleanup()
 
-	var partyID string
-	var isLocal bool
-	syncID := ""
-	if locals, _ := localPartiesForRole(ctx, client, conn.Role); len(locals) > 0 {
-		if cs, csErr := client.ConnectedSynchronizers(ctx, locals[0]); csErr == nil {
-			for _, s := range cs.GetConnectedSynchronizers() {
-				if id := s.GetSynchronizerId(); id != "" {
-					syncID = id
-					break
-				}
-			}
-		}
-	}
-	resp, err := client.AllocateParty(ctx, &adminv2.AllocatePartyRequest{
-		PartyIdHint:    opts.Alias,
-		SynchronizerId: syncID,
-		UserId:         exerciseUserID,
-	})
+	partyID, isLocal, err := addParty(ctx, client, opts.Alias)
 	if err != nil {
-		existing, lookupErr := findPartyByHint(ctx, client, opts.Alias)
-		if lookupErr != nil || existing == "" {
-			return registry.PartyRef{}, fmt.Errorf("allocate party %q: %w", opts.Alias, err)
-		}
-		partyID = existing
-		isLocal = true
-	} else {
-		details := resp.GetPartyDetails()
-		partyID = details.GetParty()
-		isLocal = details.GetIsLocal()
+		return registry.PartyRef{}, err
 	}
 	if partyID == "" {
 		return registry.PartyRef{}, fmt.Errorf("participant returned an empty party id for alias %q", opts.Alias)
@@ -107,6 +83,78 @@ func allocateParty(ctx context.Context, state *registry.State, opts PartyOptions
 		IsLocal:   isLocal,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}, nil
+}
+
+type partyHost interface {
+	ParticipantSynchronizers(ctx context.Context) (*lapiv2.GetConnectedSynchronizersResponse, error)
+	ConnectedSynchronizers(ctx context.Context, party string) (*lapiv2.GetConnectedSynchronizersResponse, error)
+	AllocateParty(ctx context.Context, req *adminv2.AllocatePartyRequest) (*adminv2.AllocatePartyResponse, error)
+	ListKnownParties(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error)
+}
+
+const partyExistsMessage = "Party already exists"
+
+type connectedSynchronizer = lapiv2.GetConnectedSynchronizersResponse_ConnectedSynchronizer
+
+func addParty(ctx context.Context, host partyHost, hint string) (partyID string, isLocal bool, err error) {
+	connected, unread := host.ParticipantSynchronizers(ctx)
+	targets := globalFirst(connected.GetConnectedSynchronizers())
+	if len(targets) == 0 {
+		targets = []*connectedSynchronizer{{}}
+	}
+	for _, target := range targets {
+		resp, err := host.AllocateParty(ctx, &adminv2.AllocatePartyRequest{
+			PartyIdHint:    hint,
+			SynchronizerId: target.GetSynchronizerId(),
+			UserId:         exerciseUserID,
+		})
+		if err == nil {
+			partyID, isLocal = resp.GetPartyDetails().GetParty(), resp.GetPartyDetails().GetIsLocal()
+			continue
+		}
+		refused := fmt.Errorf("allocate party %q on %s: %w", hint, cmp.Or(target.GetSynchronizerAlias(), "its synchronizer"), errors.Join(err, unread))
+		if target.GetSynchronizerId() == "" && !strings.Contains(err.Error(), partyExistsMessage) {
+			return "", false, refused
+		}
+		existing, lookupErr := partyOn(ctx, host, hint, target.GetSynchronizerId())
+		if lookupErr != nil || existing == "" {
+			return "", false, refused
+		}
+		partyID, isLocal = existing, true
+	}
+	return partyID, isLocal, nil
+}
+
+func globalFirst(connected []*connectedSynchronizer) []*connectedSynchronizer {
+	out := slices.Clone(connected)
+	slices.SortStableFunc(out, func(a, b *connectedSynchronizer) int {
+		return cmp.Compare(notGlobal(a), notGlobal(b))
+	})
+	return out
+}
+
+func notGlobal(s *connectedSynchronizer) int {
+	if s.GetSynchronizerAlias() == registry.GlobalSynchronizerAlias {
+		return 0
+	}
+	return 1
+}
+
+func partyOn(ctx context.Context, host partyHost, hint, synchronizerID string) (string, error) {
+	existing, err := findPartyByHint(ctx, host, hint)
+	if err != nil || existing == "" || synchronizerID == "" {
+		return existing, err
+	}
+	hosted, err := host.ConnectedSynchronizers(ctx, existing)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range hosted.GetConnectedSynchronizers() {
+		if s.GetSynchronizerId() == synchronizerID {
+			return existing, nil
+		}
+	}
+	return "", nil
 }
 
 func RunPartyList(ctx context.Context, deps Deps, opts PartyOptions) ([]registry.PartyRef, error) {
@@ -163,7 +211,7 @@ func seedRoleParties(ctx context.Context, deps Deps, opts PartyOptions) error {
 	})
 }
 
-func findPartyByHint(ctx context.Context, c *ledger.Client, hint string) (string, error) {
+func findPartyByHint(ctx context.Context, c partyHost, hint string) (string, error) {
 	resp, err := c.ListKnownParties(ctx)
 	if err != nil {
 		return "", err

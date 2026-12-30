@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/prototext"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/registry"
@@ -38,7 +41,16 @@ type fakeValidator struct {
 	hosted    []string
 	executor  string
 	refuse    string
+	behind    int
 	submitted []*lapiv2.Commands
+}
+
+func (v *fakeValidator) missing(cid string) error {
+	if v.behind == 0 {
+		return nil
+	}
+	v.behind--
+	return status.Error(codes.NotFound, "CONTRACT_EVENTS_NOT_FOUND "+cid)
 }
 
 func (v *fakeValidator) GetLedgerEnd(context.Context, *lapiv2.GetLedgerEndRequest) (*lapiv2.GetLedgerEndResponse, error) {
@@ -60,6 +72,9 @@ func (v *fakeValidator) ListKnownPackages(context.Context, *adminv2.ListKnownPac
 
 func (v *fakeValidator) GetActiveContracts(req *lapiv2.GetActiveContractsRequest, stream grpc.ServerStreamingServer[lapiv2.GetActiveContractsResponse]) error {
 	if req.GetEventFormat().GetFiltersForAnyParty() != nil {
+		if v.behind > 0 {
+			return nil
+		}
 		return stream.Send(&lapiv2.GetActiveContractsResponse{ContractEntry: &lapiv2.GetActiveContractsResponse_ActiveContract{
 			ActiveContract: &lapiv2.ActiveContract{CreatedEvent: &lapiv2.CreatedEvent{
 				ContractId: "allocation", InterfaceViews: []*lapiv2.InterfaceView{v.allocationView()},
@@ -95,6 +110,9 @@ func (v *fakeValidator) allocationView() *lapiv2.InterfaceView {
 }
 
 func (v *fakeValidator) GetEventsByContractId(_ context.Context, req *lapiv2.GetEventsByContractIdRequest) (*lapiv2.GetEventsByContractIdResponse, error) {
+	if err := v.missing(req.GetContractId()); err != nil {
+		return nil, err
+	}
 	created := &lapiv2.CreatedEvent{ContractId: req.GetContractId(), CreatedEventBlob: []byte(req.GetContractId() + "-blob")}
 	if req.GetContractId() == "offer" {
 		created.CreateArguments = recordOf(recordValue([]field{{"transfer", recordValue([]field{
@@ -110,6 +128,9 @@ func (v *fakeValidator) GetEventsByContractId(_ context.Context, req *lapiv2.Get
 func (v *fakeValidator) SubmitAndWaitForTransaction(_ context.Context, req *lapiv2.SubmitAndWaitForTransactionRequest) (*lapiv2.SubmitAndWaitForTransactionResponse, error) {
 	if v.refuse != "" && strings.Contains(prototext.Format(req.GetCommands()), v.refuse) {
 		return nil, errors.New("refused")
+	}
+	if v.behind > 0 {
+		return nil, status.Error(codes.NotFound, "CONTRACT_NOT_FOUND")
 	}
 	v.submitted = append(v.submitted, req.GetCommands())
 	return &lapiv2.SubmitAndWaitForTransactionResponse{Transaction: &lapiv2.Transaction{Events: []*lapiv2.Event{
@@ -419,5 +440,46 @@ func TestAcceptFallsBackToTheRegistryWithoutTokenRules(t *testing.T) {
 	})
 	if err != nil || !fellBack {
 		t.Errorf("err = %v, used the registry = %v", err, fellBack)
+	}
+}
+
+func TestContractsMayArriveLateOnTheOtherValidator(t *testing.T) {
+	shortContractWait(t)
+	action := AllocationActionOptions{Instance: "xv-late", AllocationID: "allocation", Role: "app-user", Insecure: true}
+	for name, run := range map[string]func(*regstate.State) error{
+		"transfer with auto-accept": func(*regstate.State) error {
+			return RunTransfer(context.Background(), nil, TransferOptions{
+				Instance: "xv-late", Instrument: "APP", From: "alice", To: "bob", Amount: "5", AutoAccept: true, Role: "app-provider", Insecure: true,
+			})
+		},
+		"accept": func(*regstate.State) error {
+			return RunAccept(context.Background(), nil, AcceptOptions{Instance: "xv-late", TransferInstructionID: "offer", Party: "bob", Role: "app-provider", Insecure: true})
+		},
+		"withdraw": func(s *regstate.State) error {
+			action.Endpoint = fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"])
+			return RunAllocationWithdraw(context.Background(), nil, action)
+		},
+		"cancel": func(s *regstate.State) error {
+			action.Endpoint = fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"])
+			return RunAllocationCancel(context.Background(), nil, action)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider, user := startTwoValidators(t, "xv-late", aliceParty)
+			provider.executor, user.executor = bobParty, bobParty
+			user.behind = 3
+			state, err := regstate.Read("xv-late")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := run(state); err != nil || len(user.submitted) != 1 {
+				t.Errorf("%d submissions on app-user, %v", len(user.submitted), err)
+			}
+
+			user.behind, user.submitted = 1_000_000, nil
+			if err := run(state); status.Code(err) != codes.NotFound || !strings.Contains(err.Error(), "validator app-user still does not know contract") {
+				t.Errorf("never arrives: %v", err)
+			}
+		})
 	}
 }
