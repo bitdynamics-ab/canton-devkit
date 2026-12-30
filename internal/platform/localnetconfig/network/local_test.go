@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -148,5 +152,41 @@ func TestIdentityOf(t *testing.T) {
 		if _, err := identityOf(participant); err == nil {
 			t.Errorf("%q was accepted", participant)
 		}
+	}
+}
+
+type registeredSynchronizers struct {
+	adminproto.UnimplementedSynchronizerConnectivityServiceServer
+	results []*adminproto.ListRegisteredSynchronizersResponse_Result
+}
+
+func (r registeredSynchronizers) ListRegisteredSynchronizers(context.Context, *adminproto.ListRegisteredSynchronizersRequest) (*adminproto.ListRegisteredSynchronizersResponse, error) {
+	return &adminproto.ListRegisteredSynchronizersResponse{Results: r.results}, nil
+}
+
+func TestLocalNode_PrioritiesOfConnectedSynchronizers(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := func(alias string, priority int32, connected bool) *adminproto.ListRegisteredSynchronizersResponse_Result {
+		return &adminproto.ListRegisteredSynchronizersResponse_Result{
+			Config: &adminproto.SynchronizerConnectionConfig{SynchronizerAlias: alias, Priority: priority}, Connected: connected,
+		}
+	}
+	server := grpc.NewServer()
+	adminproto.RegisterSynchronizerConnectivityServiceServer(server, registeredSynchronizers{results: []*adminproto.ListRegisteredSynchronizersResponse_Result{
+		registered("global", 0, true), registered("settlement", 10, true), registered("settlement", 3, false), registered("old", 7, false),
+	}})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	client, err := admin.Connect(context.Background(), admin.Config{Host: listener.Addr().String(), Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	got, err := (&localNode{admin: client}).Priorities(context.Background())
+	if want := map[string]int{"global": 0, "settlement": 10}; err != nil || !maps.Equal(got, want) {
+		t.Errorf("priorities = %v, %v", got, err)
 	}
 }

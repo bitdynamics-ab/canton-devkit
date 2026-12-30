@@ -76,14 +76,14 @@ func verifyCommand() *cobra.Command {
 		Use:   "verify [name]",
 		Short: "Check a running LocalNet against the config file it was started from",
 		Long: `Check a running LocalNet against the config file it was started from: each
-validator is connected to its synchronizers, and each party, user, balance,
-package and vetting entry of the file is in place.
+validator is connected to its synchronizers with the declared priority, and
+each party, user, balance, package and vetting entry of the file is in place.
 
 Three differences are warnings, because normal use causes them: a party
 holds less than its declared balance, a package is vetted where the file does
 not list it, or a user kept another primary party. Anything declared and
-missing is a failure. So is anything that could not be checked within a
-minute.
+missing is a failure. So are another priority, and anything that could not be
+checked within a minute.
 
 The instance defaults to the only registered one. localnet up runs the same
 check when it starts a LocalNet from a file, and the Web UI's API runs it
@@ -94,7 +94,7 @@ Exit codes:
   1  Unknown instance, not started from a config file, or not running
   3  Interrupted
   4  The instance's files cannot be read
-  5  Something declared is missing`,
+  5  Something declared is missing or different`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,

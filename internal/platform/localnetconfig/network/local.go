@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/ledger"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/participants"
@@ -18,6 +19,7 @@ import (
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/splice"
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
+	adminproto "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/admin/participant/v30"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -35,7 +37,7 @@ func Open(state *registry.State) *Local {
 func (l *Local) Close() error {
 	var errs []error
 	for _, n := range l.nodes {
-		errs = append(errs, n.ledger.Close())
+		errs = append(errs, n.ledger.Close(), n.admin.Close())
 	}
 	return errors.Join(errs...)
 }
@@ -49,7 +51,7 @@ func (l *Local) Node(ctx context.Context, name string) (Node, error) {
 		return nil, err
 	}
 	ports := map[string]int{}
-	for api, service := range map[string]string{registry.PortLedger: "canton", registry.PortJSON: "canton", registry.PortValidatorAdmin: "splice"} {
+	for api, service := range map[string]string{registry.PortLedger: "canton", registry.PortAdmin: "canton", registry.PortJSON: "canton", registry.PortValidatorAdmin: "splice"} {
 		if ports[api], err = l.port(ctx, l.state.ComposeProject, service, p.InternalPorts[api]); err != nil {
 			return nil, fmt.Errorf("find the %s port of %s: %w", api, name, err)
 		}
@@ -70,10 +72,15 @@ func (l *Local) Node(ctx context.Context, name string) (Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	adminClient, err := admin.Connect(ctx, admin.Config{Host: "localhost:" + strconv.Itoa(ports[registry.PortAdmin]), Token: token, Insecure: true})
+	if err != nil {
+		return nil, errors.Join(err, client.Close())
+	}
 	web := &http.Client{}
 	n := &localNode{
 		name:        name,
 		ledger:      client,
+		admin:       adminClient,
 		json:        api{web: web, base: localURL(ports[registry.PortJSON]), token: token},
 		validator:   api{web: web, base: localURL(ports[registry.PortValidatorAdmin]) + "/api/validator", token: token},
 		credentials: credentials,
@@ -87,6 +94,7 @@ func localURL(port int) string { return "http://localhost:" + strconv.Itoa(port)
 type localNode struct {
 	name        string
 	ledger      *ledger.Client
+	admin       *admin.Client
 	json        api
 	validator   api
 	credentials splice.CredentialInputs
@@ -109,6 +117,20 @@ func (n *localNode) Identity(ctx context.Context) (Identity, error) {
 		id.Synchronizers[s.GetSynchronizerAlias()] = s.GetSynchronizerId()
 	}
 	return id, nil
+}
+
+func (n *localNode) Priorities(ctx context.Context) (map[string]int, error) {
+	registered, err := n.admin.Synchronizers.ListRegisteredSynchronizers(ctx, &adminproto.ListRegisteredSynchronizersRequest{})
+	if err != nil {
+		return nil, err
+	}
+	priorities := map[string]int{}
+	for _, s := range registered.GetResults() {
+		if s.GetConnected() {
+			priorities[s.GetConfig().GetSynchronizerAlias()] = int(s.GetConfig().GetPriority())
+		}
+	}
+	return priorities, nil
 }
 
 func identityOf(participant string) (Identity, error) {

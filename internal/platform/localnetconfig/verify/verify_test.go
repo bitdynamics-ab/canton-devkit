@@ -24,7 +24,7 @@ spliceVersion: 0.11.0
 dedicatedSynchronizers: {settlement: {}}
 validators:
   - name: bank
-    synchronizers: [{name: settlement}]
+    synchronizers: [{name: settlement, priority: 10}]
     parties: [{hint: alice, amulets: "1000"}]
     users: [{id: alice-app, primaryParty: alice, rights: [CanReadAs]}]
 packages:
@@ -39,6 +39,7 @@ func applied(t *testing.T) (*types.LocalNetConfigPlan, *networktest.Node, networ
 	plan, _ := localnetconfig.NewPlan(file, localnetconfig.PlanInput{Dirs: []string{dir}})
 	bank := networktest.New("bank", "global", "settlement")
 	bank.PackagesOf = func([]byte) []string { return []string{mainID, depID} }
+	bank.Priority["settlement"] = 10
 	net := networktest.Network{"bank": bank, "sv": networktest.New("sv", "global")}
 	dars, err := provision.Prepare(context.Background(), plan, nil)
 	if err != nil {
@@ -79,6 +80,10 @@ func TestRun(t *testing.T) {
 	}{
 		"everything in place": {func(*networktest.Node, []string) {}, Pass, ""},
 		"no connection":       {func(n *networktest.Node, _ []string) { delete(n.Synchronizers, "settlement") }, Fail, "connection settlement on bank: not connected"},
+		"other priority":      {func(n *networktest.Node, _ []string) { n.Priority["settlement"] = 0 }, Fail, "connection settlement on bank: its priority is 0, not 10"},
+		"global preferred":    {func(n *networktest.Node, _ []string) { n.Priority["global"] = 20 }, Fail, "connection global on bank: its priority is 20, not 0"},
+		"unknown priority":    {func(n *networktest.Node, _ []string) { delete(n.Priority, "settlement") }, Fail, "connection settlement on bank: its priority is unknown"},
+		"unreadable priority": {func(n *networktest.Node, _ []string) { n.Fail["Priorities"] = []error{errors.New("boom")} }, Fail, "read its priority: boom"},
 		"no party":            {func(n *networktest.Node, _ []string) { clear(n.Parties) }, Fail, "party alice on bank: not found"},
 		"party on one of two": {func(n *networktest.Node, _ []string) { n.Parties["alice::bank"] = []string{"global::id"} }, Fail, "party alice on bank: not on settlement"},
 		"no user":             {func(n *networktest.Node, _ []string) { clear(n.Users) }, Fail, "user alice-app on bank: not found"},

@@ -11,6 +11,7 @@ type Network interface {
 
 type Node interface {
 	Identity(ctx context.Context) (Identity, error)
+	Priorities(ctx context.Context) (map[string]int, error)
 	PartySynchronizers(ctx context.Context, party string) ([]string, error)
 	AllocateParty(ctx context.Context, hint, synchronizerID string) error
 
