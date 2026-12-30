@@ -246,13 +246,13 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 				VetAllPackages:     true,
 				SynchronizeVetting: true,
 			}, darops.SynchronizersOf(state, role, ""))
+			res.DarIDs = ids
 			if err != nil {
 				res.Error = "upload dar: " + err.Error()
 				results[i] = res
 				return
 			}
 			res.OK = true
-			res.DarIDs = ids
 			res.Count = len(res.DarIDs)
 			results[i] = res
 		}(i, role)
@@ -274,4 +274,4 @@ func handleDARUpload(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const darUploadTimeout = 30 * time.Second
+const darUploadTimeout = time.Minute

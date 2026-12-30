@@ -83,15 +83,24 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 	}
 	defer func() { _ = closeFn() }()
 
-	present, err := vettedSet(ctx, client)
+	stored, err := storedDARs(ctx, client)
 	if err != nil {
 		return fmt.Errorf("list DARs on %s (%s): %w", role, cfg.Host, err)
 	}
 
+	on := SynchronizersOf(req.State, role, "").once()
 	missing := make([]DARRef, 0, len(req.DARs))
 	for _, d := range req.DARs {
-		if !present[d] {
+		mainID, ok := stored[d]
+		if !ok {
 			missing = append(missing, d)
+			continue
+		}
+		if connected, err := on(ctx); err == nil && len(connected) < 2 {
+			continue
+		}
+		if err := Vet(ctx, client, mainID, on); err != nil {
+			return fmt.Errorf("vet %s on %s (%s): %w", d, role, cfg.Host, err)
 		}
 	}
 	if len(missing) == 0 {
@@ -113,17 +122,17 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 			Dars:               []*adminproto.UploadDarRequest_UploadDarData{upload},
 			VetAllPackages:     true,
 			SynchronizeVetting: true,
-		}, SynchronizersOf(req.State, role, "")); err != nil {
+		}, on); err != nil {
 			return fmt.Errorf("upload %s on %s (%s): %w", d, role, cfg.Host, err)
 		}
 	}
 
-	present, err = vettedSet(ctx, client)
+	stored, err = storedDARs(ctx, client)
 	if err != nil {
 		return fmt.Errorf("re-list DARs on %s (%s) after upload: %w", role, cfg.Host, err)
 	}
 	for _, d := range missing {
-		if !present[d] {
+		if _, ok := stored[d]; !ok {
 			return fmt.Errorf("%s is not vetted on %s (%s) after upload", d, role, cfg.Host)
 		}
 		emit(req.OnEvent, VetEvent{Stage: StageVetted, Role: role, Host: cfg.Host, DAR: d})
@@ -131,16 +140,16 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 	return nil
 }
 
-func vettedSet(ctx context.Context, lister PackageLister) (map[DARRef]bool, error) {
+func storedDARs(ctx context.Context, lister PackageLister) (map[DARRef]string, error) {
 	resp, err := lister.ListDars(ctx, &adminproto.ListDarsRequest{})
 	if err != nil {
 		return nil, err
 	}
-	set := make(map[DARRef]bool, len(resp.GetDars()))
+	stored := make(map[DARRef]string, len(resp.GetDars()))
 	for _, d := range resp.GetDars() {
-		set[DARRef{Name: d.GetName(), Version: d.GetVersion()}] = true
+		stored[DARRef{Name: d.GetName(), Version: d.GetVersion()}] = d.GetMain()
 	}
-	return set, nil
+	return stored, nil
 }
 
 func emit(fn func(VetEvent), ev VetEvent) {

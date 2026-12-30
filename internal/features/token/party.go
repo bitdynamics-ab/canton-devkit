@@ -92,6 +92,8 @@ type partyHost interface {
 	ListKnownParties(ctx context.Context) (*adminv2.ListKnownPartiesResponse, error)
 }
 
+const partyExistsMessage = "Party already exists"
+
 type connectedSynchronizer = lapiv2.GetConnectedSynchronizersResponse_ConnectedSynchronizer
 
 func addParty(ctx context.Context, host partyHost, hint string) (partyID string, isLocal bool, err error) {
@@ -110,9 +112,13 @@ func addParty(ctx context.Context, host partyHost, hint string) (partyID string,
 			partyID, isLocal = resp.GetPartyDetails().GetParty(), resp.GetPartyDetails().GetIsLocal()
 			continue
 		}
+		refused := fmt.Errorf("allocate party %q on %s: %w", hint, cmp.Or(target.GetSynchronizerAlias(), "its synchronizer"), errors.Join(err, unread))
+		if target.GetSynchronizerId() == "" && !strings.Contains(err.Error(), partyExistsMessage) {
+			return "", false, refused
+		}
 		existing, lookupErr := partyOn(ctx, host, hint, target.GetSynchronizerId())
 		if lookupErr != nil || existing == "" {
-			return "", false, fmt.Errorf("allocate party %q on %s: %w", hint, cmp.Or(target.GetSynchronizerAlias(), "its synchronizer"), errors.Join(err, unread))
+			return "", false, refused
 		}
 		partyID, isLocal = existing, true
 	}

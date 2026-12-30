@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
@@ -18,7 +19,7 @@ import (
 
 const (
 	needsSynchronizerCode = "PACKAGE_SERVICE_CANNOT_AUTODETECT_SYNCHRONIZER"
-	synchronizersTimeout  = 10 * time.Second
+	synchronizersTimeout  = 3 * time.Second
 )
 
 type Synchronizer struct {
@@ -61,6 +62,18 @@ func SynchronizersOf(state *registry.State, validator, token string) Synchronize
 	}
 }
 
+func (s Synchronizers) once() Synchronizers {
+	var (
+		read      sync.Once
+		connected []Synchronizer
+		err       error
+	)
+	return func(ctx context.Context) ([]Synchronizer, error) {
+		read.Do(func() { connected, err = s(ctx) })
+		return connected, err
+	}
+}
+
 func (s Synchronizers) each(ctx context.Context, call func(synchronizerID *string) error) error {
 	connected, unknown := s(ctx)
 	if len(connected) < 2 {
@@ -73,7 +86,7 @@ func (s Synchronizers) each(ctx context.Context, call func(synchronizerID *strin
 	var errs []error
 	for _, c := range connected {
 		if err := call(&c.ID); err != nil {
-			errs = append(errs, fmt.Errorf("on %s: %w", c.Alias, err))
+			errs = append(errs, fmt.Errorf("on %s: %w", cmp.Or(c.Alias, c.ID), err))
 		}
 	}
 	return errors.Join(errs...)
@@ -87,8 +100,12 @@ type Uploader interface {
 func Upload(ctx context.Context, pkg Uploader, req *adminproto.UploadDarRequest, on Synchronizers) ([]string, error) {
 	var ids []string
 	upload := func(synchronizerID *string) error {
-		req.SynchronizerId = synchronizerID
-		resp, err := pkg.UploadDar(ctx, req)
+		resp, err := pkg.UploadDar(ctx, &adminproto.UploadDarRequest{
+			Dars:               req.GetDars(),
+			VetAllPackages:     req.GetVetAllPackages(),
+			SynchronizeVetting: req.GetSynchronizeVetting(),
+			SynchronizerId:     synchronizerID,
+		})
 		ids = resp.GetDarIds()
 		return err
 	}
@@ -100,12 +117,11 @@ func Upload(ctx context.Context, pkg Uploader, req *adminproto.UploadDarRequest,
 		if len(ids) == 0 {
 			return upload(synchronizerID)
 		}
+		var errs []error
 		for _, id := range ids {
-			if err := vet(ctx, pkg, id, req.GetSynchronizeVetting(), synchronizerID); err != nil {
-				return err
-			}
+			errs = append(errs, vet(ctx, pkg, id, req.GetSynchronizeVetting(), synchronizerID))
 		}
-		return nil
+		return errors.Join(errs...)
 	})
 	return ids, err
 }
@@ -113,8 +129,9 @@ func Upload(ctx context.Context, pkg Uploader, req *adminproto.UploadDarRequest,
 func Validate(ctx context.Context, pkg adminproto.PackageServiceClient, req *adminproto.ValidateDarRequest, on Synchronizers) (string, error) {
 	var mainID string
 	err := on.each(ctx, func(synchronizerID *string) error {
-		req.SynchronizerId = synchronizerID
-		resp, err := pkg.ValidateDar(ctx, req)
+		resp, err := pkg.ValidateDar(ctx, &adminproto.ValidateDarRequest{
+			Data: req.GetData(), Filename: req.GetFilename(), SynchronizerId: synchronizerID,
+		})
 		mainID = cmp.Or(resp.GetMainPackageId(), mainID)
 		return err
 	})
@@ -126,7 +143,7 @@ func vet(ctx context.Context, pkg Uploader, mainID string, synchronize bool, syn
 	return err
 }
 
-func Vet(ctx context.Context, pkg adminproto.PackageServiceClient, mainID string, on Synchronizers) error {
+func Vet(ctx context.Context, pkg Uploader, mainID string, on Synchronizers) error {
 	return on.each(ctx, func(synchronizerID *string) error { return vet(ctx, pkg, mainID, true, synchronizerID) })
 }
 

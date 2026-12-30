@@ -307,6 +307,9 @@ func runAllocationAction(ctx context.Context, out io.Writer, opts AllocationActi
 	ledgers := newValidatorClients(conn, client)
 	defer ledgers.close()
 
+	if err := awaitContract(ctx, client, conn.Role, opts.AllocationID); err != nil {
+		return fmt.Errorf("look up allocation %s: %w", opts.AllocationID, err)
+	}
 	av, err := findAllocationView(ctx, client, opts.AllocationID)
 	if err != nil {
 		return fmt.Errorf("look up allocation %s: %w", opts.AllocationID, err)

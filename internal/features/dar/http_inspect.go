@@ -26,6 +26,8 @@ const maxInspectBytes = 4 << 20
 
 const inspectRequestTimeout = 15 * time.Second
 
+const vettingRequestTimeout = 30 * time.Second
+
 const vettingPostMax = 64 << 10
 
 func handleDARInspect(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +555,7 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), inspectRequestTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), vettingRequestTimeout)
 	defer cancel()
 
 	client, err := admin.Connect(ctx, cfg)
@@ -563,11 +565,13 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = client.Close() }()
 
-	set := darops.Unvet
+	on := darops.SynchronizersOf(state, role, "")
 	if body.Vetted {
-		set = darops.Vet
+		err = darops.Vet(ctx, client.Package, mainID, on)
+	} else {
+		err = darops.Unvet(ctx, client.Package, mainID, on)
 	}
-	if err := set(ctx, client.Package, mainID, darops.SynchronizersOf(state, role, "")); err != nil {
+	if err != nil {
 		lower := strings.ToLower(err.Error())
 		if strings.Contains(lower, "unimplemented") ||
 			strings.Contains(lower, "not supported") {

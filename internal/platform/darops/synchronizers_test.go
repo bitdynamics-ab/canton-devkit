@@ -3,11 +3,16 @@ package darops
 import (
 	"context"
 	"errors"
+	"net"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	adminproto "github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin/proto"
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
+	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -17,7 +22,12 @@ type fakePackages struct {
 	adminproto.PackageServiceClient
 	connected int
 	refuse    map[string]error
+	stored    []*adminproto.DarDescription
 	calls     []string
+}
+
+func (f *fakePackages) ListDars(context.Context, *adminproto.ListDarsRequest, ...grpc.CallOption) (*adminproto.ListDarsResponse, error) {
+	return &adminproto.ListDarsResponse{Dars: f.stored}, nil
 }
 
 func (f *fakePackages) answer(method, main string, synchronizerID *string) error {
@@ -141,5 +151,95 @@ func TestSynchronizers_OneFailureDoesNotHideTheRest(t *testing.T) {
 	ids, err := Upload(ctx, f, &adminproto.UploadDarRequest{VetAllPackages: true}, on("s1", "s2"))
 	if !errors.Is(err, refused) || !slices.Equal(ids, []string{"a", "b"}) {
 		t.Errorf("upload: %v, %v", ids, err)
+	}
+}
+
+func TestUpload_TriesEveryDAROnEverySynchronizer(t *testing.T) {
+	refused := errors.New("refused")
+	f := &fakePackages{connected: 2, refuse: map[string]error{"s2": refused}}
+	req := &adminproto.UploadDarRequest{VetAllPackages: true}
+	if _, err := Upload(context.Background(), f, req, on("s1", "s2")); !errors.Is(err, refused) || !slices.Equal(f.calls, []string{"upload s1", "vet a s2", "vet b s2"}) {
+		t.Errorf("%v, %v", f.calls, err)
+	}
+	if req.SynchronizerId != nil {
+		t.Error("the request of the caller was changed")
+	}
+}
+
+type fakeLedger struct {
+	lapiv2.UnimplementedStateServiceServer
+	adminv2.UnimplementedPartyManagementServiceServer
+	connected []string
+	reads     int
+}
+
+func (l *fakeLedger) GetParticipantId(context.Context, *adminv2.GetParticipantIdRequest) (*adminv2.GetParticipantIdResponse, error) {
+	return &adminv2.GetParticipantIdResponse{ParticipantId: "participant::1"}, nil
+}
+
+func (l *fakeLedger) GetConnectedSynchronizers(_ context.Context, req *lapiv2.GetConnectedSynchronizersRequest) (*lapiv2.GetConnectedSynchronizersResponse, error) {
+	l.reads++
+	out := &lapiv2.GetConnectedSynchronizersResponse{}
+	if req.GetParticipantId() == "participant::1" {
+		for _, id := range l.connected {
+			out.ConnectedSynchronizers = append(out.ConnectedSynchronizers, &lapiv2.GetConnectedSynchronizersResponse_ConnectedSynchronizer{SynchronizerAlias: id + "-alias", SynchronizerId: id})
+		}
+	}
+	return out, nil
+}
+
+func stateWithLedger(t *testing.T, connected ...string) (*registry.State, *fakeLedger) {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &fakeLedger{connected: connected}
+	srv := grpc.NewServer()
+	lapiv2.RegisterStateServiceServer(srv, l)
+	adminv2.RegisterPartyManagementServiceServer(srv, l)
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	s := stateWith("app-user")
+	s.Ports["participant_ledger_app-user"] = lis.Addr().(*net.TCPAddr).Port
+	return s, l
+}
+
+func TestSynchronizersOf(t *testing.T) {
+	ctx := context.Background()
+	s, _ := stateWithLedger(t, "s1", "s2")
+	got, err := SynchronizersOf(s, "app-user", "")(ctx)
+	if want := []Synchronizer{{"s1-alias", "s1"}, {"s2-alias", "s2"}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%v, %v", got, err)
+	}
+	if _, err := SynchronizersOf(stateWith("app-user"), "app-user", "")(ctx); err == nil || !strings.Contains(err.Error(), "the ledger port of app-user is not recorded") {
+		t.Errorf("no port: %v", err)
+	}
+	if _, err := SynchronizersOf(s, "ghost", "")(ctx); err == nil {
+		t.Error("an unknown validator was accepted")
+	}
+}
+
+func TestEnsureVetted_FinishesWhatAnEarlierRunLeft(t *testing.T) {
+	stored := []*adminproto.DarDescription{{Main: "a", Name: "x", Version: "1"}, {Main: "b", Name: "y", Version: "1"}}
+	for name, tc := range map[string]struct {
+		connected []string
+		refuse    map[string]error
+		calls     []string
+		fails     bool
+	}{
+		"one synchronizer":  {[]string{"s1"}, nil, nil, false},
+		"two synchronizers": {[]string{"s1", "s2"}, nil, []string{"vet a s1", "vet a s2", "vet b s1", "vet b s2"}, false},
+		"one still refuses": {[]string{"s1", "s2"}, map[string]error{"s2": errors.New("refused")}, []string{"vet a s1", "vet a s2"}, true},
+	} {
+		s, ledger := stateWithLedger(t, tc.connected...)
+		f := &fakePackages{connected: len(tc.connected), stored: stored, refuse: tc.refuse}
+		dial := func(context.Context, admin.Config) (PackageAdmin, func() error, error) {
+			return f, func() error { return nil }, nil
+		}
+		_, err := EnsureVetted(context.Background(), dial, VetRequest{State: s, Roles: []string{"app-user"}, DARs: []DARRef{{"x", "1"}, {"y", "1"}}})
+		if (err != nil) != tc.fails || !slices.Equal(f.calls, tc.calls) || ledger.reads != 1 {
+			t.Errorf("%s: %v, %v, read the synchronizers %d times", name, f.calls, err, ledger.reads)
+		}
 	}
 }
