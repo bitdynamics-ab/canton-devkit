@@ -16,11 +16,19 @@ import (
 type lateContract struct {
 	missing int
 	err     error
+	silent  bool
 	reads   int
 }
 
-func (l *lateContract) EventsByContractId(_ context.Context, req *lapiv2.GetEventsByContractIdRequest) (*lapiv2.GetEventsByContractIdResponse, error) {
-	if l.reads++; l.reads <= l.missing {
+func (l *lateContract) EventsByContractId(ctx context.Context, req *lapiv2.GetEventsByContractIdRequest) (*lapiv2.GetEventsByContractIdResponse, error) {
+	l.reads++
+	if l.silent {
+		<-ctx.Done()
+	}
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("ledger.EventsByContractId: %w", status.FromContextError(ctx.Err()).Err())
+	}
+	if l.reads <= l.missing {
 		return nil, fmt.Errorf("ledger.EventsByContractId: %w", status.Error(codes.NotFound, "CONTRACT_EVENTS_NOT_FOUND "+req.GetContractId()))
 	}
 	return &lapiv2.GetEventsByContractIdResponse{}, l.err
@@ -55,9 +63,15 @@ func TestAwaitContract(t *testing.T) {
 		t.Errorf("never arrives: %v after %d reads", err, never.reads)
 	}
 
-	stopped, cancel := context.WithCancel(ctx)
-	cancel()
-	if err := awaitContract(stopped, &lateContract{missing: 1_000_000}, "app-user", "00ab"); !errors.Is(err, context.Canceled) {
-		t.Errorf("interrupted: %v", err)
+	if err := awaitContract(ctx, &lateContract{silent: true}, "app-user", "00ab"); err == nil || !strings.Contains(err.Error(), "validator app-user did not answer within 50ms") {
+		t.Errorf("no answer: %v", err)
+	}
+
+	for name, ledger := range map[string]*lateContract{"waiting": {missing: 1_000_000}, "asking": {silent: true}} {
+		stopped, cancel := context.WithCancel(ctx)
+		time.AfterFunc(5*time.Millisecond, cancel)
+		if err := awaitContract(stopped, ledger, "app-user", "00ab"); !errors.Is(err, context.Canceled) {
+			t.Errorf("interrupted while %s: %v", name, err)
+		}
 	}
 }

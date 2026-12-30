@@ -525,18 +525,6 @@ func handleDARVettingToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	releaseLock, err := registry.Lock(name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,
-				"instance "+name+" not registered")
-			return
-		}
-		httpjson.WriteError(w, http.StatusInternalServerError, "lock state", err)
-		return
-	}
-	defer releaseLock()
-
 	state, err := registry.Read(name)
 	if errors.Is(err, registry.ErrNotFound) {
 		httpjson.WriteErrorWithCode(w, http.StatusNotFound, httpjson.ErrCodeNotFound,

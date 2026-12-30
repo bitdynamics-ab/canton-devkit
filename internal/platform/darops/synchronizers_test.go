@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/canton/admin"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -220,25 +221,52 @@ func TestSynchronizersOf(t *testing.T) {
 	}
 }
 
+func TestSynchronizersOf_GivesUpOnALedgerThatDoesNotAnswer(t *testing.T) {
+	limit := synchronizersTimeout
+	t.Cleanup(func() { synchronizersTimeout = limit })
+	synchronizersTimeout = 50 * time.Millisecond
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	s := stateWith("app-user")
+	s.Ports["participant_ledger_app-user"] = silent.Addr().(*net.TCPAddr).Port
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := SynchronizersOf(s, "app-user", "")(ctx); err == nil || ctx.Err() != nil {
+		t.Errorf("err = %v, the caller's time is up: %v", err, ctx.Err())
+	}
+}
+
 func TestEnsureVetted_FinishesWhatAnEarlierRunLeft(t *testing.T) {
 	stored := []*adminproto.DarDescription{{Main: "a", Name: "x", Version: "1"}, {Main: "b", Name: "y", Version: "1"}}
 	for name, tc := range map[string]struct {
 		connected []string
 		refuse    map[string]error
+		noPort    bool
 		calls     []string
 		fails     bool
 	}{
-		"one synchronizer":  {[]string{"s1"}, nil, nil, false},
-		"two synchronizers": {[]string{"s1", "s2"}, nil, []string{"vet a s1", "vet a s2", "vet b s1", "vet b s2"}, false},
-		"one still refuses": {[]string{"s1", "s2"}, map[string]error{"s2": errors.New("refused")}, []string{"vet a s1", "vet a s2"}, true},
+		"one synchronizer":        {[]string{"s1"}, nil, false, nil, false},
+		"two synchronizers":       {[]string{"s1", "s2"}, nil, false, []string{"vet a s1", "vet a s2", "vet b s1", "vet b s2"}, false},
+		"one still refuses":       {[]string{"s1", "s2"}, map[string]error{"s2": errors.New("refused")}, false, []string{"vet a s1", "vet a s2"}, true},
+		"not connected":           {nil, map[string]error{"-": errors.New("not connected")}, false, []string{"vet a -"}, true},
+		"cannot be read, one":     {[]string{"s1"}, nil, true, []string{"vet a -", "vet b -"}, false},
+		"cannot be read, several": {[]string{"s1", "s2"}, nil, true, []string{"vet a -"}, true},
 	} {
 		s, ledger := stateWithLedger(t, tc.connected...)
+		reads := 1
+		if tc.noPort {
+			delete(s.Ports, "participant_ledger_app-user")
+			reads = 0
+		}
 		f := &fakePackages{connected: len(tc.connected), stored: stored, refuse: tc.refuse}
 		dial := func(context.Context, admin.Config) (PackageAdmin, func() error, error) {
 			return f, func() error { return nil }, nil
 		}
 		_, err := EnsureVetted(context.Background(), dial, VetRequest{State: s, Roles: []string{"app-user"}, DARs: []DARRef{{"x", "1"}, {"y", "1"}}})
-		if (err != nil) != tc.fails || !slices.Equal(f.calls, tc.calls) || ledger.reads != 1 {
+		if (err != nil) != tc.fails || !slices.Equal(f.calls, tc.calls) || ledger.reads != reads {
 			t.Errorf("%s: %v, %v, read the synchronizers %d times", name, f.calls, err, ledger.reads)
 		}
 	}

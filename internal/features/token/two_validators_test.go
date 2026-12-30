@@ -463,6 +463,18 @@ func TestContractsMayArriveLateOnTheOtherValidator(t *testing.T) {
 			action.Endpoint = fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-user"])
 			return RunAllocationCancel(context.Background(), nil, action)
 		},
+		"withdraw through the other validator": func(s *regstate.State) error {
+			return RunAllocationWithdraw(context.Background(), nil, AllocationActionOptions{
+				Instance: "xv-late", AllocationID: "allocation", Role: "app-provider", Insecure: true,
+				Endpoint: fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-provider"]),
+			})
+		},
+		"mint": func(s *regstate.State) error {
+			return RunMint(context.Background(), nil, MintOptions{
+				Instance: "xv-late", Instrument: "APP", To: "bob", Amount: "5", Role: "app-provider", Insecure: true,
+				Endpoint: fmt.Sprintf("localhost:%d", s.Ports["participant_ledger_app-provider"]),
+			})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			provider, user := startTwoValidators(t, "xv-late", aliceParty)
