@@ -13,9 +13,9 @@ import (
 func TestPlan(t *testing.T) {
 	versions := []harness.CatalogueVersion{{Tag: "0.9.4"}, {Tag: "0.10.6"}, {Tag: "0.11.0"}}
 	for lines, want := range map[int][]string{
-		1: {"lifecycle-cli", "lifecycle-web", "observability-shared", "dar", "token", "dpm-project"},
-		2: {"lifecycle-cli", "lifecycle-web", "observability-shared", "dar", "token",
-			"lifecycle-cli-0.10.6", "lifecycle-web-0.10.6", "observability-shared-0.10.6", "dar-0.10.6", "token-0.10.6", "dpm-project"},
+		1: {"lifecycle-cli", "lifecycle-web", "observability-shared", "dar", "token", "config", "dpm-project"},
+		2: {"lifecycle-cli", "lifecycle-web", "observability-shared", "dar", "token", "config",
+			"lifecycle-cli-0.10.6", "lifecycle-web-0.10.6", "observability-shared-0.10.6", "dar-0.10.6", "token-0.10.6", "config-0.10.6", "dpm-project"},
 	} {
 		jobs, err := plan(versions, lines)
 		if err != nil {

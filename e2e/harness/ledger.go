@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
+	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -36,9 +39,100 @@ func (l Ledger) Authenticate() error {
 	return nil
 }
 
+func (l Ledger) As(user string) (Ledger, error) {
+	token, err := signAs(user, l.Token)
+	return Ledger{URL: l.URL, Token: token}, err
+}
+
+func (l Ledger) Synchronizers(party string) (map[string]string, error) {
+	var connected struct {
+		Synchronizers []struct {
+			Alias string `json:"synchronizerAlias"`
+			ID    string `json:"synchronizerId"`
+		} `json:"connectedSynchronizers"`
+	}
+	err := l.call(http.MethodGet, "/v2/state/connected-synchronizers?party="+url.QueryEscape(party), nil, &connected)
+	byAlias := map[string]string{}
+	for _, s := range connected.Synchronizers {
+		byAlias[s.Alias] = s.ID
+	}
+	return byAlias, err
+}
+
+func (l Ledger) PartyID(hint string) (string, error) {
+	var known struct {
+		Parties []struct {
+			ID    string `json:"party"`
+			Local bool   `json:"isLocal"`
+		} `json:"partyDetails"`
+	}
+	if err := l.call(http.MethodGet, "/v2/parties", nil, &known); err != nil {
+		return "", err
+	}
+	for _, p := range known.Parties {
+		if p.Local && strings.HasPrefix(p.ID, hint+"::") {
+			return p.ID, nil
+		}
+	}
+	return "", fmt.Errorf("no local party %s", hint)
+}
+
+func (l Ledger) AmuletBalance(party string) (*big.Rat, error) {
+	active, err := l.activeContracts(party)
+	total := new(big.Rat)
+	for _, contract := range active {
+		if !strings.HasSuffix(contract.template, ":Splice.Amulet:Amulet") {
+			continue
+		}
+		text, ok := findAmount(contract.argument)
+		amount, valid := new(big.Rat).SetString(text)
+		if !ok || !valid {
+			return nil, fmt.Errorf("amulet %s has no amount", contract.id)
+		}
+		total.Add(total, amount)
+	}
+	return total, err
+}
+
 type activeContract struct {
-	id       string
-	argument any
+	id           string
+	template     string
+	synchronizer string
+	argument     any
+}
+
+func (l Ledger) SynchronizerOf(party string, argument map[string]any) (string, error) {
+	active, err := l.activeContracts(party)
+	if err != nil {
+		return "", err
+	}
+	for _, contract := range active {
+		if reflect.DeepEqual(contract.argument, any(argument)) {
+			return contract.synchronizer, nil
+		}
+	}
+	return "", fmt.Errorf("no contract of %s with %v", party, argument)
+}
+
+func (l Ledger) Rights(user string) ([]string, error) {
+	var granted struct {
+		Rights []struct {
+			Kind map[string]struct {
+				Value struct {
+					Party string `json:"party"`
+				} `json:"value"`
+			} `json:"kind"`
+		} `json:"rights"`
+	}
+	err := l.call(http.MethodGet, "/v2/users/"+url.PathEscape(user)+"/rights", nil, &granted)
+	var rights []string
+	for _, right := range granted.Rights {
+		for kind, of := range right.Kind {
+			rights = append(rights, strings.TrimSpace(kind+" "+of.Value.Party))
+		}
+	}
+	slices.Sort(rights)
+	return rights, err
 }
 
 func (l Ledger) Holdings(party string) ([]Holding, error) {
@@ -83,8 +177,10 @@ func (l Ledger) activeContracts(party string) ([]activeContract, error) {
 	var active []struct {
 		ContractEntry struct {
 			JSActiveContract *struct {
-				CreatedEvent struct {
+				SynchronizerID string `json:"synchronizerId"`
+				CreatedEvent   struct {
 					ContractID     string `json:"contractId"`
+					TemplateID     string `json:"templateId"`
 					CreateArgument any    `json:"createArgument"`
 				} `json:"createdEvent"`
 			} `json:"JsActiveContract"`
@@ -97,7 +193,8 @@ func (l Ledger) activeContracts(party string) ([]activeContract, error) {
 	for _, entry := range active {
 		if contract := entry.ContractEntry.JSActiveContract; contract != nil {
 			contracts = append(contracts, activeContract{
-				id: contract.CreatedEvent.ContractID, argument: contract.CreatedEvent.CreateArgument,
+				id: contract.CreatedEvent.ContractID, template: contract.CreatedEvent.TemplateID,
+				synchronizer: contract.SynchronizerID, argument: contract.CreatedEvent.CreateArgument,
 			})
 		}
 	}
@@ -110,6 +207,15 @@ func (l Ledger) HasPackage(id string) (bool, error) {
 	}
 	err := l.call(http.MethodGet, "/v2/packages", nil, &packages)
 	return slices.Contains(packages.IDs, id), err
+}
+
+func (l Ledger) Unvet(synchronizer, packageID string) error {
+	unvet := map[string]any{"Unvet": map[string]any{"value": map[string]any{
+		"packages": []any{map[string]any{"packageId": packageID}},
+	}}}
+	return l.call(http.MethodPost, "/v2/package-vetting/update", map[string]any{
+		"changes": []any{map[string]any{"operation": unvet}}, "synchronizerId": synchronizer,
+	}, &struct{}{})
 }
 
 func (l Ledger) NewParty(hint string) (string, error) {
@@ -136,16 +242,28 @@ func (l Ledger) NewParty(hint string) (string, error) {
 }
 
 func (l Ledger) Create(party, template string, arguments map[string]any) error {
+	return l.create(party, template, arguments, map[string]any{})
+}
+
+func (l Ledger) CreateOn(synchronizer, party, template string, arguments map[string]any) error {
+	if synchronizer == "" {
+		return fmt.Errorf("no synchronizer to create %s on", template)
+	}
+	return l.create(party, template, arguments, map[string]any{"synchronizerId": synchronizer})
+}
+
+func (l Ledger) create(party, template string, arguments, request map[string]any) error {
 	user, err := l.user()
 	if err != nil {
 		return err
 	}
-	return l.call(http.MethodPost, "/v2/commands/submit-and-wait", map[string]any{
+	maps.Copy(request, map[string]any{
 		"commands": []any{map[string]any{"CreateCommand": map[string]any{
 			"templateId": template, "createArguments": arguments,
 		}}},
 		"commandId": rand.Text(), "userId": user, "actAs": []string{party},
-	}, &struct{}{})
+	})
+	return l.call(http.MethodPost, "/v2/commands/submit-and-wait", request, &struct{}{})
 }
 
 func (l Ledger) user() (string, error) {

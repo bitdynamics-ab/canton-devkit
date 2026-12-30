@@ -14,6 +14,7 @@ the ledger, and a request to every published URL.
 | `TestObservabilityShared` | `./e2e/observability` | Docker | the shared Prometheus and Grafana stack |
 | `TestDAR` | `./e2e/dar` | Docker, `dpm` | building, uploading, vetting, inspecting, watching and removing DARs, through the CLI and the Web UI API |
 | `TestToken` | `./e2e/token` | Docker | creating a token, then minting, transferring, allocating and burning it, and moving Amulet, with parties on the same and on different validators, through the CLI and the Web UI API |
+| `TestConfigFile` | `./e2e/config` | Docker, `dpm` | starting a LocalNet from a config file through `dpm`, changing the file, checking the result with `config verify`, and the built-in `multi-sync` file through the Web UI API |
 | `TestDPMProject` | `./e2e/dpm` | `dpm` | DevKit installed as a DPM component in a Daml project |
 
 Journeys that start a LocalNet use the newest stable Splice release in the

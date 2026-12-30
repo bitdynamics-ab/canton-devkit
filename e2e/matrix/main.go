@@ -22,6 +22,7 @@ var localNetJourneys = []job{
 	{Name: "observability-shared", Suite: "observability", Test: "TestObservabilityShared"},
 	{Name: "dar", Suite: "dar", Test: "TestDAR"},
 	{Name: "token", Suite: "token", Test: "TestToken"},
+	{Name: "config", Suite: "config", Test: "TestConfigFile"},
 }
 
 var otherJourneys = []job{
