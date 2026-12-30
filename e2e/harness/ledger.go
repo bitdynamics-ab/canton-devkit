@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -93,9 +95,44 @@ func (l Ledger) AmuletBalance(party string) (*big.Rat, error) {
 }
 
 type activeContract struct {
-	id       string
-	template string
-	argument any
+	id           string
+	template     string
+	synchronizer string
+	argument     any
+}
+
+func (l Ledger) SynchronizerOf(party string, argument map[string]any) (string, error) {
+	active, err := l.activeContracts(party)
+	if err != nil {
+		return "", err
+	}
+	for _, contract := range active {
+		if reflect.DeepEqual(contract.argument, any(argument)) {
+			return contract.synchronizer, nil
+		}
+	}
+	return "", fmt.Errorf("no contract of %s with %v", party, argument)
+}
+
+func (l Ledger) Rights(user string) ([]string, error) {
+	var granted struct {
+		Rights []struct {
+			Kind map[string]struct {
+				Value struct {
+					Party string `json:"party"`
+				} `json:"value"`
+			} `json:"kind"`
+		} `json:"rights"`
+	}
+	err := l.call(http.MethodGet, "/v2/users/"+url.PathEscape(user)+"/rights", nil, &granted)
+	var rights []string
+	for _, right := range granted.Rights {
+		for kind, of := range right.Kind {
+			rights = append(rights, strings.TrimSpace(kind+" "+of.Value.Party))
+		}
+	}
+	slices.Sort(rights)
+	return rights, err
 }
 
 func (l Ledger) Holdings(party string) ([]Holding, error) {
@@ -140,7 +177,8 @@ func (l Ledger) activeContracts(party string) ([]activeContract, error) {
 	var active []struct {
 		ContractEntry struct {
 			JSActiveContract *struct {
-				CreatedEvent struct {
+				SynchronizerID string `json:"synchronizerId"`
+				CreatedEvent   struct {
 					ContractID     string `json:"contractId"`
 					TemplateID     string `json:"templateId"`
 					CreateArgument any    `json:"createArgument"`
@@ -156,7 +194,7 @@ func (l Ledger) activeContracts(party string) ([]activeContract, error) {
 		if contract := entry.ContractEntry.JSActiveContract; contract != nil {
 			contracts = append(contracts, activeContract{
 				id: contract.CreatedEvent.ContractID, template: contract.CreatedEvent.TemplateID,
-				argument: contract.CreatedEvent.CreateArgument,
+				synchronizer: contract.SynchronizerID, argument: contract.CreatedEvent.CreateArgument,
 			})
 		}
 	}
@@ -204,23 +242,27 @@ func (l Ledger) NewParty(hint string) (string, error) {
 }
 
 func (l Ledger) Create(party, template string, arguments map[string]any) error {
-	return l.CreateOn("", party, template, arguments)
+	return l.create(party, template, arguments, map[string]any{})
 }
 
 func (l Ledger) CreateOn(synchronizer, party, template string, arguments map[string]any) error {
+	if synchronizer == "" {
+		return fmt.Errorf("no synchronizer to create %s on", template)
+	}
+	return l.create(party, template, arguments, map[string]any{"synchronizerId": synchronizer})
+}
+
+func (l Ledger) create(party, template string, arguments, request map[string]any) error {
 	user, err := l.user()
 	if err != nil {
 		return err
 	}
-	request := map[string]any{
+	maps.Copy(request, map[string]any{
 		"commands": []any{map[string]any{"CreateCommand": map[string]any{
 			"templateId": template, "createArguments": arguments,
 		}}},
 		"commandId": rand.Text(), "userId": user, "actAs": []string{party},
-	}
-	if synchronizer != "" {
-		request["synchronizerId"] = synchronizer
-	}
+	})
 	return l.call(http.MethodPost, "/v2/commands/submit-and-wait", request, &struct{}{})
 }
 

@@ -158,7 +158,7 @@ func (p Project) SaveLogs() {
 		out, err := exec.Command("docker", "logs", "--tail", "300", c.ID).CombinedOutput()
 		fmt.Fprintf(&b, "=== %s status=%s health=%s err=%v\n%s\n", service, c.Status, c.Health, err, out)
 	}
-	if err := os.WriteFile(p.h.OutputPath("containers.log"), []byte(b.String()), 0o644); err != nil {
+	if err := os.WriteFile(p.h.OutputPath(p.Name+"-containers.log"), []byte(b.String()), 0o644); err != nil {
 		p.h.Errorf("save container logs: %v", err)
 	}
 }
