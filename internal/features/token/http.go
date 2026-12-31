@@ -716,6 +716,8 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 	case errors.Is(err, ErrAliasUnknown):
 		httpjson.WriteErrorWithCode(w, http.StatusNotFound,
 			"ALIAS_UNKNOWN", err.Error())
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		httpjson.WriteError(w, http.StatusServiceUnavailable, op, err)
 	default:
 		var apiErr *regclient.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 {

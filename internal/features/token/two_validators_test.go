@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	lapiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	adminv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/admin"
@@ -444,7 +445,7 @@ func TestAcceptFallsBackToTheRegistryWithoutTokenRules(t *testing.T) {
 }
 
 func TestContractsMayArriveLateOnTheOtherValidator(t *testing.T) {
-	shortContractWait(t)
+	setContractWait(t, time.Second, time.Millisecond)
 	action := AllocationActionOptions{Instance: "xv-late", AllocationID: "allocation", Role: "app-user", Insecure: true}
 	for name, run := range map[string]func(*regstate.State) error{
 		"transfer with auto-accept": func(*regstate.State) error {

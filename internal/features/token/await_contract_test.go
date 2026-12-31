@@ -34,15 +34,15 @@ func (l *lateContract) EventsByContractId(ctx context.Context, req *lapiv2.GetEv
 	return &lapiv2.GetEventsByContractIdResponse{}, l.err
 }
 
-func shortContractWait(t *testing.T) {
+func setContractWait(t *testing.T, limit, pause time.Duration) {
 	t.Helper()
-	limit, pause := contractWaitLimit, contractWaitPause
-	t.Cleanup(func() { contractWaitLimit, contractWaitPause = limit, pause })
-	contractWaitLimit, contractWaitPause = 50*time.Millisecond, time.Millisecond
+	oldLimit, oldPause := contractWaitLimit, contractWaitPause
+	t.Cleanup(func() { contractWaitLimit, contractWaitPause = oldLimit, oldPause })
+	contractWaitLimit, contractWaitPause = limit, pause
 }
 
 func TestAwaitContract(t *testing.T) {
-	shortContractWait(t)
+	setContractWait(t, 500*time.Millisecond, time.Millisecond)
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		ledger lateContract
@@ -59,16 +59,24 @@ func TestAwaitContract(t *testing.T) {
 
 	never := &lateContract{missing: 1_000_000}
 	err := awaitContract(ctx, never, "app-user", "00ab")
-	if err == nil || !strings.Contains(err.Error(), "validator app-user still does not know contract 00ab after 50ms") || status.Code(err) != codes.NotFound || never.reads < 2 {
+	if err == nil || !strings.Contains(err.Error(), "validator app-user still does not know contract 00ab after 500ms") || status.Code(err) != codes.NotFound || never.reads < 2 {
 		t.Errorf("never arrives: %v after %d reads", err, never.reads)
 	}
 
-	if err := awaitContract(ctx, &lateContract{silent: true}, "app-user", "00ab"); err == nil || !strings.Contains(err.Error(), "validator app-user did not answer within 50ms") {
+	if err := awaitContract(ctx, &lateContract{silent: true}, "app-user", "00ab"); status.Code(err) != codes.DeadlineExceeded || !strings.Contains(err.Error(), "validator app-user did not answer within 500ms") {
 		t.Errorf("no answer: %v", err)
 	}
 
+	overloaded := &lateContract{err: status.Error(codes.DeadlineExceeded, "the server is overloaded")}
+	if err := awaitContract(ctx, overloaded, "app-user", "00ab"); status.Code(err) != codes.DeadlineExceeded || overloaded.reads < 2 {
+		t.Errorf("the server gives up: %v after %d reads", err, overloaded.reads)
+	}
+}
+
+func TestAwaitContract_StopsWhenInterrupted(t *testing.T) {
+	setContractWait(t, time.Minute, time.Minute)
 	for name, ledger := range map[string]*lateContract{"waiting": {missing: 1_000_000}, "asking": {silent: true}} {
-		stopped, cancel := context.WithCancel(ctx)
+		stopped, cancel := context.WithCancel(context.Background())
 		time.AfterFunc(5*time.Millisecond, cancel)
 		if err := awaitContract(stopped, ledger, "app-user", "00ab"); !errors.Is(err, context.Canceled) {
 			t.Errorf("interrupted while %s: %v", name, err)

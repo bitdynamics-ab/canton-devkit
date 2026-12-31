@@ -234,7 +234,7 @@ func TestSynchronizersOf_GivesUpOnALedgerThatDoesNotAnswer(t *testing.T) {
 	s.Ports["participant_ledger_app-user"] = silent.Addr().(*net.TCPAddr).Port
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := SynchronizersOf(s, "app-user", "")(ctx); err == nil || ctx.Err() != nil {
+	if _, err := SynchronizersOf(s, "app-user", "")(ctx); status.Code(err) != codes.DeadlineExceeded || ctx.Err() != nil {
 		t.Errorf("err = %v, the caller's time is up: %v", err, ctx.Err())
 	}
 }

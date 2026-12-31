@@ -18,7 +18,7 @@ var (
 func awaitContract(ctx context.Context, ledger contractEventReader, validator, cid string) error {
 	wait, cancel := context.WithTimeout(ctx, contractWaitLimit)
 	defer cancel()
-	var missing error
+	var missing, unanswered error
 	for {
 		_, err := ledger.EventsByContractId(wait, &lapiv2.GetEventsByContractIdRequest{
 			ContractId:  cid,
@@ -31,7 +31,9 @@ func awaitContract(ctx context.Context, ledger contractEventReader, validator, c
 			return nil
 		case code == codes.NotFound:
 			missing = err
-		case code != codes.DeadlineExceeded && wait.Err() == nil:
+		case code == codes.DeadlineExceeded:
+			unanswered = err
+		default:
 			return nil
 		}
 		select {
@@ -43,7 +45,7 @@ func awaitContract(ctx context.Context, ledger contractEventReader, validator, c
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case missing == nil:
-			return fmt.Errorf("validator %s did not answer within %s when asked for contract %s: %w", validator, contractWaitLimit, cid, wait.Err())
+			return fmt.Errorf("validator %s did not answer within %s when asked for contract %s: %w", validator, contractWaitLimit, cid, unanswered)
 		}
 		return fmt.Errorf("validator %s still does not know contract %s after %s: %w", validator, cid, contractWaitLimit, missing)
 	}
