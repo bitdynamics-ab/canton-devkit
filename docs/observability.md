@@ -146,7 +146,10 @@ last instance's `down`/`remove` removes its target file. Register+ensure and
 deregister+teardown each run under a dedicated **shared-stack lock** so a
 concurrent `up` and `down` of different instances can't race the stack into
 a "registered but torn down" state, and orphaned target files (left by a
-crash) are reconciled against the registry index.
+crash) are reconciled against the registry index. A command waits at most
+10 seconds for the lock each time it needs it, and then goes on without
+it: `down` and `remove` leave the stack to the command that holds the
+lock, and `up` prints a warning.
 
 **Per-instance overlay (opt-out).** `up --observability-mode` (and the
 matching **Sidecar stack** picker in the Web UI create modal) selects the

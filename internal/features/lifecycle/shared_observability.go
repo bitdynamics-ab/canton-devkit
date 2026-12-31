@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bitdynamics-ab/canton-devkit/assets"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/docker"
@@ -32,6 +33,10 @@ const (
 )
 
 var ErrSharedStackNotRunning = errors.New("shared observability stack is not running")
+
+var sharedLockTimeout = 10 * time.Second
+
+var errSharedStackBusy = errors.New("another command is using the shared observability stack")
 
 type sharedComposeOps interface {
 	Up(ctx context.Context) error
@@ -143,13 +148,16 @@ func DeregisterInstanceTargets(instance string) error {
 }
 
 func RegisterInstanceAndEnsureStack(ctx context.Context, state *registry.State, logw io.Writer) (SharedStackPorts, error) {
-	release, err := lockSharedStack()
-	if err != nil {
-		return SharedStackPorts{}, err
+	release, lockErr := lockSharedStack(ctx)
+	if lockErr == nil {
+		defer release()
 	}
-	defer release()
 	if err := RegisterInstanceTargets(state); err != nil {
 		return SharedStackPorts{}, err
+	}
+	if lockErr != nil {
+		return SharedStackPorts{}, fmt.Errorf("%q is registered but not connected yet, and the next "+
+			"`localnet up --profile observability` of any instance connects it: %w", state.Name, lockErr)
 	}
 	reconcileSharedTargets()
 	ports, err := EnsureSharedStack(ctx, logw)
@@ -160,11 +168,9 @@ func RegisterInstanceAndEnsureStack(ctx context.Context, state *registry.State, 
 }
 
 func releaseSharedObservability(ctx context.Context, state *registry.State) error {
-	release, err := lockSharedStack()
-	if err != nil {
-		return err
+	if release, err := lockSharedStack(ctx); err == nil {
+		defer release()
 	}
-	defer release()
 	if err := DeregisterInstanceTargets(state.Name); err != nil {
 		return err
 	}
@@ -201,13 +207,15 @@ func sharedRunner(logw io.Writer) sharedComposeOps {
 }
 
 func DeregisterInstanceAndTeardownIfIdle(ctx context.Context, instance string, logw io.Writer) error {
-	release, err := lockSharedStack()
-	if err != nil {
-		return err
+	release, lockErr := lockSharedStack(ctx)
+	if lockErr == nil {
+		defer release()
 	}
-	defer release()
 	if err := DeregisterInstanceTargets(instance); err != nil {
 		return err
+	}
+	if lockErr != nil {
+		return lockErr
 	}
 	reconcileSharedTargets()
 	return TeardownSharedStackIfIdle(ctx, logw)

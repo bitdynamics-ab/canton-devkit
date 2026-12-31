@@ -2,6 +2,8 @@
 
 package lifecycle
 
-func lockSharedStack() (release func(), err error) {
+import "context"
+
+func lockSharedStack(context.Context) (release func(), err error) {
 	return func() {}, nil
 }
