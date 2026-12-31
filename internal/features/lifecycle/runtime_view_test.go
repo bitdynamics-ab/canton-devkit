@@ -111,3 +111,23 @@ func TestReadOnlyRuntimeAcrossSurfaces(t *testing.T) {
 		t.Fatalf("fallback: %s", out.String())
 	}
 }
+
+func TestRuntimeView_AConfigThatIsNotFullyAppliedIsPartial(t *testing.T) {
+	newRegistry(t)
+	mustUp(t, bankConfig)
+	stubRuntimeRows(t, composeRows("running")+"lab-multi-sync-startup\texited\t\timg\t[]\tmulti-sync-startup\t0\n")
+	for pending, want := range map[bool]registry.Status{true: registry.StatusPartial, false: registry.StatusRunning} {
+		s := readLab(t)
+		s.Status, s.Topology.ConfigPending = registry.StatusFailed, pending
+		if err := registry.Write(s); err != nil {
+			t.Fatal(err)
+		}
+		inst, err := CollectStatus(context.Background(), "lab", true)
+		if err != nil || inst.LiveProbeFailed || inst.Status != string(want) {
+			t.Errorf("pending %v: status = %s, probe failed = %v, %v", pending, inst.Status, inst.LiveProbeFailed, err)
+		}
+		if live, err := LiveState(context.Background(), "lab"); err != nil || live.Status != want {
+			t.Errorf("pending %v: live state = %+v, %v", pending, live, err)
+		}
+	}
+}
