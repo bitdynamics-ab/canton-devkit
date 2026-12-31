@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/darbuild"
@@ -18,6 +19,7 @@ type DAR struct {
 	Path     string
 	Main     string
 	Packages []string
+	labels   map[string]string
 	data     []byte
 }
 
@@ -78,13 +80,20 @@ func readDARs(paths ...string) ([]DAR, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
-		d := DAR{Path: path, Main: info.MainPackageID, data: data}
+		d := DAR{Path: path, Main: info.MainPackageID, labels: map[string]string{}, data: data}
 		for _, pkg := range info.Packages {
 			d.Packages = append(d.Packages, pkg.PackageID)
+			if pkg.Version != "" && !fromDamlSDK(pkg.Name) {
+				d.labels[pkg.PackageID] = pkg.Name + " " + pkg.Version
+			}
 		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+func fromDamlSDK(name string) bool {
+	return strings.HasPrefix(name, "daml-prim") || strings.HasPrefix(name, "daml-stdlib")
 }
 
 func (r *run) upload(ctx context.Context, n *node, name string) error {
@@ -121,6 +130,34 @@ func Unvetted(dars []DAR, vetted map[string]bool) []string {
 	return out
 }
 
+const sameVersionCode = "KNOWN_PACKAGE_VERSION"
+
+type sameVersionError struct {
+	label string
+	cause error
+}
+
+func (e *sameVersionError) Error() string {
+	return fmt.Sprintf("there are two different builds of %s, and a LocalNet can use only one. If you changed its Daml code, raise the version in its daml.yaml, and in the daml.yaml of each package that depends on it.\nCanton's error: %s", e.label, e.cause)
+}
+
+func (e *sameVersionError) Unwrap() error { return e.cause }
+
+func explainSameVersion(err error, dars []DAR) error {
+	if !strings.Contains(err.Error(), sameVersionCode) {
+		return err
+	}
+	for _, d := range dars {
+		for _, id := range d.Packages {
+			label, known := d.labels[id]
+			if known && id != "" && strings.Contains(err.Error(), id) {
+				return &sameVersionError{label: label, cause: err}
+			}
+		}
+	}
+	return err
+}
+
 func (r *run) vet(ctx context.Context, n *node, c types.LocalNetConfigVetCell) error {
 	synchronizer := n.id.Synchronizers[Alias(r.plan, c.Synchronizer)]
 	if synchronizer == "" {
@@ -140,7 +177,7 @@ func (r *run) vet(ctx context.Context, n *node, c types.LocalNetConfigVetCell) e
 		return nil
 	}
 	if err := r.retry(ctx, func(ctx context.Context) error { return n.VetPackages(ctx, synchronizer, missing) }); err != nil {
-		return err
+		return explainSameVersion(err, r.dars[c.Package])
 	}
 	if err := r.retry(ctx, func(ctx context.Context) error {
 		if err := read(ctx); err != nil {

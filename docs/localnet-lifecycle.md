@@ -144,6 +144,10 @@ canton-devkit localnet up lab -f localnet.yaml
 - Packages are built and read before any container starts. Building a Daml
   project needs `dpm` or `daml` on the `PATH`, and only happens when its DAR
   is missing or older than the sources.
+- After a change to Daml code, raise the `version` in its `daml.yaml`, and in
+  the `daml.yaml` of each package that depends on it. A LocalNet cannot use
+  two different packages with the same name and version, so `up` refuses the
+  changed one.
 - If something cannot be created, `up` exits with 4 and the containers keep
   running. Fix the cause and run `up` again to create the rest. Until then
   the instance does not count as running.
