@@ -25,10 +25,10 @@ any lingering docker containers/volumes for the compose project.
 
 remove (alias: clean) is the housekeeping / recovery verb — use it to
 reclaim disk from stopped instances or to scrub orphaned/corrupted
-state. For a RUNNING instance you are asked to confirm, and on yes it
-is torn down and removed in one step; --force skips the prompt and is
-required when stdin is not a terminal. Use --dry-run to preview what
-would be removed.`,
+state. If any of its containers are still up you are asked to confirm,
+and on yes it is torn down and removed in one step; --force skips the
+prompt and is required when stdin is not a terminal, or when Docker
+cannot be checked. Use --dry-run to preview what would be removed.`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,

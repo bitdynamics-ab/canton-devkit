@@ -103,6 +103,7 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
   const instance = instState.kind === "ok" ? instState.instance : null;
   const status = statusHint ?? instance?.status ?? "";
   const running = (instance?.status ?? statusHint) === "running";
+  const mayHaveContainers = (instance?.status ?? statusHint) !== "stopped";
 
   // Shared container poll — the header pill, the metrics-off strip, and
   // the Containers panel all read one poll instead of three.
@@ -327,16 +328,16 @@ export function InstanceOverview({ name, statusHint, ports, onChanged }: Props) 
           })
         }
         onRemove={() =>
-          act(() => removeInstance(name, running), {
+          act(() => removeInstance(name, mayHaveContainers), {
             confirm: {
-              title: running ? "Stop and permanently remove instance?" : "Permanently remove instance?",
-              body: running
+              title: mayHaveContainers ? "Stop and permanently remove instance?" : "Permanently remove instance?",
+              body: mayHaveContainers
                 ? `Stops ${name}, then deletes its containers, Docker volumes, ledger data, and registry state. This cannot be undone.`
                 : `Deletes ${name}'s containers, Docker volumes, ledger data, and registry state. This cannot be undone.`,
-              detail: running
+              detail: mayHaveContainers
                 ? `dpm localnet remove --name ${name} --force`
                 : `dpm localnet remove --name ${name}`,
-              confirmLabel: running ? "Stop and remove" : "Remove permanently",
+              confirmLabel: mayHaveContainers ? "Stop and remove" : "Remove permanently",
               danger: true,
             },
             refetch: false,

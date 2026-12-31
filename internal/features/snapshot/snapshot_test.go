@@ -123,7 +123,7 @@ func TestSnapshot_RoundTrip(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out, errBuf bytes.Buffer
-	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 	if _, err := os.Stat(dest); err != nil {
@@ -174,7 +174,7 @@ func TestSnapshot_RefusesStoppedInstance(t *testing.T) {
 	installFake(t, &fakeArchiver{})
 
 	var out, errBuf bytes.Buffer
-	code := runSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz"))
+	code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "demo", filepath.Join(t.TempDir(), "s.tgz"))
 	if code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
@@ -187,7 +187,7 @@ func TestSnapshot_NotFoundIsUserError(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	installFake(t, &fakeArchiver{})
 	var out, errBuf bytes.Buffer
-	if code := runSnapshot(context.Background(), &out, &errBuf, "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitUserError {
+	if code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "ghost", filepath.Join(t.TempDir(), "s.tgz")); code != exitcode.ExitUserError {
 		t.Fatalf("code=%d want ExitUserError", code)
 	}
 }
@@ -199,7 +199,7 @@ func TestSnapshot_ResumesWritersOnDumpFailure(t *testing.T) {
 	installFake(t, fa)
 
 	var out, errBuf bytes.Buffer
-	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", filepath.Join(t.TempDir(), "s.tgz")); code == exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "demo", filepath.Join(t.TempDir(), "s.tgz")); code == exitcode.ExitSuccess {
 		t.Fatal("expected failure on dump error")
 	}
 	if !fa.Quiesced || !fa.Resumed {
@@ -456,7 +456,7 @@ func TestRestore_CrossNameRewritesProject(t *testing.T) {
 	installFake(t, &fakeArchiver{Dump: dump, DBCount: 2})
 	dst := filepath.Join(t.TempDir(), "demo.tgz")
 	var out, errBuf bytes.Buffer
-	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", dst); code != exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "demo", dst); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 
@@ -548,5 +548,37 @@ func TestParseDfAvailableKB(t *testing.T) {
 	}
 	if got != 60*1024 {
 		t.Errorf("got %d, want %d", got, 60*1024)
+	}
+}
+
+func TestSnapshotUsesLiveStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		saved, live registry.Status
+		probeErr    error
+		want        int
+	}{
+		{"running but saved partial", registry.StatusPartial, registry.StatusRunning, nil, exitcode.ExitSuccess},
+		{"stopped but saved running", registry.StatusRunning, registry.StatusStopped, nil, exitcode.ExitUserError},
+		{"docker cannot be checked", registry.StatusRunning, "", errors.New("daemon down"), exitcode.ExitRuntimeFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
+			seedInstance(t, "demo", "0.6.4", tc.saved)
+			installFake(t, &fakeArchiver{Dump: []byte("-- dump\n"), DBCount: 1})
+			deps := registryDeps()
+			deps.LiveState = func(_ context.Context, name string) (*registry.State, error) {
+				s, err := registry.Read(name)
+				if err != nil || tc.probeErr != nil {
+					return nil, errors.Join(err, tc.probeErr)
+				}
+				s.Status = tc.live
+				return s, nil
+			}
+			var out, errw bytes.Buffer
+			if code := runSnapshot(context.Background(), &out, &errw, deps, "demo", filepath.Join(t.TempDir(), "s.tgz")); code != tc.want {
+				t.Fatalf("exit = %d, want %d; stderr=%s", code, tc.want, errw.String())
+			}
+		})
 	}
 }

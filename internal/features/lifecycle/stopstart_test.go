@@ -7,7 +7,6 @@ import (
 	"io"
 	"testing"
 
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
@@ -22,6 +21,7 @@ func fakeStopper(fn func(context.Context) error) func(string, string, io.Writer)
 }
 
 func TestRunStop_StopsRunningInstance(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	called := false
 	opts := &StopOptions{
@@ -41,6 +41,7 @@ func TestRunStop_StopsRunningInstance(t *testing.T) {
 }
 
 func TestRunStop_AlreadyStopped(t *testing.T) {
+	stubRuntimeRows(t, composeRows("exited"))
 	seedRunningInstance(t, "demo")
 	s, _ := registry.Read("demo")
 	s.Status = registry.StatusStopped
@@ -56,6 +57,13 @@ func TestRunStop_AlreadyStopped(t *testing.T) {
 	}
 }
 
+func stubRuntimeRows(t *testing.T, rows string) {
+	t.Helper()
+	prev := statusProberFn
+	t.Cleanup(func() { statusProberFn = prev })
+	statusProberFn = func(_ context.Context, s *registry.State) (runtimeView, error) { return parseRuntime(s, rows) }
+}
+
 func TestRunStop_UnknownInstance(t *testing.T) {
 	seedRunningInstance(t, "demo")
 	opts := &StopOptions{Name: "ghost"}
@@ -66,6 +74,7 @@ func TestRunStop_UnknownInstance(t *testing.T) {
 }
 
 func TestRunStop_ComposeFailureMarksFailed(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	opts := &StopOptions{
 		Name:      "demo",
@@ -93,18 +102,13 @@ func fakeStarter(s starterFn) func(string, string, io.Writer) composeStarter {
 }
 
 func TestRunStart_FastStartStoppedWithContainers(t *testing.T) {
+	stubRuntimeRows(t, composeRows("exited"))
 	seedRunningInstance(t, "demo")
-	s, _ := registry.Read("demo")
-	s.Status = registry.StatusStopped
-	_ = registry.Write(s)
 
 	started := false
 	opts := &StartOptions{
 		Name:     "demo",
 		SkipWait: true,
-		listContainers: func(context.Context, string) ([]containers.Info, error) {
-			return []containers.Info{{Service: "canton", State: "exited"}}, nil
-		},
 		NewRunner: fakeStarter(starterFn{
 			start: func(context.Context) error { started = true; return nil },
 			wait:  func(context.Context) error { return nil },
@@ -127,6 +131,7 @@ func TestRunStart_FastStartStoppedWithContainers(t *testing.T) {
 }
 
 func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
+	stubRuntimeRows(t, "")
 	seedRunningInstance(t, "demo")
 	s, _ := registry.Read("demo")
 	s.Status = registry.StatusStopped
@@ -136,9 +141,6 @@ func TestRunStart_FallsBackToUpWhenContainersGone(t *testing.T) {
 	upCalled := false
 	opts := &StartOptions{
 		Name: "demo",
-		listContainers: func(context.Context, string) ([]containers.Info, error) {
-			return nil, nil
-		},
 		runUp: func(_ context.Context, _ progress.Progress, o *UpOptions) int {
 			upCalled = true
 			if o.Name != "demo" {
@@ -188,6 +190,7 @@ func TestRunStart_UnregisteredRunsUp(t *testing.T) {
 }
 
 func TestRunStart_AlreadyRunning(t *testing.T) {
+	stubRuntimeRows(t, composeRows("running"))
 	seedRunningInstance(t, "demo")
 	opts := &StartOptions{
 		Name:  "demo",
@@ -200,6 +203,7 @@ func TestRunStart_AlreadyRunning(t *testing.T) {
 }
 
 func TestRunStart_PausedIsUserError(t *testing.T) {
+	stubRuntimeRows(t, composeRows("paused"))
 	seedRunningInstance(t, "demo")
 	s, _ := registry.Read("demo")
 	s.Status = registry.StatusPaused

@@ -71,7 +71,18 @@ func handleRemoveInstanceWithRunner(hub *stream.Hub, runRemove runRemoveFunc) ht
 
 		force := r.URL.Query().Get("force") == "true"
 
-		if state != nil && state.Status == registry.StatusRunning && !force {
+		running := false
+		if state != nil && !force {
+			if running, err = hasLiveContainers(r.Context(), state); err != nil {
+				log.Printf("remove instance %q: refused, cannot check containers: %v", name, err)
+				httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable,
+					"DOCKER_PROBE_FAILED",
+					"cannot check whether "+name+" is running, so it was not removed",
+					"retry once Docker answers, or retry with ?force=true to remove it anyway")
+				return
+			}
+		}
+		if running {
 			httpjson.WriteErrorWithCode(w, http.StatusConflict,
 				"INSTANCE_RUNNING",
 				"instance "+name+" is running — stop it first",

@@ -155,7 +155,8 @@ func TestRunMint_AutoResolvesEndpointHitsSelfMintGuard(t *testing.T) {
 	seedOnLedgerToken(t, "demo", "XYZ", "issuer::abc")
 
 	err := RunMint(context.Background(), nil, MintOptions{
-		Instance: "demo", Instrument: "XYZ", To: "issuer::abc", Amount: "100",
+		Endpoints: recordedEndpoints("demo"),
+		Instance:  "demo", Instrument: "XYZ", To: "issuer::abc", Amount: "100",
 	})
 	if err == nil {
 		t.Fatal("self-mint should be rejected")
@@ -231,7 +232,8 @@ func TestRunTransfer_AutoResolvesEndpoint(t *testing.T) {
 	seedOnLedgerToken(t, "demo", "XYZ", "issuer::abc")
 
 	err := RunTransfer(context.Background(), nil, TransferOptions{
-		Instance: "demo", Instrument: "XYZ", From: "a::1", To: "b::2", Amount: "1",
+		Endpoints: recordedEndpoints("demo"),
+		Instance:  "demo", Instrument: "XYZ", From: "a::1", To: "b::2", Amount: "1",
 	})
 	if err == nil {
 		t.Fatal("expected a live-path error against the unreachable port")
@@ -280,10 +282,6 @@ func TestBalanceSource(t *testing.T) {
 	}
 	if got := BalanceSource(BalanceOptions{Instance: "demo", Endpoint: "fake:0"}); got != SourceLedger {
 		t.Errorf("explicit-endpoint BalanceSource = %q, want %q", got, SourceLedger)
-	}
-	setLedgerPort(t, "demo", "app-user", 2901)
-	if got := BalanceSource(BalanceOptions{Instance: "demo", Role: "app-user"}); got != SourceLedger {
-		t.Errorf("captured-port BalanceSource = %q, want %q", got, SourceLedger)
 	}
 }
 

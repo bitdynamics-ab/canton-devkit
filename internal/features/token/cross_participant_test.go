@@ -74,12 +74,16 @@ func TestConnForParty_CrossParticipant(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-test")
 
 	senderConn := LedgerConn{
-		Endpoint: "localhost:3901",
-		Role:     "app-provider",
-		Instance: "rac-test",
-		Insecure: true,
+		Endpoint:  "localhost:3901",
+		Role:      "app-provider",
+		Instance:  "rac-test",
+		Endpoints: recordedEndpoints("rac-test"),
+		Insecure:  true,
 	}
-	got := connForParty(senderConn, "rac-test", "bob::1220fa")
+	got, err := connForParty(senderConn, "rac-test", "bob::1220fa")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Role != "app-user" {
 		t.Errorf("role = %q, want app-user", got.Role)
 	}
@@ -92,12 +96,16 @@ func TestConnForParty_SameRole(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-same")
 
 	senderConn := LedgerConn{
-		Endpoint: "localhost:3901",
-		Role:     "app-provider",
-		Instance: "rac-same",
-		Insecure: true,
+		Endpoint:  "localhost:3901",
+		Role:      "app-provider",
+		Instance:  "rac-same",
+		Endpoints: recordedEndpoints("rac-same"),
+		Insecure:  true,
 	}
-	got := connForParty(senderConn, "rac-same", "alice::1220ab")
+	got, err := connForParty(senderConn, "rac-same", "alice::1220ab")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Role != "app-provider" {
 		t.Errorf("role = %q, want app-provider", got.Role)
 	}
@@ -110,11 +118,15 @@ func TestConnForParty_UnknownParty(t *testing.T) {
 	seedCrossParticipantInstance(t, "rac-unknown")
 
 	senderConn := LedgerConn{
-		Endpoint: "localhost:3901",
-		Role:     "app-provider",
-		Instance: "rac-unknown",
+		Endpoint:  "localhost:3901",
+		Role:      "app-provider",
+		Instance:  "rac-unknown",
+		Endpoints: recordedEndpoints("rac-unknown"),
 	}
-	got := connForParty(senderConn, "rac-unknown", "carol::9999")
+	got, err := connForParty(senderConn, "rac-unknown", "carol::9999")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Role != "app-provider" {
 		t.Errorf("role = %q, want app-provider (fallback)", got.Role)
 	}
@@ -138,12 +150,13 @@ func TestMintAcceptConn_CrossParticipant(t *testing.T) {
 	acceptDialed := withRecordingAcceptDial(t)
 
 	opts := MintOptions{
-		Instance: "xp-mint",
-		Role:     "app-provider",
-		Endpoint: "localhost:3901",
-		Insecure: true,
-		To:       "bob::1220fa",
-		Amount:   "100",
+		Instance:  "xp-mint",
+		Endpoints: recordedEndpoints("xp-mint"),
+		Role:      "app-provider",
+		Endpoint:  "localhost:3901",
+		Insecure:  true,
+		To:        "bob::1220fa",
+		Amount:    "100",
 	}
 	ref := regstate.TokenRef{IssuerParty: "alice::1220ab", Symbol: "T1"}
 	_ = runMintLive(context.Background(), nil, opts, ref)
@@ -178,17 +191,41 @@ func TestMintAcceptConn_SameRole(t *testing.T) {
 	acceptDialed := withRecordingAcceptDial(t)
 
 	opts := MintOptions{
-		Instance: "xp-mint-same",
-		Role:     "app-provider",
-		Endpoint: "localhost:3901",
-		Insecure: true,
-		To:       "alice::1220ab",
-		Amount:   "100",
+		Instance:  "xp-mint-same",
+		Endpoints: recordedEndpoints("xp-mint-same"),
+		Role:      "app-provider",
+		Endpoint:  "localhost:3901",
+		Insecure:  true,
+		To:        "alice::1220ab",
+		Amount:    "100",
 	}
 	ref := regstate.TokenRef{IssuerParty: "admin::1111", Symbol: "T1"}
 	_ = runMintLive(context.Background(), nil, opts, ref)
 
 	if len(*acceptDialed) != 0 {
 		t.Errorf("expected 0 accept-side dials, got %d: %v", len(*acceptDialed), *acceptDialed)
+	}
+}
+
+func TestMintStopsBeforeOfferWhenReceiverCannotBeChecked(t *testing.T) {
+	seedCrossParticipantInstance(t, "xp-down")
+	withStubbedSenderDial(t)
+	prevRules, prevMint := findTokenRulesDisclosedFn, mintViaOfferMintFn
+	t.Cleanup(func() { findTokenRulesDisclosedFn, mintViaOfferMintFn = prevRules, prevMint })
+	findTokenRulesDisclosedFn = func(context.Context, *ledger.Client, string) (string, *lapiv2.DisclosedContract, error) {
+		return "rules::cid", nil, nil
+	}
+	mintViaOfferMintFn = func(context.Context, *ledger.Client, string, string, string, string, string) (string, error) {
+		t.Error("submitted a mint offer nobody can accept")
+		return "", errors.New("unexpected offer")
+	}
+
+	err := runMintLive(context.Background(), nil, MintOptions{
+		Instance: "xp-down", Role: "app-provider", Endpoint: "localhost:3901", Insecure: true,
+		To: "bob::1220fa", Amount: "100",
+		Endpoints: func(string) (string, error) { return "", ErrLiveCheckFailed },
+	}, regstate.TokenRef{IssuerParty: "alice::1220ab", Symbol: "T1"})
+	if !errors.Is(err, ErrLiveCheckFailed) {
+		t.Fatalf("err = %v, want ErrLiveCheckFailed", err)
 	}
 }

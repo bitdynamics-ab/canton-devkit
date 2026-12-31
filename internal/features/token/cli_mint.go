@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildMint() *cobra.Command {
+func buildMint(deps Deps) *cobra.Command {
 	var opts MintOptions
 	cmd := &cobra.Command{
 		Use:   "mint",
@@ -18,12 +18,13 @@ raw id) into --to's account on the V2 LocalNet. Issuer-only; the
 underlying Daml choice (BurnMintV1.Mint) refuses non-issuer submitters.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
+			opts.Endpoints = resolved.Endpoints
 			err = RunMint(cmd.Context(), cmd.OutOrStdout(), opts)
 			if errors.Is(err, ErrNeedsV2LocalNet) || errors.Is(err, ErrUnresolvedLedgerEndpoint) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())

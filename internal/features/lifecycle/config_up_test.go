@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/api/types"
-	"github.com/bitdynamics-ab/canton-devkit/internal/platform/containers"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/exitcode"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/localnetconfig"
 	"github.com/bitdynamics-ab/canton-devkit/internal/platform/progress"
@@ -347,6 +346,7 @@ func TestStartAndRestart_AfterAnUnfinishedUp(t *testing.T) {
 			if err := MarkStatus(readLab(t), status); err != nil {
 				t.Fatal(err)
 			}
+			stubRuntimeRows(t, composeRows("exited"))
 			ran := false
 			var out, errw bytes.Buffer
 			RunStart(context.Background(), progress.NopProgress{}, &out, &errw, &StartOptions{
@@ -354,9 +354,6 @@ func TestStartAndRestart_AfterAnUnfinishedUp(t *testing.T) {
 				runUp: func(_ context.Context, _ progress.Progress, opts *UpOptions) int {
 					ran = opts.Version == "0.11.0"
 					return exitcode.ExitSuccess
-				},
-				listContainers: func(context.Context, string) ([]containers.Info, error) {
-					return []containers.Info{{Service: "canton", State: "exited"}}, nil
 				},
 				NewRunner: func(string, string, io.Writer) composeStarter { return &startStub{} },
 			})

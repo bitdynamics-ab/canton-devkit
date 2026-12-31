@@ -26,13 +26,18 @@ type FaucetOptions struct {
 	Role        string
 	Insecure    bool
 	RegistryURL string
+
+	Endpoints endpointLookup
 }
 
 func defaultFaucetSource(ctx context.Context, opts FaucetOptions) (string, error) {
 	fallback := roleOrDefault(opts.Instance, opts.Role)
 	endpoint := opts.Endpoint
 	if endpoint == "" {
-		endpoint = ResolveLedgerEndpoint(opts.Instance, roleOrDefault(opts.Instance, opts.Role))
+		var err error
+		if endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return "", err
+		}
 	}
 	if endpoint == "" {
 		return fallback, nil
@@ -97,6 +102,7 @@ func RunFaucet(ctx context.Context, out io.Writer, opts FaucetOptions) error {
 		Amount:      opts.Amount,
 		AutoAccept:  true,
 		Endpoint:    opts.Endpoint,
+		Endpoints:   opts.Endpoints,
 		Token:       opts.Token,
 		Role:        opts.Role,
 		Insecure:    opts.Insecure,

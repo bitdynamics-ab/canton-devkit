@@ -41,14 +41,14 @@ orchestration via POST /api/tokens/demo.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
-			resolved, err := bestEffortEndpoint(instance, role, endpoint)
+			validator, err := resolveRole(instance, role)
 			if err != nil {
 				return err
 			}
 			res, err := RunDemo(cmd.Context(), out, deps, DemoOptions{
 				Instance:      instance,
-				Role:          resolved.Role,
-				Endpoint:      resolved.Endpoint,
+				Role:          validator,
+				Endpoint:      endpoint,
 				Insecure:      insecure,
 				Symbol:        symbol,
 				InitialSupply: supply,

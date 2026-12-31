@@ -2,6 +2,7 @@ package token
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,9 +75,24 @@ func TestResolveEndpoint_FollowsTheDefaultValidatorOfTheInstance(t *testing.T) {
 	var stderr bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetErr(&stderr)
-	got, err := resolveEndpoint(cmd, "bank", "", "")
-	if err != nil || got != (resolvedLedger{Endpoint: "localhost:5201", Role: "bank-a"}) {
+	got, err := resolveEndpoint(cmd, registryDeps(), "bank", "", "")
+	if err != nil || got.Endpoint != "localhost:5201" || got.Role != "bank-a" {
 		t.Errorf("resolveEndpoint = %+v, %v\n%s", got, err, stderr.String())
+	}
+}
+
+func TestEndpointOrRecorded_OnlyAFailedLiveCheckFallsBack(t *testing.T) {
+	seedCustomDefault(t)
+	down := liveDeps(func(string) (*registry.State, error) { return nil, errors.New("docker is down") })
+	var stderr bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetErr(&stderr)
+	got, err := endpointOrRecorded(cmd, down, "bank", "", "")
+	if err != nil || got.Endpoint != "" || got.Role != "bank-a" || !strings.Contains(stderr.String(), "docker is down; showing what DevKit recorded") {
+		t.Errorf("failed live check: %+v, %v\n%s", got, err, stderr.String())
+	}
+	if _, err := endpointOrRecorded(cmd, registryDeps(), "bank", "app-provider", ""); err == nil || !strings.Contains(err.Error(), "bank-a, bank-b") {
+		t.Errorf("unknown validator: %v", err)
 	}
 }
 

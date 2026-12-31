@@ -45,38 +45,49 @@ type LedgerConn struct {
 
 	Instance string
 	Role     string
+
+	Endpoints endpointLookup
 }
 
-func connForParty(conn LedgerConn, instance, partyID string) LedgerConn {
+func connForParty(conn LedgerConn, instance, partyID string) (LedgerConn, error) {
 	role := hostingRole(instance, partyID)
 	if role == "" || role == conn.Role {
-		return conn
+		return conn, nil
 	}
-	ep := ResolveLedgerEndpoint(instance, role)
+	ep, err := conn.Endpoints.find(role)
+	if err != nil {
+		return LedgerConn{}, fmt.Errorf("find validator %s: %w", role, err)
+	}
 	if ep == "" {
-		return conn
+		return conn, nil
 	}
 	conn.Endpoint = ep
 	conn.Role = role
 	conn.Token = ""
-	return conn
+	return conn, nil
 }
 
-func submitConnForParty(conn LedgerConn, instance, partyID string) LedgerConn {
-	if conn.Endpoint != ResolveLedgerEndpoint(instance, conn.Role) {
-		return conn
+func submitConnForParty(conn LedgerConn, instance, partyID string) (LedgerConn, error) {
+	if role := hostingRole(instance, partyID); role == "" || role == conn.Role {
+		return conn, nil
+	}
+	if own, err := conn.Endpoints.find(conn.Role); err != nil || own != conn.Endpoint {
+		return conn, nil
 	}
 	return connForParty(conn, instance, partyID)
 }
 
-func announceSubmitConn(out io.Writer, verb, party string, conn LedgerConn, instance, partyID string) LedgerConn {
-	submit := submitConnForParty(conn, instance, partyID)
+func announceSubmitConn(out io.Writer, verb, party string, conn LedgerConn, instance, partyID string) (LedgerConn, error) {
+	submit, err := submitConnForParty(conn, instance, partyID)
+	if err != nil {
+		return LedgerConn{}, err
+	}
 	if submit.Role != conn.Role {
 		emit(out, verb+": using the "+party+"'s validator", map[string]any{
 			"validator": submit.Role, "endpoint": submit.Endpoint,
 		})
 	}
-	return submit
+	return submit, nil
 }
 
 type validatorClients struct {
@@ -102,7 +113,10 @@ func (v *validatorClients) client(ctx context.Context, conn LedgerConn) (*ledger
 }
 
 func (v *validatorClients) tokenRules(ctx context.Context, conn LedgerConn, admin string) (*lapiv2.DisclosedContract, LedgerConn, error) {
-	issuerConn := connForParty(conn, conn.Instance, admin)
+	issuerConn, err := connForParty(conn, conn.Instance, admin)
+	if err != nil {
+		return nil, conn, err
+	}
 	client, err := v.client(ctx, issuerConn)
 	if err != nil {
 		return nil, issuerConn, fmt.Errorf("dial the issuer's validator %s: %w", issuerConn.Role, err)
@@ -124,11 +138,7 @@ func (v *validatorClients) close() {
 	}
 }
 
-func ResolveLedgerEndpoint(instance, role string) string {
-	state, err := registry.Read(instance)
-	if err != nil {
-		return ""
-	}
+func ledgerEndpoint(state *registry.State, role string) string {
 	if state.Status != registry.StatusRunning {
 		return ""
 	}

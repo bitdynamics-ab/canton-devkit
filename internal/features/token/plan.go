@@ -22,8 +22,6 @@ type PlanInput struct {
 	Amount     string `json:"amount"`
 }
 
-var resolveTransferPlanEndpoint = ResolveLedgerEndpoint
-
 func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, error) {
 	if err := requireFields("transfer plan", "instance", opts.Instance, "instrument", opts.Instrument,
 		"sender party", opts.From, "recipient party", opts.To, "amount", opts.Amount); err != nil {
@@ -43,7 +41,10 @@ func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, 
 		return nil, err
 	}
 	if opts.Endpoint == "" {
-		opts.Endpoint = resolveTransferPlanEndpoint(opts.Instance, opts.Role)
+		var err error
+		if opts.Endpoint, err = opts.Endpoints.find(opts.Role); err != nil {
+			return nil, err
+		}
 	}
 	if opts.Endpoint == "" {
 		return nil, unresolvedLedgerEndpoint(opts.Instance, opts.Role)
@@ -55,8 +56,13 @@ func RunTransferPlan(ctx context.Context, opts TransferOptions) (*TransferPlan, 
 		Insecure: opts.Insecure,
 		Instance: opts.Instance,
 		Role:     opts.Role,
+
+		Endpoints: opts.Endpoints,
 	}
-	conn = submitConnForParty(conn, opts.Instance, opts.From)
+	conn, err := submitConnForParty(conn, opts.Instance, opts.From)
+	if err != nil {
+		return nil, err
+	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
 		return nil, err

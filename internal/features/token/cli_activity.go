@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildActivity() *cobra.Command {
+func buildActivity(deps Deps) *cobra.Command {
 	var opts BalanceOptions
 	var format string
 	cmd := &cobra.Command{
@@ -26,7 +26,7 @@ Requires --instrument (the symbol or instrument id). --endpoint is
 optional: empty auto-resolves from the instance, like the Web UI.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}

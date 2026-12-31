@@ -209,10 +209,10 @@ func TestEvalStatus(t *testing.T) {
 			want:       registry.StatusRunning,
 		},
 		{
-			name:       "cached running + all paused → partial",
+			name:       "cached running + all paused → paused (paused outside DevKit)",
 			cached:     registry.StatusRunning,
 			containers: []ContainerHealth{paused, paused},
-			want:       registry.StatusPartial,
+			want:       registry.StatusPaused,
 		},
 		{
 			name:       "cached stopped + all exited → stopped (localnet stop resting state)",

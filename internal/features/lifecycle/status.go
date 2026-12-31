@@ -29,7 +29,65 @@ type StatusOptions struct {
 	NoLive bool
 }
 
-var statusProberFn func(ctx context.Context, state *registry.State) ([]types.ServiceStatus, error)
+type runtimeView struct {
+	status      registry.Status
+	live        string
+	services    []types.ServiceStatus
+	cantonPorts map[int]int
+}
+
+var statusProberFn = defaultStatusProber
+
+func probeRuntime(ctx context.Context, s *registry.State) (runtimeView, error) {
+	ctx, cancel := context.WithTimeout(ctx, reconcilePerInstanceTimeout)
+	defer cancel()
+	view, err := statusProberFn(ctx, s)
+	if err != nil {
+		return runtimeView{status: s.Status, live: "?"}, err
+	}
+	return view, nil
+}
+
+func inspectRuntime(ctx context.Context, s *registry.State) (runtimeView, error) {
+	view, err := probeRuntime(ctx, s)
+	if err != nil {
+		return view, err
+	}
+	release, lockErr := registry.Lock(s.Name)
+	if lockErr == nil {
+		release()
+	}
+	if lockErr != nil || s.Status == registry.StatusCreating || s.Status == registry.StatusStopping || jobs.Active(s.Name) {
+		view.status = s.Status
+	}
+	return view, nil
+}
+
+func LiveState(ctx context.Context, name string) (*registry.State, error) {
+	s, err := registry.Read(name)
+	if err != nil {
+		return nil, err
+	}
+	if s.Status == registry.StatusCreating || s.Status == registry.StatusStopping {
+		return nil, fmt.Errorf("instance %q is %s", name, s.Status)
+	}
+	view, err := probeRuntime(ctx, s)
+	if err != nil {
+		return nil, fmt.Errorf("inspect instance %q: %w", name, err)
+	}
+	s.Status = view.status
+	if s.Ports == nil {
+		s.Ports = map[string]int{}
+	}
+	for key, internal := range cantonParticipantPorts(participants.List(s)) {
+		if port := view.cantonPorts[internal]; port > 0 {
+			s.Ports[key] = port
+		} else {
+			delete(s.Ports, key)
+		}
+	}
+	return s, nil
+}
 
 func RunStatus(ctx context.Context, out io.Writer, errw io.Writer, opts *StatusOptions) int {
 	inst, err := CollectStatus(ctx, opts.Name, !opts.NoLive)
@@ -92,17 +150,14 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 	}
 
 	if live {
-		prober := statusProberFn
-		if prober == nil {
-			prober = defaultStatusProber
-		}
-		svcs, perr := prober(ctx, s)
-		if perr != nil {
+		view, err := inspectRuntime(ctx, s)
+		if err != nil {
 			inst.LiveProbeFailed = true
-			inst.Services = nil
 		} else {
-			inst.Services = svcs
-			if s.Status == registry.StatusRunning {
+			inst.Services = view.services
+			inst.Status = string(view.status)
+			inst.Uptime = uptimeSince(s.CreatedAt, view.status)
+			if view.status == registry.StatusRunning {
 				probeUIEndpoints(ctx, s, inst.Endpoints)
 			}
 		}
@@ -111,48 +166,94 @@ func CollectStatus(ctx context.Context, name string, live bool) (types.Instance,
 	return inst, nil
 }
 
-func defaultStatusProber(ctx context.Context, s *registry.State) ([]types.ServiceStatus, error) {
+func defaultStatusProber(ctx context.Context, s *registry.State) (runtimeView, error) {
 	runner := &docker.ComposeRunner{
 		ProjectName: s.ComposeProject,
 		WorkDir:     s.ProjectDir,
+		Profiles:    composeProfiles(s),
+	}
+	if len(s.ComposeFiles) > 0 {
+		env, files, err := composeContext(s)
+		if err != nil {
+			return runtimeView{}, err
+		}
+		runner.ComposeFiles, runner.EnvFiles, runner.Env = s.ComposeFiles, files, env
 	}
 	out, err := runner.Ps(ctx)
 	if err != nil {
-		return nil, err
+		return runtimeView{}, err
 	}
+	return parseRuntime(s, string(out))
+}
+
+func parseRuntime(s *registry.State, out string) (runtimeView, error) {
+	view := runtimeView{live: "no"}
+	var containers []ContainerHealth
 	oneShot := oneShotSet(s)
-	var svcs []types.ServiceStatus
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
+	scanner := bufio.NewScanner(strings.NewReader(out))
 	for scanner.Scan() {
-		line := strings.TrimRight(scanner.Text(), "\r")
+		line := scanner.Text()
 		if line == "" {
 			continue
 		}
 		parts := strings.Split(line, "\t")
-		if len(parts) < 4 {
-			continue
+		if len(parts) < 7 || parts[1] == "" || parts[5] == "" {
+			return runtimeView{}, fmt.Errorf("invalid docker compose ps row")
 		}
-		exitCode, _ := strconv.Atoi(stringAt(parts, 6))
-		svcs = append(svcs, types.ServiceStatus{
+		exitCode, err := strconv.Atoi(parts[6])
+		if err != nil {
+			return runtimeView{}, fmt.Errorf("invalid compose exit code: %w", err)
+		}
+		c := ContainerHealth{Service: parts[5], State: parts[1], Health: parts[2], ExitCode: exitCode, OneShot: oneShot[parts[5]]}
+		containers = append(containers, c)
+		if c.Service == "canton" {
+			view.cantonPorts = publishedPorts(parts[4])
+		}
+		switch c.State {
+		case "running", "paused", "restarting":
+			view.live = "yes"
+		}
+		view.services = append(view.services, types.ServiceStatus{
 			Name:  trimContainerPrefix(parts[0], s.ContainerPrefix),
-			State: serviceState(parts[1], parts[2], exitCode, oneShot[stringAt(parts, 5)]),
+			State: serviceState(c.State, c.Health, c.ExitCode, c.OneShot),
 			Image: parts[3],
-			Ports: formatPublishedPorts(stringAt(parts, 4)),
+			Ports: formatPublishedPorts(parts[4]),
 		})
 	}
-	sort.Slice(svcs, func(i, j int) bool { return svcs[i].Name < svcs[j].Name })
-	return svcs, nil
+	if err := scanner.Err(); err != nil {
+		return runtimeView{}, err
+	}
+	sort.Slice(view.services, func(i, j int) bool { return view.services[i].Name < view.services[j].Name })
+	view.status = liveStatus(s, containers)
+	return view, nil
+}
+
+type portPublisher struct {
+	TargetPort    int `json:"TargetPort"`
+	PublishedPort int `json:"PublishedPort"`
+}
+
+func parsePublishers(publishersJSON string) []portPublisher {
+	var publishers []portPublisher
+	if err := json.Unmarshal([]byte(publishersJSON), &publishers); err != nil {
+		return nil
+	}
+	return publishers
+}
+
+func publishedPorts(publishersJSON string) map[int]int {
+	out := map[int]int{}
+	for _, p := range parsePublishers(publishersJSON) {
+		if p.PublishedPort > 0 {
+			out[p.TargetPort] = p.PublishedPort
+		}
+	}
+	return out
 }
 
 func formatPublishedPorts(publishersJSON string) string {
-	var publishers []struct {
-		PublishedPort int `json:"PublishedPort"`
-	}
-	if err := json.Unmarshal([]byte(publishersJSON), &publishers); err != nil {
-		return ""
-	}
 	var ports []int
-	for _, p := range publishers {
+	for _, p := range parsePublishers(publishersJSON) {
 		if p.PublishedPort > 0 && !slices.Contains(ports, p.PublishedPort) {
 			ports = append(ports, p.PublishedPort)
 		}
@@ -279,13 +380,6 @@ func trimContainerPrefix(containerName, prefix string) string {
 		return containerName
 	}
 	return strings.TrimPrefix(containerName, prefix)
-}
-
-func stringAt(parts []string, i int) string {
-	if i >= len(parts) {
-		return ""
-	}
-	return parts[i]
 }
 
 func writeStatusTable(w io.Writer, inst types.Instance) {

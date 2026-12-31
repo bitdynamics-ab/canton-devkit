@@ -45,6 +45,8 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		Insecure: opts.Insecure,
 		Instance: opts.Instance,
 		Role:     opts.Role,
+
+		Endpoints: opts.Endpoints,
 	}
 	client, cleanup, err := dialSenderFn(ctx, conn)
 	if err != nil {
@@ -118,6 +120,13 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		)
 	}
 
+	autoAccept := opts.AutoAccept && !opts.NoWait
+	receiverConn := conn
+	if autoAccept {
+		if receiverConn, err = connForParty(conn, opts.Instance, opts.To); err != nil {
+			return "", err
+		}
+	}
 	resp, err := exerciseTestTokenTransferFactory(
 		ctx, client, tokenRulesCID, factoryActAs, senderParties, transferArgs, accountConfigCIDs, factoryDisclosed,
 	)
@@ -131,8 +140,7 @@ func runTransferLiveOnLedger(ctx context.Context, out io.Writer, opts TransferOp
 		"factory_admin":           admin,
 	})
 
-	if opts.AutoAccept && !opts.NoWait && instructionID != "" {
-		receiverConn := connForParty(conn, opts.Instance, opts.To)
+	if autoAccept && instructionID != "" {
 		acceptClient, err := ledgers.client(ctx, receiverConn)
 		if err != nil {
 			return instructionID, fmt.Errorf("dial receiver participant for accept: %w", err)
@@ -172,6 +180,8 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		Insecure: opts.Insecure,
 		Instance: opts.Instance,
 		Role:     opts.Role,
+
+		Endpoints: opts.Endpoints,
 	}
 	client, cleanup, err := dialLedger(ctx, conn)
 	if err != nil {
@@ -214,7 +224,10 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		configCIDs = append(configCIDs, cid)
 	}
 
-	receiverConn := connForParty(conn, opts.Instance, receiver.Owner)
+	receiverConn, err := connForParty(conn, opts.Instance, receiver.Owner)
+	if err != nil {
+		return true, err
+	}
 	acceptClient, err := ledgers.client(ctx, receiverConn)
 	if err != nil {
 		return true, fmt.Errorf("dial receiver participant for accept: %w", err)
@@ -229,7 +242,10 @@ func runAcceptOnLedgerIfTestToken(ctx context.Context, out io.Writer, opts Accep
 		append([]string{}, accountPartiesOf(admin, sender.Owner, sender.Provider)...),
 		actors...), admin))
 	var disclosed []*lapiv2.DisclosedContract
-	senderConn := connForParty(conn, opts.Instance, sender.Owner)
+	senderConn, err := connForParty(conn, opts.Instance, sender.Owner)
+	if err != nil {
+		return true, err
+	}
 	if issuerConn.Endpoint != receiverConn.Endpoint || senderConn.Endpoint != receiverConn.Endpoint {
 		senderClient, err := ledgers.client(ctx, senderConn)
 		if err != nil {

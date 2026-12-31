@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildTransfer() *cobra.Command {
+func buildTransfer(deps Deps) *cobra.Command {
 	var role string
 	parent := &cobra.Command{
 		Use:   "transfer",
@@ -36,12 +36,13 @@ TransferFactory response indicates the sender pre-approved them.`,
 		opts.Role = role
 		opts.Insecure, _ = cmd.Flags().GetBool("insecure")
 		opts.RegistryURL, _ = cmd.Flags().GetString("registry-url")
-		resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+		resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 		if err != nil {
 			return err
 		}
 		opts.Endpoint = resolved.Endpoint
 		opts.Role = resolved.Role
+		opts.Endpoints = resolved.Endpoints
 		err = RunTransfer(cmd.Context(), cmd.OutOrStdout(), opts)
 		if errors.Is(err, ErrNeedsV2LocalNet) || errors.Is(err, ErrUnresolvedLedgerEndpoint) {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())
@@ -65,11 +66,11 @@ TransferFactory response indicates the sender pre-approved them.`,
 	parent.Flags().String("registry-url", "", "Token registry base URL. Empty auto-derives the LocalNet scan registry from the instance's SV UI port.")
 	_ = parent.MarkFlagRequired("instance")
 
-	parent.AddCommand(buildTransferAccept())
+	parent.AddCommand(buildTransferAccept(deps))
 	return parent
 }
 
-func buildTransferAccept() *cobra.Command {
+func buildTransferAccept(deps Deps) *cobra.Command {
 	var opts AcceptOptions
 	cmd := &cobra.Command{
 		Use:   "accept",
@@ -80,12 +81,13 @@ choice on the Ledger API. Idempotent on the registry side — accepting
 twice is rejected by the underlying Daml choice.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, err := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
+			opts.Endpoints = resolved.Endpoints
 			err = RunAccept(cmd.Context(), cmd.OutOrStdout(), opts)
 			if errors.Is(err, ErrNeedsV2LocalNet) || errors.Is(err, ErrUnresolvedLedgerEndpoint) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())

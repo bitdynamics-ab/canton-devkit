@@ -30,22 +30,22 @@ Quick start (on a running instance):
 
 [HoldingV2]: https://github.com/hyperledger-labs/splice/blob/0.6.12/token-standard/splice-api-token-holding-v2/daml/Splice/Api/Token/HoldingV2.daml`,
 	}
-	cmd.AddCommand(buildList())
+	cmd.AddCommand(buildList(deps))
 	cmd.AddCommand(buildCreate(deps))
 	cmd.AddCommand(buildDemo(deps))
-	cmd.AddCommand(buildMint())
-	cmd.AddCommand(buildTransfer())
-	cmd.AddCommand(buildBurn())
-	cmd.AddCommand(buildBalance())
-	cmd.AddCommand(buildBalances())
-	cmd.AddCommand(buildSummary())
-	cmd.AddCommand(buildActivity())
+	cmd.AddCommand(buildMint(deps))
+	cmd.AddCommand(buildTransfer(deps))
+	cmd.AddCommand(buildBurn(deps))
+	cmd.AddCommand(buildBalance(deps))
+	cmd.AddCommand(buildBalances(deps))
+	cmd.AddCommand(buildSummary(deps))
+	cmd.AddCommand(buildActivity(deps))
 	cmd.AddCommand(buildParty(deps))
 	cmd.AddCommand(buildIdentity())
-	cmd.AddCommand(buildFaucet())
-	cmd.AddCommand(buildAllocate())
-	cmd.AddCommand(buildAllocations())
-	cmd.AddCommand(buildTransfers())
+	cmd.AddCommand(buildFaucet(deps))
+	cmd.AddCommand(buildAllocate(deps))
+	cmd.AddCommand(buildAllocations(deps))
+	cmd.AddCommand(buildTransfers(deps))
 	return cmd
 }
 

@@ -66,11 +66,11 @@ POST /api/tokens.`,
 				}
 			}
 
-			resolved, err := bestEffortEndpoint(opts.Instance, opts.Role, opts.Endpoint)
+			found, err := findEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
-			opts.Endpoint, opts.Role = resolved.Endpoint, resolved.Role
+			opts.Endpoint, opts.Role = found.Endpoint, found.Role
 
 			res, err := RunCreate(out, deps, opts)
 			if err != nil {

@@ -33,7 +33,7 @@ func seedTokenInstance(t *testing.T, name string) {
 
 func TestBalance_RegistryFallback_TextShowsSource(t *testing.T) {
 	seedTokenInstance(t, "demo")
-	cmd := buildBalance()
+	cmd := buildBalance(registryDeps())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -55,7 +55,7 @@ func TestBalance_RegistryFallback_TextShowsSource(t *testing.T) {
 
 func TestBalance_RegistryFallback_JSONEnvelope(t *testing.T) {
 	seedTokenInstance(t, "demo")
-	cmd := buildBalance()
+	cmd := buildBalance(registryDeps())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -44,14 +45,14 @@ func TestDown_NotFoundIsIdempotentSuccess(t *testing.T) {
 	}
 }
 
-func TestDown_AlreadyStoppedIsNoOpSuccess(t *testing.T) {
+func TestDown_StoppedContainersStillRequireTeardown(t *testing.T) {
 	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	seedDownInstance(t, "demo", registry.StatusStopped)
 
 	called := false
 	installFakeStopper(t, func(context.Context, *registry.State) error {
 		called = true
-		return errors.New("stopper should not run on already-stopped instance")
+		return nil
 	})
 
 	var out, errBuf bytes.Buffer
@@ -59,11 +60,8 @@ func TestDown_AlreadyStoppedIsNoOpSuccess(t *testing.T) {
 	if code != exitcode.ExitSuccess {
 		t.Fatalf("code = %d, want ExitSuccess; stderr=%q", code, errBuf.String())
 	}
-	if called {
-		t.Error("stopper was called on already-stopped instance")
-	}
-	if !strings.Contains(out.String(), "already stopped") {
-		t.Errorf("expected 'already stopped' hint, got %q", out.String())
+	if !called {
+		t.Error("stopped containers must still be removed")
 	}
 }
 
@@ -153,27 +151,15 @@ func TestDown_InterruptionMarksPartialExits3(t *testing.T) {
 	}
 }
 
-func TestDown_DefaultStopPassesEnvFiles(t *testing.T) {
-	dataDir := t.TempDir()
-	_, err := WriteOverlayEnv(dataDir, map[string]string{
-		"PARTY_HINT":   "env-test-localparty-1",
-		"IMAGE_TAG":    "0.6.4",
-		"LOCALNET_DIR": t.TempDir(),
-	})
-	if err != nil {
-		t.Fatalf("WriteOverlayEnv: %v", err)
+func TestDown_DefaultStopDoesNotRequireGeneratedFiles(t *testing.T) {
+	calls := fakeRuntimeDocker(t)
+	st := &registry.State{ComposeProject: "canton-demo", ProjectDir: t.TempDir(), DataDir: t.TempDir(), ComposeFiles: []string{"missing.yaml"}}
+	if err := defaultStop(context.Background(), st); err != nil {
+		t.Fatal(err)
 	}
-	st := &registry.State{
-		Name:           "env-test",
-		SpliceVersion:  "0.6.4",
-		ComposeProject: "canton-env-test",
-		ProjectDir:     t.TempDir(),
-		DataDir:        dataDir,
-		ComposeFiles:   []string{"compose.yaml"},
-	}
-	stopErr := defaultStop(context.Background(), st)
-	if stopErr != nil && strings.Contains(stopErr.Error(), "PARTY_HINT") {
-		t.Fatalf("defaultStop still fails with PARTY_HINT error: %v", stopErr)
+	data, err := os.ReadFile(calls)
+	if err != nil || strings.TrimSpace(string(data)) != "compose -p canton-demo down --remove-orphans" {
+		t.Fatalf("calls=%q err=%v", data, err)
 	}
 }
 

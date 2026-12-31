@@ -29,16 +29,12 @@ func List(ctx context.Context, project string) ([]Info, error) {
 		"ps", "--all", "--format", "json")
 	out, err := cmd.Output()
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && len(out) == 0 {
-			stderrText := string(exitErr.Stderr)
-			if strings.Contains(stderrText, "no such") ||
-				strings.Contains(stderrText, "not exist") {
-				return nil, nil
-			}
-		}
 		return nil, fmt.Errorf("docker compose ps: %w", err)
 	}
+	return parseList(out)
+}
+
+func parseList(out []byte) ([]Info, error) {
 	if len(bytes.TrimSpace(out)) == 0 {
 		return nil, nil
 	}
@@ -51,6 +47,9 @@ func List(ctx context.Context, project string) ([]Info, error) {
 			return nil, fmt.Errorf("parse compose ps JSON array: %w", err)
 		}
 		for _, e := range arr {
+			if e.Service == "" || e.State == "" {
+				return nil, fmt.Errorf("missing service or state in compose ps row")
+			}
 			infos = append(infos, Info(e))
 		}
 		return infos, nil
@@ -64,7 +63,10 @@ func List(ctx context.Context, project string) ([]Info, error) {
 		}
 		var e dockerComposePsEntry
 		if err := json.Unmarshal(line, &e); err != nil {
-			continue
+			return nil, fmt.Errorf("parse compose ps NDJSON: %w", err)
+		}
+		if e.Service == "" || e.State == "" {
+			return nil, fmt.Errorf("missing service or state in compose ps row")
 		}
 		infos = append(infos, Info(e))
 	}

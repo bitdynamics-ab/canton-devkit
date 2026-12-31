@@ -53,7 +53,7 @@ func TestSnapshot_Postgres18RoundTripUsesRootDataMount(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "snap.tgz")
 	var out, errBuf bytes.Buffer
-	if code := runSnapshot(context.Background(), &out, &errBuf, "demo", dest); code != exitcode.ExitSuccess {
+	if code := runSnapshot(context.Background(), &out, &errBuf, registryDeps(), "demo", dest); code != exitcode.ExitSuccess {
 		t.Fatalf("snapshot code=%d stderr=%q", code, errBuf.String())
 	}
 	h := readArchiveHeader(t, dest)

@@ -63,7 +63,6 @@ func Mount(mux *http.ServeMux, hub *stream.Hub, knownProfiles []string) {
 
 var (
 	listContainers = containers.List
-	runStart       = RunStart
 	runUp          = RunUp
 )
 

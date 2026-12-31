@@ -165,11 +165,16 @@ func runObservabilityToggleResolved(cmd *cobra.Command, deps Deps, state *regist
 	if err := outputformat.ValidateFormat(format, "text", "json"); err != nil {
 		return err
 	}
-	if state.Status != registry.StatusRunning {
+	live, err := deps.LiveState(cmd.Context(), state.Name)
+	if err != nil {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "cannot check whether the instance is running: "+err.Error())
+		return exitcode.AsExitError(exitcode.ExitRuntimeFailure)
+	}
+	if live.Status != registry.StatusRunning {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 			"instance %q is not running (status=%s) — bring it up first with "+
 				"`"+invocation.Name()+" localnet up %s` (the observability profile is re-enabled automatically once it has been set once)\n",
-			state.Name, state.Status, state.Name)
+			state.Name, live.Status, state.Name)
 		return exitcode.AsExitError(exitcode.ExitUserError)
 	}
 

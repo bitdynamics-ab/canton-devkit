@@ -135,11 +135,11 @@ func (f *fakeArchiver) VolumeStorageAvailableBytes(context.Context) (uint64, err
 	return 1 << 50, nil
 }
 
-func runSnapshot(ctx context.Context, out io.Writer, errw io.Writer, name, dest string) int {
-	return runSnapshotWithProgress(ctx, progress.NewOperationTextProgress(out, errw), name, dest)
+func runSnapshot(ctx context.Context, out io.Writer, errw io.Writer, deps Deps, name, dest string) int {
+	return runSnapshotWithProgress(ctx, progress.NewOperationTextProgress(out, errw), deps, name, dest)
 }
 
-func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, dest string) int {
+func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, deps Deps, name, dest string) int {
 	out := prog.Out()
 	steps := progress.NewOperationSteps(prog)
 	steps.Start(progress.StepPreflight, name)
@@ -149,12 +149,12 @@ func runSnapshotWithProgress(ctx context.Context, prog progress.Progress, name, 
 	}
 	defer release()
 
-	state, err := registry.Read(name)
+	state, err := deps.LiveState(ctx, name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
 			return steps.Exit(exitcode.ExitUserError, fmt.Errorf("no LocalNet instance named %q", name))
 		}
-		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("read registry: %w", err))
+		return steps.Exit(exitcode.ExitRuntimeFailure, fmt.Errorf("check instance: %w", err))
 	}
 
 	if state.Status != registry.StatusRunning {

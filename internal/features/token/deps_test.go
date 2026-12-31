@@ -1,6 +1,11 @@
 package token
 
-import "github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+import (
+	"context"
+	"testing"
+
+	"github.com/bitdynamics-ab/canton-devkit/internal/platform/registry"
+)
 
 func registryDeps() Deps {
 	update := func(instance string, mutate func(*registry.State) (bool, error)) (bool, error) {
@@ -15,6 +20,7 @@ func registryDeps() Deps {
 		return true, registry.Write(state)
 	}
 	return Deps{
+		LiveState: func(_ context.Context, name string) (*registry.State, error) { return registry.Read(name) },
 		PutParty: func(instance string, create func(*registry.State) (registry.PartyRef, error)) (registry.PartyRef, error) {
 			var ref registry.PartyRef
 			_, err := update(instance, func(state *registry.State) (bool, error) {
@@ -68,4 +74,27 @@ func registryDeps() Deps {
 			return ref, err
 		},
 	}
+}
+
+func liveDeps(live func(name string) (*registry.State, error)) Deps {
+	deps := registryDeps()
+	deps.LiveState = func(_ context.Context, name string) (*registry.State, error) { return live(name) }
+	return deps
+}
+
+func recordedEndpoints(instance string) endpointLookup {
+	return registryDeps().endpoints(context.Background(), instance)
+}
+
+func recordedEndpoint(t *testing.T, instance, role string) string {
+	t.Helper()
+	endpoint, err := recordedEndpoints(instance).find(role)
+	if err != nil || endpoint == "" {
+		t.Fatalf("no endpoint for %s on %s: %v", role, instance, err)
+	}
+	return endpoint
+}
+
+func fixedEndpoint(endpoint string) endpointLookup {
+	return func(string) (string, error) { return endpoint, nil }
 }

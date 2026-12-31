@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildFaucet() *cobra.Command {
+func buildFaucet(deps Deps) *cobra.Command {
 	var opts FaucetOptions
 	cmd := &cobra.Command{
 		Use:   "faucet <party> <amount>",
@@ -27,12 +27,13 @@ optional (empty auto-resolves from the instance, like the Web UI).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.To = args[0]
 			opts.Amount = args[1]
-			resolved, epErr := resolveEndpoint(cmd, opts.Instance, opts.Role, opts.Endpoint)
+			resolved, epErr := resolveEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if epErr != nil {
 				return epErr
 			}
 			opts.Endpoint = resolved.Endpoint
 			opts.Role = resolved.Role
+			opts.Endpoints = resolved.Endpoints
 			err := RunFaucet(cmd.Context(), cmd.OutOrStdout(), opts)
 			if errors.Is(err, ErrNeedsV2LocalNet) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), err.Error())

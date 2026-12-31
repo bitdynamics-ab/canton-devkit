@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildBalances() *cobra.Command {
+func buildBalances(deps Deps) *cobra.Command {
 	var opts BalanceOptions
 	var format string
 	cmd := &cobra.Command{
@@ -26,11 +26,11 @@ are included.
 --instance alone is enough on a running LocalNet.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			role, err := resolveRole(opts.Instance, opts.Role)
+			found, err := findEndpoint(cmd, deps, opts.Instance, opts.Role, opts.Endpoint)
 			if err != nil {
 				return err
 			}
-			opts.Role = role
+			opts.Endpoint, opts.Role = found.Endpoint, found.Role
 			m, err := RunBalanceMatrix(cmd.Context(), opts)
 			if err != nil {
 				return err

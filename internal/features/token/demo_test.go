@@ -35,6 +35,7 @@ func stubDemoV2Capable(t *testing.T, v bool) {
 }
 
 func TestRunDemo_RequiresEndpoint(t *testing.T) {
+	t.Setenv("CANTON_DEVKIT_REGISTRY", t.TempDir())
 	if _, err := RunDemo(context.Background(), nil, registryDeps(), DemoOptions{Instance: "demo"}); !errors.Is(err, ErrNeedsV2LocalNet) {
 		t.Fatalf("want ErrNeedsV2LocalNet, got %v", err)
 	}

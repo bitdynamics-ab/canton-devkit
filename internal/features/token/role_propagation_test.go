@@ -61,7 +61,7 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 		t.Run("mint/"+tc.name, func(t *testing.T) {
 			seedRoleFixture(t, tc.ports, tc.creds, true)
 			err := RunMint(context.Background(), nil, MintOptions{
-				Instance: "demo", Instrument: "XYZ", To: "bob::xyz", Amount: "1", Role: tc.role,
+				Instance: "demo", Endpoints: recordedEndpoints("demo"), Instrument: "XYZ", To: "bob::xyz", Amount: "1", Role: tc.role,
 			})
 			if tc.missing {
 				if !errors.Is(err, tc.wantErrIs) {
@@ -83,7 +83,7 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 		t.Run("burn/"+tc.name, func(t *testing.T) {
 			seedRoleFixture(t, tc.ports, tc.creds, true)
 			err := RunBurn(context.Background(), nil, BurnOptions{
-				Instance: "demo", Instrument: "XYZ", From: "bob::xyz", Amount: "1", Role: tc.role,
+				Instance: "demo", Endpoints: recordedEndpoints("demo"), Instrument: "XYZ", From: "bob::xyz", Amount: "1", Role: tc.role,
 			})
 			if tc.missing {
 				if !errors.Is(err, tc.wantErrIs) {
@@ -97,7 +97,7 @@ func TestRolePropagation_MintBurnAccept(t *testing.T) {
 		t.Run("accept/"+tc.name, func(t *testing.T) {
 			seedRoleFixture(t, tc.ports, tc.creds, false)
 			err := RunAccept(context.Background(), nil, AcceptOptions{
-				Instance: "demo", TransferInstructionID: "cid-1", Role: tc.role,
+				Instance: "demo", Endpoints: recordedEndpoints("demo"), TransferInstructionID: "cid-1", Role: tc.role,
 			})
 			if tc.missing {
 				if !errors.Is(err, ErrNeedsV2LocalNet) {
@@ -118,10 +118,13 @@ func assertResolvedConn(t *testing.T, role, wantRole, wantJWT string, wantPort i
 	if role != wantRole {
 		t.Fatalf("role defaulting = %q, want %q", role, wantRole)
 	}
-	ep := ResolveLedgerEndpoint("demo", role)
+	ep, err := recordedEndpoints("demo").find(role)
+	if err != nil {
+		t.Fatalf("find endpoint: %v", err)
+	}
 	wantEP := "localhost:" + strconv.Itoa(wantPort)
 	if ep != wantEP {
-		t.Errorf("ResolveLedgerEndpoint = %q, want %q", ep, wantEP)
+		t.Errorf("endpoint = %q, want %q", ep, wantEP)
 	}
 	tok, err := resolveLedgerToken(LedgerConn{Instance: "demo", Role: role, Endpoint: ep})
 	if err != nil {

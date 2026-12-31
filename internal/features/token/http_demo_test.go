@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -19,27 +20,39 @@ func TestTokens_DemoProvisionsLiveToken(t *testing.T) {
 	st := &registry.State{
 		SchemaVersion: 1,
 		Name:          inst,
-		Status:        registry.StatusRunning,
+		Status:        registry.StatusPartial,
 		Ports:         map[string]int{"participant_ledger_app-provider": 13902},
 	}
 	if err := registry.Write(st); err != nil {
 		t.Fatalf("registry.Write: %v", err)
 	}
 
-	var captured DemoOptions
-	prev := runTokenDemo
-	runTokenDemo = func(_ context.Context, _ io.Writer, _ Deps, opts DemoOptions) (*DemoResult, error) {
-		captured = opts
-		return &DemoResult{
-			Token:  registry.TokenRef{Symbol: "DEMO", Status: "on-ledger"},
-			Issuer: registry.PartyRef{Alias: "demo-issuer", PartyID: "iss::pid"},
-			Holder: &registry.PartyRef{Alias: "demo-holder", PartyID: "hld::pid"},
-			Seeded: true,
-		}, nil
+	stubDemoV2Capable(t, true)
+	var captured CreateOptions
+	stubDemoSeams(t,
+		func(_ context.Context, o PartyOptions) (*registry.PartyRef, error) {
+			return &registry.PartyRef{Alias: o.Alias, PartyID: o.Alias + "::pid"}, nil
+		},
+		func(_ io.Writer, o CreateOptions) (*CreateResult, error) {
+			captured = o
+			return &CreateResult{TokenRef: registry.TokenRef{Symbol: o.Symbol}}, nil
+		},
+		func(context.Context, io.Writer, MintOptions) error { return nil },
+		nil,
+	)
+	deps := registryDeps()
+	deps.LiveState = func(_ context.Context, name string) (*registry.State, error) {
+		s, err := registry.Read(name)
+		if err != nil {
+			return nil, err
+		}
+		s.Status = registry.StatusRunning
+		return s, nil
 	}
-	defer func() { runTokenDemo = prev }()
-
-	srv := tokensSrv(t)
+	mux := http.NewServeMux()
+	Mount(mux, deps)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
 	resp, err := http.Post(srv.URL+"/api/tokens/demo?instance="+inst, "application/json",
 		bytes.NewBufferString(`{"symbol":"DEMO"}`))
 	if err != nil {
@@ -52,7 +65,7 @@ func TestTokens_DemoProvisionsLiveToken(t *testing.T) {
 	if captured.Instance != inst {
 		t.Errorf("opts not threaded through: %+v", captured)
 	}
-	if captured.Endpoint == "" {
+	if captured.Endpoint != "localhost:13902" {
 		t.Errorf("endpoint not resolved from the captured participant port")
 	}
 	var out DemoResult

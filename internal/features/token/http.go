@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -24,26 +25,26 @@ import (
 const tokensBodyMax = 64 << 10
 
 func Mount(mux *http.ServeMux, deps Deps) {
-	mux.HandleFunc("GET /api/tokens", handleTokensList)
+	mux.HandleFunc("GET /api/tokens", handleTokensList(deps))
 	mux.HandleFunc("GET /api/tokens/identity", handleTokenIdentity)
-	mux.HandleFunc("GET /api/tokens/matrix", handleTokenMatrix)
+	mux.HandleFunc("GET /api/tokens/matrix", handleTokenMatrix(deps))
 	mux.HandleFunc("GET /api/tokens/{symbol}", handleTokenDetail)
-	mux.HandleFunc("GET /api/tokens/{symbol}/summary", handleTokenSummary)
-	mux.HandleFunc("GET /api/tokens/{symbol}/activity", handleTokenActivity)
-	mux.HandleFunc("GET /api/tokens/{symbol}/holdings", handleTokenHoldings)
+	mux.HandleFunc("GET /api/tokens/{symbol}/summary", handleTokenSummary(deps))
+	mux.HandleFunc("GET /api/tokens/{symbol}/activity", handleTokenActivity(deps))
+	mux.HandleFunc("GET /api/tokens/{symbol}/holdings", handleTokenHoldings(deps))
 	idem := idempotency.NewStore()
 	mux.HandleFunc("POST /api/tokens", idem.Wrap(handleTokensCreate(deps)))
 	mux.HandleFunc("POST /api/tokens/demo", idem.Wrap(handleTokensDemo(deps)))
-	mux.HandleFunc("POST /api/tokens/{symbol}/mint", idem.Wrap(handleTokenMint))
-	mux.HandleFunc("POST /api/tokens/{symbol}/transfer", idem.Wrap(handleTokenTransfer))
-	mux.HandleFunc("GET /api/tokens/transfers", handlePendingTransfersList)
-	mux.HandleFunc("POST /api/tokens/transfers/{id}/accept", idem.Wrap(handleTokenAccept))
-	mux.HandleFunc("POST /api/tokens/{symbol}/burn", idem.Wrap(handleTokenBurn))
-	mux.HandleFunc("POST /api/tokens/{symbol}/faucet", idem.Wrap(handleTokenFaucet))
-	mux.HandleFunc("GET /api/tokens/allocations", handleAllocationsList)
-	mux.HandleFunc("POST /api/tokens/{symbol}/allocate", idem.Wrap(handleTokenAllocate))
-	mux.HandleFunc("POST /api/tokens/allocations/{id}/withdraw", idem.Wrap(handleAllocationWithdraw))
-	mux.HandleFunc("POST /api/tokens/allocations/{id}/cancel", idem.Wrap(handleAllocationCancel))
+	mux.HandleFunc("POST /api/tokens/{symbol}/mint", idem.Wrap(handleTokenMint(deps)))
+	mux.HandleFunc("POST /api/tokens/{symbol}/transfer", idem.Wrap(handleTokenTransfer(deps)))
+	mux.HandleFunc("GET /api/tokens/transfers", handlePendingTransfersList(deps))
+	mux.HandleFunc("POST /api/tokens/transfers/{id}/accept", idem.Wrap(handleTokenAccept(deps)))
+	mux.HandleFunc("POST /api/tokens/{symbol}/burn", idem.Wrap(handleTokenBurn(deps)))
+	mux.HandleFunc("POST /api/tokens/{symbol}/faucet", idem.Wrap(handleTokenFaucet(deps)))
+	mux.HandleFunc("GET /api/tokens/allocations", handleAllocationsList(deps))
+	mux.HandleFunc("POST /api/tokens/{symbol}/allocate", idem.Wrap(handleTokenAllocate(deps)))
+	mux.HandleFunc("POST /api/tokens/allocations/{id}/withdraw", idem.Wrap(handleAllocationWithdraw(deps)))
+	mux.HandleFunc("POST /api/tokens/allocations/{id}/cancel", idem.Wrap(handleAllocationCancel(deps)))
 	mux.HandleFunc("GET /api/parties", handlePartiesList(deps))
 	mux.HandleFunc("POST /api/parties", handlePartiesCreate(deps))
 	mux.HandleFunc("DELETE /api/parties/{alias}", handlePartiesRemove(deps))
@@ -76,7 +77,7 @@ func handlePartiesList(deps Deps) http.HandlerFunc {
 		}
 		parties, err := RunPartyList(r.Context(), deps, PartyOptions{
 			Instance: instance, Role: role, Insecure: true,
-			Endpoint: liveLedgerEndpoint(instance, role),
+			Endpoint: liveEndpointOrRecorded(r, deps, instance, role),
 		})
 		if err != nil {
 			httpjson.WriteError(w, http.StatusInternalServerError, "list parties", err)
@@ -113,7 +114,10 @@ func handlePartiesCreate(deps Deps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		ep := liveLedgerEndpoint(instance, role)
+		ep, ok := liveEndpoint(w, r, deps, instance, role)
+		if !ok {
+			return
+		}
 		if ep == "" {
 			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
 				"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
@@ -163,57 +167,64 @@ func handleTokenIdentity(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleTokensList(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokensList(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		endpoint := liveEndpointOrRecorded(r, deps, instance, role)
+		resp, err := ListInstruments(r.Context(), BalanceOptions{
+			Instance: instance, Role: role, Insecure: true,
+			Endpoint: endpoint,
+		})
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "list tokens", err)
+			return
+		}
+		resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role}
+		httpjson.WriteJSON(w, http.StatusOK, resp)
 	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	endpoint := liveLedgerEndpoint(instance, role)
-	resp, err := ListInstruments(r.Context(), BalanceOptions{
-		Instance: instance, Role: role, Insecure: true,
-		Endpoint: endpoint,
-	})
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "list tokens", err)
-		return
-	}
-	resp.ResolvedEndpoint = types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role}
-	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
-func handleTokenMatrix(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokenMatrix(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		ep, ok := liveEndpoint(w, r, deps, instance, role)
+		if !ok {
+			return
+		}
+		if ep == "" {
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+				"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
+			return
+		}
+		matrix, err := RunBalanceMatrix(r.Context(), BalanceOptions{
+			Instance: instance, Role: role, Insecure: true, Endpoint: ep,
+		})
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "balance matrix", err)
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+			"schema_version": types.SchemaVersion,
+			"matrix":         matrix,
+			"aliases":        aliasMap(instance),
+		})
 	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	ep := liveLedgerEndpoint(instance, role)
-	if ep == "" {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
-			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
-		return
-	}
-	matrix, err := RunBalanceMatrix(r.Context(), BalanceOptions{
-		Instance: instance, Role: role, Insecure: true, Endpoint: ep,
-	})
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "balance matrix", err)
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"schema_version": types.SchemaVersion,
-		"matrix":         matrix,
-		"aliases":        aliasMap(instance),
-	})
 }
 
 func handleTokenDetail(w http.ResponseWriter, r *http.Request) {
@@ -231,135 +242,147 @@ func handleTokenDetail(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, ref)
 }
 
-func handleTokenSummary(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	ep := liveLedgerEndpoint(instance, role)
-	if ep == "" {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
-			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
-		return
-	}
-	sym := r.PathValue("symbol")
-	instrumentID := sym
-	if ref, rerr := ResolveBySymbol(instance, sym); rerr == nil && ref.InstrumentID != "" {
-		instrumentID = ref.InstrumentID
-	}
-	summary, err := RunInstrumentSummary(r.Context(), BalanceOptions{
-		Instance: instance, Role: role, Insecure: true, Endpoint: ep,
-		Instrument: instrumentID,
-	})
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "instrument summary", err)
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"schema_version": types.SchemaVersion,
-		"summary":        summary,
-		"aliases":        aliasMap(instance),
-	})
-}
-
-func handleTokenActivity(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	ep := liveLedgerEndpoint(instance, role)
-	if ep == "" {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
-			"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
-		return
-	}
-	sym := r.PathValue("symbol")
-	instrumentID := sym
-	if ref, rerr := ResolveBySymbol(instance, sym); rerr == nil && ref.InstrumentID != "" {
-		instrumentID = ref.InstrumentID
-	}
-	limit := 50
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if n, perr := strconv.Atoi(v); perr == nil && n > 0 && n <= 500 {
-			limit = n
+func handleTokenSummary(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
 		}
-	}
-	res, err := RunActivityResult(r.Context(), BalanceOptions{
-		Instance: instance, Role: role, Insecure: true, Endpoint: ep,
-		Instrument: instrumentID, Limit: limit,
-	})
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "token activity", err)
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"schema_version": types.SchemaVersion,
-		"events":         res.Events,
-		"truncated":      res.Truncated,
-		"aliases":        aliasMap(instance),
-		"endpoint":       ep,
-		"role":           role,
-		"validator":      role,
-	})
-}
-
-func handleTokenHoldings(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	endpoint := ResolveLedgerEndpoint(instance, role)
-	opts := BalanceOptions{
-		Instance:   instance,
-		Party:      r.URL.Query().Get("party"),
-		Instrument: r.PathValue("symbol"),
-		Role:       role,
-		Insecure:   true,
-		Endpoint:   endpoint,
-	}
-	if r.URL.Query().Get("expand") == "contracts" && endpoint != "" {
-		contracts, cerr := RunWorkspaceHoldings(r.Context(), opts)
-		if cerr != nil {
-			mapTokenError(w, cerr, "holdings")
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		ep, ok := liveEndpoint(w, r, deps, instance, role)
+		if !ok {
+			return
+		}
+		if ep == "" {
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+				"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
+			return
+		}
+		sym := r.PathValue("symbol")
+		instrumentID := sym
+		if ref, rerr := ResolveBySymbol(instance, sym); rerr == nil && ref.InstrumentID != "" {
+			instrumentID = ref.InstrumentID
+		}
+		summary, err := RunInstrumentSummary(r.Context(), BalanceOptions{
+			Instance: instance, Role: role, Insecure: true, Endpoint: ep,
+			Instrument: instrumentID,
+		})
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "instrument summary", err)
 			return
 		}
 		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 			"schema_version": types.SchemaVersion,
-			"contracts":      contracts,
+			"summary":        summary,
+			"aliases":        aliasMap(instance),
 		})
-		return
 	}
-	rows, truncated, err := RunBalance(r.Context(), nil, opts)
-	if err != nil {
-		mapTokenError(w, err, "balance")
-		return
+}
+
+func handleTokenActivity(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		ep, ok := liveEndpoint(w, r, deps, instance, role)
+		if !ok {
+			return
+		}
+		if ep == "" {
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+				"no live ledger endpoint for instance "+instance+" — restart it so ports are captured")
+			return
+		}
+		sym := r.PathValue("symbol")
+		instrumentID := sym
+		if ref, rerr := ResolveBySymbol(instance, sym); rerr == nil && ref.InstrumentID != "" {
+			instrumentID = ref.InstrumentID
+		}
+		limit := 50
+		if v := r.URL.Query().Get("limit"); v != "" {
+			if n, perr := strconv.Atoi(v); perr == nil && n > 0 && n <= 500 {
+				limit = n
+			}
+		}
+		res, err := RunActivityResult(r.Context(), BalanceOptions{
+			Instance: instance, Role: role, Insecure: true, Endpoint: ep,
+			Instrument: instrumentID, Limit: limit,
+		})
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "token activity", err)
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+			"schema_version": types.SchemaVersion,
+			"events":         res.Events,
+			"truncated":      res.Truncated,
+			"aliases":        aliasMap(instance),
+			"endpoint":       ep,
+			"role":           role,
+			"validator":      role,
+		})
 	}
-	source := SourceRegistry
-	if endpoint != "" {
-		source = SourceLedger
+}
+
+func handleTokenHoldings(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		endpoint := liveEndpointOrRecorded(r, deps, instance, role)
+		opts := BalanceOptions{
+			Instance:   instance,
+			Party:      r.URL.Query().Get("party"),
+			Instrument: r.PathValue("symbol"),
+			Role:       role,
+			Insecure:   true,
+			Endpoint:   endpoint,
+		}
+		if r.URL.Query().Get("expand") == "contracts" && endpoint != "" {
+			contracts, cerr := RunWorkspaceHoldings(r.Context(), opts)
+			if cerr != nil {
+				mapTokenError(w, cerr, "holdings")
+				return
+			}
+			httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+				"schema_version": types.SchemaVersion,
+				"contracts":      contracts,
+			})
+			return
+		}
+		rows, truncated, err := RunBalance(r.Context(), nil, opts)
+		if err != nil {
+			mapTokenError(w, err, "balance")
+			return
+		}
+		source := SourceRegistry
+		if endpoint != "" {
+			source = SourceLedger
+		}
+		httpjson.WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
+			SchemaVersion:    types.SchemaVersion,
+			ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role},
+			Source:           types.HoldingSource(source),
+			Holdings:         toHoldings(rows),
+			Truncated:        truncated,
+		})
 	}
-	httpjson.WriteJSON(w, http.StatusOK, types.TokenHoldingsResponse{
-		SchemaVersion:    types.SchemaVersion,
-		ResolvedEndpoint: types.ResolvedEndpoint{Endpoint: endpoint, Role: role, Validator: role},
-		Source:           types.HoldingSource(source),
-		Holdings:         toHoldings(rows),
-		Truncated:        truncated,
-	})
 }
 
 func handleTokensCreate(deps Deps) http.HandlerFunc {
@@ -378,6 +401,10 @@ func handleTokensCreate(deps Deps) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		ep, ok := liveEndpoint(w, r, deps, instance, role)
+		if !ok {
+			return
+		}
 		res, err := runTokenCreate(deps, CreateOptions{
 			Instance:      instance,
 			Name:          req.Name,
@@ -385,7 +412,7 @@ func handleTokensCreate(deps Deps) http.HandlerFunc {
 			Decimals:      req.Decimals,
 			InitialSupply: req.InitialSupply,
 			Issuer:        req.Issuer,
-			Endpoint:      liveLedgerEndpoint(instance, role),
+			Endpoint:      ep,
 			Role:          role,
 			Insecure:      true,
 		})
@@ -417,10 +444,9 @@ func handleTokensDemo(deps Deps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		res, err := runTokenDemo(r.Context(), nil, deps, DemoOptions{
+		res, err := RunDemo(r.Context(), nil, deps, DemoOptions{
 			Instance:      instance,
 			Role:          role,
-			Endpoint:      liveLedgerEndpoint(instance, role),
 			Insecure:      true,
 			Symbol:        req.Symbol,
 			InitialSupply: req.InitialSupply,
@@ -434,95 +460,99 @@ func handleTokensDemo(deps Deps) http.HandlerFunc {
 	}
 }
 
-func handleTokenMint(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokenMint(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var body struct {
+			To     string `json:"to"`
+			Amount string `json:"amount"`
+		}
+		if err := decodeJSON(r.Body, &body); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		err = RunMint(r.Context(), nil, MintOptions{
+			Instance:   instance,
+			Instrument: r.PathValue("symbol"),
+			To:         body.To,
+			Amount:     body.Amount,
+			Endpoints:  deps.endpoints(r.Context(), instance),
+			Role:       role,
+			Insecure:   true,
+		})
+		mapTokenError(w, err, "mint")
 	}
-	var body struct {
-		To     string `json:"to"`
-		Amount string `json:"amount"`
-	}
-	if err := decodeJSON(r.Body, &body); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	err = RunMint(r.Context(), nil, MintOptions{
-		Instance:   instance,
-		Instrument: r.PathValue("symbol"),
-		To:         body.To,
-		Amount:     body.Amount,
-		Endpoint:   liveLedgerEndpoint(instance, role),
-		Role:       role,
-		Insecure:   true,
-	})
-	mapTokenError(w, err, "mint")
 }
 
-func handleTokenTransfer(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	var body struct {
-		From       string `json:"from"`
-		To         string `json:"to"`
-		Amount     string `json:"amount"`
-		NoWait     bool   `json:"no_wait"`
-		AutoAccept bool   `json:"auto_accept"`
-		Atomic     bool   `json:"atomic"`
-		Reason     string `json:"reason"`
-	}
-	if err := decodeJSON(r.Body, &body); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	opts := TransferOptions{
-		Instance:   instance,
-		Instrument: r.PathValue("symbol"),
-		From:       body.From,
-		To:         body.To,
-		Amount:     body.Amount,
-		Role:       role,
-		Insecure:   true,
-	}
-	if r.URL.Query().Get("plan") == "1" {
-		plan, perr := RunTransferPlan(r.Context(), opts)
-		if perr != nil {
-			mapTokenError(w, perr, "transfer plan")
+func handleTokenTransfer(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var body struct {
+			From       string `json:"from"`
+			To         string `json:"to"`
+			Amount     string `json:"amount"`
+			NoWait     bool   `json:"no_wait"`
+			AutoAccept bool   `json:"auto_accept"`
+			Atomic     bool   `json:"atomic"`
+			Reason     string `json:"reason"`
+		}
+		if err := decodeJSON(r.Body, &body); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		opts := TransferOptions{
+			Instance:   instance,
+			Instrument: r.PathValue("symbol"),
+			From:       body.From,
+			To:         body.To,
+			Amount:     body.Amount,
+			Role:       role,
+			Insecure:   true,
+			Endpoints:  deps.endpoints(r.Context(), instance),
+		}
+		if r.URL.Query().Get("plan") == "1" {
+			plan, perr := RunTransferPlan(r.Context(), opts)
+			if perr != nil {
+				mapTokenError(w, perr, "transfer plan")
+				return
+			}
+			httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+				"schema_version": types.SchemaVersion,
+				"plan":           plan,
+			})
+			return
+		}
+		opts.NoWait = body.NoWait
+		opts.AutoAccept = body.AutoAccept
+		opts.Atomic = body.Atomic
+		opts.Reason = body.Reason
+		var buf bytes.Buffer
+		if err := runTokenTransfer(r.Context(), &buf, opts); err != nil {
+			mapTokenError(w, err, "transfer")
 			return
 		}
 		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-			"schema_version": types.SchemaVersion,
-			"plan":           plan,
+			"schema_version":          types.SchemaVersion,
+			"transfer_instruction_id": extractEmittedID(buf.String()),
+			"settled":                 opts.AutoAccept,
 		})
-		return
 	}
-	opts.Endpoint = liveLedgerEndpoint(instance, role)
-	opts.NoWait = body.NoWait
-	opts.AutoAccept = body.AutoAccept
-	opts.Atomic = body.Atomic
-	opts.Reason = body.Reason
-	var buf bytes.Buffer
-	if err := runTokenTransfer(r.Context(), &buf, opts); err != nil {
-		mapTokenError(w, err, "transfer")
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
-		"schema_version":          types.SchemaVersion,
-		"transfer_instruction_id": extractEmittedID(buf.String()),
-		"settled":                 opts.AutoAccept,
-	})
 }
 
 func extractEmittedID(emitted string) string {
@@ -541,92 +571,104 @@ func extractEmittedID(emitted string) string {
 	return ""
 }
 
-func handleTokenFaucet(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokenFaucet(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var body struct {
+			To     string `json:"to"`
+			Amount string `json:"amount"`
+			Source string `json:"source"`
+		}
+		if err := decodeJSON(r.Body, &body); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		endpoints := deps.endpoints(r.Context(), instance)
+		ep, err := endpoints.find(role)
+		if err != nil {
+			mapTokenError(w, err, "faucet")
+			return
+		}
+		if ep == "" {
+			httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
+				"no live ledger endpoint for instance "+instance)
+			return
+		}
+		mapTokenError(w, RunFaucet(r.Context(), nil, FaucetOptions{
+			Instance:   instance,
+			Instrument: r.PathValue("symbol"),
+			To:         body.To,
+			Amount:     body.Amount,
+			Source:     body.Source,
+			Role:       role,
+			Insecure:   true,
+			Endpoint:   ep,
+			Endpoints:  endpoints,
+		}), "faucet")
 	}
-	var body struct {
-		To     string `json:"to"`
-		Amount string `json:"amount"`
-		Source string `json:"source"`
-	}
-	if err := decodeJSON(r.Body, &body); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	ep := liveLedgerEndpoint(instance, role)
-	if ep == "" {
-		httpjson.WriteErrorWithCode(w, http.StatusServiceUnavailable, "PARTICIPANT_PORT_NOT_RECORDED",
-			"no live ledger endpoint for instance "+instance)
-		return
-	}
-	mapTokenError(w, RunFaucet(r.Context(), nil, FaucetOptions{
-		Instance:   instance,
-		Instrument: r.PathValue("symbol"),
-		To:         body.To,
-		Amount:     body.Amount,
-		Source:     body.Source,
-		Role:       role,
-		Insecure:   true,
-		Endpoint:   ep,
-	}), "faucet")
 }
 
-func handleTokenAccept(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokenAccept(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		err = runTokenAccept(r.Context(), AcceptOptions{
+			Instance:              instance,
+			TransferInstructionID: r.PathValue("id"),
+			Party:                 r.URL.Query().Get("party"),
+			Endpoints:             deps.endpoints(r.Context(), instance),
+			Role:                  role,
+			Insecure:              true,
+		})
+		mapTokenError(w, err, "accept")
 	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	err = runTokenAccept(r.Context(), AcceptOptions{
-		Instance:              instance,
-		TransferInstructionID: r.PathValue("id"),
-		Party:                 r.URL.Query().Get("party"),
-		Endpoint:              liveLedgerEndpoint(instance, role),
-		Role:                  role,
-		Insecure:              true,
-	})
-	mapTokenError(w, err, "accept")
 }
 
-func handleTokenBurn(w http.ResponseWriter, r *http.Request) {
-	instance, err := instanceFromQuery(r)
-	if err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
+func handleTokenBurn(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instance, err := instanceFromQuery(r)
+		if err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		var body struct {
+			From   string `json:"from"`
+			Amount string `json:"amount"`
+		}
+		if err := decodeJSON(r.Body, &body); err != nil {
+			httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		role, ok := roleFromQuery(w, r, instance)
+		if !ok {
+			return
+		}
+		err = RunBurn(r.Context(), nil, BurnOptions{
+			Instance:   instance,
+			Instrument: r.PathValue("symbol"),
+			From:       body.From,
+			Amount:     body.Amount,
+			Endpoints:  deps.endpoints(r.Context(), instance),
+			Role:       role,
+			Insecure:   true,
+		})
+		mapTokenError(w, err, "burn")
 	}
-	var body struct {
-		From   string `json:"from"`
-		Amount string `json:"amount"`
-	}
-	if err := decodeJSON(r.Body, &body); err != nil {
-		httpjson.WriteErrorWithCode(w, http.StatusBadRequest, httpjson.ErrCodeInvalidRequest, err.Error())
-		return
-	}
-	role, ok := roleFromQuery(w, r, instance)
-	if !ok {
-		return
-	}
-	err = RunBurn(r.Context(), nil, BurnOptions{
-		Instance:   instance,
-		Instrument: r.PathValue("symbol"),
-		From:       body.From,
-		Amount:     body.Amount,
-		Endpoint:   liveLedgerEndpoint(instance, role),
-		Role:       role,
-		Insecure:   true,
-	})
-	mapTokenError(w, err, "burn")
 }
 
 var runTokenCreate = func(deps Deps, opts CreateOptions) (*CreateResult, error) {
@@ -641,8 +683,6 @@ var runTokenAccept = func(ctx context.Context, opts AcceptOptions) error {
 	return RunAccept(ctx, nil, opts)
 }
 
-var runTokenDemo = RunDemo
-
 func roleFromQuery(w http.ResponseWriter, r *http.Request, instance string) (string, bool) {
 	role, ok := participants.Query(w, r)
 	if !ok {
@@ -651,8 +691,21 @@ func roleFromQuery(w http.ResponseWriter, r *http.Request, instance string) (str
 	return requireRole(w, instance, role)
 }
 
-var liveLedgerEndpoint = func(instance, role string) string {
-	return ResolveLedgerEndpoint(instance, role)
+func liveEndpoint(w http.ResponseWriter, r *http.Request, deps Deps, instance, role string) (string, bool) {
+	endpoint, err := deps.endpoints(r.Context(), instance).find(role)
+	if err != nil {
+		mapTokenError(w, err, "live check")
+		return "", false
+	}
+	return endpoint, true
+}
+
+func liveEndpointOrRecorded(r *http.Request, deps Deps, instance, role string) string {
+	endpoint, err := deps.endpoints(r.Context(), instance).find(role)
+	if err != nil {
+		log.Printf("tokens: %s: %v; answering from recorded data", instance, err)
+	}
+	return endpoint
 }
 
 func instanceFromQuery(r *http.Request) (string, error) {
@@ -686,6 +739,8 @@ func mapTokenError(w http.ResponseWriter, err error, op string) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrLiveCheckFailed):
+		httpjson.WriteError(w, http.StatusServiceUnavailable, ErrLiveCheckFailed.Error(), err)
 	case errors.Is(err, ErrTokenDARUnavailable):
 		httpjson.WriteErrorWithCode(w, http.StatusPreconditionFailed,
 			"TEST_TOKEN_DAR_UNAVAILABLE", err.Error())

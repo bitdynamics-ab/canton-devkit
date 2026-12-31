@@ -24,6 +24,8 @@ type DemoOptions struct {
 
 	IssuerAlias string
 	HolderAlias string
+
+	endpoints endpointLookup
 }
 
 type DemoResult struct {
@@ -45,8 +47,15 @@ func RunDemo(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) (*
 	if opts.Instance == "" {
 		return nil, fmt.Errorf("demo: instance is required")
 	}
+	opts.endpoints = deps.endpoints(ctx, opts.Instance)
 	if opts.Endpoint == "" {
-		return nil, ErrNeedsV2LocalNet
+		var err error
+		if opts.Endpoint, err = opts.endpoints.find(opts.Role); err != nil {
+			return nil, err
+		}
+		if opts.Endpoint == "" {
+			return nil, ErrNeedsV2LocalNet
+		}
 	}
 	if demoV2Capable(opts.Instance) {
 		return runDemoV2(ctx, out, deps, applyDemoDefaults(opts))
@@ -102,6 +111,7 @@ func runDemoV2(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) 
 		To:         holder.PartyID,
 		Amount:     opts.InitialSupply,
 		Endpoint:   opts.Endpoint,
+		Endpoints:  opts.endpoints,
 		Role:       opts.Role,
 		Insecure:   opts.Insecure,
 	}); err != nil {
@@ -155,6 +165,7 @@ func runDemoV1(ctx context.Context, out io.Writer, deps Deps, opts DemoOptions) 
 		Amount:     opts.SeedAmount,
 		Source:     source,
 		Endpoint:   opts.Endpoint,
+		Endpoints:  opts.endpoints,
 		Role:       opts.Role,
 		Insecure:   opts.Insecure,
 	}); ferr != nil {

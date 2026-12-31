@@ -80,6 +80,12 @@ func runPauseTransition(ctx context.Context, out, errw io.Writer, opts *PauseOpt
 		_, _ = fmt.Fprintf(errw, "Failed to read state: %s\n", err)
 		return exitcode.ExitRuntimeFailure
 	}
+	view, err := probeRuntime(ctx, state)
+	if err != nil {
+		_, _ = fmt.Fprintf(errw, "Cannot inspect instance %q: %s\n", state.Name, err)
+		return exitcode.ExitRuntimeFailure
+	}
+	state.Status = view.status
 	if state.Status != t.requireOld {
 		_, _ = fmt.Fprintf(errw,
 			"Instance %q is %s, not %s — cannot %s it.\n",

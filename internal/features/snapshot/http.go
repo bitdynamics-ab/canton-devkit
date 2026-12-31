@@ -69,7 +69,7 @@ func handleSnapshot(hub *stream.Hub, deps Deps) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), snapshotTimeout)
 		defer cancel()
 		prog, finish := progress.StartOperation(hub, name, snapshotOperation.Name, &errBuf, deps.JobActive(name))
-		exit := runSnapshotWithProgress(ctx, prog, name, tmpPath)
+		exit := runSnapshotWithProgress(ctx, prog, deps, name, tmpPath)
 		finish()
 		if exit != exitcode.ExitSuccess {
 			status := http.StatusInternalServerError
