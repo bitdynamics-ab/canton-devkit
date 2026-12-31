@@ -96,7 +96,7 @@ func vetOne(ctx context.Context, dial AdminDialer, cfg admin.Config, role string
 			missing = append(missing, d)
 			continue
 		}
-		if connected, err := on(ctx); err == nil && len(connected) < 2 {
+		if connected, err := on(ctx); err == nil && len(connected) == 1 {
 			continue
 		}
 		if err := Vet(ctx, client, mainID, on); err != nil {

@@ -17,10 +17,9 @@ import (
 	"google.golang.org/grpc"
 )
 
-const (
-	needsSynchronizerCode = "PACKAGE_SERVICE_CANNOT_AUTODETECT_SYNCHRONIZER"
-	synchronizersTimeout  = 3 * time.Second
-)
+const needsSynchronizerCode = "PACKAGE_SERVICE_CANNOT_AUTODETECT_SYNCHRONIZER"
+
+var synchronizersTimeout = 3 * time.Second
 
 type Synchronizer struct {
 	Alias string

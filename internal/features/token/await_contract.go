@@ -16,22 +16,37 @@ var (
 )
 
 func awaitContract(ctx context.Context, ledger contractEventReader, validator, cid string) error {
-	deadline := time.Now().Add(contractWaitLimit)
+	wait, cancel := context.WithTimeout(ctx, contractWaitLimit)
+	defer cancel()
+	var missing, unanswered error
 	for {
-		_, err := ledger.EventsByContractId(ctx, &lapiv2.GetEventsByContractIdRequest{
+		_, err := ledger.EventsByContractId(wait, &lapiv2.GetEventsByContractIdRequest{
 			ContractId:  cid,
 			EventFormat: &lapiv2.EventFormat{FiltersForAnyParty: &lapiv2.Filters{}},
 		})
-		if status.Code(err) != codes.NotFound {
+		switch code := status.Code(err); {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err == nil:
+			return nil
+		case code == codes.NotFound:
+			missing = err
+		case code == codes.DeadlineExceeded:
+			unanswered = err
+		default:
 			return nil
 		}
-		if time.Now().Add(contractWaitPause).After(deadline) {
-			return fmt.Errorf("validator %s still does not know contract %s after %s: %w", validator, cid, contractWaitLimit, err)
-		}
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-wait.Done():
 		case <-time.After(contractWaitPause):
+			continue
 		}
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case missing == nil:
+			return fmt.Errorf("validator %s did not answer within %s when asked for contract %s: %w", validator, contractWaitLimit, cid, unanswered)
+		}
+		return fmt.Errorf("validator %s still does not know contract %s after %s: %w", validator, cid, contractWaitLimit, missing)
 	}
 }
