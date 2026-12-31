@@ -62,8 +62,8 @@ func TestInstanceBaseline(t *testing.T) {
 		}
 	})
 	t.Run("never started", func(t *testing.T) {
-		savedInstance(t, false)
-		if b, err := InstanceBaseline("lab"); err != nil || b.Plan != nil || b.SpliceVersion != "" || b.Project.Dir != "/lab/app" {
+		s := savedInstance(t, false)
+		if b, err := InstanceBaseline("lab"); err != nil || b.Plan != nil || b.SpliceVersion != s.SpliceVersion || b.Project.Dir != "/lab/app" {
 			t.Errorf("baseline = %+v, %v", b, err)
 		}
 	})

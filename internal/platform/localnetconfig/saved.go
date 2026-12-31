@@ -98,6 +98,10 @@ func PlanOf(s *registry.State) (*types.LocalNetConfigPlan, error) {
 	return readSavedPlan(s)
 }
 
+func NeverStarted(s *registry.State) bool {
+	return FromFile(s) && !s.Topology.ConfigStarted
+}
+
 func BaselineOf(s *registry.State) (Baseline, error) {
 	if s == nil {
 		return Baseline{}, nil
@@ -105,8 +109,8 @@ func BaselineOf(s *registry.State) (Baseline, error) {
 	if !FromFile(s) {
 		return Baseline{Plan: ImplicitPlan(s), Basis: BasisInferred, SpliceVersion: s.SpliceVersion}, nil
 	}
-	if !s.Topology.ConfigStarted {
-		return Baseline{Project: savedProject(s)}, nil
+	if NeverStarted(s) {
+		return Baseline{SpliceVersion: s.SpliceVersion, Project: savedProject(s)}, nil
 	}
 	plan, err := readSavedPlan(s)
 	if err != nil {

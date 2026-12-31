@@ -265,6 +265,45 @@ func TestUpWithConfig_AnInstanceKeepsItsVersionWhenTheFileNamesNone(t *testing.T
 	}
 }
 
+func TestUpWithConfig_AFirstUpThatFailedEarlyKeepsItsVersion(t *testing.T) {
+	newRegistry(t)
+	basePort, _ := basePortWithBusyLedgerOfBank(t)
+	const unpinned = "version: 1\nvalidators: [{name: bank}]\n"
+	busy := fmt.Sprintf("%sbasePort: %d\n", unpinned, basePort)
+	if _, code, out := upWithConfig(t, busy, func(o *UpOptions) { o.Version = "0.10.6" }); code != exitcode.ExitPreflightFail {
+		t.Fatalf("first up = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.Topology.ConfigStarted || s.SpliceVersion != "0.10.6" {
+		t.Fatalf("state = %s %+v", s.SpliceVersion, s.Topology)
+	}
+	if _, code, out := upWithConfig(t, "", nil); code != exitcode.ExitPreflightFail || !strings.Contains(out, "(Splice 0.10.6, kept from the previous up") {
+		t.Errorf("up without the file = %d\n%s", code, out)
+	}
+	stubProjectContainers(t)
+	if _, code, out := upWithConfig(t, unpinned, nil); code != exitcode.ExitSuccess || !strings.Contains(out, "(Splice 0.10.6, kept from the previous up") {
+		t.Errorf("up with a corrected file = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.SpliceVersion != "0.10.6" {
+		t.Errorf("version = %s", s.SpliceVersion)
+	}
+}
+
+func TestUpWithConfig_AnotherVersionBeforeContainersStartedReusesNothing(t *testing.T) {
+	newRegistry(t)
+	basePort, _ := basePortWithBusyLedgerOfBank(t)
+	busy := strings.Replace(bankConfig, "name: lab\n", fmt.Sprintf("name: lab\nbasePort: %d\n", basePort), 1)
+	if _, code, out := upWithConfig(t, strings.Replace(busy, "0.11.0", "0.10.6", 1), nil); code != exitcode.ExitPreflightFail {
+		t.Fatalf("first up = %d\n%s", code, out)
+	}
+	stubProjectContainers(t)
+	if _, code, out := upWithConfig(t, bankConfig, nil); code != exitcode.ExitSuccess || strings.Contains(out, "was created with Splice") {
+		t.Errorf("up with another version = %d\n%s", code, out)
+	}
+	if s := readLab(t); s.SpliceVersion != "0.11.0" {
+		t.Errorf("version = %s", s.SpliceVersion)
+	}
+}
+
 func TestUpWithConfig_Refuses(t *testing.T) {
 	for name, tc := range map[string]struct {
 		yaml   string
