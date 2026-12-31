@@ -137,7 +137,7 @@ func RunUp(ctx context.Context, prog progress.Progress, opts *UpOptions) int {
 		resolvedDetail += " · kept from the previous up"
 	}
 	prog.FinishStep(stepResolveVersion, resolvedDetail)
-	if existing != nil && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
+	if existing != nil && !localnetconfig.NeverStarted(existing) && !req.reused && existing.SpliceVersion != "" && existing.SpliceVersion != version.Tag {
 		prog.Warn(fmt.Sprintf(
 			"%q was created with Splice %s; starting it with Splice %s reuses that instance's database, "+
 				"which may not start under a different Postgres or Canton version. "+
