@@ -25,7 +25,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          supported_majors="0.5 0.6 0.7 0.8 0.9 0.10 0.11 0.12"
+          supported_majors="0.5 0.6 0.7 0.8 0.9 0.10 0.11"
 
           catalogued=$(python3 -c "import json;print(' '.join(v['tag'] for v in json.load(open('internal/platform/splice/versions.json'))['versions']))")
           echo "Catalogued: $catalogued"

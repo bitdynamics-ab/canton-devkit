@@ -11,7 +11,6 @@ import (
 	v09 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v09"
 	v10 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v10"
 	v11 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v11"
-	v12 "github.com/bitdynamics-ab/canton-devkit/internal/platform/splice/v12"
 )
 
 var adapters = []splice.Adapter{
@@ -22,7 +21,6 @@ var adapters = []splice.Adapter{
 	v09.New(),
 	v10.New(),
 	v11.New(),
-	v12.New(),
 }
 
 func adapterFor(v splice.Version) (splice.Adapter, error) {
